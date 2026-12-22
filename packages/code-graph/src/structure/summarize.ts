@@ -1,6 +1,7 @@
 import type { StructureChangeSummary } from '#core/core/structure-summary.js';
 import { buildStructureChangeSummary, familiesOf } from './change-summary.js';
 import { compileComparisonRules, type ComparisonRules } from './comparison-rules.js';
+import type { Extractor } from './extractor.js';
 import type { ExtractorError } from './report.js';
 import { openRepoSource, runGit } from './repo-source.js';
 import {
@@ -8,6 +9,7 @@ import {
   loadRulesFile,
   StructureRuleError,
   type ForbiddenRuleSpec,
+  type SensitivePathRuleSpec,
 } from './rules-file.js';
 import { compareAt, extractAt, type CompareResult, type RunExtractorsOptions } from './runner.js';
 import {
@@ -17,7 +19,7 @@ import {
 } from './structure-rules.js';
 
 /** 추출기 실행에 넘기는 칸. 등록 파일의 덮어쓰기와 툴체인 신뢰까지 그대로 넘긴다 */
-type RunOptions = Pick<
+export type RunOptions = Pick<
   RunExtractorsOptions,
   'extractors' | 'cache' | 'overrides' | 'allowToolchain' | 'trust'
 >;
@@ -38,6 +40,11 @@ export interface SummarizeStructureOptions extends RunOptions {
   head?: string;
   /** 규칙 파일 경로. 기본은 `.gestalt-structure/rules.yaml`이고 head 시점에서 읽는다 */
   rulesPath?: string;
+  /**
+   * 규칙 파일을 읽을 시점. 비우면 head다. 승인을 막는 자리는 base를 넘긴다.
+   * head에서 읽으면 검사받는 변경이 자기 규칙을 지우거나 낮출 수 있다
+   */
+  rulesRef?: string;
 }
 
 /** 규칙 파일 오류를 요약 오류 칸에 실을 때 쓰는 ID */
@@ -48,6 +55,7 @@ interface LoadedRules {
   source?: string;
   comparison?: ComparisonRules;
   forbidden: ForbiddenRuleSpec[];
+  sensitivePaths: SensitivePathRuleSpec[];
   errors: ExtractorError[];
 }
 
@@ -56,13 +64,14 @@ function loadRules(repoRoot: string, opts: SummarizeStructureOptions): LoadedRul
   const families = familiesOf(opts.extractors);
   try {
     const file = loadRulesFile(
-      openRepoSource(repoRoot, opts.head),
+      openRepoSource(repoRoot, opts.rulesRef ?? opts.head),
       opts.rulesPath ?? DEFAULT_RULES_PATH,
     );
     return {
       ...(file ? { source: file.source } : {}),
       comparison: compileComparisonRules(file, families),
       forbidden: file?.forbidden ?? [],
+      sensitivePaths: file?.sensitivePaths ?? [],
       errors: [],
     };
   } catch (e) {
@@ -71,6 +80,7 @@ function loadRules(repoRoot: string, opts: SummarizeStructureOptions): LoadedRul
     return {
       comparison: compileComparisonRules(undefined, families),
       forbidden: [],
+      sensitivePaths: [],
       errors: [{ id: RULES_ERROR_ID, message: e.message }],
     };
   }
@@ -111,6 +121,11 @@ export interface RuledComparison {
   summary: StructureChangeSummary;
 }
 
+/** 규칙 파일의 민감 경로까지 실은 비교. 위험 등급을 매길 때만 쓴다 */
+export interface RiskComparison extends RuledComparison {
+  sensitivePaths: SensitivePathRuleSpec[];
+}
+
 /**
  * 두 시점을 head 시점의 rules.yaml(없으면 기본 위험 규칙)로 비교하고 새 위반과 요약까지 낸다.
  * 규칙 파일이 깨져도 비교는 내고 오류를 rulesErrors와 요약 오류 칸에 싣는다
@@ -119,6 +134,15 @@ export async function compareStructureWithRules(
   repoRoot: string,
   opts: SummarizeStructureOptions,
 ): Promise<RuledComparison> {
+  const { sensitivePaths: _sensitivePaths, ...result } = await compareForRisk(repoRoot, opts);
+  return result;
+}
+
+/** compareStructureWithRules와 같은 비교에 민감 경로 규칙을 함께 돌려준다 */
+export async function compareForRisk(
+  repoRoot: string,
+  opts: SummarizeStructureOptions,
+): Promise<RiskComparison> {
   const rules = loadRules(repoRoot, opts);
   const { compare, errors } = await compareWithRules(repoRoot, opts, rules);
   const violations =
@@ -145,7 +169,20 @@ export async function compareStructureWithRules(
     ...(rules.source ? { rulesSource: rules.source } : {}),
     rulesErrors,
     summary,
+    sensitivePaths: rules.sensitivePaths,
   };
+}
+
+/** 고른 추출기가 두 시점 모두에서 이 레포에 하나도 안 맞는지 */
+export function noExtractorApplies(
+  compare: CompareResult,
+  extractors: readonly Extractor[],
+): boolean {
+  const headNotApplicable = new Set(compare.head.report.notApplicable);
+  const notApplicable = new Set(
+    compare.base.report.notApplicable.filter((id) => headNotApplicable.has(id)),
+  );
+  return extractors.every((ex) => notApplicable.has(ex.id));
 }
 
 /**
@@ -157,12 +194,7 @@ export async function summarizeStructureChanges(
   opts: SummarizeStructureOptions,
 ): Promise<StructureChangeSummary | undefined> {
   const { compare, summary } = await compareStructureWithRules(repoRoot, opts);
-  const headNotApplicable = new Set(compare.head.report.notApplicable);
-  const notApplicable = new Set(
-    compare.base.report.notApplicable.filter((id) => headNotApplicable.has(id)),
-  );
-  if (opts.extractors.every((ex) => notApplicable.has(ex.id))) return undefined;
-  return summary;
+  return noExtractorApplies(compare, opts.extractors) ? undefined : summary;
 }
 
 export interface CheckRulesOptions extends RunOptions {

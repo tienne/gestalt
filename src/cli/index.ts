@@ -1081,7 +1081,7 @@ export function createCli(): Command {
   reviewLoop
     .command('approve-gate')
     .description('이번 라운드에 APPROVE 를 내도 되는지. 막히면 COMMENT 로 내린다')
-    .option('--pr <target>', 'PR 번호나 URL')
+    .option('--pr <target>', 'PR 번호나 URL. APPROVE 면 이 PR의 위험 등급도 본다')
     .option('--dir <path>', '기록을 둘 디렉토리')
     .option('--branch <name>', 'PR 없는 리뷰의 브랜치')
     .option('--scope <scope>', '사용자 명시 범위 precondition|thisRound|none', 'none')

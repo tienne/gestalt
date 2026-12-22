@@ -5,11 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EventStore } from '#core/events/store.js';
 import type { ContinuityResult, PlannedStructure } from '#core/core/types.js';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
-import { reviewMergeBase } from '#code-graph/structure/index.js';
+import { reviewMergeBase, structureRisk } from '#code-graph/structure/index.js';
 import { structureRulesCommand } from '../../../src/cli/commands/structure.js';
 import { executeCodeGraph } from '../../../src/mcp/execute-engine.js';
 import { handleEvaluate } from '../../../src/mcp/tools/execute/evaluate.js';
-import { prepareReviewStructureSummary } from '../../../src/mcp/tools/review-passthrough.js';
+import { prepareReviewStructure } from '../../../src/mcp/tools/review-passthrough.js';
 import type { ExecuteInput, PrInput } from '../../../src/mcp/schemas.js';
 import { handlePr } from '../../../src/mcp/tools/pr.js';
 import type { IHostAdapter } from '../../../src/mcp/host-adapter.js';
@@ -125,37 +125,44 @@ describe('review_start 구조 요약 준비', () => {
 
     expect(reviewMergeBase(root)).toBe(forkPoint);
 
-    const summary = await prepareReviewStructureSummary(
+    const { structureSummary: summary, risk } = await prepareReviewStructure(
       newEngine(),
       {
         action: 'review_start',
         changedFiles: ['packages/app/package.json'],
         repoRoot: root,
       } as ExecuteInput,
-      executeCodeGraph.structureSummary,
+      structureRisk,
     );
 
     expect(summary?.base).toBe(forkPoint);
+    expect(risk).toMatchObject({ level: 'none', baseSha: forkPoint, headSha: 'worktree' });
     const names = [...summary!.dependency, ...summary!.other].map((e) => e.name);
     expect(names).toContain('@acme/app -> @acme/util');
     expect(names.some((n) => n.includes('@acme/late'))).toBe(false);
   });
 
-  it('review_start가 아니거나 비교가 실패하면 요약 없이 간다', async () => {
-    const engine = newEngine();
+  it('review_start가 아니면 비교하지 않는다', async () => {
+    const assess = vi.fn();
+    const input = { action: 'review_submit', repoRoot: workspaceRepo() } as ExecuteInput;
+    expect(await prepareReviewStructure(newEngine(), input, assess)).toEqual({});
+    expect(assess).not.toHaveBeenCalled();
+  });
+
+  it('비교가 실패하면 요약 없이 가되 등급을 못 구한 원인을 남긴다', async () => {
     const failing = vi.fn().mockRejectedValue(new Error('boom'));
-    const direct = {
+    const input = {
       action: 'review_start',
       changedFiles: ['a.ts'],
       repoRoot: workspaceRepo(),
     } as ExecuteInput;
 
-    expect(
-      await prepareReviewStructureSummary(engine, { ...direct, action: 'review_submit' }, failing),
-    ).toBeUndefined();
-    expect(failing).not.toHaveBeenCalled();
-    expect(await prepareReviewStructureSummary(engine, direct, failing)).toBeUndefined();
+    const prepared = await prepareReviewStructure(newEngine(), input, failing);
+
     expect(failing).toHaveBeenCalledOnce();
+    expect(prepared.structureSummary).toBeUndefined();
+    expect(prepared.risk).toMatchObject({ level: 'unknown' });
+    expect(prepared.risk?.unknownCause).toContain('boom');
   });
 });
 
