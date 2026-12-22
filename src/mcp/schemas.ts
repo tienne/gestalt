@@ -342,6 +342,19 @@ export const executeInputSchema = guardObject(
           }),
         ),
         allPassed: z.boolean(),
+        acChecks: z
+          .array(
+            z.object({
+              acId: z.string(),
+              run: z.string(),
+              exitCode: z.number(),
+              output: z.string(),
+            }),
+          )
+          .optional()
+          .describe(
+            'One result per structuralContext.acChecks item, with acId and run unchanged. Missing, extra or altered items are rejected',
+          ),
       })
       .optional()
       .describe('Structural check results (required for evaluate after structural stage)'),
@@ -361,6 +374,18 @@ export const executeInputSchema = guardObject(
       })
       .optional()
       .describe('Evaluation result (optional for evaluate action)'),
+    humanPresent: z
+      .boolean()
+      .optional()
+      .describe(
+        'evaluate (Call 1): true only when a person is here to judge command output. ACs whose check.judge is human are requested only then. Omitted: unattended',
+      ),
+    humanVerdicts: z
+      .array(z.object({ acId: z.string(), passed: z.boolean() }))
+      .optional()
+      .describe(
+        "The person's pass/fail answer for each contextualContext.humanChecks item. Submit together with evaluationResult",
+      ),
 
     // ─── Evolution Loop Fields ────────────────────────────────
     fixTasks: z

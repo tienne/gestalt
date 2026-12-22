@@ -9,6 +9,7 @@ import { sanitizeSurfaceContext } from '#core/gestalt/surface-labels.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
 import { errorMessage } from '#core/core/errors.js';
 import { generatedSpecReply, reusedSpecReply, storedSpecReply } from './spec-common.js';
+import { pendingDecisionFields } from './pending-decisions.js';
 import { formatError } from './tool-failure.js';
 
 export function handleSpecPassthrough(
@@ -55,6 +56,7 @@ export function handleSpecPassthrough(
             : stripSpecContextPrompts(
                 sanitizeSurfaceContext(context) as unknown as Record<string, unknown>,
               ),
+          ...pendingDecisionFields(input.cwd),
           message:
             'Use specContext.specPrompt with specContext.systemPrompt to generate the spec JSON, then call this tool again with both the text and spec parameters.',
         },
@@ -90,6 +92,7 @@ export function handleSpecPassthrough(
           : stripSpecContextPrompts(
               sanitizeSurfaceContext(context) as unknown as Record<string, unknown>,
             ),
+        ...pendingDecisionFields(input.cwd),
         message:
           'Use specContext.specPrompt with specContext.systemPrompt to generate the spec JSON, then call this tool again with the spec parameter.',
       },

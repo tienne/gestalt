@@ -12,6 +12,8 @@ import { logger } from '#core/core/logger.js';
 import { asMemoryNote, releaseActiveSession } from './utils.js';
 import { formatError } from '../tool-failure.js';
 import { errorMessage } from '#core/core/errors.js';
+import { sessionRepoRoot } from '#engine/execute/orchestrators/evaluation.js';
+import { pendingDecisionFields } from '../pending-decisions.js';
 
 export function handleEvolveFix(
   engine: PassthroughExecuteEngine,
@@ -119,6 +121,7 @@ export function handleEvolve(
           goalAlignment: g.goalAlignment,
           fieldsChanged: g.delta.fieldsChanged,
         })),
+        ...pendingDecisionFields(sessionRepoRoot(evolveResult.value.session, input.cwd)),
         message: `Evolution terminated: ${evolveResult.value.terminationReason}.`,
       },
       null,
@@ -286,6 +289,7 @@ export function handleEvolveLateral(
         status: 'terminated',
         sessionId: lateralResult.value.session.sessionId,
         terminationReason: lateralResult.value.terminationReason,
+        ...pendingDecisionFields(sessionRepoRoot(lateralResult.value.session, input.cwd)),
         message: `Evolution terminated: ${lateralResult.value.terminationReason}.`,
       },
       null,
@@ -445,7 +449,12 @@ export function handleGateResolve(
       gateId: gate.gateId,
       resolution,
       sessionStatus: session.status,
-      ...(resumes ? {} : { terminationReason: session.terminationReason }),
+      ...(resumes
+        ? {}
+        : {
+            terminationReason: session.terminationReason,
+            ...pendingDecisionFields(sessionRepoRoot(session, input.cwd)),
+          }),
       memoryRecorded,
       nextAction,
       ...(nextAction && nextAction !== 'start'

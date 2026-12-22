@@ -1,3 +1,4 @@
+import type { Decision } from '#core/core/decision.js';
 import { findExistingSpec } from '#engine/spec/repository.js';
 import { rememberSpec, type StoredSpec } from '#engine/spec/finalize.js';
 import type { IEventStore } from '#core/events/store.js';
@@ -37,6 +38,7 @@ export function generatedSpecReply(
   { spec, warnings }: StoredSpec,
   session: InterviewSession | null,
   memoryStore?: ProjectMemoryStore,
+  extra: { decisions?: Decision[] } = {},
 ): string {
   rememberSpec(spec, session, memoryStore);
   gestaltNotify({
@@ -44,7 +46,7 @@ export function generatedSpecReply(
     message: `Spec 생성 완료 — ${spec.goal.slice(0, 50)}`,
   });
   return JSON.stringify(
-    { status: 'generated', spec, ...(warnings.length > 0 && { warnings }) },
+    { status: 'generated', spec, ...(warnings.length > 0 && { warnings }), ...extra },
     null,
     2,
   );
