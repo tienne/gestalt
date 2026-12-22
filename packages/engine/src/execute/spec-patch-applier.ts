@@ -4,10 +4,9 @@ import { formatAcCheck, maxAcIdNumber, mergeCriteriaPatch } from '../spec/accept
 /**
  * Spec Patch Applier — 검증 완료된 패치를 현재 Spec에 머지한다.
  *
- * 반환: { newSpec, delta, acChanges }
+ * 반환: { newSpec, delta }
  *   - newSpec: 패치 적용된 새 Spec (원본 불변)
- *   - delta: 변경 필드 목록 + Jaccard similarity
- *   - acChanges: AC를 고친 패치면 추가, 삭제, 수정된 AC id. AC를 안 건드렸으면 없다
+ *   - delta: 변경 필드 목록 + Jaccard similarity. AC를 고친 패치면 추가, 삭제, 수정된 AC id(acChanges)도 싣는다
  *
  * idFloor는 새 AC 번호의 바닥이다. 지운 id를 다시 쓰지 않게 진화 이력까지 본 값(computeAcIdFloor)을 넘긴다.
  * 빼면 현재 스펙의 가장 큰 번호를 쓴다.
@@ -17,7 +16,7 @@ export function applySpecPatch(
   patch: SpecPatch,
   generation: number,
   idFloor: number = maxAcIdNumber([currentSpec]),
-): { newSpec: Spec; delta: SpecDelta; acChanges?: AcChanges } {
+): { newSpec: Spec; delta: SpecDelta } {
   let acChanges: AcChanges | undefined;
   const fieldsChanged: string[] = [];
   const newSpec: Spec = structuredClone(currentSpec);
@@ -78,8 +77,8 @@ export function applySpecPatch(
       fieldsChanged,
       similarity,
       generation,
+      ...(acChanges ? { acChanges } : {}),
     },
-    ...(acChanges ? { acChanges } : {}),
   };
 }
 

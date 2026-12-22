@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type {
+  AcChanges,
   Spec,
   FigureGroundResult,
   ClosureResult,
@@ -420,6 +421,59 @@ describe('Impact Identifier', () => {
     expect(result).toContain('task-0');
     expect(result).toContain('task-1');
     expect(result).toContain('task-2');
+  });
+
+  describe('acChanges로 좁히는 재실행 대상', () => {
+    // 의존을 끊어 딸려 오는 태스크 없이 직접 고른 것만 본다
+    const linked = tasks.map((t) => ({
+      ...t,
+      dependsOn: [],
+      sourceACIds: t.sourceAC.map((i) => `AC-${i + 1}`),
+    }));
+    const impacted = (acChanges?: AcChanges, list: AtomicTask[] = linked) =>
+      identifyImpactedTasks(
+        list,
+        [],
+        {
+          fieldsChanged: ['acceptanceCriteria'],
+          similarity: 0.8,
+          generation: 1,
+          ...(acChanges && { acChanges }),
+        },
+        0.3,
+      );
+    const byAc = (acId: string) =>
+      linked.filter((t) => t.sourceACIds.includes(acId)).map((t) => t.taskId);
+    const allLinked = linked.filter((t) => t.sourceAC.length > 0).map((t) => t.taskId);
+
+    it('removed와 modified만 있으면 그 AC를 맡은 태스크만 고른다', () => {
+      expect(byAc('AC-2').length).toBeLessThan(allLinked.length);
+      expect(impacted({ added: [], removed: ['AC-2'], modified: [] })).toEqual(byAc('AC-2'));
+      expect(impacted({ added: [], removed: [], modified: ['AC-2'] })).toEqual(byAc('AC-2'));
+    });
+
+    it('added가 있으면 AC에 연결된 태스크를 전부 고른다', () => {
+      expect(impacted({ added: ['AC-9'], removed: ['AC-2'], modified: [] })).toEqual(allLinked);
+    });
+
+    it('acChanges가 없는 옛 delta도 전부 고른다', () => {
+      expect(impacted()).toEqual(allLinked);
+    });
+
+    it('sourceACIds가 없는 옛 태스크는 좁히지 않고 고른다', () => {
+      const old = linked.map(({ sourceACIds: _ids, ...t }) => t);
+      expect(impacted({ added: [], removed: [], modified: ['AC-2'] }, old)).toEqual(allLinked);
+    });
+
+    it('순번만 같은 태스크는 고르지 않는다', () => {
+      const shifted: AtomicTask[] = [
+        { ...linked[0]!, taskId: 'was-ac-2', sourceAC: [1], sourceACIds: ['AC-2'] },
+        { ...linked[0]!, taskId: 'was-ac-3', sourceAC: [2], sourceACIds: ['AC-3'] },
+      ];
+      expect(impacted({ added: [], removed: [], modified: ['AC-3'] }, shifted)).toEqual([
+        'was-ac-3',
+      ]);
+    });
   });
 
   it('identifies implicit tasks when ontology changes', () => {

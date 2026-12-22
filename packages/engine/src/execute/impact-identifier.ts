@@ -1,4 +1,4 @@
-import type { AtomicTask, DriftScore, SpecDelta } from '#core/core/types.js';
+import type { AcChanges, AtomicTask, DriftScore, SpecDelta } from '#core/core/types.js';
 
 /**
  * Drift-based Impact Task Identifier
@@ -24,13 +24,10 @@ export function identifyImpactedTasks(
     }
   }
 
-  // 2. Delta-based: AC가 변경되었으면 해당 AC를 sourceAC로 가진 태스크 재실행
+  // 2. Delta-based: 바뀐 AC를 맡은 태스크 재실행
   if (delta.fieldsChanged.includes('acceptanceCriteria')) {
     for (const task of atomicTasks) {
-      // AC가 변경되었으므로 AC-linked 태스크는 재실행 대상
-      if (task.sourceAC.length > 0) {
-        impactedSet.add(task.taskId);
-      }
+      if (isHitByAcChanges(task, delta.acChanges)) impactedSet.add(task.taskId);
     }
   }
 
@@ -50,6 +47,17 @@ export function identifyImpactedTasks(
   const withDependents = expandDependents(impactedSet, atomicTasks);
 
   return Array.from(withDependents);
+}
+
+/**
+ * 새 AC를 맡을 태스크는 계획에 없어서 added가 있으면 AC에 연결된 태스크를 전부 고른다.
+ * acChanges가 없는 옛 delta와 sourceACIds가 없는 옛 태스크는 좁힐 근거가 없어 마찬가지다.
+ */
+function isHitByAcChanges(task: AtomicTask, changes: AcChanges | undefined): boolean {
+  if (!changes || changes.added.length > 0 || !task.sourceACIds) return task.sourceAC.length > 0;
+  return task.sourceACIds.some(
+    (id) => changes.removed.includes(id) || changes.modified.includes(id),
+  );
 }
 
 /**
