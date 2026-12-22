@@ -35,6 +35,7 @@ import { applySpecPatch } from '../spec-patch-applier.js';
 import { computeAcIdFloor } from '../../spec/acceptance-criteria.js';
 import { identifyImpactedTasks } from '../impact-identifier.js';
 import { findNextReadyTask, findPlanTask, taskIdsWithStatus } from '../parallel-groups.js';
+import { hasFailedAcCheck } from '../ac-checks.js';
 import { checkTermination } from '../termination-detector.js';
 import type { AgentRegistry } from '../../agent/registry.js';
 import { mergeSystemPrompt } from '../../agent/prompt-resolver.js';
@@ -482,6 +483,7 @@ export class EvolutionOrchestrator {
       evolutionHistory: session.evolutionHistory,
       currentScore: evaluationResult.overallScore,
       currentGoalAlignment: evaluationResult.goalAlignment,
+      hasFailedAcCheck: hasFailedAcCheck(session),
       structuralFixCount: this.countStructuralFixes(session),
       contextualCount: session.evolutionHistory.length,
       successThreshold: this.executeConfig?.successThreshold,

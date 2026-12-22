@@ -524,6 +524,39 @@ describe('Termination Detector', () => {
     // hard_cap triggers first since contextualCount=3
     expect(result).not.toBeNull();
   });
+
+  describe('명령 검사에 실패한 AC가 있으면 점수가 높아도 성공이 아니다', () => {
+    const generations = (...scores: number[]): EvolutionGeneration[] =>
+      scores.map((evaluationScore, generation) => ({
+        generation,
+        spec: {} as Spec,
+        evaluationScore,
+        goalAlignment: 1,
+        delta: { fieldsChanged: [], similarity: 1, generation },
+      }));
+    const failed = {
+      evolutionHistory: [] as EvolutionGeneration[],
+      currentScore: 0.95,
+      currentGoalAlignment: 1,
+      hasFailedAcCheck: true,
+      structuralFixCount: 0,
+      contextualCount: 0,
+    };
+
+    it('다른 종료 조건이 없으면 안 끝난다', () => {
+      expect(checkTermination(failed)).toBeNull();
+      expect(checkTermination({ ...failed, hasFailedAcCheck: false })!.reason).toBe('success');
+    });
+
+    it.each<[string, Partial<typeof failed>]>([
+      ['hard_cap', { contextualCount: 3 }],
+      ['hard_cap', { structuralFixCount: 3 }],
+      ['stagnation', { evolutionHistory: generations(0.95, 0.95, 0.95) }],
+      ['oscillation', { evolutionHistory: generations(0.95, 0.5, 0.95, 0.5) }],
+    ])('%s로는 그대로 끝난다', (reason, over) => {
+      expect(checkTermination({ ...failed, ...over })!.reason).toBe(reason);
+    });
+  });
 });
 
 describe('Evolution Loop Engine Integration', () => {

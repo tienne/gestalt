@@ -73,12 +73,21 @@ export async function handleEvaluate(
     const score = evaluationResult!.overallScore;
     const alignment = evaluationResult!.goalAlignment;
     const thresholds = engine.getEvaluateThresholds();
-    const success = score >= thresholds.success && alignment >= thresholds.goalAlignment;
+    const failedChecks = (completedSession.acCheckRuns ?? []).filter((r) => r.result === 'failed');
+    const failedNote =
+      failedChecks.length > 0
+        ? `, 실패한 명령 검사: ${failedChecks.map((r) => r.acId).join(', ')}`
+        : '';
+    const missHint =
+      failedChecks.length > 0
+        ? `명령 검사에 실패한 AC가 있으면 점수와 상관없이 성공이 아니에요(${failedChecks.map((r) => `${r.acId}: ${r.run}`).join(', ')}). evolve를 호출해 개선하세요.`
+        : '점수 미달. evolve를 호출해 개선하세요.';
+    const success = engine.meetsSuccessCondition(completedSession);
     gestaltNotify({
       event: success ? 'evaluation_success' : 'evaluation_failed',
       message: success
         ? `평가 성공 ✓ score: ${score.toFixed(2)}, alignment: ${alignment.toFixed(2)}`
-        : `평가 미달 score: ${score.toFixed(2)}, alignment: ${alignment.toFixed(2)} — Evolve 진입`,
+        : `평가 미달 score: ${score.toFixed(2)}, alignment: ${alignment.toFixed(2)}${failedNote} — Evolve 진입`,
     });
     const evalCompleteExtra = success
       ? {
@@ -87,7 +96,7 @@ export async function handleEvaluate(
       : {
           nextAction: 'evolve',
           nextActionParams: { sessionId: completedSession.sessionId },
-          hint: '점수 미달. evolve를 호출해 개선하세요.',
+          hint: missHint,
         };
     return JSON.stringify(
       {
