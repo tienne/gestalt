@@ -17,6 +17,10 @@ export const HAS_BROWSER = CHROME !== undefined && typeof WebSocket !== 'undefin
 const LAUNCH_MS = 30_000;
 const REPLY_MS = 40_000;
 
+function killGroup(proc: ChildProcess): void {
+  if (proc.pid !== undefined) process.kill(-proc.pid, 'SIGKILL');
+}
+
 type Params = Record<string, unknown>;
 interface CdpMessage {
   id?: number;
@@ -51,15 +55,20 @@ export class Chrome {
         '--no-first-run',
         '--no-sandbox',
         '--disable-gpu',
+        // 창이 없는 크롬은 렌더러 우선순위를 낮춰서 바쁜 컴퓨터에서는 몇십 초씩 차례가 안 온다
+        '--disable-renderer-backgrounding',
+        '--disable-backgrounding-occluded-windows',
+        '--disable-background-timer-throttling',
         '--window-size=1400,1000',
         'about:blank',
       ],
-      { stdio: ['ignore', 'ignore', 'pipe'] },
+      // 본체만 끄면 렌더러가 남을 때가 있어 프로세스 묶음을 따로 만들고 묶음째 끈다
+      { stdio: ['ignore', 'ignore', 'pipe'], detached: true },
     );
     const url = await new Promise<string>((ok, no) => {
       let log = '';
       const late = setTimeout(() => {
-        proc.kill('SIGKILL');
+        killGroup(proc);
         no(new Error(`크롬이 ${LAUNCH_MS}ms 안에 안 떴다: ${log.slice(-500)}`));
       }, LAUNCH_MS);
       proc.stderr!.on('data', (b: Buffer) => {
@@ -185,7 +194,7 @@ export class Chrome {
   async close(): Promise<void> {
     const gone = new Promise((ok) => this.proc.once('exit', ok));
     this.ws.close();
-    this.proc.kill();
+    killGroup(this.proc);
     await gone;
     rmSync(this.dir, { recursive: true, force: true, maxRetries: 5 });
   }
