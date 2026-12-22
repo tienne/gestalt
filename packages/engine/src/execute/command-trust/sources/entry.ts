@@ -104,6 +104,9 @@ const TOO_BROAD_ALONE = new Set([
   'docker',
 ]);
 
+/** 위 명령 바로 뒤에 혼자 오면 여전히 뒤에 아무 명령이나 붙는 하위 명령과 옵션. `pnpm exec`나 `bash -c`가 그렇다 */
+const TAKES_ANY_COMMAND = new Set(['exec', 'dlx', 'x', 'run', 'run-script', '-c', '-e']);
+
 /**
  * 토큰 하나짜리 항목이면 그 한 단어로 부를 때만 맞는 명령. 하위 명령이나 타깃에 따라 하는 일이 통째로 달라진다.
  * 문서에 `make`만 적힌 줄이 있다고 `make deploy`까지 믿지 않게 한다
@@ -140,7 +143,8 @@ export function isUsableEntry(tokens: readonly string[]): boolean {
   const first = tokens[0];
   if (first === undefined || first === '') return false;
   if (NEVER_FIRST.has(first) || ASSIGNMENT.test(first) || first.includes('$')) return false;
-  return tokens.length > 1 || !TOO_BROAD_ALONE.has(basename(first));
+  if (!TOO_BROAD_ALONE.has(basename(first))) return true;
+  return tokens.length > 2 || (tokens.length === 2 && !TAKES_ANY_COMMAND.has(tokens[1]!));
 }
 
 /** 토큰열이 이 항목으로 시작하는가 */

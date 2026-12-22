@@ -30,6 +30,15 @@ describe('isUsableEntry', () => {
     ['bash'],
     ['/usr/bin/node'],
     ['./node_modules/.bin/tsx'],
+    ['pnpm', 'exec'],
+    ['pnpm', 'dlx'],
+    ['npm', 'run'],
+    ['npm', 'run-script'],
+    ['yarn', 'exec'],
+    ['bun', 'x'],
+    ['bash', '-c'],
+    ['node', '-e'],
+    ['docker', 'run'],
   ])('%s로 시작하는 항목은 버린다', (...tokens) => {
     expect(isUsableEntry(tokens)).toBe(false);
   });
@@ -37,6 +46,9 @@ describe('isUsableEntry', () => {
   it('인자가 붙은 해석기와 일반 명령은 받는다', () => {
     expect(isUsableEntry(['node', 'tools/x.mjs'])).toBe(true);
     expect(isUsableEntry(['make'])).toBe(true);
+    expect(isUsableEntry(['pnpm', 'exec', 'vitest'])).toBe(true);
+    expect(isUsableEntry(['npm', 'run', 'test'])).toBe(true);
+    expect(isUsableEntry(['git', 'status'])).toBe(true);
   });
 });
 
