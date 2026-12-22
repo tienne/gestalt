@@ -471,13 +471,15 @@ export interface AcHumanVerdict {
  * command AC를 이번 평가에서만 manual로 낮춘 이유.
  * - unknown-command: 믿는 명령 목록에 없다
  * - risky-command: 위험 패턴이 들었다
- * - rejected-command: 사람이 이 레포에서 거절한 명령이다
+ * - rejected-command: 사람이 이 레포에서 거절한 명령이거나 거절한 명령과 이름이 겹친다
+ * - masked-exit-code: 믿는 명령이지만 앞 조각이 실패해도 종료 코드가 0일 수 있다
  * - human-judge-unattended: judge가 human인데 판정할 사람이 없다
  */
 export type AcCheckDowngradeReason =
   | 'unknown-command'
   | 'risky-command'
   | 'rejected-command'
+  | 'masked-exit-code'
   | 'human-judge-unattended';
 
 /** 평가 한 번에서 command AC 하나를 어떻게 판정했는지의 기록. 스펙의 verifyBy와 check는 고치지 않는다 */
