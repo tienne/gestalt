@@ -62,7 +62,7 @@ interface Spec {
 
 | 필드 | 설명 |
 |:---|:---|
-| `id` | `AC-1` 꼴(`/^AC-[1-9]\d*$/`)이에요. 서버가 붙이고 Evolve 패치를 거쳐도 그대로예요 |
+| `id` | `AC-1` 꼴(`/^AC-[1-9]\d{0,14}$/`)이에요. 서버가 붙이고 Evolve 패치를 거쳐도 그대로예요 |
 | `criterion` | 완료 기준 문장 |
 | `verifyBy` | 확인 방법이에요. `test`는 자동 테스트, `command`는 셸 명령의 종료 코드, `manual`은 사람 판단이에요. 빼면 `manual`이에요 |
 | `check` | `test`면 테스트 파일과 이름 패턴, `command`면 셸 명령이에요. `manual`이면 없어요 |
