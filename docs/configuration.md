@@ -10,6 +10,8 @@
 4. `gestalt.json` 파일
 5. 기본값
 
+`.env`에 적은 `GESTALT_HOME`과 `GIT_`로 시작하는 변수는 무시한다. 레포가 명령 승인 기록의 위치나 git 동작을 바꾸지 못하게 하려는 것이다. 셸에서 준 값은 그대로 쓴다.
+
 리뷰와 출하 기본값을 정하는 사용자 프로필은 이 병합에 안 들어간다. 따로 읽는다 → [사용자 프로필](#사용자-프로필-gestaltprofilejson)
 
 ---
@@ -510,7 +512,7 @@ PDF는 300쪽을 넘으면 읽지 않고 멈춘다. 추출 프로세스에는 �
 
 ## 믿는 명령 (`trustedCommands`)
 
-스펙 수용 기준(AC)에 `verifyBy: 'command'`로 적은 검사는 명령을 돌려 통과 여부를 가린다. `trustedCommands`는 이 검사가 사람 승인 없이 돌려도 되는 명령을 레포에 적어 두는 자리다. 판정 모듈은 `packages/engine/src/execute/command-trust/`에 있다. 평가가 이 목록을 쓰는 연결은 아직 없다.
+스펙 수용 기준(AC)에 `verifyBy: 'command'`로 적은 검사는 명령을 돌려 통과 여부를 가린다. `trustedCommands`는 이 검사가 사람 승인 없이 돌려도 되는 명령을 레포에 적어 두는 자리다. 판정 모듈은 `packages/engine/src/execute/command-trust/`에 있다. 평가에는 아직 연결하지 않았다.
 
 | 항목   | 값                                                                              |
 | ------ | ------------------------------------------------------------------------------- |
@@ -527,7 +529,7 @@ PDF는 300쪽을 넘으면 읽지 않고 멈춘다. 추출 프로세스에는 �
 
 믿는 명령은 이 칸에서만 오지 않는다. 출처는 다섯이다.
 
-1. 로컬 승인 기록. `~/.gestalt/command-trust/records.json`에 레포 단위로 남고 같은 레포의 워크트리끼리 함께 쓴다
+1. 로컬 승인 기록. `~/.gestalt/command-trust/records.json`에 레포 단위로 남고 같은 레포의 워크트리끼리 함께 쓴다. `.env`에 적은 `GESTALT_HOME`은 무시하므로 레포가 이 기록의 위치를 바꾸지 못한다
 2. 레포 `gestalt.json`의 `trustedCommands`와 `visualReview.local.install`, `visualReview.local.dev`
 3. `package.json` 스크립트를 부르는 명령과 스크립트 본문의 명령
 4. `.github/workflows/*.yml`과 `.github/actions/**/action.yml`의 `run` 줄
@@ -562,6 +564,8 @@ PDF는 300쪽을 넘으면 읽지 않고 멈춘다. 추출 프로세스에는 �
 - `git push`
 - 홈(`~`, `$HOME`) 아래 쓰기
 
+`rm`과 홈 아래 쓰기의 상대 경로는 `cd`로 옮긴 작업 폴더를 따라가며 판정한다. 옮긴 곳을 알 수 없으면 위험한 쪽으로 본다.
+
 넓게 잡아서 `grep curl README.md`처럼 무해한 명령도 걸릴 수 있다.
 
 ### 승인과 거절
@@ -575,7 +579,14 @@ PDF는 300쪽을 넘으면 읽지 않고 멈춘다. 추출 프로세스에는 �
 - 따옴표나 공백 표기만 바꾼 명령: `pnpm 'ship'`
 - 같은 스크립트를 다른 꼴로 부른 명령: `pnpm run ship`
 
-이어 붙인 명령을 거절하면 그 조각들이 같은 순서로 붙어 있는 명령만 막는다. 안의 조각 하나는 따로 판정한다. `pnpm build && pnpm ship`을 거절해도 `pnpm build`는 막지 않는다.
+`X=1` 같은 환경 변수 대입이나 `env`, `exec`처럼 앞에 붙은 말은 걷고 비교한다. 같은 스크립트 파일을 부르는 두 꼴(`./scripts/x.sh`, `bash scripts/x.sh`)도 같게 본다.
+
+이어 붙인 명령을 거절하면 조각이 전부 든 명령을 막고 안의 조각 하나는 따로 판정한다. `pnpm build && pnpm ship`을 거절해도 `pnpm build`는 막지 않는다.
+
+- 거절한 명령과 물어보는 명령이 모두 단순하면 조각들이 같은 순서로 붙어 있어야 막는다
+- 둘 중 하나라도 단순하지 않으면 리다이렉트와 주석을 걷고 단어로 비교한다. 조각 순서는 안 보지만 한 조각의 단어는 순서대로 이어져 있어야 한다
+
+리다이렉트를 걷고 비교하므로 `pnpm test > /etc/hosts`나 `pnpm test 2>&1`을 거절하면 `pnpm test`까지 막힌다. 애매하면 더 막는 쪽으로 정했다. `pnpm build && pnpm ship 2>&1`을 거절해도 `pnpm build`는 막지 않는다.
 
 승인과 거절이 겹치면 이렇게 정한다.
 
@@ -606,7 +617,7 @@ pnpm에서 `deploy` 스크립트는 `pnpm run deploy`만 믿는다. `pnpm deploy
 - 빌드 파일: Makefile 타깃(`make <타깃>`), justfile 레시피(`just <레시피>`)와 각 본문의 명령, Dockerfile의 `RUN` 명령
 - 소스: JavaScript와 TypeScript 파일의 `execSync('...')` 문자열
 
-커밋된 `node_modules`와 1MB가 넘는 파일은 안 읽는다.
+커밋된 `node_modules`와 심링크는 안 읽는다. 위 자리의 파일이나 `gestalt.json`, `package.json`, 워크플로우 파일이 1MB를 넘으면 건너뛰고 결과의 `sourceErrors`에 남긴다.
 
 ### 무시되는 항목
 
@@ -616,6 +627,7 @@ pnpm에서 `deploy` 스크립트는 `pnpm run deploy`만 믿는다. `pnpm deploy
 - `CI=1 pnpm e2e`처럼 환경 변수 대입으로 시작하는 항목
 - `if`, `eval` 같은 셸 문법 단어나 `sudo`, `env`, `xargs`처럼 다른 명령을 받아 돌리는 단어로 시작하는 항목
 - `node`, `pnpm`, `bash`, `git`, `docker`처럼 해석기나 패키지 매니저, 도구 이름 하나뿐인 항목
+- `pnpm exec`, `npm run`, `bash -c`처럼 다른 명령을 받는 자리에서 끝난 항목
 
 `make`, `cargo`, `terraform`처럼 혼자 쓰기도 하는 도구 이름은 버리지 않고 그 한 단어로 부를 때만 믿는다. `make`를 적어도 `make deploy`는 통과하지 않는다. 단어 목록은 `sources/entry.ts`에 있다.
 
@@ -624,6 +636,8 @@ pnpm에서 `deploy` 스크립트는 `pnpm run deploy`만 믿는다. `pnpm deploy
 ### 한계
 
 시작 커밋에서 읽는 건 명령 이름이다. 그 커밋에 있던 `package.json` 스크립트나 셸 스크립트, Makefile 레시피의 본문을 실행 중에 고치면 같은 이름의 명령은 그대로 믿고 바뀐 본문이 돈다.
+
+거절은 못 알아보는 표기가 있다. 변수나 `$'\x73hip'`처럼 셸이 풀어야 아는 단어, `pnpm exec pnpm ship`처럼 다른 명령을 거쳐 부르는 꼴은 거절한 명령과 못 맞출 수 있다. 셸이 풀어야 하는 명령은 단순하지 않아서 같은 문자열을 승인했을 때만 믿는다. 다른 명령을 거치는 꼴은 목록의 항목으로 시작하지 않으면 모르는 명령이다.
 
 ---
 
