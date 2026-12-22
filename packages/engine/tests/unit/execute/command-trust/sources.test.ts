@@ -228,6 +228,8 @@ describe('matchesEntry', () => {
     ...['{../outside,x}/evil.mjs', '{/abs/outside,x}/evil.mjs', '.{.,x}/a.mjs', '.[.]/a.mjs'],
     ...['+(..)/a.mjs', '?./a.mjs', 'src/**/*.test.ts', 'app/[id]/a.test.ts'],
     ...['..\\/a.mjs', 'src\\/..\\/..\\/a.mjs', '..\\a.mjs'],
+    // `..`이 없어야 괄호와 역슬래시를 막는지 볼 수 있다
+    ...['app/(auth)/a.test.ts', '+(a|b)/x.mjs', '.\\./a.mjs'],
   ];
 
   it('파일이나 필터만 받는 호출 목록은 여기 적은 것과 같다', () => {
@@ -242,6 +244,9 @@ describe('matchesEntry', () => {
       expect(matches(`${call} ${words}`, call), words).toBe(false);
     }
     for (const words of ['..::x', '..:1', 'a..b', './...', 'a:/tmp/a', 'a=/tmp/a', 'a=~/a']) {
+      expect(matches(`${call} ${words}`, call), words).toBe(false);
+    }
+    for (const words of ['a,/tmp/a', 'a,~/a']) {
       expect(matches(`${call} ${words}`, call), words).toBe(false);
     }
     for (const words of ['@args.txt', 'https://example.com/a', 'file:///tmp/a', 'file:/tmp/a']) {
