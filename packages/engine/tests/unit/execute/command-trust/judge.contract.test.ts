@@ -522,6 +522,8 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
       ['pnpm test e2e', 'pnpm e2e'],
       ['cd web && pnpm ship', 'pnpm -C web test'],
       ['rm -rf dist', 'rm -rf out'],
+      ['make deploy', 'make'],
+      ['bash scripts/x.sh "$ENV"', 'pnpm test'],
     ])('%j를 거절해 같이 막힌 %j는 그대로 승인하면 풀린다', (rejected, blocked) => {
       const base = pnpmRepo({ 'README.md': `\`\`\`sh\n${rejected}\n${blocked}\n\`\`\`\n` });
       expect(judge(blocked, base).verdict).toBe('trusted');
@@ -589,6 +591,12 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
       expect(judge('pnpm test', base).verdict).toBe('trusted');
       rejectCommand(repo.root, 'pnpm -C apps/web test > out.log', { home });
       expect(judge('pnpm test', base)).toMatchObject({ verdict: 'unknown', rejected: true });
+    });
+
+    it('긴 거절 기록이 있어도 다른 명령을 판정한다', () => {
+      const base = pnpmRepo();
+      rejectCommand(repo.root, `${'env '.repeat(150_000)}x`, { home });
+      expect(judge('pnpm test', base)).toMatchObject({ verdict: 'trusted', rejected: false });
     });
 
     it('대상을 알 수 없는 명령을 거절하면 그대로 승인한 명령만 믿는다', () => {
