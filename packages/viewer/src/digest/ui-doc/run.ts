@@ -3,6 +3,7 @@ import { errorMessage } from '#core/core/errors.js';
 import type { UiDiagnostic } from './compile.js';
 import { UI_LIMITS } from './components.js';
 import { programExpression, UI_RUNTIME_JS } from './runtime-js.js';
+import { sceneIssues } from './scene.js';
 import { uiTree, type UiTreeNode } from './tree-js.js';
 
 const MIB = 1024 * 1024;
@@ -11,7 +12,8 @@ const MEMORY_BYTES = 64 * MIB;
 const RUN_TIMEOUT_SEC = 3;
 const RUN_TIMEOUT_MS = RUN_TIMEOUT_SEC * 1_000;
 const MAX_EVENTS = 60;
-const BUTTON_CLICKS = 3;
+/** 단계를 넘기는 그림은 끝 단계까지 눌러 봐야 겹침이 드러난다 */
+const BUTTON_CLICKS = 8;
 
 interface RuntimeIssue {
   code: string;
@@ -110,6 +112,7 @@ export async function runUiDoc(code: string): Promise<UiRunResult> {
       const raw = evaluate(context, js, () => (deadline = Date.now() + RUN_TIMEOUT_MS));
       const got = readTree(raw);
       got.errors.forEach((x) => report({ ...x, line: x.line || line }, during, 'error'));
+      sceneIssues(got.nodes ?? []).forEach((x) => report(x, during, 'error'));
       lastRaw = raw;
       return got.nodes;
     } catch (e) {

@@ -30,22 +30,36 @@ export function uiDocGuide(): string {
 문서 하나가 소섹션 하나의 화면이다. 마크다운과 JSX, {@body ...}를 섞어 쓴다.
 
 \`\`\`mdx
-글자 수를 늘리면 비용이 **비례해서** 는다.
+{@body const [n, setN] = useState(6)}
+{@body const seats = src("p12", 4)}
 
-{@body const [n, setN] = useState(8)}
-{@body const unit = src("t2.r3.c1")}
-{@body const months = assume(12, "1년 쓴다고 본다")}
-
-<Box gap={2}>
-  <Slider label="하루 요청" min={1} max={64} value={n} onChange={setN} unit="건" />
-  <Stat label="1년 비용" value={n * unit * months} unit="달러" />
-</Box>
+<Scene label="요청이 자리보다 많으면 줄에 남는다" height={240}>
+  <Block x={400} y={60} w={200} h={120} tone="accent" />
+  <Label x={500} y={40}>처리하는 자리</Label>
+  <Label x={150} y={40}>기다리는 줄</Label>
+  {range(0, n - 1).map((i) => (
+    <Dot key={i} r={12} tone={i < seats ? "accent" : "danger"}
+      x={i < seats ? 440 + (i % 4) * 40 : 60 + ((i - seats) % 6) * 36}
+      y={i < seats ? 120 : 90 + Math.floor((i - seats) / 6) * 36} />
+  ))}
+</Scene>
+<Slider label="들어온 요청" min={1} max={16} value={n} onChange={setN} unit="개" />
+<Text>자리가 차면 <Value value={Math.max(0, n - seats)} unit="개" />는 줄에서 기다린다.</Text>
 \`\`\`
 
 ## 먼저 정할 것
+- 그림이 주인공이다. 문서의 첫 요소는 <Scene>이고 그 앞에 글을 두지 않는다. 글을 다 지워도 그림만으로 뜻이 통해야 한다
+- <Details> 밖에 둔 글은 다 합쳐 150자를 넘기지 않는다. 배경 설명과 용어 풀이는 맨 아래 <Details> 하나에 넣는다
+- 원문에 나온 것(사람, 에이전트, 코드, 줄)을 점과 상자로 그리고 무엇이 어디로 가고 어디에 쌓이는지를 자리로 보여 준다. 숫자판이나 차트로 대신하지 않는다
+- 조작하면 그림이 바뀌어야 한다. 같은 key를 단 도형은 새 자리로 미끄러지듯 움직인다. 순서가 있는 이야기는 <Button>으로 한 단계씩 넘긴다
 - 독자가 이 소섹션에서 무엇을 헷갈릴지 한 문장으로 정하고 그걸 만져 보며 알게 하는 화면을 쓴다. 조작해도 배울 게 없으면 슬라이더를 넣지 않는다
 - 컨트롤은 셋까지, 화면 하나에서 답할 질문은 하나로 둔다. 본문 글머리표를 다시 옮기지 않는다
 - 바뀐 값이 뜻하는 바를 {식}이 든 문장으로 같이 보여 준다
+
+## 그림
+- 좌표는 도형의 prop 안에 바로 적는다. 거기 적은 숫자는 원문과 대조하지 않는다. {@body}에 따로 빼 둔 좌표는 원문에 없는 숫자로 걸린다
+- 글자 폭은 한글 한 자에 15쯤이다. 글자끼리 겹치거나 상자를 벗어나면 오류다. 조작한 뒤의 모습도 검사한다
+- 개수가 바뀌는 점은 가장 많을 때도 그림 안에 들어오게 줄을 나눠 놓는다
 
 ## 숫자
 - 원문 숫자는 src()로만 가져온다. 표 칸은 src("t2.r3.c1")(r0이 머리줄), 문단은 src("p12", 0.35)처럼 숫자를 같이 적는다. 문단 번호는 transcript.json의 i, 표 id는 source.json에 있다

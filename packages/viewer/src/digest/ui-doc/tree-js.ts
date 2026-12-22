@@ -1,4 +1,5 @@
 import { ALL_COMPONENTS, PROVENANCE_LABEL, UI_LIMITS } from './components.js';
+import { SCENE_HEIGHT, SCENE_WIDTH } from './scene.js';
 
 /** 검증기가 볼 최소 명세. 도움말은 빼고 싣는다 */
 const SPEC = Object.fromEntries(
@@ -193,6 +194,39 @@ function uiRender(nodes, slots) {
     }).join('; ');
     return el('svg', 'svg', { class: 'ud-svg', viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': said }, out);
   }
+  /** 그림 안 글자. SVG에서는 span을 못 써서 tspan으로 넣는다 */
+  function sceneText(k, v, from) {
+    var s = typeof v === 'number' ? uiNumber(v, undefined, from) : String(v === undefined ? '' : v);
+    return el(k, 'tspan', from && hasDigit(s) ? { class: 'ud-v ud-v-' + from } : {}, [s]);
+  }
+  function shape(n) {
+    var p = n.p, tone = 'ud-shape ud-tone-' + (p.tone || 'neutral') + (p.faded ? ' ud-faded' : '');
+    var put = function (kind, kids) {
+      return el(n.k, 'g', { class: tone + ' ud-' + kind, transform: 'translate(' + (p.x || 0) + ' ' + (p.y || 0) + ')' }, kids);
+    };
+    if (n.c === 'Dot') return put('dot-shape', [el('c', 'circle', { r: p.r === undefined ? 8 : Math.max(0, p.r) })]);
+    if (n.c === 'Block') {
+      var w = Math.max(0, p.w || 0), h = Math.max(0, p.h || 0), two = p.label !== undefined && p.note !== undefined ? 9 : 0;
+      var line = function (name, y, cls) {
+        return p[name] === undefined ? null : el(name, 'text', { class: cls, x: w / 2, y: y, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, [sceneText('s', p[name], n.o[name])]);
+      };
+      return put('block', [el('r', 'rect', { width: w, height: h, rx: 8 }), line('label', h / 2 - two, 'ud-st-body'), line('note', h / 2 + two, 'ud-st-small')]);
+    }
+    if (n.c === 'Line') {
+      var x1 = p.x1 || 0, y1 = p.y1 || 0, x2 = p.x2 || 0, y2 = p.y2 || 0, a = Math.atan2(y2 - y1, x2 - x1);
+      var wing = function (t) { return (Math.round((x2 - 10 * Math.cos(a + t)) * 10) / 10) + ',' + (Math.round((y2 - 10 * Math.sin(a + t)) * 10) / 10); };
+      return el(n.k, 'g', { class: tone + ' ud-edge' + (p.dashed ? ' ud-dashed' : '') }, [
+        el('l', 'line', { x1: x1, y1: y1, x2: x2, y2: y2 }),
+        p.arrow ? el('a', 'polygon', { points: x2 + ',' + y2 + ' ' + wing(0.45) + ' ' + wing(-0.45) }) : null]);
+    }
+    if (n.c === 'Label') {
+      return put('word', [el('t', 'text', { class: 'ud-st-' + (p.size || 'body'), 'text-anchor': p.anchor || 'middle', 'dominant-baseline': 'central' }, n.ch.map(function (c) {
+        if (uiHas(c, 't')) return sceneText(c.k, c.t, c.o);
+        return c.c === 'Value' ? sceneText(c.k, withUnit(uiNumber(c.p.value, c.p.digits, c.o.value), c.p.unit), c.o.value) : null;
+      }))]);
+    }
+    return null;
+  }
   function one(n) {
     if (uiHas(n, 't')) return mark(n.k, typeof n.t === 'number' ? uiNumber(n.t, undefined, n.o) : n.t, n.o) || '';
     var p = n.p, k = n.k, fromRows;
@@ -207,6 +241,7 @@ function uiRender(nodes, slots) {
       case '$Error': return el(k, 'span', { class: 'ud-error', role: 'note' }, ['이 부분은 그리지 못했어요', p.message ? ' (' + p.message + ')' : '']);
       case 'Box': return el(k, 'div', { class: cls('ud-box', [p.direction || 'column', 'gap' + (p.gap === undefined ? 2 : p.gap), p.align && 'a-' + p.align, p.frame && 'frame']) }, kids(n));
       case 'Grid': return el(k, 'div', { class: cls('ud-grid-box', ['c' + (p.columns || 2), 'gap' + (p.gap === undefined ? 2 : p.gap)]) }, kids(n));
+      case 'Scene': return el(k, 'div', { class: 'ud-scene ud-scroll' }, [el('svg', 'svg', { class: 'ud-svg', viewBox: '0 0 ${SCENE_WIDTH} ' + (p.height || ${SCENE_HEIGHT}), role: 'img', 'aria-label': p.label || '' }, n.ch.map(shape))]);
       case 'Text': return el(k, 'div', { class: cls('ud-text', [p.tone, p.size]) }, kids(n));
       case 'Callout': return el(k, 'div', { class: cls('ud-callout', [p.tone || 'neutral']) }, [p.title ? el('title', 'b', {}, [textProp(n, 'title')]) : null, el('body', 'div', {}, kids(n))]);
       case 'Details': return el(k, 'details', { 'data-scope': 'disclosure', 'data-part': 'root', 'data-variant': 'quiet' }, [el('s', 'summary', { 'data-scope': 'disclosure', 'data-part': 'trigger' }, [textProp(n, 'summary')]), el('body', 'div', { class: 'ud-box ud-box-column ud-box-gap2' }, kids(n))], { once: p.open ? { open: '' } : {} });

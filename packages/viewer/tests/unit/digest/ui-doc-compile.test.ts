@@ -183,6 +183,58 @@ ${body}
   });
 });
 
+describe('Scene', () => {
+  const scene = (inside: string) => `<Scene label="그림">\n${inside}\n</Scene>`;
+  const found = async (doc: string) =>
+    (await buildUiDoc(doc, values)).diagnostics.filter((d) => d.severity === 'error');
+
+  it('좌표에 적은 숫자는 출처를 묻지 않고 그림으로 그린다', async () => {
+    const doc = scene(
+      '<Dot x={40} y={40} tone="success" />\n<Block x={100} y={20} w={120} h={60} label="큐" />\n<Line x1={50} y1={40} x2={98} y2={40} arrow />\n<Label x={400} y={40}>설명</Label>',
+    );
+    expect(await found(doc)).toEqual([]);
+    const out = await html(doc);
+    expect(out).toContain('translate(40 40)');
+    expect(out).toContain('<polygon');
+    expect(out).toContain('설명');
+  });
+
+  it.each([
+    ['그림 밖으로 나간 점', scene('<Dot x={638} y={40} />'), 'scene_bounds', 2],
+    [
+      '겹친 글자',
+      scene('<Label x={100} y={40}>앞 글자</Label>\n<Label x={110} y={44}>뒤 글자</Label>'),
+      'scene_overlap',
+      3,
+    ],
+    [
+      '상자보다 긴 글',
+      scene('<Block x={10} y={10} w={40} h={40} label="상자보다 긴 이름" />'),
+      'scene_overlap',
+      2,
+    ],
+    [
+      '상자 테두리에 걸친 글자',
+      scene('<Block x={100} y={10} w={80} h={60} />\n<Label x={100} y={40}>걸친 글자</Label>'),
+      'scene_overlap',
+      3,
+    ],
+    ['Scene 밖의 점', '<Box>\n<Dot x={10} y={10} />\n</Box>', 'scene_misuse', 2],
+    ['Scene 안의 다른 컴포넌트', scene('<Text>글</Text>'), 'scene_misuse', 2],
+  ])('%s은 줄 번호가 있는 오류로 돌려준다', async (_, doc, code, line) => {
+    expect(await found(doc)).toEqual([expect.objectContaining({ code, line })]);
+  });
+
+  it('누른 뒤에야 겹치는 글자도 찾는다', async () => {
+    const doc = `{@body const [on, setOn] = useState(false)}
+
+${scene('<Label x={100} y={40}>앞 글자</Label>\n<Label x={on ? 110 : 400} y={40}>뒤 글자</Label>')}
+
+<Button onClick={() => setOn(true)}>옮기기</Button>`;
+    expect((await found(doc)).map((d) => d.code)).toEqual(['scene_overlap']);
+  });
+});
+
 describe('uiCheckTree', () => {
   const tree = (nodes: unknown[]) => JSON.stringify({ tree: nodes, errors: [] });
   const draw = (nodes: unknown[]) =>

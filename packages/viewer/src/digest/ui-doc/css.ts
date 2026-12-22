@@ -56,6 +56,15 @@ export const UI_DOC_CSS = `
 .ud-grid{stroke:var(--line);stroke-width:1}.ud-hl{fill:var(--hl)}
 .ud-tick,.ud-barv{fill:var(--muted);font-size:var(--gestalt-type-caption-size)}.ud-barv{fill:var(--fg)}
 .ud-line{fill:none;stroke:var(--ud-s);stroke-width:2.5}.ud-dot,.ud-bar{fill:var(--ud-s)}
+.ud-shape{--ud-t:var(--muted);transition:transform var(--gestalt-duration-base) var(--gestalt-ease-base),opacity var(--gestalt-duration-base) var(--gestalt-ease-base)}
+.ud-tone-accent{--ud-t:var(--accent-fill)}.ud-tone-info{--ud-t:var(--gestalt-color-info-text)}.ud-tone-success{--ud-t:var(--gestalt-color-success-text)}.ud-tone-warning{--ud-t:var(--gestalt-color-warning-text)}.ud-tone-danger{--ud-t:var(--gestalt-color-danger-text)}
+.ud-faded{opacity:.3}
+.ud-dot-shape circle,.ud-edge polygon{fill:var(--ud-t)}
+.ud-block rect{fill:var(--chip-soft);stroke:var(--ud-t);stroke-width:1.5}
+.ud-edge line{stroke:var(--ud-t);stroke-width:2}.ud-dashed line{stroke-dasharray:6 5}
+.ud-scene text{fill:var(--fg)}.ud-word:not(.ud-tone-neutral) text{fill:var(--ud-t)}
+.ud-scene .ud-svg{font-size:var(--gestalt-type-body-size)}.ud-st-small{font-size:.92em}.ud-st-large{font-size:var(--gestalt-type-title-size);font-weight:var(--gestalt-weight-bold)}
+@media (prefers-reduced-motion:reduce){.ud-shape{transition:none}}
 .ud-error{display:inline-block;color:var(--gestalt-color-danger-text);border:1px dashed currentColor;padding:2px 8px;font-size:.88em}
 .ud-note{color:var(--muted);font-size:.88em;margin-top:8px}
 .ud-facts{font-size:.88em;margin-top:8px}
@@ -63,5 +72,6 @@ export const UI_DOC_CSS = `
 .ud-pair{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gestalt-gap-stack);align-items:start}
 .ud-pair .ud,.ud-pair .widget{margin-top:0}
 @media (min-width:1680px){.ud-pair{grid-template-columns:repeat(2,minmax(0,1fr));width:min(1100px,calc(100% + (100vw - 1360px)/2 + 30px))}}
-@container (max-width:560px){.ud-grid-box{grid-template-columns:minmax(0,1fr)}.ud-chart .ud-svg{min-width:480px}}
+@container (max-width:460px){.ud-grid-box{grid-template-columns:minmax(0,1fr)}}
+@container (max-width:560px){.ud-chart .ud-svg,.ud-scene .ud-svg{min-width:480px}}
 `;

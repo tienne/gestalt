@@ -32,7 +32,77 @@ export interface ComponentSpec {
 
 const TONES = ['neutral', 'info', 'success', 'warning', 'danger'] as const;
 
+const at = (help?: string): PropSpec => ({ type: 'number', required: true, layout: true, help });
+const SHAPE_TONES = ['accent', ...TONES] as const;
+
 export const UI_COMPONENTS: Record<string, ComponentSpec> = {
+  Scene: {
+    children: 'any',
+    help: '직접 그리는 그림. 폭은 640이고 왼쪽 위가 (0, 0)이다. 바로 안에 Dot, Block, Line, Label만 넣는다',
+    props: {
+      label: {
+        type: 'text',
+        required: true,
+        help: '그림이 보여 주는 것 한 문장. 화면을 읽어 주는 도구가 읽는다',
+      },
+      height: { type: 'enum', values: [160, 240, 320, 400, 480], layout: true, help: '기본 320' },
+    },
+  },
+  Dot: {
+    children: 'none',
+    help: '점. 사람, 요청, 작업처럼 셀 수 있는 것 하나',
+    props: {
+      x: at('가운데'),
+      y: at('가운데'),
+      r: { type: 'number', layout: true, help: '반지름. 기본 8' },
+      tone: { type: 'enum', values: SHAPE_TONES },
+      faded: { type: 'boolean', help: '흐리게. 떨어져 나간 것' },
+    },
+  },
+  Block: {
+    children: 'none',
+    help: '상자. 장소, 단계, 통',
+    props: {
+      x: at('왼쪽'),
+      y: at('위'),
+      w: at(),
+      h: at(),
+      label: { type: 'text', help: '상자 가운데 글' },
+      note: { type: 'text', help: 'label 아래 작은 글' },
+      tone: { type: 'enum', values: SHAPE_TONES },
+      faded: { type: 'boolean' },
+    },
+  },
+  Line: {
+    children: 'none',
+    help: '선이나 화살표',
+    props: {
+      x1: at(),
+      y1: at(),
+      x2: at(),
+      y2: at(),
+      arrow: { type: 'boolean' },
+      dashed: { type: 'boolean' },
+      tone: { type: 'enum', values: SHAPE_TONES },
+      faded: { type: 'boolean' },
+    },
+  },
+  Label: {
+    children: 'any',
+    help: '그림 안 글자. 글과 {식}, <Value>만 넣는다',
+    props: {
+      x: at(),
+      y: at('글자 가운데 높이'),
+      anchor: {
+        type: 'enum',
+        values: ['start', 'middle', 'end'],
+        help: 'x에 맞출 자리. 기본 middle',
+      },
+      size: { type: 'enum', values: ['small', 'body', 'large'] },
+      tone: { type: 'enum', values: SHAPE_TONES },
+      faded: { type: 'boolean' },
+    },
+  },
   Box: {
     children: 'any',
     help: '자식을 세로나 가로로 놓는 상자',
