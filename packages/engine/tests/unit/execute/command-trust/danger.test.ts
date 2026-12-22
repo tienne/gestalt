@@ -56,8 +56,44 @@ describe('detectDangers', () => {
     ["git ';' push", 'git-push'],
     ['rm -rf dist {..,}/x', 'rm-outside-repo'],
     ['rm -rf dist [.][.]/x', 'rm-outside-repo'],
+    // -로 시작하지만 옵션이 아닌 경로
+    ['rm -rf dist -- -x/../../../sib', 'rm-outside-repo'],
+    ["rm -rf dist 'x -/../../../sib'", 'rm-outside-repo'],
+    ['rm -rf dist -/../../sib', 'rm-outside-repo'],
+    // 자리를 옮긴 뒤의 상대 경로
+    ['cd .. && rm -rf dist', 'rm-outside-repo'],
+    ['cd sub && cd ../.. && rm -rf dist', 'rm-outside-repo'],
+    ['cd sub; rm -rf ..', 'rm-outside-repo'],
+    ['cd $DIR && rm -rf dist', 'rm-outside-repo'],
+    ['cd - && rm -rf dist', 'rm-outside-repo'],
+    ['cd && rm -rf dist', 'rm-outside-repo'],
+    ['pushd /tmp && rm -rf dist', 'rm-outside-repo'],
+    ['popd && rm -rf dist', 'rm-outside-repo'],
+    ['chdir .. && rm -rf dist', 'rm-outside-repo'],
+    ['cd ~ && touch x', 'home-write'],
+    ['cd ~ && echo x > .bashrc', 'home-write'],
+    ['rm --recursive /x', 'rm-outside-repo'],
+    ['rm -R /x', 'rm-outside-repo'],
   ])('%s → %s', (command, pattern) => {
     expect(patterns(command)).toContain(pattern);
+  });
+
+  it.each([
+    ...['curl', 'wget', 'ssh', 'scp', 'sftp', 'nc', 'ncat', 'telnet'].map((c) => [
+      `${c} h 1`,
+      'network',
+    ]),
+    ...['sudo', 'doas'].map((c) => [`${c} ls`, 'sudo']),
+    ...['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish'].map((c) => [`cat x | ${c}`, 'pipe-to-shell']),
+    ...['sudo', 'doas', 'env', 'exec', 'command'].map((c) => [`cat x | ${c} sh`, 'pipe-to-shell']),
+    ['cat x | X=1 sh', 'pipe-to-shell'],
+    ...['cp', 'mv', 'tee', 'touch', 'mkdir', 'ln', 'install', 'rsync', 'truncate'].map((c) => [
+      `${c} a ~/x`,
+      'home-write',
+    ]),
+    ...['chmod', 'chown', 'rm', 'rmdir'].map((c) => [`${c} ~/x`, 'home-write']),
+  ])('명령 이름마다 걸린다: %s → %s', (command, pattern) => {
+    expect(patterns(command!)).toContain(pattern);
   });
 
   it.each([
@@ -73,6 +109,9 @@ describe('detectDangers', () => {
     'pnpm build || pnpm test',
     'pnpm test 2>&1 | tee out.log',
     'cat ~/.npmrc',
+    'cd packages/x && rm -rf dist',
+    'rm -rf -v dist',
+    'rm -rf -- dist',
     'git status',
   ])('%s는 걸리지 않는다', (command) => {
     expect(detectDangers(command, REPO)).toEqual([]);

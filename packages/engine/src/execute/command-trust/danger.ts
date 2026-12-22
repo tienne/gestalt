@@ -1,6 +1,7 @@
 import { homedir } from 'node:os';
-import { basename, resolve } from 'node:path';
+import { basename, isAbsolute, resolve } from 'node:path';
 import { isInside } from '../../agent-sync/paths.js';
+import { splitCommand } from './shell-split.js';
 
 /**
  * 출처와 상관없이 사람 승인으로 돌리는 위험 패턴.
@@ -74,13 +75,42 @@ function isUnderHome(path: string): boolean {
   return isInside(homedir().toLowerCase(), path.toLowerCase());
 }
 
-function isHomePath(word: string, repoRoot: string): boolean {
+/** 명령이 돌 수 있는 자리들. null은 어디인지 모른다는 뜻이다 */
+type WorkingDirs = ReadonlyArray<string | null>;
+
+/** cd를 이보다 많이 이어 붙이면 자리를 하나씩 따지지 않고 모른다고 본다 */
+const MAX_WORKING_DIRS = 16;
+
+const CD_COMMANDS = new Set(['cd', 'pushd', 'popd', 'chdir']);
+
+/**
+ * 조각 하나가 돌고 난 뒤 서 있을 수 있는 자리들. cd가 실패하거나 서브셸 안에서 돌면 자리가 안 바뀌니
+ * 옮기기 전 자리도 남겨 둔다
+ */
+function dirsAfter(words: readonly string[], dirs: WorkingDirs): WorkingDirs {
+  const at = words.findIndex((w) => CD_COMMANDS.has(commandName(w)));
+  if (at === -1) return dirs;
+  const target = words.slice(at + 1).find((w) => w === '-' || !w.startsWith('-'));
+  const known =
+    commandName(words[at]!) !== 'popd' &&
+    target !== undefined &&
+    target !== '-' &&
+    !EXPANDS_TO_UNKNOWN_PATH.test(target);
+  const moved = known ? dirs.map((d) => (d === null ? null : resolve(d, target))) : [null];
+  const all = [...new Set([...dirs, ...moved])];
+  return all.length > MAX_WORKING_DIRS ? [...new Set([...dirs, null])] : all;
+}
+
+function isHomePath(word: string, repoRoot: string, dirs: WorkingDirs): boolean {
   // `--target=~/x`, `of=~/x`, `-t/home/me`처럼 경로가 옵션에 붙어 오기도 한다
   const candidates = [word, word.slice(word.indexOf('=') + 1), word.replace(/^-[A-Za-z]/, '')];
   return candidates.some((candidate) => {
     if (/^~/.test(candidate) || /^\$\{?HOME\b/.test(candidate)) return true;
-    const target = resolve(repoRoot, candidate);
-    return isUnderHome(target) && !isInside(resolve(repoRoot), target);
+    return dirs.some((dir) => {
+      if (dir === null && !isAbsolute(candidate)) return !/^(?:-|$)/.test(candidate);
+      const target = resolve(dir ?? repoRoot, candidate);
+      return isUnderHome(target) && !isInside(resolve(repoRoot), target);
+    });
   });
 }
 
@@ -88,53 +118,74 @@ function isHomePath(word: string, repoRoot: string): boolean {
 const EXPANDS_TO_UNKNOWN_PATH = /[$*?[\]{}]|^~/;
 
 /** rm 대상이 레포 밖이거나 레포 루트 자체인가. 펼쳐 봐야 아는 경로는 밖으로 본다 */
-function isOutsideRepo(arg: string, repoRoot: string): boolean {
+function isOutsideRepo(arg: string, repoRoot: string, dirs: WorkingDirs): boolean {
   if (EXPANDS_TO_UNKNOWN_PATH.test(arg)) return true;
   const root = resolve(repoRoot);
-  const target = resolve(root, arg);
-  return target === root || !isInside(root, target);
+  return dirs.some((dir) => {
+    if (dir === null && !isAbsolute(arg)) return true;
+    const target = resolve(dir ?? root, arg);
+    return target === root || !isInside(root, target);
+  });
 }
 
 function isRecursiveFlag(word: string): boolean {
   return word === '--recursive' || /^-[a-zA-Z]*[rR]/.test(word);
 }
 
-function checkRm(words: string[], repoRoot: string, out: DangerMatch[]): void {
+function checkRm(
+  words: readonly string[],
+  repoRoot: string,
+  dirs: WorkingDirs,
+  out: DangerMatch[],
+): void {
   const at = words.findIndex((w) => commandName(w) === 'rm');
   if (at === -1) return;
   const rest = words.slice(at + 1);
   if (!rest.some(isRecursiveFlag)) return;
-  for (const arg of rest) {
-    if (arg.startsWith('-')) continue;
-    if (isOutsideRepo(arg, repoRoot)) out.push({ pattern: 'rm-outside-repo', detail: arg });
+  const endOfOptions = rest.indexOf('--');
+  for (const [i, arg] of rest.entries()) {
+    const isOption = arg.startsWith('-') && (endOfOptions === -1 || i <= endOfOptions);
+    // `rm -rf dist 'x -/../../y'`는 따옴표를 걷고 나누면 경로 조각이 -로 시작한다
+    if (isOption && !/\/|\.\./.test(arg)) continue;
+    if (isOutsideRepo(arg, repoRoot, dirs)) out.push({ pattern: 'rm-outside-repo', detail: arg });
   }
 }
 
-function checkGitPush(words: string[], out: DangerMatch[]): void {
+function checkGitPush(words: readonly string[], out: DangerMatch[]): void {
   const at = words.findIndex((w) => commandName(w) === 'git');
   if (at !== -1 && words.slice(at + 1).includes('push')) {
     out.push({ pattern: 'git-push', detail: 'git push' });
   }
 }
 
-function checkHomeWriteArgs(words: string[], repoRoot: string, out: DangerMatch[]): void {
+function checkHomeWriteArgs(
+  words: readonly string[],
+  repoRoot: string,
+  dirs: WorkingDirs,
+  out: DangerMatch[],
+): void {
   const at = words.findIndex((w) => {
     const name = commandName(w);
     return WRITE_COMMANDS.has(name) || (name === 'sed' && words.some((x) => x.startsWith('-i')));
   });
   if (at === -1) return;
   for (const arg of words.slice(at + 1)) {
-    if (isHomePath(arg, repoRoot)) out.push({ pattern: 'home-write', detail: arg });
+    if (isHomePath(arg, repoRoot, dirs)) out.push({ pattern: 'home-write', detail: arg });
   }
 }
 
 /** 파일로 보내는 리다이렉트의 대상이 홈 아래인가. `2>&1`처럼 번호로 잇는 건 파일이 아니다 */
-function checkHomeRedirect(command: string, repoRoot: string, out: DangerMatch[]): void {
+function checkHomeRedirect(
+  command: string,
+  repoRoot: string,
+  dirs: WorkingDirs,
+  out: DangerMatch[],
+): void {
   const re = />>?[&|]?\s*((?:"[^"]*"|'[^']*'|[^\s;&|()<>"'])+)/g;
   for (const m of command.matchAll(re)) {
     const target = clean(m[1]!);
     if (/^(?:\d+-?|-)$/.test(target)) continue;
-    if (isHomePath(target, repoRoot)) out.push({ pattern: 'home-write', detail: target });
+    if (isHomePath(target, repoRoot, dirs)) out.push({ pattern: 'home-write', detail: target });
   }
 }
 
@@ -186,20 +237,30 @@ function viewsOf(command: string): string[] {
  */
 export function detectDangers(command: string, repoRoot: string): DangerMatch[] {
   const found: DangerMatch[] = [];
-  for (const view of viewsOf(command)) {
-    for (const words of pieces(view)) {
+  /** 조각들을 앞에서부터 보고 마지막에 서 있을 수 있는 자리들을 돌려준다 */
+  const checkPieces = (list: ReadonlyArray<readonly string[]>): WorkingDirs => {
+    let dirs: WorkingDirs = [resolve(repoRoot)];
+    for (const words of list) {
       for (const w of words) {
         const name = commandName(w);
         if (NETWORK_COMMANDS.has(name)) found.push({ pattern: 'network', detail: name });
         if (PRIVILEGE_COMMANDS.has(name)) found.push({ pattern: 'sudo', detail: name });
       }
-      checkRm(words, repoRoot, found);
+      checkRm(words, repoRoot, dirs, found);
       checkGitPush(words, found);
-      checkHomeWriteArgs(words, repoRoot, found);
+      checkHomeWriteArgs(words, repoRoot, dirs, found);
+      dirs = dirsAfter(words, dirs);
     }
+    return dirs;
+  };
+
+  for (const view of viewsOf(command)) {
+    const dirs = checkPieces(pieces(view));
     checkPipeToShell(view, found);
-    checkHomeRedirect(view, repoRoot, found);
+    checkHomeRedirect(view, repoRoot, dirs, found);
   }
+  // 위에서는 따옴표 안의 공백도 단어 경계로 본다. 조각으로 나눌 수 있으면 셸이 넘길 단어 그대로도 본다
+  checkPieces(splitCommand(command).fragments.map((f) => f.tokens));
 
   const seen = new Set<string>();
   return found.filter((d) => {
