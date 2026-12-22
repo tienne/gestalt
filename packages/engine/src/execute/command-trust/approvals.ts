@@ -1,11 +1,11 @@
-import { readFileSync, realpathSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { errorMessage, GestaltError } from '#core/core/errors.js';
 import { withFileLock } from '#core/core/file-lock.js';
 import { gestaltHome } from '#core/core/home.js';
 import { writeJsonAtomic } from '#core/core/json-file.js';
-import { GIT_READ_CONFIG, tryGit } from '#core/utils/git.js';
+import { GIT_READ_CONFIG, spawnGit } from '#core/utils/git.js';
 import { detectDangers, type DangerPatternName } from './danger.js';
 import { isSameCommand, rejectionCovers } from './rejections.js';
 import { splitCommand, trimCommand } from './shell-split.js';
@@ -77,16 +77,28 @@ export function commandRecordsPath(opts: CommandStoreOptions = {}): string {
   return join(opts.home ?? gestaltHome(), STORE_DIR, RECORDS_FILE);
 }
 
+/** 레포의 git 공용 디렉토리. git 레포가 아니면 null이고 확인하지 못했으면 던진다 */
+function gitCommonDir(repoRoot: string): string | null {
+  if (!existsSync(repoRoot)) return null;
+  const r = spawnGit(repoRoot, ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
+    config: GIT_READ_CONFIG,
+    // 아래에서 에러 문구를 본다. git은 언어 설정에 따라 문구를 번역한다
+    env: { ...process.env, LC_ALL: 'C', LANGUAGE: 'C' },
+  });
+  if (r.status === 0) return r.stdout.trim();
+  if (/not a git repository/i.test(r.stderr)) return null;
+  const reason = r.stderr.trim() || (r.error ? errorMessage(r.error) : `git rev-parse ${r.status}`);
+  throw new Error(`승인 기록을 묶을 레포를 확인하지 못했어요: ${reason}`);
+}
+
 /**
  * 승인 기록을 묶는 레포 열쇠. 같은 레포의 워크트리끼리 같은 값이 나오게 git 공용 디렉토리를 쓴다.
  * 컨덕터 워커는 워크트리마다 루트가 달라서 루트로 묶으면 한 워크트리의 승인이 다른 워크트리에 안 통한다.
- * git 레포가 아니면 루트의 실제 경로를 쓴다.
+ * git 레포가 아니면 루트의 실제 경로를 쓴다. git이 다른 이유로 실패하면 던진다. 그때 루트 경로로 넘어가면
+ * 열쇠가 바뀌어 거절한 기록이 안 보인다.
  */
 export function commandRepoKey(repoRoot: string): string {
-  const common = tryGit(repoRoot, ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
-    config: GIT_READ_CONFIG,
-  });
-  const raw = common?.trim() || repoRoot;
+  const raw = gitCommonDir(repoRoot) ?? repoRoot;
   try {
     return realpathSync(raw);
   } catch {
@@ -107,12 +119,22 @@ function unreadable(reason: string): GestaltError {
   );
 }
 
+/** 대상 없는 심링크도 읽으면 ENOENT라 파일이 없는 것과 구분한다 */
+function isDanglingLink(path: string): boolean {
+  const isLink = lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+  return isLink && !existsSync(path);
+}
+
 function loadText(path: string): string | null {
   try {
     return readFileSync(path, 'utf-8');
   } catch (e) {
     const { code } = e as NodeJS.ErrnoException;
-    if (code === 'ENOENT') return null;
+    if (code === 'ENOENT') {
+      const dir = dirname(path);
+      if (![dirname(dir), dir, path].some(isDanglingLink)) return null;
+      throw unreadable('심링크가 가리키는 자리가 없어요');
+    }
     throw unreadable(code ?? errorMessage(e));
   }
 }
@@ -157,8 +179,11 @@ function update(
   change: (repo: RepoCommandRecords) => void,
 ): void {
   const path = commandRecordsPath(opts);
-  const lock = join(opts.home ?? gestaltHome(), STORE_DIR, LOCK_DIR);
+  const dir = dirname(path);
+  const lock = join(dir, LOCK_DIR);
   const key = commandRepoKey(repoRoot);
+  // 잠금이 폴더를 먼저 만들면 권한이 umask대로 정해져 다른 사용자도 읽는다
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   withFileLock(lock, () => {
     // 깨진 파일을 새 파일로 덮으면 거절한 기록이 조용히 풀린다. 못 읽으면 쓰지 않고 던진다
     const file = loadFile(path);

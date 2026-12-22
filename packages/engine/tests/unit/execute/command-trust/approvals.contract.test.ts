@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -76,6 +84,35 @@ describe('명령 승인 기록', { timeout: 30_000 }, () => {
     ]);
   });
 
+  it('구분자가 다른 명령을 승인해도 거절을 안 지운다', () => {
+    rejectCommand(repo.root, 'pnpm a && pnpm b', { home });
+    approveCommand(repo.root, 'pnpm a || pnpm b', { home });
+    expect(readCommandRecords(repo.root, { home }).rejected.map((r) => r.command)).toEqual([
+      'pnpm a && pnpm b',
+    ]);
+  });
+
+  it('기록 폴더와 파일은 다른 사용자가 못 읽는다', () => {
+    const path = commandRecordsPath({ home });
+    approveCommand(repo.root, './x.sh', { home });
+    expect(statSync(dirname(path)).mode & 0o777).toBe(0o700);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+  });
+
+  it('git이 레포를 확인하지 못하면 다른 열쇠로 넘어가지 않고 던진다', () => {
+    rejectCommand(repo.root, './x.sh', { home });
+    writeFileSync(join(repo.root, '.git', 'config'), '[core\n');
+    expect(() => commandRepoKey(repo.root)).toThrow('레포를 확인하지 못했어요');
+    const records = readCommandRecords(repo.root, { home });
+    expect(records.error).toContain('레포를 확인하지 못했어요');
+  });
+
+  it('git 레포가 아니면 루트의 실제 경로로 묶는다', () => {
+    rmSync(join(repo.root, '.git'), { recursive: true });
+    rejectCommand(repo.root, './x.sh', { home });
+    expect(readCommandRecords(repo.root, { home }).rejected).toHaveLength(1);
+  });
+
   describe('기록 파일을 못 읽을 때', () => {
     const writeRecords = (text: string): string => {
       const path = commandRecordsPath({ home });
@@ -127,6 +164,19 @@ describe('명령 승인 기록', { timeout: 30_000 }, () => {
       expect(readCommandRecords(repo.root, { home }).error).toContain('EISDIR');
     });
 
+    it('기록 파일이 없는 자리를 가리키는 심링크면 기록 없음으로 안 본다', () => {
+      const path = commandRecordsPath({ home });
+      mkdirSync(dirname(path), { recursive: true });
+      symlinkSync(join(home, 'gone.json'), path);
+      expect(readCommandRecords(repo.root, { home }).error).toContain('심링크');
+      expect(() => approveCommand(repo.root, './x.sh', { home })).toThrow('심링크');
+    });
+
+    it('기록 폴더가 없는 자리를 가리키는 심링크여도 같다', () => {
+      symlinkSync(join(home, 'gone'), dirname(commandRecordsPath({ home })));
+      expect(readCommandRecords(repo.root, { home }).error).toContain('심링크');
+    });
+
     it('파일이 없는 건 오류가 아니다', () => {
       expect(readCommandRecords(repo.root, { home }).error).toBeUndefined();
     });
@@ -156,11 +206,17 @@ describe('명령 승인 기록', { timeout: 30_000 }, () => {
     }
   });
 
-  it('다른 레포의 기록은 안 보인다', () => {
+  it('다른 레포의 기록은 안 보이고 이 레포에서 결정해도 그대로 남는다', () => {
     const other = createRepo();
     try {
       approveCommand(other.root, './other.sh', { home });
-      expect(readCommandRecords(repo.root, { home }).approved).toEqual([]);
+      rejectCommand(other.root, './o.sh', { home });
+      expect(readCommandRecords(repo.root, { home })).toMatchObject({ approved: [], rejected: [] });
+
+      approveCommand(repo.root, './x.sh', { home });
+      const kept = readCommandRecords(other.root, { home });
+      expect(kept.approved.map((a) => a.command)).toEqual(['./other.sh']);
+      expect(kept.rejected.map((r) => r.command)).toEqual(['./o.sh']);
     } finally {
       other.cleanup();
     }
