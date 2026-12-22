@@ -107,7 +107,7 @@ ges_execute({
 ges_execute({ action: "evaluate", sessionId: "<id>" })
 ```
 
-제약만 바꾼 패치처럼 다시 돌릴 태스크가 없으면 `impactedTaskIds`가 빈 배열로 오고 `nextAction`이 `evaluate`예요. 이때는 Step 3을 건너뛰고 바로 다시 평가하세요. 성공 기준을 넘겼거나 이미 종료된 세션은 이런 패치를 넣어도 `nextAction`이 없고 `evaluate`도 거절해요.
+제약만 바꾼 패치나 AC 목록을 그대로 실은 패치처럼 다시 돌릴 태스크가 없으면 `impactedTaskIds`가 빈 배열로 오고 `nextAction`이 `evaluate`예요. 이때는 Step 3을 건너뛰고 바로 다시 평가하세요. 성공 기준을 넘겼거나 이미 종료된 세션은 이런 패치를 넣어도 `nextAction`이 없고 `evaluate`도 거절해요.
 
 최대 **3회** 반복할 수 있어요. 초과하면 Flow C로 자동 분기돼요.
 

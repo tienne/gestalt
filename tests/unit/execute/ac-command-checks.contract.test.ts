@@ -758,6 +758,22 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
         expect((await call({ action: 'evolve', sessionId })).terminationReason).not.toBe('success');
       });
 
+      it('AC 목록을 그대로 실은 패치 뒤에도 다시 평가한다', async () => {
+        const sessionId = await failedOnce();
+        await call({ action: 'evolve', sessionId });
+        const patched = await call({
+          action: 'evolve_patch',
+          sessionId,
+          specPatch: {
+            acceptanceCriteria: [{ id: 'AC-1', ...(commandAc(TRUSTED) as object) }],
+          },
+        });
+        expect(patched).toMatchObject({ impactedTaskIds: [], nextAction: 'evaluate' });
+        const passed = await finish(sessionId, await evaluate(sessionId));
+        expect(passed.acCheckRuns![0]).toMatchObject({ result: 'passed' });
+        expect((await call({ action: 'evolve', sessionId })).terminationReason).toBe('success');
+      });
+
       it('이벤트로 다시 읽은 세션도 재평가를 받는다', async () => {
         const sessionId = await patchedAfterFailure();
         const reloaded = new PassthroughExecuteEngine(fx.store);
