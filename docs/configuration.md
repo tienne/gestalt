@@ -68,6 +68,7 @@ interface GestaltConfig {
   ruleSourceErrors: string[];
   ruleSourceWarnings: string[];
   notifications: boolean;
+  trustedCommands: string[]; // 최대 128개, 항목당 500자, 줄바꿈 불가, 기본 []
   codeGraph: {
     hooks: { enabled: boolean }; // Claude Code 훅 자동 주입, 기본 false
   };
@@ -504,6 +505,42 @@ PDF는 300쪽을 넘으면 읽지 않고 멈춘다. 추출 프로세스에는 �
 신뢰를 레포 밖에 두는 건 신뢰를 주는 쪽이 레포 작성자가 아니라 그 레포를 돌리는 사람이어서다. 등록 파일처럼 레포에 두면 남의 레포가 신뢰 기록까지 커밋해 두고 클론한 사람의 머신에서 명령을 돌리게 할 수 있다. 같은 이유로 MCP 액션은 신뢰를 새로 주지 못하고 기억한 신뢰만 쓴다.
 
 묻는 조건과 지문 규칙은 [구조 추출의 신뢰 장치](./structure.md#신뢰-장치)에 있다.
+
+---
+
+## 믿는 명령 (`trustedCommands`)
+
+스펙 수용 기준(AC)에 `verifyBy: 'command'`로 적은 검사는 명령을 돌려 통과 여부를 가린다. `trustedCommands`는 이 검사가 사람 승인 없이 돌려도 되는 명령을 레포에 적어 두는 자리다. 판정 모듈은 `packages/engine/src/execute/command-trust/`에 있다. 평가가 이 목록을 쓰는 연결은 아직 없다.
+
+| 항목   | 값                                                                              |
+| ------ | ------------------------------------------------------------------------------- |
+| 형식   | 명령 문자열 배열                                                                |
+| 기본값 | `[]`                                                                            |
+| 상한   | 128개, 항목당 500자, 줄바꿈 불가                                                |
+| 검증   | `packages/core/src/core/config.ts`의 Zod 스키마와 `schemas/gestalt.schema.json` |
+
+```json
+{
+  "trustedCommands": ["pnpm gate", "make e2e"]
+}
+```
+
+믿는 명령은 이 칸에서만 오지 않는다. 출처는 다섯이다.
+
+1. 로컬 승인 기록. `~/.gestalt/command-trust/records.json`에 레포 단위로 남는다
+2. 레포 `gestalt.json`의 `trustedCommands`와 `visualReview.local.install`, `visualReview.local.dev`
+3. `package.json` 스크립트. 잠금 파일로 고른 패키지 매니저로 부르는 꼴(`pnpm test`, `pnpm run test`)과 스크립트 본문을 함께 올린다
+4. `.github/workflows/*.yml`과 `.github/actions/**/action.yml`의 `run` 줄
+5. 레포 코드. README와 docs, CLAUDE.md의 셸 코드 블록(`sh`, `bash`, `shell`, `zsh`, `console`), `scripts/` 아래 `.sh` 파일, Makefile과 Dockerfile, justfile, 소스의 `execSync('...')` 문자열이다
+
+레포 출처 넷(2~5번)은 작업 트리가 아니라 실행을 시작한 커밋의 내용을 읽는다. 작업 트리에서 읽으면 실행 중인 에이전트가 자기가 돌릴 명령을 목록에 넣을 수 있어서다. 그래서 실행 중에 `gestalt.json`이나 스크립트에 더한 명령은 그 실행에서 믿지 않고 머지된 뒤 다음 실행부터 반영된다. 로컬 승인 기록만 지금 파일을 읽는다. 목록은 캐시하지 않는다.
+
+판정 규칙은 다음과 같다. 목록에 없는 명령은 모르는 명령으로 본다.
+
+- 명령을 토큰으로 나눴을 때 어느 항목의 토큰열로 시작하면 믿는다. `pnpm test`를 적으면 `pnpm test --run foo`도 통과한다
+- `&&`, `||`, `;`, `|`, `&`로 이은 명령은 조각마다 판정하고 하나라도 모르면 전체를 모르는 명령으로 본다. `$(...)`, 백틱, 서브셸이 들어간 명령도 모르는 명령이다
+- 위험 패턴은 목록에 올랐더라도 사람 승인 대상이다. `curl`, `wget`, `ssh` 같은 네트워크 명령, `| sh`나 `| bash`, `sudo`, 레포 밖을 가리키는 `rm -rf`, `git push`, 홈(`~`, `$HOME`) 아래 쓰기가 여기 든다. 위험 명령을 승인해도 그 승인은 같은 문자열에만 통한다
+- 셸 문법 단어(`if`, `then`, `eval` 등)로 시작하는 항목과 `node`, `pnpm`, `bash`처럼 해석기나 패키지 매니저 토큰 하나뿐인 항목은 목록에 안 올린다. 앞부분 일치라 이런 항목이 있으면 뒤에 아무 인자나 붙은 명령이 다 통과해서다
 
 ---
 
