@@ -697,11 +697,22 @@ describe('빌드 파일', () => {
     expect(joined(entriesFromJustfile(text, 'justfile'))).toEqual(['just a', 'node tools/a.mjs']);
   });
 
+  it('justfile에서 레시피 밖의 따옴표 셋은 한 줄에서 닫혀도 뒤를 파일 끝까지 버린다', () => {
+    const just = "a:\n    node tools/a.mjs\nusage := '''hi'''\nb:\n    node tools/b.mjs\n";
+    expect(joined(entriesFromJustfile(just, 'justfile'))).toEqual(['just a', 'node tools/a.mjs']);
+  });
+
+  it('Makefile은 레시피 밖에서 따옴표가 안 닫혀도 다음 타깃부터 다시 읽는다', () => {
+    const mk = "X = don't\nb:\n\tnode tools/b.mjs\n";
+    expect(joined(entriesFromMakefile(mk, 'Makefile'))).toEqual(['make b', 'node tools/b.mjs']);
+  });
+
   it.each([
     'define HELP',
     'override define HELP',
     'export define HELP =',
     'private define HELP',
+    'override export define HELP',
     'unexport define HELP',
     'override unexport define HELP',
     '  define HELP',
@@ -725,6 +736,8 @@ describe('빌드 파일', () => {
   it('Makefile 레시피 줄을 잇다가 define이 나오면 그 명령을 통째로 버린다', () => {
     const mk = 'a:\n\tnode tools/a.mjs\n\tnode tools/cut.mjs --dry-run \\\n\tdefine x\n';
     expect(joined(entriesFromMakefile(mk, 'Makefile'))).toEqual(['make a', 'node tools/a.mjs']);
+    const threeLines = 'a:\n\tnode tools/cut.mjs \\\n\t--dry-run \\\n\tdefine x\n';
+    expect(joined(entriesFromMakefile(threeLines, 'Makefile'))).toEqual(['make a']);
   });
 
   it('define으로 시작하는 다른 이름과 주석 속 define은 블록이 아니다', () => {
