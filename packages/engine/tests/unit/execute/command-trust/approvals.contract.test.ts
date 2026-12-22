@@ -99,7 +99,7 @@ describe('명령 승인 기록', { timeout: 30_000 }, () => {
     expect(statSync(path).mode & 0o777).toBe(0o600);
   });
 
-  it('git이 레포를 확인하지 못하면 다른 열쇠로 넘어가지 않고 던진다', () => {
+  it('git이 레포를 확인하지 못하면 다른 키로 넘어가지 않고 던진다', () => {
     rejectCommand(repo.root, './x.sh', { home });
     writeFileSync(join(repo.root, '.git', 'config'), '[core\n');
     expect(() => commandRepoKey(repo.root)).toThrow('레포를 확인하지 못했어요');
@@ -175,6 +175,12 @@ describe('명령 승인 기록', { timeout: 30_000 }, () => {
     it('기록 폴더가 없는 자리를 가리키는 심링크여도 같다', () => {
       symlinkSync(join(home, 'gone'), dirname(commandRecordsPath({ home })));
       expect(readCommandRecords(repo.root, { home }).error).toContain('심링크');
+    });
+
+    it('홈이 없는 자리를 가리키는 심링크여도 같다', () => {
+      const link = join(home, 'h');
+      symlinkSync(join(home, 'gone'), link);
+      expect(readCommandRecords(repo.root, { home: link }).error).toContain('심링크');
     });
 
     it('파일이 없는 건 오류가 아니다', () => {

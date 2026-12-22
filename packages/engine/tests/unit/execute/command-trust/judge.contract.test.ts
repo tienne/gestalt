@@ -536,6 +536,15 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
       expect(judge('pnpm run e2e', base).verdict).toBe('unknown');
     });
 
+    it('1MB보다 큰 소스도 읽지 않고 이름을 알린다', () => {
+      const base = pnpmRepo({
+        'src/big.ts': `execSync('node tools/big.mjs');\n// ${'x'.repeat(1024 * 1024)}`,
+      });
+      const r = judge('node tools/big.mjs', base);
+      expect(r.verdict).toBe('unknown');
+      expect(r.sourceErrors).toEqual([expect.stringContaining('src/big.ts')]);
+    });
+
     it('1MB보다 큰 파일은 읽지 않고 이름을 알린다', () => {
       const base = pnpmRepo({
         'docs/big.md': `\`\`\`sh\nnode tools/big.mjs\n\`\`\`\n${'x'.repeat(1024 * 1024)}`,
@@ -631,7 +640,7 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
     pnpmRepo();
     const r = judge('pnpm test', 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef');
     expect(r.verdict).toBe('unknown');
-    expect(r.sourceErrors).toHaveLength(1);
+    expect(r.sourceErrors).toEqual([expect.stringContaining('커밋을 읽지 못했어요')]);
     expect(judge('pnpm test', '--output=x').sourceErrors).toHaveLength(1);
   });
 
