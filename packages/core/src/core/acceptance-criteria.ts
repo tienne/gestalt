@@ -1,11 +1,10 @@
-import type { AcceptanceCriterion, AcVerifyBy } from './types.js';
+import { AC_VERIFY_BY, type AcceptanceCriterion, type AcVerifyBy } from './types.js';
 
 // AC 레코드를 다루는 순수 함수. core의 lateral 프롬프트와 engine이 같이 써야 해서 core에 둔다.
 // Zod 입력 스키마와 패치 머지는 engine의 spec/acceptance-criteria.ts에 있다.
 
-export const AC_ID_PATTERN = /^AC-[1-9]\d*$/;
-
-const VERIFY_BY: readonly AcVerifyBy[] = ['test', 'command', 'manual'];
+// 15자리까지만 받는다. 더 길면 Number로 바꿀 때 값이 뭉개져 서로 다른 id가 같은 번호가 된다.
+export const AC_ID_PATTERN = /^AC-[1-9]\d{0,14}$/;
 
 /** 'AC-12' → 12. 꼴이 안 맞으면 null */
 export function acIdNumber(id: string): number | null {
@@ -37,7 +36,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function toRecordFields(item: unknown): Omit<AcceptanceCriterion, 'id'> | null {
   if (typeof item === 'string') return { criterion: item, verifyBy: 'manual' };
   if (!isRecord(item) || typeof item.criterion !== 'string') return null;
-  const verifyBy = VERIFY_BY.includes(item.verifyBy as AcVerifyBy)
+  const verifyBy = AC_VERIFY_BY.includes(item.verifyBy as AcVerifyBy)
     ? (item.verifyBy as AcVerifyBy)
     : 'manual';
   return {

@@ -155,11 +155,12 @@ export interface SpecMetadata {
 }
 
 /** AC를 무엇으로 확인하는가. test는 자동 테스트, command는 셸 명령의 종료 코드, manual은 사람 판단 */
-export type AcVerifyBy = 'test' | 'command' | 'manual';
+export const AC_VERIFY_BY = ['test', 'command', 'manual'] as const;
+export type AcVerifyBy = (typeof AC_VERIFY_BY)[number];
 
 /** 저장되는 수용 기준. id는 서버가 붙이고 evolve 패치를 거쳐도 유지된다 */
 export interface AcceptanceCriterion {
-  /** /^AC-[1-9]\d*$/ 꼴. 지운 id는 다시 쓰지 않는다 */
+  /** /^AC-[1-9]\d{0,14}$/ 꼴. 지운 id는 다시 쓰지 않는다 */
   id: string;
   criterion: string;
   verifyBy: AcVerifyBy;

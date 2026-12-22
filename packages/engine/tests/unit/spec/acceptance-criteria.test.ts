@@ -55,6 +55,30 @@ describe('acceptanceCriteriaSchema', () => {
     ]);
     expect(dup.success).toBe(false);
   });
+
+  it('15자리를 넘는 id를 거른다', () => {
+    // 2^53을 넘는 번호는 1을 더해도 같은 수라 새 AC 둘이 같은 id를 받는다
+    const parsed = acceptanceCriteriaSchema.safeParse([
+      { id: 'AC-9007199254740992', criterion: '가' },
+      '나',
+      '다',
+    ]);
+    expect(parsed.success).toBe(false);
+  });
+
+  it('서버가 붙일 번호가 상한을 넘으면 거른다', () => {
+    // 'b'의 자리 번호 2를 앞 항목이 써서 가장 큰 번호 다음을 받아야 하는데 그 번호가 16자리다
+    const parsed = acceptanceCriteriaSchema.safeParse([
+      { id: 'AC-2', criterion: '가' },
+      '나',
+      { id: 'AC-999999999999999', criterion: '다' },
+    ]);
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      expect(parsed.error.issues[0]!.message).toContain('AC-1000000000000000');
+      expect(parsed.error.issues[0]!.path).toEqual([1, 'id']);
+    }
+  });
 });
 
 describe('mergeCriteriaPatch', () => {
@@ -91,11 +115,30 @@ describe('mergeCriteriaPatch', () => {
     expect(changes.added).toEqual(['AC-4']);
   });
 
-  it('가장 큰 번호를 지운 뒤에도 이력의 바닥 위에서 번호를 붙인다', () => {
+  it('가장 큰 번호를 지운 뒤에도 이력에서 쓴 번호보다 큰 번호를 붙인다', () => {
     // 현재 스펙에는 AC-2까지만 남았지만 이력에 AC-3이 있었다
     const current = normalizeAcceptanceCriteria(['가', '나']);
     const { next } = mergeCriteriaPatch(current, ['가', '나', '새 기준'], 3);
     expect(next.map((ac) => ac.id)).toEqual(['AC-1', 'AC-2', 'AC-4']);
+  });
+
+  it('idFloor가 현재 스펙의 가장 큰 번호보다 작아도 현재 번호와 겹치지 않는다', () => {
+    const { next } = mergeCriteriaPatch(threeAcs(), ['가', '나', '다', '새 기준'], 0);
+    expect(next.map((ac) => ac.id)).toEqual(['AC-1', 'AC-2', 'AC-3', 'AC-4']);
+  });
+
+  it('같은 문장의 문자열보다 id를 단 항목이 그 AC를 먼저 차지한다', () => {
+    const { next } = mergeCriteriaPatch(
+      threeAcs(),
+      ['가', { id: 'AC-1', criterion: '가 수정' }],
+      3,
+    );
+    expect(next.map((ac) => ac.id)).toEqual(['AC-4', 'AC-1']);
+  });
+
+  it('같은 문자열이 두 번 오면 하나만 현재 AC를 이어받는다', () => {
+    const { next } = mergeCriteriaPatch(threeAcs(), ['가', '가'], 3);
+    expect(next.map((ac) => ac.id)).toEqual(['AC-1', 'AC-4']);
   });
 
   it('현재 AC 문장과 글자까지 같은 문자열은 그 AC의 id와 verifyBy, check를 그대로 남긴다', () => {
@@ -136,12 +179,34 @@ describe('mergeCriteriaPatch', () => {
     const current: AcceptanceCriterion[] = [
       { id: 'AC-1', criterion: '빌드된다', verifyBy: 'command', check: 'pnpm build' },
     ];
-    const { next } = mergeCriteriaPatch(
+    const { next, changes } = mergeCriteriaPatch(
       current,
       [{ id: 'AC-1', criterion: '빌드된다', verifyBy: 'manual' }],
       1,
     );
     expect(next).toEqual([{ id: 'AC-1', criterion: '빌드된다', verifyBy: 'manual' }]);
+    expect(changes).toEqual({ added: [], removed: [], modified: ['AC-1'] });
+  });
+
+  it('verifyBy만 바꿔도 modified에 오른다', () => {
+    const { changes } = mergeCriteriaPatch(
+      threeAcs(),
+      [{ id: 'AC-1', criterion: '가', verifyBy: 'test' }, '나', '다'],
+      3,
+    );
+    expect(changes).toEqual({ added: [], removed: [], modified: ['AC-1'] });
+  });
+
+  it('check만 바꿔도 modified에 오른다', () => {
+    const current: AcceptanceCriterion[] = [
+      { id: 'AC-1', criterion: '빌드된다', verifyBy: 'command', check: 'pnpm build' },
+    ];
+    const { changes } = mergeCriteriaPatch(
+      current,
+      [{ id: 'AC-1', criterion: '빌드된다', check: 'pnpm test' }],
+      1,
+    );
+    expect(changes).toEqual({ added: [], removed: [], modified: ['AC-1'] });
   });
 
   it('현재 스펙에 없는 id는 그 id를 오류 문구에 싣고 거부한다', () => {
@@ -151,6 +216,26 @@ describe('mergeCriteriaPatch', () => {
     expect(() => mergeCriteriaPatch(threeAcs(), [{ id: 'AC-9', criterion: '가' }], 3)).toThrow(
       /AC-9/,
     );
+  });
+
+  it('패치 안에서 겹치는 id를 거부한다', () => {
+    const dup = [
+      { id: 'AC-1', criterion: '가' },
+      { id: 'AC-1', criterion: '나' },
+    ];
+    expect(findCriteriaPatchErrors(threeAcs(), dup)).toEqual([
+      'acceptanceCriteria[1].id "AC-1" is duplicated',
+    ]);
+    expect(validateSpecPatch({ acceptanceCriteria: dup }, makeSpec()).valid).toBe(false);
+  });
+
+  it('새 번호가 상한을 넘으면 거부하고 번호가 필요 없는 패치는 받는다', () => {
+    const top = 999_999_999_999_999;
+    expect(findCriteriaPatchErrors(threeAcs(), ['가', '새 기준'], top)).toEqual([
+      'acceptanceCriteria[1] would get id "AC-1000000000000000", which is out of range',
+    ]);
+    expect(() => mergeCriteriaPatch(threeAcs(), ['새 기준'], top)).toThrow(/out of range/);
+    expect(findCriteriaPatchErrors(threeAcs(), ['가', '나'], top)).toEqual([]);
   });
 });
 
@@ -178,7 +263,7 @@ describe('applySpecPatch와 validateSpecPatch의 AC id', () => {
     expect(acChanges).toEqual({ added: [], removed: ['AC-2'], modified: [] });
   });
 
-  it('applySpecPatch는 이력 바닥을 받으면 그 위에서 번호를 붙인다', () => {
+  it('applySpecPatch는 idFloor를 받으면 그보다 큰 번호를 붙인다', () => {
     const { newSpec } = applySpecPatch(
       makeSpec(normalizeAcceptanceCriteria(['가'])),
       { acceptanceCriteria: ['가', '새 기준'] },

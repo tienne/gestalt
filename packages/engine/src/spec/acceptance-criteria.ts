@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import type {
-  AcChanges,
-  AcceptanceCriterion,
-  AcceptanceCriterionInput,
-  Spec,
+import {
+  AC_VERIFY_BY,
+  type AcChanges,
+  type AcceptanceCriterion,
+  type AcceptanceCriterionInput,
+  type Spec,
 } from '#core/core/types.js';
 import {
   AC_ID_PATTERN,
@@ -20,10 +21,6 @@ export {
   normalizeAcceptanceCriteria,
   normalizeSpec,
 } from '#core/core/acceptance-criteria.js';
-
-// ─── 입력 스키마 ────────────────────────────────────────────────
-
-const AC_VERIFY_BY = ['test', 'command', 'manual'] as const;
 
 const acceptanceCriterionRecordInputSchema = z.object({
   id: z.string().optional(),
@@ -70,12 +67,21 @@ function refineIds(items: readonly AcceptanceCriterionInput[], ctx: z.Refinement
 export const acceptanceCriteriaSchema = z
   .array(acceptanceCriterionInputSchema)
   .superRefine(refineIds)
-  .transform((items) => normalizeAcceptanceCriteria(items));
-
-// ─── 패치 머지 ──────────────────────────────────────────────────
+  .transform((items, ctx) => {
+    const criteria = normalizeAcceptanceCriteria(items);
+    criteria.forEach((ac, i) => {
+      if (AC_ID_PATTERN.test(ac.id)) return;
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [i, 'id'],
+        message: `AC id "${ac.id}" is out of range`,
+      });
+    });
+    return criteria;
+  });
 
 /**
- * 새 AC 번호의 바닥. 현재 스펙과 진화 이력의 모든 스펙에서 쓴 가장 큰 번호다.
+ * 새 AC 번호는 이 값보다 커야 한다. 현재 스펙과 진화 이력의 모든 스펙에서 쓴 가장 큰 번호다.
  * 지운 id를 다시 쓰지 않으려고 이력까지 본다.
  */
 export function computeAcIdFloor(session: {
@@ -86,12 +92,13 @@ export function computeAcIdFloor(session: {
 }
 
 /**
- * 패치 AC 목록에서 머지할 수 없는 항목을 찾는다. 현재 스펙에 없는 id와 패치 안에서 겹치는 id다.
- * 오류 문구에 그 id를 싣는다. 비어 있으면 머지할 수 있다.
+ * 패치 AC 목록에서 머지할 수 없는 항목을 찾는다. 현재 스펙에 없는 id, 패치 안에서 겹치는 id,
+ * 새로 붙일 번호가 상한을 넘는 항목이다. 오류 문구에 그 id를 싣는다. 비어 있으면 머지할 수 있다.
  */
 export function findCriteriaPatchErrors(
   current: readonly AcceptanceCriterion[],
   entries: readonly AcceptanceCriterionInput[],
+  idFloor = 0,
 ): string[] {
   const currentIds = new Set(current.map((ac) => ac.id));
   const seen = new Set<string>();
@@ -107,6 +114,13 @@ export function findCriteriaPatchErrors(
     }
     seen.add(entry.id);
   });
+  if (errors.length > 0) return errors;
+
+  buildMerge(current, entries, idFloor).next.forEach((ac, i) => {
+    if (!AC_ID_PATTERN.test(ac.id)) {
+      errors.push(`acceptanceCriteria[${i}] would get id "${ac.id}", which is out of range`);
+    }
+  });
   return errors;
 }
 
@@ -115,7 +129,7 @@ function sameCriterion(a: AcceptanceCriterion, b: AcceptanceCriterion): boolean 
 }
 
 /**
- * evolve 패치의 AC 목록 전체를 현재 AC와 맞춰 다음 AC 목록을 만든다. 순서는 패치를 따른다.
+ * evolve 패치의 AC 목록 전체를 현재 AC와 맞춰 패치를 적용한 뒤의 AC 목록을 만든다. 순서는 패치를 따른다.
  *
  * - id가 현재 스펙에 있는 레코드는 그 AC를 고친 것이다. 빠진 verifyBy는 현재 값을, 빠진 check는
  *   verifyBy가 그대로일 때만 현재 값을 물려받는다.
@@ -133,9 +147,16 @@ export function mergeCriteriaPatch(
   entries: readonly AcceptanceCriterionInput[],
   idFloor: number,
 ): { next: AcceptanceCriterion[]; changes: AcChanges } {
-  const errors = findCriteriaPatchErrors(current, entries);
+  const errors = findCriteriaPatchErrors(current, entries, idFloor);
   if (errors.length > 0) throw new Error(errors.join('; '));
+  return buildMerge(current, entries, idFloor);
+}
 
+function buildMerge(
+  current: readonly AcceptanceCriterion[],
+  entries: readonly AcceptanceCriterionInput[],
+  idFloor: number,
+): { next: AcceptanceCriterion[]; changes: AcChanges } {
   const byId = new Map(current.map((ac) => [ac.id, ac]));
   const claimed = new Set<string>();
   for (const entry of entries) {
