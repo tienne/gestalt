@@ -131,7 +131,7 @@ API 키 없이 MCP 서버 실행 시 자동 활성화. Spec 생성을 caller가 
 | `cwd` | string | 권장 | 현재 작업 디렉토리. 인터뷰에 레포 정보가 없거나 text 입력일 때 스펙의 레포와 브랜치로 남는다. 빠지면 MCP 서버의 작업 디렉토리가 기준이 된다 |
 | `spec.goal` | string | 필수 | 프로젝트 목표 |
 | `spec.constraints` | string[] | 필수 | 기술/비즈니스 제약조건 |
-| `spec.acceptanceCriteria` | string[] | 필수 | 수용 기준 |
+| `spec.acceptanceCriteria` | (string \| object)[] | 필수 | 수용 기준. 문자열이나 `{ criterion, verifyBy?, check? }`. `verifyBy`는 `test`, `command`, `manual`(기본) 중 하나고 id는 서버가 붙인다 |
 | `spec.ontologySchema` | object | 필수 | 엔티티-관계 모델 |
 | `spec.gestaltAnalysis` | array | 필수 | 게슈탈트 분석 결과 |
 
@@ -156,7 +156,7 @@ ges_generate_spec({
   spec: {
     goal: "명확한 프로젝트 목표",
     constraints: ["TypeScript 사용", "REST API"],
-    acceptanceCriteria: ["응답 시간 200ms 이하"],
+    acceptanceCriteria: ["응답 시간 200ms 이하", { criterion: "로그인 실패는 401", verifyBy: "manual" }],
     ontologySchema: {
       entities: [{ name: "User", description: "...", attributes: ["id", "email"] }],
       relations: [{ from: "User", to: "Order", type: "has_many" }]
@@ -167,7 +167,7 @@ ges_generate_spec({
   }
 })
 ```
-→ `{ status: "generated", spec }` (metadata 자동 생성 포함) 또는 `{ error }` 반환
+→ `{ status: "generated", spec }` (metadata 자동 생성 포함) 또는 `{ error }` 반환. 돌려받는 `spec.acceptanceCriteria`는 `{ id, criterion, verifyBy, check? }` 객체 배열이다
 
 ### Reasoning Model 서브에이전트로 Spec 추론
 

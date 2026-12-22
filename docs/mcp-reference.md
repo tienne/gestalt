@@ -226,7 +226,9 @@ normal 모드(API 키가 있고 client가 `both`)에서는 2-call 없이 서버�
     "version": "1.0",
     "goal": "Build a secure login system with OAuth2",
     "constraints": ["Must support Google and GitHub providers"],
-    "acceptanceCriteria": ["User can log in with Google in < 3 seconds"],
+    "acceptanceCriteria": [
+      { "id": "AC-1", "criterion": "User can log in with Google in < 3 seconds", "verifyBy": "manual" }
+    ],
     "ontologySchema": { "entities": [], "relations": [] },
     "gestaltAnalysis": [],
     "metadata": {
@@ -274,8 +276,8 @@ ges_generate_spec({
     goal: "Build a secure login system with OAuth2",
     constraints: ["Must support Google and GitHub providers", "No email/password auth"],
     acceptanceCriteria: [
-      "User can log in with Google in < 3 seconds",
-      "JWT tokens expire after 24 hours"
+      "User can log in with Google in < 3 seconds",                // 문자열은 manual AC가 된다
+      { criterion: "JWT tokens expire after 24 hours", verifyBy: "manual" }
     ],
     ontologySchema: {
       entities: [
@@ -300,10 +302,12 @@ ges_generate_spec({
 |-------|------|:--------:|-------|
 | `goal` | `string` | Y | 명확하고 구체적인 목표 |
 | `constraints` | `string[]` | Y | 기술 및 비즈니스 제약 조건 |
-| `acceptanceCriteria` | `string[]` | Y | 측정 가능한 완료 조건 |
+| `acceptanceCriteria` | `(string \| AcInput)[]` | Y | 측정 가능한 완료 조건. `AcInput`은 `{ id?, criterion, verifyBy?, check? }`이고 `verifyBy`는 `test \| command \| manual`(기본 `manual`) |
 | `ontologySchema.entities` | `Entity[]` | Y | `{ name, description, attributes[] }` |
 | `ontologySchema.relations` | `Relation[]` | Y | `{ from, to, type }` |
 | `gestaltAnalysis` | `Analysis[]` | Y | `{ principle, finding, confidence? }` — principle: `closure \| proximity \| similarity \| figure_ground \| continuity` |
+
+응답의 `spec.acceptanceCriteria`는 문자열 배열이 아니라 `{ id, criterion, verifyBy, check? }` 객체 배열이다. 예전처럼 문자열로 읽던 호출자는 `criterion`을 읽어야 한다. id는 서버가 붙인다. i번째 문자열은 `{ id: "AC-<i+1>", criterion, verifyBy: "manual" }`이 되고 id 없는 레코드도 순번 id를 받는다. 그 번호가 이미 쓰였으면 배열에서 쓴 가장 큰 번호 다음 번호를 받는다. id를 직접 실으면 `AC-1` 꼴(`/^AC-[1-9]\d*$/`)이어야 하고 겹치면 안 된다. 어기면 검증에서 거절한다. `ges_execute` `start`의 `spec.acceptanceCriteria`도 같은 규칙으로 받는다. 지금은 `verifyBy`와 `check`를 저장하고 프롬프트에 보여 주기만 하고 이 값으로 검증을 돌리지는 않는다. 필드 설명은 [Spec 문서](./02-spec.md#수용-기준ac-레코드)에 있다.
 
 ---
 
@@ -638,6 +642,36 @@ ges_execute({
 구조 검사 명령은 `start`에 `codeGraphRepoRoot`를 줬으면 그 체크아웃의 package.json으로, 안 줬으면 evaluate의 `cwd`(그것도 없으면 서버 프로세스의 cwd)로 만든다. 기록된 체크아웃이 지워졌으면 첫 호출에 `cwd`를 실어야 한다. 안 실으면 `nextStep`과 함께 거절된다. 계획한 레포의 origin이 GitHub이면 `cwd`의 origin도 같은 레포인지 맞춰 보고 다르면 거절한다. GitHub이 아니면 맞춰 볼 기록이 없어 로그만 남기고 `cwd`를 쓴다. 기록된 체크아웃이 남아 있고 그 자리에 코드 그래프가 있으면 test 명령을 바뀐 파일에 걸린 테스트로 좁힌다. 바뀐 파일은 `execute_start` 때 HEAD부터 지금 HEAD까지와 직전 커밋, 작업 트리에서 모은다. 그래서 PR 여러 개를 머지한 뒤 기본 브랜치를 받아 평가해도 앞서 머지된 PR이 빠지지 않는다. 절차는 execute 스킬의 [미룬 evaluate 이어 받기](../plugin/skills/execute/SKILL.md#미룬-evaluate-이어-받기)에 있다.
 
 `noCodeChange: true`로 낸 태스크 결과는 contextual 프롬프트에 `(noCodeChange)` 표시가 붙는다. 결과 문장이 PR이나 브랜치를 가리키면 지금 코드에서 그 변경을 확인하라는 안내도 함께 실린다.
+
+### `evolve_patch` — AC 패치 규칙
+
+`evolve_patch`의 `specPatch.acceptanceCriteria`와 `evolve_lateral_result`의 `lateralResult.specPatch.acceptanceCriteria`에는 패치 뒤의 AC 목록 전체를 싣는다. 항목은 문자열이나 `{ id?, criterion, verifyBy?, check? }` 레코드다. 서버는 항목을 현재 스펙의 AC와 맞춰 다음 목록을 만들고 순서는 패치를 따른다.
+
+| 항목 | 결과 |
+|------|------|
+| 현재 스펙에 있는 id를 단 레코드 | 그 AC를 고친다. id는 그대로다. `verifyBy`를 빼면 현재 값을 물려받는다. `check`를 빼면 `verifyBy`가 그대로일 때만 현재 값을 물려받는다 |
+| id 없는 레코드 | 새 AC다. 현재 스펙과 진화 이력의 모든 스펙에서 쓴 가장 큰 번호 다음 번호를 받는다. 지운 id는 다시 쓰지 않는다 |
+| 현재 AC의 `criterion`과 글자까지 같은 문자열 | 그 AC를 id, `verifyBy`, `check`째로 남긴다. 문자열만 보내던 옛 스킬과 맞추려는 호환이다 |
+| 그 밖의 문자열 | 새 `manual` AC다 |
+
+패치에 안 나온 현재 AC는 지운다. 현재 스펙에 없는 id나 패치 안에서 겹치는 id가 있으면 패치를 거절하고 오류 문구에 그 id를 싣는다.
+
+```javascript
+// 현재 스펙: AC-1 "만료 토큰은 401", AC-2 "빌드가 통과한다"
+ges_execute({
+  action: "evolve_patch",
+  sessionId: "exec-456",
+  specPatch: {
+    acceptanceCriteria: [
+      { id: "AC-1", criterion: "만료 토큰은 401과 재발급 안내를 돌려준다" }, // 고침. verifyBy는 물려받는다
+      "빌드가 통과한다",                                                // AC-2 그대로
+      { criterion: "리프레시 토큰은 7일 뒤 만료된다" }                   // 새 AC-3
+    ]
+  }
+})
+```
+
+evolve와 lateral 프롬프트는 현재 AC를 `[0] AC-1 (manual) 만료 토큰은 401`처럼 순번과 id를 같이 실어 보여 준다. 프롬프트의 JSON 예시도 `{"id": "AC-1", "criterion": ..., "verifyBy": "manual"}` 꼴이다. 남기거나 고친 AC는 id를 유지하고 새 AC는 id를 빼라고 안내한다. 지운 id는 다시 쓰지 말라는 규칙도 함께 싣는다.
 
 ### `gate_resolve` — 사람 판단 게이트 해소
 
