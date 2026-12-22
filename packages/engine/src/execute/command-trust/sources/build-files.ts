@@ -49,7 +49,7 @@ export function entriesFromMakefile(text: string, file: string): TrustedEntry[] 
     inRecipe = m !== null;
     if (!m) continue;
     for (const target of m[1]!.split(/\s+/)) {
-      const named = { ...base, trailingWords: 'any' as const };
+      const named = { ...base, trailingWords: 'none' as const };
       out.push({ ...named, tokens: ['make', target] });
       if (dir !== '.') out.push({ ...named, tokens: ['make', '-C', dir, target] });
     }
@@ -91,7 +91,7 @@ export function entriesFromJustfile(text: string, file: string): TrustedEntry[] 
     inRecipe = true;
     firstBodyLine = true;
     shebang = false;
-    out.push({ ...base, trailingWords: 'any', tokens: ['just', m[1]!] });
+    out.push({ ...base, trailingWords: 'none', tokens: ['just', m[1]!] });
   }
   return out;
 }
