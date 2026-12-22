@@ -693,6 +693,23 @@ const configSchema = z.object({
    */
   ruleSourceWarnings: z.array(z.string()).default([]),
   notifications: z.boolean().default(false),
+  /**
+   * AC 검사에서 사람 승인 없이 돌려도 되는 명령. 평가는 이 값을 실행 시작 커밋의 gestalt.json에서 읽는다.
+   * 작업 트리에서 읽으면 실행 중인 에이전트가 자기가 돌릴 명령을 목록에 넣을 수 있다.
+   * 항목으로 시작하는 명령(`pnpm test`면 `pnpm test --run foo`)도 믿는다. 위험 패턴은 목록과 상관없이 승인 대상이다
+   */
+  trustedCommands: z
+    .array(
+      z
+        .string()
+        .min(1)
+        .max(500)
+        .refine((c) => !/[\r\n]/.test(c), {
+          message: 'trustedCommands 항목에 줄바꿈을 넣을 수 없습니다',
+        }),
+    )
+    .max(128)
+    .default([]),
   codeGraph: codeGraphConfigSchema.default({}),
   webFetchCache: webFetchCacheConfigSchema.default({}),
   conductor: conductorConfigSchema.default({}),
