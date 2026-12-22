@@ -318,7 +318,7 @@ ges_generate_spec({
 
 응답의 `spec.acceptanceCriteria`는 문자열 배열이 아니라 `{ id, criterion, verifyBy, check? }` 객체 배열이다. 예전처럼 문자열로 읽던 호출자는 `criterion`을 읽어야 한다. id는 서버가 붙인다. i번째 문자열은 `{ id: "AC-<i+1>", criterion, verifyBy: "manual" }`이 되고 id 없는 레코드도 순번 id를 받는다. 그 번호가 이미 쓰였으면 배열에서 쓴 가장 큰 번호 다음 번호를 받는다. id를 직접 실으면 `AC-1` 꼴(`/^AC-[1-9]\d{0,14}$/`)이어야 하고 겹치면 안 된다. 어기면 검증에서 거절한다. `ges_execute` `start`의 `spec.acceptanceCriteria`도 같은 규칙으로 받는다.
 
-`verifyBy`와 `check`가 어긋나면 거절하거나 고쳐서 저장한다. `check` 없는 `test`와 `command`, 빈 `run`, 500자를 넘는 `run`, 줄바꿈이나 제어문자, 눈에 안 보이는 문자(U+202E 등)가 든 `check`, 빈 AC 배열은 `Spec validation failed`로 시작하는 오류로 거절한다. 문자열로 보낸 `command`의 `check`는 `{ run, judge: "exit-code" }`로 바꾸고 `verifyBy`가 없는 AC는 `manual`로 저장한다. 이렇게 고친 AC가 있으면 응답에 `warnings`가 붙는다.
+`verifyBy`와 `check`가 어긋나면 거절하거나 고쳐서 저장한다. `check` 없는 `test`와 `command`, 빈 `run`, 500자를 넘는 `run`, 줄바꿈이나 제어문자, 눈에 안 보이는 문자(U+202E, U+3164, 이모지에 붙는 U+FE0F 등)가 든 `check`, 일반 공백이 아닌 공백(U+00A0, U+3000 등)이 든 `run`, 빈 AC 배열은 `Spec validation failed`로 시작하는 오류로 거절한다. 문자열로 보낸 `command`의 `check`는 `{ run, judge: "exit-code" }`로 바꾸고 `verifyBy`가 없는 AC는 `manual`로 저장한다. 이렇게 고친 AC가 있으면 응답에 `warnings`가 붙는다.
 
 ```json
 {

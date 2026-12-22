@@ -217,7 +217,7 @@ function resolvePatchCheck(
  * 패치 AC 목록에서 머지할 수 없는 항목을 찾는다. 현재 스펙에 없는 id, 패치 안에서 겹치는 id,
  * 생성 때와 같은 규칙에 걸리는 check, verifyBy 없이 check만 실어 manual이 되는 항목, 새로 붙일 번호가
  * 상한을 넘는 항목이다. verifyBy 없는 check를 받아 주면 check가 말없이 버려진다.
- * check는 현재 값을 물려받은 뒤의 값을 본다. 비어 있으면 머지할 수 있다.
+ * 돌려주는 오류 목록이 비어 있으면 머지할 수 있다. check 규칙은 현재 값을 물려받은 뒤의 값에 적용한다.
  */
 export function findCriteriaPatchErrors(
   current: readonly AcceptanceCriterion[],
