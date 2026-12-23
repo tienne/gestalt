@@ -1,4 +1,4 @@
-import type { AcceptanceCriterion, ClassifiedAC, ExecutionPlan } from './types.js';
+import type { AcceptanceCriterion, AtomicTask, ClassifiedAC, ExecutionPlan } from './types.js';
 import { acIdOf } from './acceptance-criteria.js';
 import { type Result, err, ok } from './result.js';
 
@@ -38,7 +38,7 @@ function unknownId(spec: SpecWithAcs, acId: string): string {
  * 순번과 id 가운데 온 것으로 현재 스펙의 AC 하나를 찾아 둘 다 돌려준다.
  * 둘 다 왔는데 같은 AC가 아니면 두 값을 담은 오류를 돌려준다.
  *
- * @example resolveAcRef(spec, { acIndex: 1 }) // AC-2를 지운 스펙이면 { acIndex: 1, acId: 'AC-3' }
+ * @example resolveAcRef(spec, { acIndex: 1 }) // AC-2를 지운 스펙이면 ok({ acIndex: 1, acId: 'AC-3' })
  */
 export function resolveAcRef(spec: SpecWithAcs, ref: AcRefInput): Result<AcRef, string> {
   const { acIndex, acId } = ref;
@@ -151,8 +151,8 @@ export type StoredPlanAcRefs = {
 };
 
 /**
- * 계획만 보고 빠진 acId와 sourceACIds를 채운다. acId가 없던 때의 스펙은 순번과 id가 나란하므로
- * i번째 AC를 AC-<i+1>로 본다. 스펙을 아는 자리에서는 withAcId와 acIdsAt으로 다시 맞춘다.
+ * 스펙 없이 계획만 읽을 때 빠진 acId와 sourceACIds를 임시 값으로 채운다. i번째 AC를 AC-<i+1>로 보는데
+ * 번호가 빈 스펙이면 틀린 id가 된다. 스펙을 아는 자리에서는 restorePlanAcIds로 다시 맞춘다.
  */
 export function fillPlanAcIds<T extends StoredPlanAcRefs>(
   plan: T,
@@ -169,5 +169,25 @@ export function fillPlanAcIds<T extends StoredPlanAcRefs>(
       ...t,
       sourceACIds: t.sourceACIds ?? t.sourceAC.flatMap((i) => idByIndex.get(i) ?? []),
     })),
+  };
+}
+
+/** 태스크의 sourceACIds를 계획을 세운 시점의 스펙에서 순번으로 찾아 채운다 */
+export function restoreTaskAcIds(spec: SpecWithAcs, tasks: readonly AtomicTask[]): AtomicTask[] {
+  return tasks.map((t) => ({ ...t, sourceACIds: acIdsAt(spec, t.sourceAC) }));
+}
+
+/**
+ * 계획의 acId와 sourceACIds를 계획을 세운 시점의 스펙으로 맞춘다. 순번을 기준으로 삼으므로
+ * fillPlanAcIds가 짐작한 id도 바로잡힌다. evolve로 AC가 지워진 뒤의 스펙을 넘기면 안 된다.
+ */
+export function restorePlanAcIds<T extends Pick<ExecutionPlan, 'classifiedACs' | 'atomicTasks'>>(
+  spec: SpecWithAcs,
+  plan: T,
+): T {
+  return {
+    ...plan,
+    classifiedACs: plan.classifiedACs.map((c) => withAcId(spec, c)),
+    atomicTasks: restoreTaskAcIds(spec, plan.atomicTasks),
   };
 }

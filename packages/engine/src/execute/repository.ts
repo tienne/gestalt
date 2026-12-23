@@ -1,7 +1,6 @@
 import type { IEventStore } from '#core/events/store.js';
 import type {
   AcCheckRun,
-  AtomicTask,
   DomainEvent,
   ExecuteSession,
   Spec,
@@ -34,7 +33,7 @@ import { classifyDrift } from './drift-detector.js';
 import { originField, readSessionOrigin } from '#core/utils/session-origin.js';
 import { DRIFT_THRESHOLD } from '#core/core/constants.js';
 import { normalizeSpec } from '#core/core/acceptance-criteria.js';
-import { acIdsAt, withAcId } from '#core/core/ac-refs.js';
+import { restorePlanAcIds, restoreTaskAcIds, withAcId } from '#core/core/ac-refs.js';
 
 /** 구조 평가가 실패해 맥락 평가를 건너뛸 때의 평가 결과. 라이브와 replay가 같이 쓴다. */
 export function buildShortCircuitEvaluation(spec: Spec, reason: string): EvaluationResult {
@@ -63,18 +62,6 @@ function restoreStepAcIds(spec: Spec, step: PlanningStepResult): PlanningStepRes
     return { ...step, atomicTasks: restoreTaskAcIds(spec, step.atomicTasks) };
   }
   return step;
-}
-
-function restoreTaskAcIds(spec: Spec, tasks: AtomicTask[]): AtomicTask[] {
-  return tasks.map((t) => ({ ...t, sourceACIds: acIdsAt(spec, t.sourceAC) }));
-}
-
-function restorePlanAcIds(spec: Spec, plan: ExecutionPlan): ExecutionPlan {
-  return {
-    ...plan,
-    classifiedACs: plan.classifiedACs.map((c) => withAcId(spec, c)),
-    atomicTasks: restoreTaskAcIds(spec, plan.atomicTasks),
-  };
 }
 
 /** 순번이 그 시점의 스펙에 없어 못 채운 항목은 acId 없이 두고 읽는 쪽이 순번으로 찾는다 */

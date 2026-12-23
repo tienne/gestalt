@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ExecuteSession } from '#core/core/types.js';
+import { restorePlanAcIds } from '#core/core/ac-refs.js';
 import { executionPlanSchema } from '#engine/execute/plan-schema.js';
 import { validateDAG } from '#engine/execute/dag-validator.js';
 import { computeParallelGroups } from '#engine/execute/parallel-groups.js';
@@ -37,7 +38,7 @@ function validatePlan(
   if (!plan.dagValidation.isValid || !dag.isValid)
     throw new Error('실행 계획의 의존성이 유효하지 않아요');
   return {
-    ...plan,
+    ...restorePlanAcIds(spec, plan),
     dagValidation: dag,
     parallelGroups: computeParallelGroups(plan.atomicTasks, dag.topologicalOrder),
   };
