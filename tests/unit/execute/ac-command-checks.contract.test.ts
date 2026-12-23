@@ -313,6 +313,7 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
         nextAction: 'evaluate',
       });
       expect(res.hint).toContain('AC-2');
+      expect(res.hint).toContain('humanPresent: true');
     });
 
     it('승인을 기다리던 AC를 고친 패치는 그 AC를 재실행하고 기다린다고 알리지 않는다', async () => {
