@@ -250,7 +250,7 @@ export interface NativeCell {
 }
 
 // macos-latest는 arm64다. better-sqlite3 11.x는 Node 24에서, 13.x는 darwin-arm64에서 깨진 적이 있어 둘 다 본다.
-// ubuntu, Node 24는 test 잡이 전체 테스트로 tests/native까지 돈다
+// ubuntu, Node 24는 full이면 test 잡이 tests/native를 전부 돈다. affected에서는 고른 테스트에 든 것만 돈다
 const UBUNTU_CELLS: readonly NativeCell[] = [{ os: 'ubuntu-latest', 'node-version': '22' }];
 const MACOS_CELLS: readonly NativeCell[] = [
   { os: 'macos-latest', 'node-version': '22' },
@@ -276,7 +276,7 @@ export interface CiPlan {
   shards: number[];
 }
 
-/** macos를 안 넘기면 전체를 도는 까닭으로 macOS 칸도 돈다. 계획 계산이 실패한 자리가 여기 든다 */
+/** macos를 안 넘기면 전체를 도는 까닭을 그대로 써서 macOS 칸도 돈다. 계획 계산에 실패했을 때가 이 경우다 */
 export function fullPlan(
   reasons: string[],
   changed: string[] = [],
@@ -410,7 +410,7 @@ function argValue(argv: readonly string[], name: string): string | undefined {
 /** 비교할 범위. files는 로컬에서 계획만 미리 볼 때 쓴다 */
 type ChangeRange = { base: string; head: string } | { files: string[] };
 
-async function makePlan(range: ChangeRange): Promise<CiPlan> {
+export async function makePlan(range: ChangeRange): Promise<CiPlan> {
   const changed =
     'files' in range
       ? [...range.files].sort()

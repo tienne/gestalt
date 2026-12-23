@@ -27,7 +27,7 @@ jobs:
       mode: ${{ steps.plan.outputs.mode || 'full' }}
       typecheck: ${{ steps.plan.outputs.typecheck || 'true' }}
       native: ${{ steps.plan.outputs.native || 'true' }}
-      native_matrix: ${{ steps.plan.outputs.native-matrix || '[{"os":"ubuntu-latest","node-version":"22"}]' }}
+      native_matrix: ${{ steps.plan.outputs.native-matrix || '[{"os":"ubuntu-latest","node-version":"22"},{"os":"macos-latest","node-version":"22"},{"os":"macos-latest","node-version":"24"}]' }}
       run_tests: ${{ steps.plan.outputs.run-tests || 'true' }}
       shards: ${{ steps.plan.outputs.shards || '[1,2]' }}
       shard_count: ${{ steps.plan.outputs.shard-count || '2' }}
@@ -304,7 +304,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # tests/native는 빌드 결과를 쓰지 않는다. 그래도 도는 칸마다 빌드가 되는지 PR에서 보기로 해서 남긴다
+      # tests/native는 빌드 결과를 쓰지 않는다. 그래도 PR에서 돌리는 칸마다 빌드가 되는지 보기로 해서 남긴다
       - name: Build
         run: pnpm build
 
@@ -312,7 +312,8 @@ jobs:
         run: pnpm vitest run tests/native
 
   # PR에서 뺀 macos와 Node 22 전체 테스트를 main push와 nightly에서 돈다. 여기서 깨지면
-  # PR의 native 잡이 놓친 것이므로 그 케이스를 tests/native에 더한다
+  # PR의 native 잡이 놓친 것이므로 그 케이스를 tests/native에 더한다. macOS 칸이 안 돌아서 놓쳤으면
+  # scripts/ci-plan.ts의 macosReasons 기준을 넓힌다
   matrix-full:
     if: github.event_name == 'push' || github.event_name == 'schedule'
     runs-on: ${{ matrix.os }}

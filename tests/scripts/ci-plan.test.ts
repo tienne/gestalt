@@ -6,6 +6,7 @@ import {
   classifyFile,
   fullPlan,
   macosReasons,
+  makePlan,
   nativeCells,
   NATIVE_PACKAGES,
   outputLines,
@@ -263,17 +264,24 @@ describe('macosReasons', () => {
       'pnpm-lock.yaml',
       'pnpm-workspace.yaml',
       '.npmrc',
+      '.pnpmfile.cjs',
+      'patches/a.patch',
       'package.json',
       'packages/viewer/package.json',
       '.nvmrc',
+      '.node-version',
+      '.tool-versions',
       'tests/native/sqlite.test.ts',
       'tests/env-setup.ts',
       'vitest.config.ts',
       '.github/workflows/ci.yml',
       'scripts/ci-plan.ts',
       'scripts/changed-files.ts',
+      'scripts/lib/cli-entry.ts',
     ]) {
-      expect(reasonsFor(path), path).toHaveLength(1);
+      expect(reasonsFor(path, 'export {};'), path).toEqual([
+        `네이티브 모듈에 걸리는 파일: ${path}`,
+      ]);
     }
   });
 
@@ -302,7 +310,7 @@ describe('macosReasons', () => {
     expect(reasonsFor('src/a.ts', "'npm:sqlite3 npm:better-sqlite3 file:x'")).toEqual([]);
   });
 
-  it('native 잡이 안 도는 테스트와 문서는 네이티브 모듈을 적어도 안 돈다', () => {
+  it('native 잡이 안 도는 테스트와 문서는 네이티브 모듈 이름이 적혀 있어도 안 돈다', () => {
     const body = "vi.mock('better-sqlite3')";
     expect(reasonsFor('tests/unit/agent/a.test.ts', body)).toEqual([]);
     expect(reasonsFor('docs/nx.md', body)).toEqual([]);
@@ -325,12 +333,18 @@ describe('native 잡의 칸', () => {
   const UBUNTU = 'ubuntu-latest 22';
   const MACOS = ['macos-latest 22', 'macos-latest 24'];
 
-  it('core와 engine 소스만 바뀌면 전체를 돌아도 macOS는 안 돈다', () => {
+  it('네이티브 모듈을 안 쓰는 core와 engine 소스만 바뀌면 전체를 돌아도 macOS는 안 돈다', () => {
     const changed = [
       'packages/core/src/core/types.ts',
       'packages/engine/src/execute/drift-detector.ts',
     ];
     expect(cellsFor(changed, ['@gestalt/core', '@gestalt/engine'])).toEqual([UBUNTU]);
+  });
+
+  it('전체를 도는 파일이어도 네이티브 모듈에 안 걸리면 macOS는 안 돈다', async () => {
+    expect(cellsFor(['tsconfig.json'], [])).toEqual([UBUNTU]);
+    const plan = await makePlan({ files: ['tsconfig.json'] });
+    expect(plan).toMatchObject({ mode: 'full', macosReasons: [] });
   });
 
   it('lockfile이 바뀌면 macOS까지 돈다', () => {
@@ -424,6 +438,12 @@ describe('ci.yml', () => {
     }
   });
 
+  it('native 잡은 plan이 준 칸을 돌고 plan 출력이 비면 macOS까지 돈다', () => {
+    expect(workflow).toContain('include: ${{ fromJSON(needs.plan.outputs.native_matrix) }}');
+    const fallback = /native_matrix: .* \|\| '(.+)' \}\}/.exec(workflow)![1]!;
+    expect(JSON.parse(fallback)).toEqual(nativeCells(fullPlan(['출력 없음'])));
+  });
+
   it('matrix-full은 plan과 상관없이 전체를 돈다', () => {
     const block = workflow.slice(workflow.indexOf('  matrix-full:'));
     expect(block).not.toContain('needs.plan');
@@ -436,6 +456,10 @@ describe('ci.yml', () => {
       workflow.slice(workflow.indexOf('\n  matrix-full:')),
     ];
     for (const block of blocks) {
+      // 못 받아도 잡을 실패시키거나 오래 붙잡지 않는다
+      expect(block).toMatch(
+        /id: embedding-download\n\s+if: [^\n]+\n\s+continue-on-error: true\n\s+timeout-minutes: 2\n/,
+      );
       const save = block.indexOf('actions/cache/save@');
       expect(save).toBeGreaterThan(
         block.indexOf('run: pnpm exec tsx scripts/ci-embedding-model.ts'),
