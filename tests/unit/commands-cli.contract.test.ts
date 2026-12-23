@@ -13,6 +13,7 @@ import {
   createRepo,
   type FixtureRepo,
 } from '../../packages/engine/tests/unit/execute/command-trust/fixture-repo.js';
+import { fakeOrca } from '../../packages/conductor/tests/unit/conductor/fake-orca.js';
 import { order, worker } from '../../packages/conductor/tests/unit/conductor/fixtures.js';
 import { createCli } from '../../src/cli/index.js';
 
@@ -28,8 +29,15 @@ describe('gestalt commands', { timeout: 30_000 }, () => {
     home = resolve('.gestalt-test', `commands-cli-${randomUUID()}`);
     mkdirSync(home, { recursive: true });
     process.env['GESTALT_HOME'] = home;
-    // 이 테스트를 워커 세션에서 돌려도 결과가 같아야 한다
-    vi.stubEnv('GESTALT_CONDUCTOR_WORKER_ID', undefined);
+    // 이 테스트를 워커 세션이나 Orca 채팅에서 돌려도 결과가 같아야 한다
+    for (const name of [
+      'GESTALT_CONDUCTOR_WORKER_ID',
+      'ORCA_AGENT_SESSION_ID',
+      'ORCA_AGENT_SESSION_TOOL_TOKEN',
+      'ORCA_STRUCTURED_SESSION',
+      'ORCA_CLI_COMMAND',
+    ])
+      vi.stubEnv(name, undefined);
     vi.stubEnv('GESTALT_CONDUCTOR_STATE_DIR', join(home, 'conductor'));
     process.exitCode = undefined;
     [stdout, stderr] = [[], []];
@@ -145,7 +153,7 @@ describe('gestalt commands', { timeout: 30_000 }, () => {
     expect(existsSync(commandRecordsPath())).toBe(false);
   });
 
-  describe.each(['approve', 'reject'])('워커 세션의 %s', (sub) => {
+  describe.each(['approve', 'reject'])('사람이 아닌 자리의 %s', (sub) => {
     const stateDir = () => join(home, 'conductor');
 
     async function expectRefused(reason: string) {
@@ -183,6 +191,23 @@ describe('gestalt commands', { timeout: 30_000 }, () => {
       process.exitCode = undefined;
       expect(await cli('pending')).toContain(id);
       expect(process.exitCode).toBeUndefined();
+    });
+
+    it('봇 채팅이면 거절하고 운영자 터미널로 안내한다', async () => {
+      const chatId = randomUUID();
+      const orca = fakeOrca(home, 'orca', {
+        'bot chats': {
+          ok: true,
+          result: { bot: 'Conductor', chats: [{ id: chatId, closed: false, self: true }] },
+        },
+        'bot list': {
+          ok: true,
+          result: { bots: [{ id: 'ops-bot', name: 'Conductor', paused: false }] },
+        },
+      });
+      vi.stubEnv('ORCA_AGENT_SESSION_ID', chatId);
+      vi.stubEnv('ORCA_CLI_COMMAND', orca.path);
+      await expectRefused('봇 채팅에서는 명령 승인을 못 받아요');
     });
 
     it('살아 있는 워커의 워크트리 안이면 거절한다', async () => {

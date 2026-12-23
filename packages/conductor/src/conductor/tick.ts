@@ -13,7 +13,7 @@ import {
 } from './adapters.js';
 import { dailyArchiveFor } from './archive.js';
 import { readMergeEvidence } from './bot-approval.js';
-import { assertBotOwner, currentBotOwner, readBotOwnership, type BotOwner } from './bot-owner.js';
+import { assertBotOwner, botCaller, type BotOwner } from './bot-owner.js';
 import { readAutoCompactWindow } from './claude-settings.js';
 import { assertConductorSession } from './conductor-session.js';
 import { readOpenDecisions } from './decisions.js';
@@ -80,16 +80,8 @@ export function activeConductorWindowMs(config: ConductorConfig): number {
   return config.staleAfterSec * 2 * 1000;
 }
 
-export async function tickBotCaller(
-  ctx: Pick<Ctx, 'store' | 'env'>,
-): Promise<BotOwner | undefined> {
-  try {
-    return await currentBotOwner(ctx.env);
-  } catch (error) {
-    if (readBotOwnership(ctx.store.dir).active || ctx.env['ORCA_STRUCTURED_SESSION']) throw error;
-    return undefined;
-  }
-}
+export const tickBotCaller = (ctx: Pick<Ctx, 'store' | 'env'>): Promise<BotOwner | undefined> =>
+  botCaller(ctx.env, [ctx.store.dir]);
 
 // 세션을 처음 등록한 tick에서만 부른다. 실패는 warn 한 줄로만 알리고 tick은 그대로 돈다
 async function nameTabOnce(ctx: Pick<Ctx, 'env' | 'cwd' | 'warn'>): Promise<void> {

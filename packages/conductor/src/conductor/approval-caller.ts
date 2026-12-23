@@ -1,0 +1,46 @@
+import { errorMessage } from '#core/core/errors.js';
+import { botCaller } from './bot-owner.js';
+import { workerSession } from './conductor-session.js';
+import type { Ctx } from './run-context.js';
+import { resolveStateDir } from './state-dir.js';
+import { readWorkers } from './store.js';
+
+export interface ApprovalScope extends Pick<Ctx, 'env' | 'cwd'> {
+  config: Pick<Ctx['config'], 'stateDir'>;
+  /** 부른 쪽이 `--state-dir`로 고른 저장소 */
+  stateDir?: string;
+}
+
+/**
+ * 명령 승인과 거절은 사람만 한다. 워커 세션이나 봇 채팅에서 부르면 던진다.
+ * `gestalt commands approve`, `reject`와 `gestalt conductor decision resolve`가 같이 쓴다.
+ *
+ * 워커와 운영 봇은 저장소에 적힌 기록으로 알아본다. 고른 저장소만 보면 빈 폴더를 `--state-dir`로 준
+ * 워커가 통과해서 플래그 없이 정해지는 저장소도 함께 본다. 어느 하나라도 못 읽으면 통과시키지 않는다.
+ *
+ * @param retry 사람이 다시 부를 명령
+ */
+export async function assertHumanApprover(scope: ApprovalScope, retry: string): Promise<void> {
+  const defaultDir = resolveStateDir(undefined, scope.config, scope.env);
+  const dirs = [...new Set([scope.stateDir ?? defaultDir, defaultDir])];
+  const session = workerSession(scope, () => {
+    try {
+      return dirs.flatMap(readWorkers);
+    } catch (e) {
+      throw new Error(
+        `컨덕터 상태 저장소를 못 읽어서 여기가 워커 세션인지 확인할 수 없어요. 그래서 답을 안 받았어요: ${errorMessage(e)}`,
+        { cause: e },
+      );
+    }
+  });
+  if (session) {
+    const workerId = session.by === 'env' ? session.workerId : session.worker.id;
+    throw new Error(
+      `여기는 워커 ${workerId}의 세션이라 명령을 승인하거나 거절할 수 없어요. 사람이 쓰는 터미널이나 컨덕터 세션에서 \`${retry}\`를 불러 주세요`,
+    );
+  }
+  if (await botCaller(scope.env, dirs))
+    throw new Error(
+      '봇 채팅에서는 명령 승인을 못 받아요. 운영자 터미널에서 gestalt commands pending으로 확인하고 답해 주세요',
+    );
+}

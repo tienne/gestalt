@@ -1,13 +1,14 @@
 import {
+  approvalScopeNote,
   approvePendingCommand,
   PendingCommandNotFoundError,
   printableCommand,
+  rejectionScopeNote,
   rejectPendingCommand,
 } from '#engine/execute/command-trust/pending.js';
-import { assertConductorSession } from './conductor-session.js';
+import { assertHumanApprover } from './approval-caller.js';
 import type { JsonOption } from './order-commands.js';
 import type { CommandOutput, Ctx } from './run-context.js';
-import { tickBotCaller } from './tick.js';
 
 export interface DecisionResolveOptions extends JsonOption {
   approve?: boolean;
@@ -30,11 +31,10 @@ export async function decisionResolve(
   opts: DecisionResolveOptions,
 ): Promise<CommandOutput> {
   assertDecisionChoice(opts);
-  assertConductorSession(ctx, 'decision resolve');
-  if (await tickBotCaller(ctx))
-    throw new Error(
-      '봇 채팅에서는 명령 승인을 못 받아요. 운영자 터미널에서 gestalt commands pending으로 확인하고 답해 주세요',
-    );
+  await assertHumanApprover(
+    { ...ctx, stateDir: ctx.store.dir },
+    `gestalt conductor decision resolve ${id} --${opts.approve ? 'approve' : 'reject'}`,
+  );
   if (ctx.store.snapshot.gates[id])
     throw new Error(`${id}는 게이트예요. gestalt conductor gate resolve로 답해 주세요`);
   try {
@@ -43,16 +43,21 @@ export async function decisionResolve(
       const { repo, command } = pending;
       if (opts.json)
         return { json: { id, outcome: 'approved', repo, command, exact: record.exact } };
-      const range = record.exact ? '글자까지 똑같은 명령만' : '이 명령으로 시작하는 명령도 같이';
       return {
         lines: [
-          `${id}를 승인했어요: ${printableCommand(command)} (${repo}). 이 레포에서 ${range} 믿어요`,
+          `${id}를 승인했어요: ${printableCommand(command)} (${printableCommand(repo)})`,
+          approvalScopeNote(record.command, record.exact),
         ],
       };
     }
     const { repo, command } = rejectPendingCommand(id).pending;
     if (opts.json) return { json: { id, outcome: 'rejected', repo, command } };
-    return { lines: [`${id}를 거절했어요: ${printableCommand(command)} (${repo})`] };
+    return {
+      lines: [
+        `${id}를 거절했어요: ${printableCommand(command)} (${printableCommand(repo)})`,
+        rejectionScopeNote(command),
+      ],
+    };
   } catch (e) {
     if (!(e instanceof PendingCommandNotFoundError)) throw e;
     if (opts.json) return { json: { id, outcome: 'not-pending' } };
