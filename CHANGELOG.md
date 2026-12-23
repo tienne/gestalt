@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.200.1] - 2026-12-24
+
+### Changed
+
+- **PR CI가 코드와 상관없이 실패하는 일을 줄였어요.** 배포되는 동작은 그대로예요.
+  - native 잡의 macOS 두 칸은 의존성, Node 버전, 네이티브 모듈을 쓰는 코드, `tests/native`, CI 설정이 바뀐 PR에서만 돌아요. main push와 nightly는 지금처럼 macOS까지 전체를 돌아요.
+  - 테스트가 쓰는 임베딩 모델을 CI에서 캐시해요. 다 받아서 다시 읽히는 것까지 확인한 모델만 저장해요.
+- **리포트가 바뀌지 않았으면 HEAD 요청 때 HTML을 다시 읽지 않아요.** 뷰어는 새로 그린 리포트가 있는지 보려고 HEAD 요청을 계속 보내요. 화면 문서가 든 리포트는 그때마다 HTML을 통째로 읽었는데 이제 파일이 바뀔 때만 읽어요. GET에서 같은 파일을 두 번 읽던 것도 한 번으로 줄었어요.
+
 ## [0.200.0] - 2026-12-23
 
 ### Added
