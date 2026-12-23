@@ -1,4 +1,5 @@
 import type {
+  AcChanges,
   AcCheckRun,
   Spec,
   ClassifiedAC,
@@ -20,6 +21,8 @@ import {
   formatSpecGoalAndCriteria,
   formatUnsatisfiedCriteria,
 } from '#core/resilience/prompts.js';
+import { redactSecrets } from '#core/utils/redact-secrets.js';
+import type { UnmetAc } from './unmet-acs.js';
 
 /**
  * 출력을 뒤에서부터 자른다. 실패한 명령과 태스크에 쓴다.
@@ -697,6 +700,7 @@ Generate a Spec patch to address the gaps. Respond with ONLY a JSON object:
 
 Rules:
 - Only include fields that need to change (omit unchanged fields)
+- If the Spec is right and only the code falls short, respond with {}. Tasks that own unsatisfied criteria are re-run either way
 - acceptanceCriteria/constraints: provide the FULL list (not just additions)
 - acceptanceCriteria: keep the id of every criterion you keep or modify. Omit id for new criteria. Never reuse a removed id
 ${AC_PATCH_CHECK_RULE}
@@ -707,11 +711,58 @@ ${AC_PATCH_CHECK_RULE}
 - Keep changes minimal to avoid scope creep`;
 }
 
+/** 재실행 태스크에 알려 줄 AC의 상태 */
+export interface ReExecutionAcs {
+  changes: AcChanges;
+  unmet: readonly UnmetAc[];
+  /** 추가됐거나 바뀌었거나 충족되지 않은 AC 가운데 맡은 태스크가 계획에 없는 것 */
+  unclaimedIds: string[];
+}
+
+function formatFailedCheck(run: AcCheckRun): string {
+  const verdict = run.judgedBy === 'human' ? 'a person judged it failed, ' : '';
+  // 라이브 세션의 출력은 아직 안 가린 원문이다
+  const output = tailOutput(redactSecrets(run.output ?? ''), 500).replace(/\n/g, '\n      ');
+  return `\n    failed check: ${run.run} (${verdict}exit ${run.exitCode})\n    output: ${output || '(empty)'}`;
+}
+
+/** 이 태스크가 맡았거나 아무도 안 맡은 AC 가운데 이번에 볼 것만 싣는다 */
+function formatReExecutionAcs(task: AtomicTask, spec: Spec, acs: ReExecutionAcs): string {
+  const { changes, unmet, unclaimedIds } = acs;
+  const unmetById = new Map(unmet.map((u) => [u.acId, u]));
+  const concerns = (id: string) => !task.sourceACIds || task.sourceACIds.includes(id);
+
+  const lines = spec.acceptanceCriteria.flatMap((ac, index) => {
+    const unclaimed = unclaimedIds.includes(ac.id);
+    if (!unclaimed && !concerns(ac.id)) return [];
+    const unmetAc = unmetById.get(ac.id);
+    const labels = [
+      ...(changes.added.includes(ac.id) ? ['new'] : []),
+      ...(changes.modified.includes(ac.id) ? ['changed'] : []),
+      ...(unmetAc ? ['not met in the last evaluation'] : []),
+    ];
+    if (labels.length === 0) return [];
+    if (unclaimed) labels.push('no task in the plan owns it, implement it if it fits this task');
+    const gaps = unmetAc?.gaps.length ? `\n    gaps: ${unmetAc.gaps.join('; ')}` : '';
+    const check = unmetAc?.failedCheck ? formatFailedCheck(unmetAc.failedCheck) : '';
+    return [`  ${formatAcLine(ac, index)}\n    status: ${labels.join(', ')}${gaps}${check}`];
+  });
+  const removed = changes.removed
+    .filter(concerns)
+    .map((id) => `  ${id} was removed from the Spec. Drop the work that only served it.`);
+
+  const all = [...lines, ...removed];
+  return all.length > 0
+    ? all.join('\n')
+    : '  (none) No AC of this task changed or failed. Check that it still works with the re-run tasks and change only what is needed.';
+}
+
 export function buildReExecutionPrompt(
   task: AtomicTask,
   spec: Spec,
   completedResults: TaskExecutionResult[],
   patchSummary: string,
+  acs: ReExecutionAcs,
 ): string {
   const completedSummary =
     completedResults.length > 0
@@ -722,7 +773,7 @@ export function buildReExecutionPrompt(
 
   return `## Re-Execution Task (Evolution Loop)
 
-The Spec has been patched. Re-implement this task with the updated requirements.
+The last evaluation found gaps and this task was selected for another pass. The Spec may have been patched since then. Follow the acceptance criteria below, not the task description, when they differ.
 
 **Spec Goal**: ${spec.goal}
 
@@ -735,10 +786,13 @@ The Spec has been patched. Re-implement this task with the updated requirements.
 - Complexity: ${task.estimatedComplexity}
 - Dependencies: [${task.dependsOn.join(', ')}]
 
+**Acceptance Criteria to Address**:
+${formatReExecutionAcs(task, spec, acs)}
+
 **Other Completed Tasks**:
 ${completedSummary}
 
-Implement this task under the patched Spec and respond with ONLY a JSON object:
+Implement this task under the current Spec and respond with ONLY a JSON object:
 {
   "taskId": "${task.taskId}",
   "status": "completed",

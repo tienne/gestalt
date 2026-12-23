@@ -183,6 +183,14 @@ export function applyAcCheckReports(
   });
 }
 
+/**
+ * 사람이 답하기 전에는 결과가 안 나오는 검사. 명령 승인이나 사람 판정을 기다린다.
+ * 거절된 명령은 이미 답이 나온 것이라 뺀다
+ */
+export function waitsForPerson(run: AcCheckRun): boolean {
+  return run.effectiveVerifyBy === 'manual' && run.downgradeReason !== 'rejected-command';
+}
+
 /** 돌리기는 했고 사람 판정을 기다리는 검사 */
 export function awaitingHumanVerdict(runs: readonly AcCheckRun[]): AcCheckRun[] {
   return runs.filter((r) => r.judgedBy === 'human' && r.result === undefined);

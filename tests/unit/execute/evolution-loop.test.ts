@@ -474,6 +474,39 @@ describe('Impact Identifier', () => {
         'was-ac-3',
       ]);
     });
+
+    describe('맡은 태스크가 계획에 없는 AC', () => {
+      it.each<[string, AcChanges]>([
+        ['앞 패치로 더한 AC를 고치면', { added: [], removed: [], modified: ['AC-9'] }],
+        ['맡은 AC와 섞어 고치면', { added: [], removed: [], modified: ['AC-2', 'AC-9'] }],
+      ])('%s AC에 연결된 태스크를 전부 고른다', (_label, changes) => {
+        expect(impacted(changes)).toEqual(allLinked);
+      });
+
+      it('closure가 어느 태스크에도 안 건 AC를 고치면 전부 고른다', () => {
+        const withoutAc2 = linked.filter((t) => !t.sourceACIds.includes('AC-2'));
+        const ids = withoutAc2.filter((t) => t.sourceAC.length > 0).map((t) => t.taskId);
+        expect(ids.length).toBeGreaterThan(0);
+        expect(impacted({ added: [], removed: [], modified: ['AC-2'] }, withoutAc2)).toEqual(ids);
+      });
+
+      it('지우기만 하면 구현할 것이 없어 아무것도 안 고른다', () => {
+        expect(impacted({ added: [], removed: ['AC-9'], modified: [] })).toEqual([]);
+      });
+    });
+
+    describe('충족되지 않은 AC', () => {
+      const noChange = { fieldsChanged: [], similarity: 1, generation: 1 };
+
+      it('패치가 AC를 안 바꿨어도 그 AC를 맡은 태스크를 고른다', () => {
+        expect(identifyImpactedTasks(linked, [], noChange, 0.3, ['AC-2'])).toEqual(byAc('AC-2'));
+        expect(identifyImpactedTasks(linked, [], noChange, 0.3)).toEqual([]);
+      });
+
+      it('맡은 태스크가 없으면 AC에 연결된 태스크를 전부 고른다', () => {
+        expect(identifyImpactedTasks(linked, [], noChange, 0.3, ['AC-9'])).toEqual(allLinked);
+      });
+    });
   });
 
   it('identifies implicit tasks when ontology changes', () => {
@@ -1028,15 +1061,15 @@ describe('evolve 패치의 영향 태스크 식별에 쓰는 드리프트 임계
     if (existsSync(dbPath)) rmSync(dbPath);
   });
 
-  // constraints만 바꿔서 AC 연결 태스크가 통째로 잡히지 않게 하고 드리프트 기준만 남긴다
+  // constraints만 바꾸고 AC는 다 충족으로 내서 AC로 고르는 태스크가 없게 하고 드리프트 기준만 남긴다
   async function patchConstraintsOnly(): Promise<string[]> {
     const sessionId = await setupCompletedExecution();
     submitPassingStructural(sessionId);
     engine.submitEvaluation(sessionId, {
       verifications: [
         { acIndex: 0, satisfied: true, evidence: 'OK', gaps: [] },
-        { acIndex: 1, satisfied: false, evidence: 'No', gaps: ['Gap'] },
-        { acIndex: 2, satisfied: false, evidence: 'No', gaps: ['Gap'] },
+        { acIndex: 1, satisfied: true, evidence: 'OK', gaps: [] },
+        { acIndex: 2, satisfied: true, evidence: 'OK', gaps: [] },
       ],
       overallScore: 0.4,
       goalAlignment: 0.5,

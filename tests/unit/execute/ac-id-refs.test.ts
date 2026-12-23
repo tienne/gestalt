@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { EvaluationInput, SpecDelta, SpecPatch } from '#core/core/types.js';
 import { EventType } from '#core/events/types.js';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
+import { executionPlanSchema } from '#engine/execute/plan-schema.js';
 import { EXECUTE_AGGREGATE_TYPE, ExecuteSessionRepository } from '#engine/execute/repository.js';
 import { executeInputSchema, type ExecuteInput } from '../../../src/mcp/schemas.js';
 import {
@@ -21,10 +22,18 @@ interface Reply {
   status?: string;
   error?: string;
   structuralContext?: { commands: { name: string; command: string }[] };
-  contextualContext?: { evaluatePrompt: string };
+  contextualContext?: {
+    evaluatePrompt: string;
+    classifiedACs: { acIndex: number; acId: string; acText: string }[];
+  };
   evolveContext?: { evolvePrompt?: string };
   lateralContext?: { lateralPrompt?: string };
   impactedTaskIds?: string[];
+  unclaimedAcIds?: string[];
+  waitingAcIds?: string[];
+  reExecuteContext?: { taskPrompt: string; patchSummary: string };
+  nextAction?: string;
+  hint?: string;
 }
 
 type CriteriaPatch = NonNullable<SpecPatch['acceptanceCriteria']>;
@@ -68,8 +77,8 @@ async function runTasks(sessionId: string, taskIds: string[]) {
   }
 }
 
-/** 구조 검사까지 통과시키고 맥락 평가 프롬프트를 돌려준다 */
-async function toContextual(sessionId: string): Promise<string> {
+/** 구조 검사까지 통과시키고 맥락 평가 컨텍스트를 돌려준다 */
+async function toContextual(sessionId: string): Promise<NonNullable<Reply['contextualContext']>> {
   const first = await call({ action: 'evaluate', sessionId });
   const commands = first.structuralContext!.commands.map((c) => ({
     ...c,
@@ -82,7 +91,7 @@ async function toContextual(sessionId: string): Promise<string> {
     structuralResult: { commands, allPassed: true },
   });
   expect(second.error).toBeUndefined();
-  return second.contextualContext!.evaluatePrompt;
+  return second.contextualContext!;
 }
 
 function submitVerifications(sessionId: string, verifications: Verification[], overallScore = 0.5) {
@@ -242,8 +251,12 @@ describe('evolve 뒤 평가', () => {
   it('AC-2를 지운 뒤 acIndex 0과 1로 낸 평가는 AC-1과 AC-3으로 기록된다', async () => {
     const sessionId = await evaluatedOnce();
     await patchAndRerun(sessionId, [KEEP_1, KEEP_3]);
-    const prompt = await toContextual(sessionId);
-    expect(prompt).toContain('[1] AC-3 (manual) AC2 — (figure/high)');
+    const { evaluatePrompt, classifiedACs } = await toContextual(sessionId);
+    expect(evaluatePrompt).toContain('[1] AC-3 (manual) AC2 — (figure/high)');
+    expect(classifiedACs.map((c) => [c.acIndex, c.acId, c.acText])).toEqual([
+      [0, 'AC-1', 'AC0'],
+      [1, 'AC-3', 'AC2'],
+    ]);
 
     const res = await submitVerifications(sessionId, [
       verified({ acIndex: 0 }),
@@ -262,8 +275,8 @@ describe('evolve 뒤 평가', () => {
   it('더한 AC는 id와 함께 (unclassified)로 실리고 그 AC까지 검증해야 통과한다', async () => {
     const sessionId = await evaluatedOnce();
     await patchAndRerun(sessionId, [KEEP_1, KEEP_2, KEEP_3, { criterion: '새 기준' }]);
-    const prompt = await toContextual(sessionId);
-    expect(prompt).toContain('[3] AC-4 (manual) 새 기준 — (unclassified)');
+    const { evaluatePrompt } = await toContextual(sessionId);
+    expect(evaluatePrompt).toContain('[3] AC-4 (manual) 새 기준 — (unclassified)');
 
     const old = [verified({ acIndex: 0 }), verified({ acIndex: 1 }), verified({ acIndex: 2 })];
     const missing = await submitVerifications(sessionId, old);
@@ -292,7 +305,8 @@ describe('evolve 뒤 평가', () => {
   it('AC-2의 문장을 바꾸면 검증 기록은 AC-2로 남고 다음 evolve와 lateral 프롬프트에 새 문장이 실린다', async () => {
     const sessionId = await evaluatedOnce();
     await patchAndRerun(sessionId, [KEEP_1, { id: 'AC-2', criterion: 'AC1 고침' }, KEEP_3]);
-    await toContextual(sessionId);
+    const { classifiedACs } = await toContextual(sessionId);
+    expect(classifiedACs[1]).toMatchObject({ acIndex: 1, acId: 'AC-2', acText: 'AC1 고침' });
     await submitVerifications(sessionId, [
       verified({ acIndex: 0 }),
       verified({ acIndex: 1 }, false),
@@ -371,7 +385,8 @@ describe('acChanges와 재실행 대상', () => {
     await toContextual(sessionId);
     await submitVerifications(
       sessionId,
-      [0, 1, 2].map((acIndex) => verified({ acIndex }, false)),
+      // 충족되지 않은 AC도 재실행 대상이라 점수만 낮춘다. 여기서는 패치가 고르는 것만 본다
+      [0, 1, 2].map((acIndex) => verified({ acIndex })),
     );
     const res = await call({
       action: 'evolve_patch',
@@ -396,6 +411,163 @@ describe('acChanges와 재실행 대상', () => {
     ],
   ])('%s 다시 돌린다', async (_label, patch, expected) => {
     expect(await impactedBy(patch)).toEqual(expected);
+  });
+});
+
+describe('충족되지 않은 AC의 자동 재실행', () => {
+  /** 의존이 없는 태스크로 실행하고 failing에 든 AC만 미충족으로 평가까지 마친 세션 */
+  async function unmet(
+    failing: string[],
+    tasks = [0, 1, 2].map((i) => makeTask(`task-${i}`, [], i)),
+  ) {
+    const { sessionId } = fx.executingSession(tasks);
+    await runTasks(
+      sessionId,
+      tasks.map((t) => t.taskId),
+    );
+    session(sessionId).driftHistory = [];
+    await toContextual(sessionId);
+    const res = await submitVerifications(
+      sessionId,
+      ['AC-1', 'AC-2', 'AC-3'].map((acId) => verified({ acId }, !failing.includes(acId))),
+    );
+    expect(res.error).toBeUndefined();
+    return sessionId;
+  }
+  const patch = (sessionId: string, specPatch: SpecPatch = {}) =>
+    call({ action: 'evolve_patch', sessionId, specPatch });
+
+  it('스펙을 안 바꾼 패치도 충족되지 않은 AC의 태스크를 다시 돌리고 빈 곳을 프롬프트에 싣는다', async () => {
+    const sessionId = await unmet(['AC-2']);
+    const res = await patch(sessionId);
+    expect(res).toMatchObject({
+      status: 're_executing',
+      impactedTaskIds: ['task-1'],
+      nextAction: 'evolve_re_execute',
+    });
+    expect(res).not.toHaveProperty('unclaimedAcIds');
+    expect(res).not.toHaveProperty('waitingAcIds');
+    expect(res.reExecuteContext!.patchSummary).toBe('Fields changed: (none)');
+    const prompt = res.reExecuteContext!.taskPrompt;
+    expect(prompt).toContain(
+      '[1] AC-2 (manual) AC1\n    status: not met in the last evaluation\n    gaps: 빠진 동작',
+    );
+    expect(prompt).not.toContain('AC-1 (manual)');
+  });
+
+  it('제약만 바꾼 패치도 충족되지 않은 AC의 태스크를 고른다', async () => {
+    const sessionId = await unmet(['AC-3']);
+    const res = await patch(sessionId, { constraints: ['TypeScript', '의존성 추가 금지'] });
+    expect(res.impactedTaskIds).toEqual(['task-2']);
+  });
+
+  it('바뀐 AC의 태스크와 충족되지 않은 AC의 태스크를 함께 고르고 각자의 AC만 싣는다', async () => {
+    const sessionId = await unmet(['AC-3']);
+    const res = await patch(sessionId, {
+      acceptanceCriteria: [{ id: 'AC-1', criterion: 'AC0 고침' }, KEEP_2, KEEP_3],
+    });
+    expect(res.impactedTaskIds!.sort()).toEqual(['task-0', 'task-2']);
+    const first = res.reExecuteContext!.taskPrompt;
+    expect(first).toContain('[0] AC-1 (manual) AC0 고침\n    status: changed');
+    expect(first).not.toContain('AC-3 (manual)');
+
+    // 이어 받은 세션도 다음 태스크에 같은 내용을 싣는다
+    const next = new PassthroughExecuteEngine(fx.store).submitReExecuteTaskResult(sessionId, {
+      taskId: 'task-0',
+      status: 'completed',
+      output: 'ok',
+      artifacts: [],
+    });
+    if (!next.ok) throw next.error;
+    expect(next.value.reExecuteContext!.taskPrompt).toContain(
+      '[2] AC-3 (manual) AC2\n    status: not met in the last evaluation',
+    );
+  });
+
+  it('충족되지 않은 AC를 지우면 맡았던 태스크에 지워졌다고 알린다', async () => {
+    const sessionId = await unmet(['AC-2']);
+    const res = await patch(sessionId, { acceptanceCriteria: [KEEP_1, KEEP_3] });
+    expect(res.impactedTaskIds).toEqual(['task-1']);
+    expect(res.reExecuteContext!.taskPrompt).toContain('AC-2 was removed from the Spec');
+    expect(res.reExecuteContext!.taskPrompt).not.toContain('not met in the last evaluation');
+  });
+
+  it('더한 AC가 미충족으로 남으면 연결된 태스크를 전부 고르고 맡은 태스크가 없다고 알린다', async () => {
+    const sessionId = await unmet([]);
+    await patchAndRerun(sessionId, [KEEP_1, KEEP_2, KEEP_3, { criterion: '새 기준' }]);
+    session(sessionId).driftHistory = [];
+    await toContextual(sessionId);
+    await submitVerifications(sessionId, [
+      ...['AC-1', 'AC-2', 'AC-3'].map((acId) => verified({ acId })),
+      verified({ acId: 'AC-4' }, false),
+    ]);
+    const res = await patch(sessionId);
+    expect(res.impactedTaskIds!.sort()).toEqual(['task-0', 'task-1', 'task-2']);
+    expect(res.unclaimedAcIds).toEqual(['AC-4']);
+    expect(res.hint).toContain('AC-4');
+    expect(res.reExecuteContext!.taskPrompt).toMatch(
+      /AC-4 \(manual\) 새 기준\n {4}status: not met in the last evaluation, no task in the plan owns it/,
+    );
+  });
+
+  it('AC에 연결된 태스크가 하나도 없으면 직접 구현한 뒤 평가하라고 안내한다', async () => {
+    const setup = { ...makeTask('task-0', [], 0), sourceAC: [], isImplicit: true };
+    const sessionId = await unmet(['AC-2'], [setup]);
+    const res = await patch(sessionId);
+    expect(res).toMatchObject({
+      status: 'patch_applied',
+      impactedTaskIds: [],
+      unclaimedAcIds: ['AC-2'],
+      nextAction: 'evaluate',
+    });
+    expect(res.hint).toContain('직접 구현');
+  });
+
+  it('성공 점수로 끝난 세션은 미충족 AC가 있어도 다시 열지 않는다', async () => {
+    const sessionId = await executed();
+    session(sessionId).driftHistory = [];
+    await toContextual(sessionId);
+    await call({
+      action: 'evaluate',
+      sessionId,
+      evaluationResult: {
+        verifications: ['AC-1', 'AC-2', 'AC-3'].map((acId) => verified({ acId }, acId !== 'AC-2')),
+        overallScore: 0.95,
+        goalAlignment: 0.95,
+        recommendations: [],
+      },
+    });
+    const res = await patch(sessionId);
+    expect(res).toMatchObject({ status: 'patch_applied', impactedTaskIds: [] });
+    expect(res).not.toHaveProperty('nextAction');
+    expect(session(sessionId).status).toBe('completed');
+  });
+
+  it('호출자가 끝낸 세션은 다시 열지 않는다', async () => {
+    const sessionId = await unmet(['AC-2']);
+    await call({ action: 'evolve', sessionId, terminateReason: 'caller' });
+    const before = session(sessionId).status;
+    expect(await patch(sessionId)).toMatchObject({ impactedTaskIds: [] });
+    expect(session(sessionId).status).toBe(before);
+  });
+
+  it('사람의 답을 기다리는 게이트를 건너뛰지 않는다', async () => {
+    const sessionId = await unmet(['AC-2']);
+    session(sessionId).lateralTriedPersonas = [
+      'multistability',
+      'simplicity',
+      'reification',
+      'invariance',
+    ];
+    expect(await call({ action: 'evolve_lateral', sessionId })).toMatchObject({
+      status: 'awaiting_human',
+    });
+    expect((await patch(sessionId)).error).toContain('gate_resolve');
+
+    const direct = fx.engine.submitSpecPatch(sessionId, {});
+    if (!direct.ok) throw direct.error;
+    expect(direct.value).toMatchObject({ impactedTaskIds: [], unclaimedAcIds: [] });
+    expect(session(sessionId).status).toBe('awaiting_human');
   });
 });
 
@@ -433,5 +605,101 @@ describe('acId가 없는 옛 세션', () => {
     const s = new ExecuteSessionRepository(fx.store).reconstruct(sessionId)!;
     expect(s.evaluationResult!.verifications[0]).toMatchObject({ acIndex: 7 });
     expect(s.evaluationResult!.verifications[0]).not.toHaveProperty('acId');
+  });
+
+  describe('번호가 빈 스펙', () => {
+    // 순번에서 짐작한 id는 AC-1, AC-2라서 스펙으로 바로잡지 않으면 티가 난다
+    const gapped = makeSpec([
+      { id: 'AC-1', criterion: 'AC0' },
+      { id: 'AC-3', criterion: 'AC2' },
+    ]);
+    const tasks = [makeTask('task-0', [], 0), makeTask('task-1', [], 1)];
+    const steps = planningSteps(gapped, tasks);
+    const plan = {
+      planId: randomUUID(),
+      specId: gapped.metadata.specId,
+      classifiedACs: steps[0].classifiedACs,
+      atomicTasks: tasks,
+      taskGroups: steps[2].taskGroups,
+      dagValidation: steps[3].dagValidation,
+      parallelGroups: [['task-0', 'task-1']],
+      createdAt: new Date().toISOString(),
+    };
+
+    function restore(events: [EventType, Record<string, unknown>][], started = {}) {
+      const sessionId = `legacy-${randomUUID()}`;
+      fx.store.append(EXECUTE_AGGREGATE_TYPE, sessionId, EventType.EXECUTE_SESSION_STARTED, {
+        specId: gapped.metadata.specId,
+        goal: gapped.goal,
+        spec: gapped,
+        ...started,
+      });
+      for (const [type, payload] of events)
+        fx.store.append(EXECUTE_AGGREGATE_TYPE, sessionId, type, payload);
+      return new ExecuteSessionRepository(fx.store).reconstruct(sessionId)!;
+    }
+
+    it('AC-1을 지운 뒤에도 계획과 평가의 id를 그때의 스펙으로 채운다', () => {
+      const s = restore([
+        [EventType.EXECUTE_PLANNING_STEP_COMPLETED, { stepResult: steps[0] }],
+        [EventType.EXECUTE_PLANNING_STEP_COMPLETED, { stepResult: steps[1] }],
+        [EventType.EXECUTE_PLAN_COMPLETED, { executionPlan: plan }],
+        [
+          EventType.EXECUTE_EVALUATION_COMPLETED,
+          {
+            evaluationResult: {
+              verifications: [verified({ acIndex: 0 }), verified({ acIndex: 1 }, false)],
+              overallScore: 0.5,
+              goalAlignment: 0.5,
+              recommendations: [],
+            },
+          },
+        ],
+        [
+          EventType.EVOLVE_SPEC_PATCHED,
+          {
+            generation: 1,
+            spec: { ...gapped, acceptanceCriteria: gapped.acceptanceCriteria.slice(1) },
+            delta: { fieldsChanged: ['acceptanceCriteria'], similarity: 0.9, generation: 1 },
+          },
+        ],
+      ]);
+      expect(s.spec.acceptanceCriteria.map((ac) => ac.id)).toEqual(['AC-3']);
+      const [figure, closure] = s.planningSteps as unknown as [
+        { classifiedACs: { acId: string }[] },
+        { atomicTasks: { sourceACIds: string[] }[] },
+      ];
+      expect(figure.classifiedACs.map((c) => c.acId)).toEqual(['AC-1', 'AC-3']);
+      expect(closure.atomicTasks.map((t) => t.sourceACIds)).toEqual([['AC-1'], ['AC-3']]);
+      expect(s.executionPlan!.classifiedACs.map((c) => c.acId)).toEqual(['AC-1', 'AC-3']);
+      expect(s.executionPlan!.atomicTasks.map((t) => t.sourceACIds)).toEqual([['AC-1'], ['AC-3']]);
+      expect(s.evaluationResult!.verifications.map((v) => v.acId)).toEqual(['AC-1', 'AC-3']);
+    });
+
+    it('준비된 계획을 읽으며 짐작한 id를 바로잡는다', () => {
+      const guessed = executionPlanSchema.parse(plan);
+      expect(guessed.atomicTasks[1]!.sourceACIds).toEqual(['AC-2']);
+      const s = restore([], { preparedPlan: guessed });
+      expect(s.executionPlan!.classifiedACs.map((c) => c.acId)).toEqual(['AC-1', 'AC-3']);
+      expect(s.executionPlan!.atomicTasks[1]!.sourceACIds).toEqual(['AC-3']);
+    });
+
+    it('구조 검사에서 끊긴 평가의 id도 채운다', () => {
+      const s = restore([
+        [
+          EventType.EVALUATE_SHORT_CIRCUITED,
+          {
+            reason: 'lint 실패',
+            evaluationResult: {
+              verifications: [verified({ acIndex: 0 }, false), verified({ acIndex: 1 }, false)],
+              overallScore: 0,
+              goalAlignment: 0,
+              recommendations: [],
+            },
+          },
+        ],
+      ]);
+      expect(s.evaluationResult!.verifications.map((v) => v.acId)).toEqual(['AC-1', 'AC-3']);
+    });
   });
 });
