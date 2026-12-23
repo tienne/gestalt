@@ -377,7 +377,7 @@ export class EvolutionOrchestrator {
     return findUnmetAcs(session);
   }
 
-  /** 직전 평가 뒤에 낸 패치를 전부 본다. 다시 평가하기 전에 또 패치하면 앞 패치의 변경도 아직 구현 전이다 */
+  /** 직전 평가 뒤에 낸 패치를 전부 본다. 다시 평가하기 전에 또 패치하면 앞 패치의 변경도 아직 평가 전이다 */
   private changesSinceEvaluation(session: ExecuteSession): SpecChanges {
     const from = session.evaluatedGeneration ?? 0;
     return foldSpecChanges(

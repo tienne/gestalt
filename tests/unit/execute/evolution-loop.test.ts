@@ -11,7 +11,6 @@ import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type {
   AcChanges,
-  AcChanges,
   Spec,
   FigureGroundResult,
   ClosureResult,
