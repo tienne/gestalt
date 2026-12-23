@@ -527,6 +527,9 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
         expect.objectContaining({ acId: 'AC-1', run: TRUSTED, exitCode, output: 'AC-1 출력' }),
       ]);
       expect(second.message).toContain('humanVerdicts');
+      expect(second.contextualContext!.evaluatePrompt).toContain(
+        `AC-1: WAITING FOR HUMAN VERDICT (exit ${exitCode})`,
+      );
       expect(runs(sessionId)[0]).not.toHaveProperty('result');
 
       const missing = await call({
@@ -639,6 +642,9 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
   });
 
   describe('시작 커밋을 못 잡은 세션', () => {
+    const NO_BASE_WARNING =
+      '실행 시작 커밋을 쓸 수 없어 레포에 적힌 믿는 명령을 확인하지 못했어요. 로컬에서 승인한 명령만 돌려요';
+
     it.each<[string, (id: string) => void]>([
       ['workingTreeBaseline이 없으면', (id) => delete fx.engine.getSession(id).workingTreeBaseline],
       [
@@ -661,34 +667,48 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       expect(first.structuralContext!.acChecks.map((c) => c.run)).toEqual([UNKNOWN]);
       expect(runs(sessionId)[0]).toMatchObject({ downgradeReason: 'unknown-command' });
       expect(listPendingCommands().map((p) => p.command)).toEqual([TRUSTED]);
+      expect(first.structuralContext!.warnings).toEqual([NO_BASE_WARNING]);
+    });
+
+    it('승인한 명령만 있으면 알릴 게 없다', async () => {
+      approveCommand(repo.root, UNKNOWN);
+      const { sessionId } = await executing([commandAc(UNKNOWN)], 'baseline_failed');
+      const first = await evaluate(sessionId);
+      expect(first.structuralContext!.acChecks.map((c) => c.run)).toEqual([UNKNOWN]);
+      expect(first.structuralContext).not.toHaveProperty('warnings');
     });
 
     it.each([
-      [BASELINE_EVENT_DIRTY_LIMIT, [TRUSTED]],
-      [BASELINE_EVENT_DIRTY_LIMIT + 1, []],
-    ])('시작할 때 바뀐 파일이 %i개면 프로세스가 바뀌어도 판정이 같다', async (count, trusted) => {
-      const { sessionId } = fx.plannedSession(
-        [makeTask('t', [], 0)],
-        makeSpec([commandAc(TRUSTED)]),
-        repo.root,
-      );
-      const capture = await fx.engine.captureBaseline(sessionId, repo.root);
-      capture.baseline!.dirty = Object.fromEntries(
-        Array.from({ length: count }, (_, i) => [`f${i}.txt`, 'hash']),
-      );
-      const started = fx.engine.startExecution(sessionId, capture);
-      if (!started.ok) throw started.error;
-      for (const engine of [new PassthroughExecuteEngine(fx.store), fx.engine]) {
-        const res = engine.startEvaluation(sessionId, repo.root);
-        if (!res.ok) throw res.error;
-        expect(res.value.structuralContext!.acChecks.map((c) => c.run)).toEqual(trusted);
-      }
-    });
+      [BASELINE_EVENT_DIRTY_LIMIT, [TRUSTED], undefined],
+      [BASELINE_EVENT_DIRTY_LIMIT + 1, [], [NO_BASE_WARNING]],
+    ])(
+      '시작할 때 바뀐 파일이 %i개면 프로세스가 바뀌어도 판정이 같다',
+      async (count, trusted, warnings) => {
+        const { sessionId } = fx.plannedSession(
+          [makeTask('t', [], 0)],
+          makeSpec([commandAc(TRUSTED)]),
+          repo.root,
+        );
+        const capture = await fx.engine.captureBaseline(sessionId, repo.root);
+        capture.baseline!.dirty = Object.fromEntries(
+          Array.from({ length: count }, (_, i) => [`f${i}.txt`, 'hash']),
+        );
+        const started = fx.engine.startExecution(sessionId, capture);
+        if (!started.ok) throw started.error;
+        for (const engine of [new PassthroughExecuteEngine(fx.store), fx.engine]) {
+          const res = engine.startEvaluation(sessionId, repo.root);
+          if (!res.ok) throw res.error;
+          expect(res.value.structuralContext!.acChecks.map((c) => c.run)).toEqual(trusted);
+          expect(res.value.structuralContext!.warnings).toEqual(warnings);
+        }
+      },
+    );
 
     it('기준 트리를 못 잡고 시작한 세션은 다시 읽어도 같은 판정이다', async () => {
       const { sessionId } = await executing([commandAc(TRUSTED)], 'baseline_failed');
       const first = await evaluate(sessionId);
       expect(first.structuralContext!.acChecks).toEqual([]);
+      expect(first.structuralContext!.warnings).toEqual([NO_BASE_WARNING]);
       const replayed = new PassthroughExecuteEngine(fx.store).getSession(sessionId);
       expect(replayed.acCheckRuns).toEqual(runs(sessionId));
     });

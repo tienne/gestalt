@@ -32,7 +32,10 @@ export interface PlanAcChecksInput {
 
 export interface AcCheckPlan {
   runs: AcCheckRun[];
-  /** 판정은 했지만 사람이 알아야 할 문제. 믿는 명령 출처나 대기 목록을 못 읽은 이유가 들어간다 */
+  /**
+   * 판정은 했지만 사람이 알아야 할 문제. 믿는 명령 출처나 대기 목록을 못 읽은 이유와
+   * 시작 커밋이 없어 레포에 적힌 명령을 못 본 사실이 들어간다
+   */
   warnings: string[];
 }
 
@@ -74,6 +77,11 @@ export function planAcChecks(spec: Spec, input: PlanAcChecksInput): AcCheckPlan 
     judgement: judgements[i]!,
     reason: downgradeReason(ac, judgements[i]!, input.humanPresent),
   }));
+  if (input.baseCommit === null && judged.some((j) => j.reason === 'unknown-command')) {
+    warnings.push(
+      '실행 시작 커밋을 쓸 수 없어 레포에 적힌 믿는 명령을 확인하지 못했어요. 로컬에서 승인한 명령만 돌려요',
+    );
+  }
   const pendingIds = recordPending(judged, input, warnings);
   for (const w of warnings) log(`[evaluate] ${w}`);
   const runs = judged.map(({ ac, judgement, reason }): AcCheckRun => {
