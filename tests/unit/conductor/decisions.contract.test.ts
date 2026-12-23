@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Decision } from '#core/core/decision.js';
 import type { AcCheckCommand } from '#core/core/types.js';
@@ -6,6 +7,7 @@ import { commandRecordsPath } from '#engine/execute/command-trust/approvals.js';
 import {
   listPendingCommands,
   pendingCommandDecision,
+  pendingCommandsPath,
   syncPendingCommands,
 } from '#engine/execute/command-trust/pending.js';
 import {
@@ -14,11 +16,11 @@ import {
   PNPM_PACKAGE_JSON,
 } from '../../../packages/engine/tests/unit/execute/command-trust/fixture-repo.js';
 import { executeInputSchema } from '../../../src/mcp/schemas.js';
-import { runCli } from '../../helpers/cli.js';
 import {
   cleanupContractEnvs,
   conductor,
   contractEnv,
+  gestalt,
   skipDailyArchive,
   type ContractEnv,
 } from '../../helpers/conductor-contract.js';
@@ -108,6 +110,9 @@ describe('컨덕터의 명령 승인 결정', { timeout: 30_000 }, () => {
     const id = addPending(SMOKE);
     const r = await conductor(env, ['tick', '--no-pr-watch', '--no-queue', '--json']);
     expect(JSON.parse(r.stdout)).toMatchObject({ skipped: true, decisions: [{ id }] });
+    const text = await conductor(env, ['tick', '--no-pr-watch', '--no-queue']);
+    expect(text.stdout).toContain('건너뛰었어요');
+    expect(text.stdout).toContain(`결정: ${id}`);
   });
 
   it('기다리는 게 없으면 decisions 칸을 안 만든다', async () => {
@@ -119,7 +124,7 @@ describe('컨덕터의 명령 승인 결정', { timeout: 30_000 }, () => {
     ['reject', 'rejected'],
   ])('컨덕터의 %s는 gestalt commands와 같은 상태를 남긴다', async (answer, outcome) => {
     const cliId = addPending(SMOKE);
-    const cli = await runCli(['commands', answer, cliId], { cwd: env.cwd });
+    const cli = await gestalt(env, ['commands', answer, cliId]);
     expect(cli.status).toBe(0);
     const expected = trustState();
 
@@ -127,7 +132,13 @@ describe('컨덕터의 명령 승인 결정', { timeout: 30_000 }, () => {
     const id = addPending(SMOKE);
     const r = await conductor(env, ['decision', 'resolve', id, `--${answer}`, '--json']);
     expect(r.status).toBe(0);
-    expect(JSON.parse(r.stdout)).toMatchObject({ id, outcome, command: SMOKE });
+    expect(JSON.parse(r.stdout)).toEqual({
+      id,
+      outcome,
+      repo: realpathSync(repo.root),
+      command: SMOKE,
+      ...(answer === 'approve' ? { exact: false } : {}),
+    });
     expect(trustState()).toEqual(expected);
     expect(await tickDecisions()).toBeUndefined();
   });
@@ -137,7 +148,7 @@ describe('컨덕터의 명령 승인 결정', { timeout: 30_000 }, () => {
     async (answer) => {
       const id = addPending(SMOKE);
       const other = addPending(DEPLOY);
-      await runCli(['commands', answer, id], { cwd: env.cwd });
+      await gestalt(env, ['commands', answer, id]);
       expect((await tickDecisions())!.map((d) => d.id)).toEqual([other]);
 
       const before = trustState();
@@ -163,14 +174,51 @@ describe('컨덕터의 명령 승인 결정', { timeout: 30_000 }, () => {
     },
   );
 
-  it('대기 목록을 못 읽어도 tick은 끝나고 경고로 알린다', async () => {
-    // 파일 자리에 디렉토리가 있으면 읽기가 EISDIR로 던진다
-    mkdirSync(`${env.home}/.gestalt/command-trust/pending.json`, { recursive: true });
-    const r = await conductor(env, [...TICK, '--json']);
-    expect(r.status).toBe(0);
-    const report = JSON.parse(r.stdout) as { warnings: string[]; decisions?: unknown };
-    expect(report.warnings).toEqual([expect.stringContaining('못 읽었어요')]);
+  it.each([
+    ['approve', SMOKE, '이 레포에서 이 명령을 믿어요'],
+    ['approve', DEPLOY, '이 레포에서 글자까지 똑같은 명령만 믿어요'],
+    ['reject', SMOKE, '이름이 겹치는 다른 명령도 승인받기 전에는 안 돌려요'],
+    ['reject', '$CMD', '다른 명령도 모두 승인받기 전에는 안 돌리고'],
+  ])('%s %s의 범위를 gestalt commands와 같은 문장으로 알린다', async (answer, command, scope) => {
+    const cli = await gestalt(env, ['commands', answer, addPending(command)]);
+    const note = cli.stdout.trimEnd().split('\n').at(-1)!;
+    expect(note).toContain(scope);
+
+    useEnv();
+    const id = addPending(command);
+    const decision = (await tickDecisions())![0]!;
+    expect(decision.question).toContain(note);
+    const r = await conductor(env, ['decision', 'resolve', id, `--${answer}`]);
+    expect(r.stdout.trimEnd().split('\n')).toEqual([
+      `${id}를 ${answer === 'approve' ? '승인' : '거절'}했어요: ${command} (${realpathSync(repo.root)})`,
+      note,
+    ]);
+  });
+
+  it.each<[string, (path: string) => void]>([
+    ['읽기가 실패하면', (path) => mkdirSync(path, { recursive: true })],
+    ['JSON이 깨졌으면', (path) => writeFileSync(path, '{broken')],
+    ['모르는 버전이면', (path) => writeFileSync(path, '{"version":2,"items":[]}')],
+  ])('대기 목록 %s tick과 wait는 끝까지 돌고 못 읽었다고 알린다', async (_name, breakFile) => {
+    mkdirSync(dirname(pendingCommandsPath()), { recursive: true });
+    breakFile(pendingCommandsPath());
+    const warning = '승인을 기다리는 명령 목록을 못 읽었어요';
+
+    const json = await conductor(env, [...TICK, '--json']);
+    expect(json.status).toBe(0);
+    const report = JSON.parse(json.stdout) as { warnings: string[]; decisions?: unknown };
+    expect(report.warnings).toEqual([expect.stringContaining(warning)]);
     expect(report.decisions).toBeUndefined();
+
+    // 건너뛴 tick의 사람용 출력에서도 빠지면 기다리는 결정이 없는 것처럼 보인다
+    const skipped = await conductor(env, ['tick', '--no-pr-watch', '--no-queue']);
+    expect(skipped).toMatchObject({ status: 0 });
+    expect(skipped.stdout).toContain('건너뛰었어요');
+    expect(skipped.stdout).toContain(`경고: ${warning}`);
+
+    const wait = await conductor(env, ['wait', '--no-pr-watch', '--no-queue', '--json']);
+    expect(wait.status).toBe(0);
+    expect(JSON.parse(wait.stdout)).toMatchObject({ reason: 'attention', reasons: ['warnings'] });
   });
 
   describe('컨덕터 없이 돌린 execute', () => {
