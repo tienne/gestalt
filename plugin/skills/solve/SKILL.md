@@ -213,7 +213,7 @@ lateral persona 4개를 다 써도 점수가 안 오르면 세션은 끝나지 �
 
 **사람 확인이 남았을 때 (`awaiting_human_check`):**
 - 위 성공 시 항목. 다만 성공이 아니라 사람 확인을 기다린다고 적는다
-- `humanEyeChecks`의 AC 문장과 볼 수 있는 자리. 보고 끝에 묻고 execute 스킬의 [사람 확인 대기](../execute/SKILL.md#사람-확인-대기-awaiting_human_check)대로 답을 낸다. 여기서는 `humanPresent: true`를 싣는다. 같은 확인이 `decisions`에도 실리니 한 번만 묻는다
+- `humanEyeChecks`의 AC 문장과 볼 수 있는 자리. 보고 끝에 묻고 execute 스킬의 [사람 확인 대기](../execute/SKILL.md#사람-확인-대기-awaiting_human_check)대로 답을 낸다. 사람에게 직접 받은 답이면 `humanPresent: true`를 싣는다. 컨덕터 워커 세션이면 묻지 않는다. 답을 내도 서버가 쓰지 않으니 기다리는 AC만 적는다. 같은 확인이 `decisions`에도 실리니 한 번만 묻는다
 - 답이 없으면 기다리는 AC를 적고 끝낸다. 대신 답하지 않는다
 
 **에스컬레이션 시:**
