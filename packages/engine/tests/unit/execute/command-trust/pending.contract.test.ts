@@ -25,6 +25,7 @@ import {
   pendingCommandsPath,
   type PendingCommandInput,
   printableCommand,
+  rejectionScopeNote,
   rejectPendingCommand,
   syncPendingCommands,
 } from '#engine/execute/command-trust/pending.js';
@@ -269,5 +270,16 @@ describe('명령 대기 목록', { timeout: 30_000 }, () => {
     const { question } = pendingCommandDecision(item!);
     for (const text of says) expect(question).toContain(text);
     for (const text of omits) expect(question).not.toContain(text);
+  });
+
+  it.each([
+    ['./x.sh', '이름이 겹치는 다른 명령도'],
+    ['$CMD', '다른 명령도 모두'],
+    ['bash x.sh "$ENV"', '다른 명령도 모두'],
+  ])('%s의 질문은 거절하면 어디까지 막히는지 알린다', (command, says) => {
+    const [item] = add(repo.root, input(command));
+    const { question } = pendingCommandDecision(item!);
+    expect(question).toContain(`거절하면 ${rejectionScopeNote(command)}`);
+    expect(rejectionScopeNote(command)).toContain(says);
   });
 });

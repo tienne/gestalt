@@ -178,6 +178,23 @@ export async function currentBotOwner(env: NodeJS.ProcessEnv): Promise<BotOwner 
   return chats === undefined ? undefined : resolveBot(cli, chats, (row) => row['self'] === true);
 }
 
+/**
+ * 지금 세션이 봇 채팅이면 그 봇을 돌려준다. Orca로 확인하지 못하면 봇일 수 있는 자리에서만 던진다.
+ * stateDirs 중 하나라도 운영 봇이 등록돼 있거나 Orca가 구조화 세션으로 띄웠으면 봇일 수 있는 자리다.
+ */
+export async function botCaller(
+  env: NodeJS.ProcessEnv,
+  stateDirs: readonly string[],
+): Promise<BotOwner | undefined> {
+  try {
+    return await currentBotOwner(env);
+  } catch (error) {
+    if (stateDirs.some((dir) => readBotOwnership(dir).active) || env['ORCA_STRUCTURED_SESSION'])
+      throw error;
+    return undefined;
+  }
+}
+
 export async function targetBotOwner(
   name: string,
   chatId: string,

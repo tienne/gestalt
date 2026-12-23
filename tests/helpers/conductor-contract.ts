@@ -81,10 +81,16 @@ export function conductor(
   args: string[],
   extraEnv: Record<string, string | undefined> = {},
 ): Promise<CliResult> {
-  return runCli(['conductor', ...args, '--state-dir', env.stateDir], {
-    cwd: env.cwd,
-    env: { ...isolatedEnv(env), ...extraEnv },
-  });
+  return gestalt(env, ['conductor', ...args, '--state-dir', env.stateDir], extraEnv);
+}
+
+/** `gestalt <args>`를 같은 임시 홈과 환경에서 돌린다. 상태 저장소 플래그는 안 붙인다 */
+export function gestalt(
+  env: ContractEnv,
+  args: string[],
+  extraEnv: Record<string, string | undefined> = {},
+): Promise<CliResult> {
+  return runCli(args, { cwd: env.cwd, env: { ...isolatedEnv(env), ...extraEnv } });
 }
 
 export interface BotChat {

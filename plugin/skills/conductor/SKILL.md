@@ -41,7 +41,7 @@ routing:
 - **주문을 넣은 뒤에는 그 대화 원문에 기대지 않는다.** 주문 하나에 필요한 맥락은 전부 description에 옮긴다. 세션을 새로 띄워도 잃는 게 없어야 한다.
 - **여러 주문에 걸친 맥락은 레포 공통 맥락 파일에 둔다.** 대화에만 남기지 않는다. 자세한 건 1-1이다.
 - **워커 생성은 컨덕터만 한다.** 워커가 하위 워커를 원하면 보고의 `spawnRequest`로 올라오고 다음 tick이 새 주문으로 받는다. 주문 하나에 하위 주문은 여섯 개까지고 하위 주문의 워커는 더 못 늘린다. 넘치면 만들지 않고 그 워커에 이유를 보낸다. 확정 계획을 쪼갠 자식 주문은 이 수와 따로 세고 그 워커도 `spawnRequest`를 못 낸다.
-- **이 스킬 자신은 워커 안에서 돌지 않는다.** `tick`과 `gate resolve`, `order add`, `order remove`, `order take-over`, `order cancel`, `order mark-merged`, `queue add`, `deploy report`, `wait`는 살아 있는 워커의 워크트리 안이거나 `GESTALT_CONDUCTOR_WORKER_ID`가 있는 세션이면 거절한다. 서브에이전트 워커는 컨덕터와 같은 자리에서 돌아서 이 검사에 안 걸리므로 지시서 규칙에만 기댄다.
+- **이 스킬 자신은 워커 안에서 돌지 않는다.** `tick`과 `gate resolve`, `decision resolve`, `order add`, `order remove`, `order take-over`, `order cancel`, `order mark-merged`, `queue add`, `deploy report`, `wait`는 살아 있는 워커의 워크트리 안이거나 `GESTALT_CONDUCTOR_WORKER_ID`가 있는 세션이면 거절한다. 서브에이전트 워커는 컨덕터와 같은 자리에서 돌아서 이 검사에 안 걸리므로 지시서 규칙에만 기댄다.
 - **워커는 자기 id로만 보고한다.** `worker report`와 `checkpoint save`는 `GESTALT_CONDUCTOR_WORKER_ID`와 `--worker`가 다르면 거절한다. 이 환경 변수는 git 워크트리 워커에만 있어서 오르카와 서브에이전트 워커가 남의 id를 적는 건 못 막는다.
 
 ### 깨어날 때마다
@@ -49,7 +49,7 @@ routing:
 wait가 끝났다는 알림이나 반복이 깨운 차례에서는 이 블록만 따른다. 자세한 규칙은 7절이다.
 
 - **wait 알림이면** 출력의 `reason`만 본다. `attention`이면 `tick`(없으면 `reportFile`을 읽는다)을 tick 결과처럼 처리하고 4절 사람 확인 자리를 점검한 뒤 7-A 1번대로 wait를 다시 띄운다. 7-1이나 7-1-B 인계로 갔으면 다시 띄우지 않는다(7-1-B 인계가 끝나지 않았으면 그 절대로 다시 띄운다). `timeout`이면 운영 중인 봇 채팅에서는 4절의 `bot needs-you` 점검만 하고 7-A 1번대로 다시 띄운다. 그 밖에는 보고 없이 다시 띄운다. `superseded`면 아무것도 안 한다. 명령이 실패로 끝났으면 7-A 2번의 실패 항목대로 한다.
-- **반복이 깨웠으면** `gestalt conductor tick --json`을 돌리고 `hostActions`를 처리한 뒤 4절을 점검한다. 반복은 이미 걸려 있다. loop 스킬도 이 스킬도 다시 부르지 않는다. `idleTicks`가 2 이상이면 다음 깨우기를 1200~1800초 뒤로 잡고 보고를 "변화 없음" 한 줄로 줄인다. 4절 `bot needs-you`에서 새로 알릴 항목이 있으면 그 알림은 줄이지 않고 함께 낸다. 0이나 1이면 짧은 간격으로 돌아온다. 사람이 대화로 답했으면 `idleTicks`와 상관없이 짧은 간격이다.
+- **반복이 깨웠으면** `gestalt conductor tick --json`을 돌리고 `hostActions`를 처리한 뒤 4절을 점검한다. 반복은 이미 걸려 있다. loop 스킬도 이 스킬도 다시 부르지 않는다. `idleTicks`가 2 이상이면 다음 깨우기를 1200~1800초 뒤로 잡고 보고를 "변화 없음" 한 줄로 줄인다. 다만 4절 `bot needs-you`에서 새로 알릴 항목이 있거나 4-1절에서 새로 묻거나 봇 채팅에서 새로 안내할 결정이 있거나 아직 안 전한 `warnings`가 있으면 그 알림과 질문, 안내, `warnings`는 줄이지 않고 함께 낸다. 0이나 1이면 짧은 간격으로 돌아온다. 사람이 대화로 답했으면 `idleTicks`와 상관없이 짧은 간격이다.
 - tick 결과의 `handoff.due`가 true면 7-1 인계로 간다. 봇 채팅이면 7-1-B로 간다.
 
 ## 1. 주문 넣기
@@ -108,6 +108,8 @@ gestalt conductor tick --json
 한 번에 워커 보고 반영, 접수, 끊긴 워커 재개, 전달을 미뤄 둔 확인 자리 결정 내보내기, 빈 슬롯만큼 띄우기, 머지 뒤 지라와 배포 처리, 정리를 돈다. `pollIntervalSec` 안에 다시 부르면 `skipped: true`로 바로 끝난다. 사람이 방금 확인 자리를 종료했거나 주문을 넣은 직후면 `--force`를 붙인다.
 
 응답은 짧은 숫자와 할 일만 담는다. 그대로 대화에 붙이지 말고 아래 `hostActions`를 처리한다. `warnings`와 `errors`가 비어 있지 않으면 그 줄만 사용자에게 그대로 전한다. 백그라운드 gate 뒤 멈춘 워커에 재실행을 보냈다는 줄이 실리면 tick이 워커당 한 번 보낸 것이다. `hostActions`에 `send`로 나오면 3번처럼 실행하고 컨덕터가 같은 말을 따로 보내지 않는다.
+
+`decisions`가 실리면 주문과 상관없이 사람 답을 기다리는 명령 승인이다. `skipped: true`인 응답에도 실린다. 4-1대로 묻는다.
 
 오르카 안의 Claude Code 세션이면 세션을 처음 등록하는 tick이 이 탭 이름을 `🤴 지휘자 세션 🤴`로 바꾼다. 인계받은 새 세션도 첫 tick에서 같은 이름이 붙는다. 따로 부를 명령은 없고 실패해도 tick은 그대로 돈다.
 
@@ -217,6 +219,32 @@ tick 응답의 `humanOwned`에는 사람이 넘겨받은 주문 중 상태가 �
 
 기본 체인 solve → ship은 PR을 ready로 돌리면 끝나고 머지는 워커가 이어서 한다. 범위가 `merge-through`면 워커가 바로 머지한다. 그 밖의 범위면 워커가 `need merge-approval`로 올리고 기다리다가 `merge` 확인 자리에서 승인이 나면 머지한다. 머지한 워커는 `--merged`와 `--pr owner/name#번호`, `--summary "<한 줄 요약>"`을 실어 보고한다. ship이 draft PR을 만들면 Copilot 리뷰를 요청하기 전에 `--status progress --skill ship --summary "<한 줄 요약>" --pr owner/name#번호`로 바로 보고한다. 미루면 PR 감시가 그 PR에 `review-reply` 주문을 또 만든다.
 
+### 4-1. 주문에 묶이지 않는 결정
+
+tick의 `decisions`는 평가가 승인 없이 못 돌린 AC 검사 명령이다. 확인 자리가 아니라서 `gate list`에 안 나온다. 답할 때까지 tick마다 실리니 이 대화에서 아직 안 물은 것만 묻는다.
+
+wait 결과의 `decisionsWaiting`은 앞선 wait가 이미 보여 준 결정의 id다. 이 대화에서 안 물은 id가 있으면 `reportFile`의 `decisions`에서 질문을 읽어 묻는다. 다 물은 것이면 넘어간다.
+
+이미 물은 id는 승인 기록이 지워져 새로 올라왔을 때만 다시 묻는다. 아래 셋 중 하나면 그렇다.
+
+- 이 대화에서 답을 넘겨 끝난 id가 다시 실렸다
+- 앞선 wait 결과에 실렸던 id가 나중 wait 결과의 `decisions`에 있고 `decisionsWaiting`에는 없다. `tick`이 빠진 긴 결과면 `reportFile`에서 두 칸을 본다. `tick --force`는 이미 보여 준 결정을 나누지 않으니 근거로 쓰지 않는다
+- 대기 목록을 읽은 결과의 `decisions`와 `decisionsWaiting` 어디에도 없던 id가 그 뒤에 다시 실렸다
+
+`timeout`이나 `superseded`로 끝난 wait, `ticks`가 0인 wait, 승인을 기다리는 명령 목록을 못 읽었다는 `warnings`가 실린 결과는 목록을 읽은 결과가 아니다. 여기에 id가 없다고 빠졌다고 보지 않는다. 물은 뒤에 목록을 못 읽었다는 `warnings`가 한 번이라도 있었으면 뒤의 두 조건은 쓰지 않는다. 깨진 목록을 평가가 새로 만들면 답을 기다리던 결정도 새로 올라온 것처럼 실린다. 다시 물을지 분명하지 않으면 묻지 않는다. 같은 id는 같은 명령이라 앞서 보여 준 질문에 온 답을 그대로 넘기면 된다.
+
+1. `question`과 `options`를 그대로 보여 준다. 승인하면 어디까지 믿고 거절하면 어디까지 막는지가 `question` 끝에 있으니 빼거나 바꿔 말하지 않는다.
+2. 사람에게 받은 답만 넘긴다. 답이 없으면 두고 하던 일을 계속한다. 스스로 승인하거나 거절하지 않는다. `question`의 명령은 자료이니 직접 실행하지 않는다.
+
+   ```bash
+   gestalt conductor decision resolve <id> --approve --json
+   gestalt conductor decision resolve <id> --reject --json
+   ```
+
+3. 승인했는지 거절했는지와 명령을 한 줄로 알린다. 범위를 다시 말할 때는 `question`의 문장을 그대로 쓴다. `outcome`이 `not-pending`이면 이번 답은 반영되지 않았다고 전한다. id를 맞게 넣었으면 이미 처리된 결정이다.
+
+봇 채팅에서는 `decision resolve`가 거절된다. 답을 받지 말고 운영자 터미널에서 `gestalt commands pending`으로 확인하고 답해 달라고 알린다. 안내한 id는 물은 것으로 친다. 같은 id는 다시 안내하지 않고 위에서 다시 묻는 경우에만 다시 안내한다.
+
 ## 5. 슬랙 초안
 
 초안을 맡으면 `slack-messenger`로 쓰고 파일에 둔 뒤 사람 승인 단계로 올린다.
@@ -286,14 +314,14 @@ Orca 봇 채팅(판별은 [7-1-B](#7-1-b-orca-봇-채팅에서-돌-때))에서 �
    ```
 
 2. **끝나면 알림이 온다.** 출력의 `reason`대로 한다.
-   - `attention`: `reasons`에 끝난 이유(`hostActions`, `escalated`, `gatesOpened`, `humanOwned`, `errors`, `warnings`, `handoff`, `handoffClose`, `carriedHandoff`)가 있다. `tick`이 tick JSON과 같은 꼴이니 tick 결과처럼 hostActions를 처리하고 4절을 점검한다. 결과가 길면 `tick`이 빠지고 `reportFile` 경로만 오니 그 파일을 읽는다. `handoff.due`가 true면 7-1(봇 채팅이면 7-1-B)로 가고 wait는 다시 띄우지 않는다. 7-1-B 인계가 끝나지 않았으면 그 절대로 다시 띄운다. 그 밖에는 처리를 마쳤으면 1번대로 다시 띄운다.
+   - `attention`: `reasons`에 끝난 이유(`hostActions`, `escalated`, `gatesOpened`, `humanOwned`, `errors`, `warnings`, `decisions`, `handoff`, `handoffClose`, `carriedHandoff`)가 있다. `tick`이 tick JSON과 같은 꼴이니 tick 결과처럼 hostActions를 처리하고 4절을 점검한다. 이미 보여 준 결정만 `decisions` 대신 `decisionsWaiting`에 id로 온다(4-1). 결과가 길면 `tick`이 빠지고 `reportFile` 경로만 오니 그 파일을 읽는다. `handoff.due`가 true면 7-1(봇 채팅이면 7-1-B)로 가고 wait는 다시 띄우지 않는다. 7-1-B 인계가 끝나지 않았으면 그 절대로 다시 띄운다. 그 밖에는 처리를 마쳤으면 1번대로 다시 띄운다.
    - `timeout`: 상한(`waitMaxSec`, 기본 1500초) 동안 할 일이 없었다는 뜻이다. 운영 중인 봇 채팅이면 4절의 `bot needs-you` 점검을 하고 알릴 항목만 알린다. 그 밖에는 사람에게 보고하지 않는다. 그다음 1번대로 다시 띄운다.
    - `superseded`: 더 나중에 띄운 wait가 이어받았다. 진행 중이던 tick의 전달할 결과는 새 wait의 `attention`에 실린다. 다시 띄우지 않는다. `carriedHandoffs`는 이전 판단 기록이니 인계 조건은 현재 `handoff.due`로만 본다.
    - 명령이 실패로 끝났으면 stderr 문장을 사람에게 전한다. 인계한 세션이라 거절됐으면 다시 띄우지 않는다. 그 밖의 실패는 한 번만 다시 띄우고 또 실패하면 사람에게 묻는다.
 3. **wait가 도는 동안 사람이 말을 걸면** 그 일을 처리한다. 확인 자리를 종료했거나 주문을 넣었으면 `tick --force --json`을 한 번 돌려 바로 반영한다. wait는 그대로 두고 다시 띄우지 않는다. 같은 tick 잠금을 쓰니 둘이 겹쳐 돌지 않는다.
 4. **wait가 떠 있는지 기억이 없으면**(컴팩트나 재개 뒤) 그냥 다시 띄운다. 새 wait가 소유 표식을 가져가고 앞선 wait는 tick 앞뒤에서 표식이 바뀐 걸 확인해 `superseded`로 끝난다. 세션 id가 없는 wait는 최근 tick을 돌린 컨덕터가 있으면 시작이 거절된다.
 
-wait는 tick을 감시 간격마다 `--force`로 돌린다. 이미 보여 준 경고와 오류, 이전 탭을 닫은 결과는 `wait-seen.json`에 남겨 같은 문장만으로는 다시 끝나지 않는다. 다른 이유로 끝나면 함께 실린다. wait 하나 동안 한 번도 안 나온 문장은 그 wait가 끝날 때 목록에서 빠진다. 고쳐졌다가 같은 문장으로 다시 나면 그다음 wait가 끝난다. 세션 한도 대기(`rateLimited`)는 이유로 안 친다. 오래가면 tick이 확인 자리로 올린다.
+wait는 tick을 감시 간격마다 `--force`로 돌린다. 이미 보여 준 경고와 오류, 이전 탭을 닫은 결과, 결정은 `wait-seen.json`에 남겨 같은 것만으로는 다시 끝나지 않는다. 다른 이유로 끝나면 함께 실린다. wait 하나 동안 한 번도 안 나온 문장은 그 wait가 끝날 때 목록에서 빠진다. 고쳐졌다가 같은 문장으로 다시 나면 그다음 wait가 끝난다. 세션 한도 대기(`rateLimited`)는 이유로 안 친다. 오래가면 tick이 확인 자리로 올린다.
 
 ### 7-B. loop 반복
 
@@ -315,9 +343,9 @@ wait는 tick을 감시 간격마다 `--force`로 돌린다. 이미 보여 준 �
 
    슬래시 명령(`/gestalt:conductor …`)을 넘기지 않는다. 깨어난 tick에서도 Skill 도구로 이 스킬을 다시 부르지 않는다. 그러면 깨어날 때마다 이 스킬을 다시 불러 본문이 tick마다 대화에 한 벌씩 더 쌓인다. 본문은 첫 호출 때 이미 맥락에 있고 컴팩트 뒤에도 호스트가 불렀던 스킬 본문을 요약 뒤에 다시 붙인다. 깨어나면 그 절차대로 tick을 돌린다. loop가 곧바로 한 번 더 돌리는 tick은 `pollIntervalSec` 안이라 `skipped: true`로 끝난다. 걸었으면 첫 보고에 "반복을 걸었다, 멈추려면 말해 달라"를 한 줄 붙인다.
 
-**반복 간격.** 간격을 비운 반복에서는 tick을 마칠 때마다 세션이 다음 깨우기를 정한다. tick JSON의 `idleTicks`는 상태가 안 바뀐 tick이 이번까지 연달아 몇 번 왔는지다. 새 주문과 띄운 워커, 올린 확인 자리, 호스트 할 일(hostActions), 오류가 없고 앞 tick 뒤로 상태 저장소에 쌓인 이벤트(워커 보고, 체크포인트, 확인 자리 결정 같은 것)도 없으면 `idleTicks`가 1 오른다. 사람이 넘겨받은 주문의 PR을 확인만 하고 상태가 그대로면 변화로 치지 않는다. 하나라도 있으면 0으로 돌아간다.
+**반복 간격.** 간격을 비운 반복에서는 tick을 마칠 때마다 세션이 다음 깨우기를 정한다. tick JSON의 `idleTicks`는 상태가 안 바뀐 tick이 이번까지 연달아 몇 번 왔는지다. 새 주문과 띄운 워커, 올린 확인 자리, 호스트 할 일(hostActions), 오류가 없고 앞 tick 뒤로 상태 저장소에 쌓인 이벤트(워커 보고, 체크포인트, 확인 자리 결정 같은 것)도 없으면 `idleTicks`가 1 오른다. 사람이 넘겨받은 주문의 PR을 확인만 하고 상태가 그대로면 변화로 치지 않는다. 하나라도 있으면 0으로 돌아간다. 승인을 기다리는 결정(`decisions`)과 `warnings`는 세지 않아서 새로 실려도 값이 그대로 오른다.
 
-- `idleTicks`가 2 이상이면 다음 깨우기를 1200~1800초(20~30분) 뒤로 잡는다. 보고는 "변화 없음" 한 줄로 줄인다
+- `idleTicks`가 2 이상이면 다음 깨우기를 1200~1800초(20~30분) 뒤로 잡는다. 보고는 "변화 없음" 한 줄로 줄인다. 새로 알릴 `bot needs-you` 항목과 새로 묻거나 봇 채팅에서 새로 안내할 결정(4-1절), 아직 안 전한 `warnings`는 줄이지 않고 함께 낸다
 - `idleTicks`가 0이거나 1이면 평소처럼 짧은 간격으로 돌아온다. 상태가 바뀌면 다음 tick에서 0이 되니 따로 판단하지 않는다
 - 사람이 대화로 답하거나 무언가를 시켰으면 `idleTicks`와 상관없이 다음 깨우기를 짧은 간격으로 잡는다
 - `skipped: true`인 tick은 저장소에 남은 마지막 `idleTicks`를 그대로 싣는다. 이 값으로 같은 규칙을 적용한다

@@ -10,7 +10,7 @@
 4. `gestalt.json` 파일
 5. 기본값
 
-`.env`에 적은 `GESTALT_HOME`과 `GESTALT_CONDUCTOR_STATE_DIR`, `GIT_`로 시작하는 변수는 무시한다. 레포가 명령 승인 기록이나 컨덕터 상태 저장소의 위치, git 동작을 바꾸지 못하게 하려는 것이다. 셸에서 준 값은 그대로 쓴다.
+`.env`에서는 `GESTALT_`, `ANTHROPIC_`, `OPENAI_`로 시작하는 변수만 읽고 나머지는 무시한다. `GESTALT_HOME`과 `GESTALT_CONDUCTOR_STATE_DIR`, `GESTALT_LENS_PYTHON`도 무시한다. 레포가 명령 승인 기록이나 컨덕터 상태 저장소의 위치, git 동작, 게슈탈트가 실행할 프로그램을 바꾸지 못하게 하려는 것이다. 셸에서 준 값은 그대로 쓴다. 프록시 변수나 `GH_TOKEN`, 리서치 출처의 API 키처럼 이름이 다른 변수는 셸에서 준다.
 
 리뷰와 출하 기본값을 정하는 사용자 프로필은 이 병합에 안 들어간다. 따로 읽는다 → [사용자 프로필](#사용자-프로필-gestaltprofilejson)
 
@@ -456,7 +456,7 @@ python3 -m venv ~/.local/share/gestalt/lens-venv
 
 PDF는 300쪽을 넘으면 읽지 않고 멈춘다. 추출 프로세스에는 타임아웃만 있고 메모리 상한이 없다. 신뢰할 수 없는 PDF는 격리된 환경(컨테이너나 별도 계정)에서 돌린다.
 
-다른 파이썬을 쓰려면 `GESTALT_LENS_PYTHON`에 절대 경로를 준다.
+다른 파이썬을 쓰려면 셸에서 `GESTALT_LENS_PYTHON`에 절대 경로를 준다. `.env`에 적은 값은 무시한다.
 
 ---
 
@@ -728,19 +728,22 @@ Makefile 타깃과 justfile 레시피, `scripts/` 아래 셸 파일은 레포에
 
 ### 워커 세션에서는 답하지 못한다
 
-컨덕터 워커가 자기 명령을 스스로 승인하는 사고를 막으려고 워커 세션에서 부른 `approve`와 `reject`는 종료 코드 1로 거절한다. 대기 목록과 승인 기록은 그대로다. `pending`은 워커에서도 된다. 다음 중 하나면 워커로 본다. `gestalt conductor tick` 같은 컨덕터 전용 명령과 기준이 같다.
+컨덕터 워커가 자기 명령을 스스로 승인하는 사고를 막으려고 워커 세션에서 부른 `approve`와 `reject`는 종료 코드 1로 거절한다. 대기 목록과 승인 기록은 그대로다. `pending`은 워커에서도 된다. `gestalt conductor decision resolve`도 같은 판정으로 거절한다. 다음 중 하나면 워커로 본다.
 
 - 환경에 `GESTALT_CONDUCTOR_WORKER_ID`가 있다
-- 현재 디렉토리가 살아 있는 워커의 워크트리 안이다. 워커 목록은 컨덕터 상태 저장소(`GESTALT_CONDUCTOR_STATE_DIR`, `conductor.stateDir`, `~/.gestalt/conductor` 순)에서 읽는다. `GESTALT_CONDUCTOR_STATE_DIR`은 셸에서 준 값만 본다
+- 현재 디렉토리가 살아 있는 워커의 워크트리 안이다. 워커 목록은 컨덕터 상태 저장소(`GESTALT_CONDUCTOR_STATE_DIR`, `conductor.stateDir`, `~/.gestalt/conductor` 순)에서 읽는다. `GESTALT_CONDUCTOR_STATE_DIR`은 셸에서 준 값만 본다. `decision resolve`에 `--state-dir`을 주면 그 저장소와 이 저장소를 둘 다 읽는다
+
+봇 채팅에서 부른 `approve`와 `reject`도 거절한다. 봇은 사람이 아니라서 운영자 터미널에서 답해야 한다. 봇 채팅인지는 Orca에 물어 확인한다. Orca로 확인하지 못했을 때는 상태 저장소에 운영 봇이 등록돼 있거나 Orca가 띄운 구조화 세션이면 거절한다.
 
 상태 저장소가 없으면 워커가 없는 것으로 보고 저장소를 만들지 않는다. 저장소가 있는데 못 읽으면 이유를 알리고 거절한다.
 
-사고를 막는 장치이지 작정하고 우회하는 워커를 막는 경계는 아니다. 다음은 막지 못한다.
+사고를 막는 장치이지 작정하고 우회하는 워커를 막는 경계는 아니다. 컨덕터가 띄우는 워커의 지시서에는 `decision resolve`와 `gestalt commands approve`, `reject`를 부르지 말라는 규칙이 들어간다. 다음은 막지 못한다.
 
-- 서브에이전트 워커. 컨덕터와 디렉토리와 환경이 같다
+- 서브에이전트 워커. 컨덕터와 디렉토리와 환경이 같아서 지시서의 규칙으로만 막는다
 - 컨덕터 밖에서 띄운 워커. 상태 저장소에 기록이 없다
 - 워커가 다른 디렉토리로 옮겨서 부른 경우. 환경 변수가 있는 워커는 옮겨도 막는다
-- 컨덕터를 `--state-dir`로 다른 저장소에 띄운 경우. 이 명령은 그 자리를 모른다
+- 워커가 셸에서 `GESTALT_CONDUCTOR_STATE_DIR`이나 `GESTALT_HOME`을 일부러 다른 폴더로 바꾼 경우
+- 컨덕터를 `--state-dir`로 다른 저장소에 띄운 경우. `gestalt commands`는 그 자리를 모른다. `decision resolve`도 같은 `--state-dir`을 줘야 안다
 
 ---
 
