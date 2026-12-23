@@ -186,7 +186,7 @@ function formatPatchResult(
   const { sessionId } = session;
   const waitingHint =
     waitingAcIds.length > 0
-      ? ` ${waitingAcIds.join(', ')}은(는) 사람의 명령 승인이나 판정을 기다려서 재실행 대상에서 뺐습니다. 명령 승인을 기다리면 승인이나 거절 답을 받은 뒤 evaluate를 부르고, 판정을 기다리면 결과를 볼 사람이 있을 때 humanPresent: true로 부르세요. 사람이 없으면 기다리지 말고 evaluate로 계속하세요.`
+      ? ` ${waitingAcIds.join(', ')}은(는) 사람의 명령 승인이나 판정을 기다려서 재실행 대상에서 뺐습니다. 명령 승인을 기다리면 승인이나 거절 답을 받은 뒤 evaluate를 부르세요. 판정을 기다리면 결과를 볼 사람이 있을 때 humanPresent: true로 evaluate를 부르세요. 사람이 없으면 기다리지 말고 evaluate로 계속하세요.`
       : '';
   const acFields = {
     ...(unclaimedAcIds.length > 0 ? { unclaimedAcIds } : {}),
