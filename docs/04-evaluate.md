@@ -102,7 +102,7 @@ gestalt commands reject <id>      # 계속 manual, 다시 안 올라옴
 
 대기 목록 파일이 깨졌으면 `gestalt commands`는 비었다고 하지 않고 종료 코드 1로 끝나요. 다음 평가가 깨진 파일을 옆에 옮겨 두고 목록을 새로 만들어요.
 
-기다리는 명령이 있으면 성공으로 끝난 평가의 완료 응답에 `decisions`가 실려요. 점수 미달이나 Short-Circuit처럼 Evolve로 이어지는 응답에서는 묻지 않아요. 최근 평가에 나온 명령부터 다섯 개까지 싣고 남은 수는 `decisionsOmitted`에 적어요. 대기 목록을 못 읽었으면 `decisions` 대신 `decisionsError`에 이유가 실려요. 형태와 실리는 자리는 [MCP 레퍼런스의 결정 칸](./mcp-reference.md#결정-칸-decisions)을 보세요.
+기다리는 명령이 있으면 성공으로 끝난 평가의 완료 응답에 `decisions`가 실려요. 답을 기다리는 [사람 확인](#사람-확인-humaneye)도 같은 칸에 함께 실리고 사람 확인을 기다린다는 응답에도 이 칸이 있어요. 점수 미달이나 Short-Circuit처럼 Evolve로 이어지는 응답에서는 묻지 않아요. 두 가지를 합쳐 최근 평가에 나온 것부터 다섯 개까지 싣고 남은 수는 `decisionsOmitted`에 적어요. 둘 중 한쪽 목록을 못 읽었으면 `decisionsError`에 이유가 실리고 읽은 쪽은 `decisions`에 그대로 실려요. 형태와 실리는 자리는 [MCP 레퍼런스의 결정 칸](./mcp-reference.md#결정-칸-decisions)을 보세요.
 
 #### 계획한 구조와 만든 구조 대조
 
@@ -184,6 +184,85 @@ interface EvaluationResult {
 }
 ```
 
+### 사람 확인 (`humanEye`)
+
+화면 배치나 움직임처럼 사람이 눈으로 봐야 맞는지 아는 AC에는 스펙에 `humanEye: true`를 적어요. 그러면 다른 조건을 다 채워도 사람이 봤다고 답하기 전에는 평가가 성공하지 않아요. `verifyBy`가 `manual`인 AC에만 적을 수 있어요([AC 레코드](./02-spec.md#수용-기준ac-레코드)). 표시가 없는 `manual` AC는 사람에게 묻지 않고 호스트가 판정한 대로 점수에 넣어요.
+
+#### 묻는 때와 안 묻는 때
+
+Call 3에서 점수와 goalAlignment, 명령 검사가 모두 통과했을 때만 물어요. 어차피 고쳐서 다시 평가할 결과를 사람이 보지 않게 하려는 거예요.
+
+| Call 3 결과                                                    | 응답                                                                |
+| :------------------------------------------------------------- | :------------------------------------------------------------------ |
+| 셋 다 통과했고 충족으로 낸 `humanEye` AC가 있어요              | `awaiting_human_check`. 충족으로 낸 `humanEye` AC를 한 번에 물어요  |
+| 셋 중 하나라도 미달이에요                                      | 묻지 않고 `nextAction: "evolve"`로 가요                             |
+| 셋 다 통과했지만 `humanEye` AC를 모두 미충족으로 냈어요        | 묻지 않고 성공이에요. 미충족인 AC는 점수에만 반영돼요               |
+| 셋 다 통과했지만 앞 평가에서 거절한 AC가 이번에도 미충족이에요 | 거절이 그대로 이어져 성공이 아니에요. `nextAction: "evolve"`로 가요 |
+
+기다리는 응답은 이렇게 와요.
+
+```json
+{
+  "status": "awaiting_human_check",
+  "sessionId": "exec-456",
+  "stage": "complete",
+  "humanEyeChecks": [{ "acId": "AC-3", "criterion": "목록이 밀리지 않고 펼쳐진다" }],
+  "waitingAcIds": ["AC-3"],
+  "decisions": [{ "id": "eye-1a2b3c4d5e6f", "kind": "human-eye-check" }],
+  "nextAction": "evaluate",
+  "nextActionParams": { "sessionId": "exec-456", "humanVerdicts": [] }
+}
+```
+
+`evaluationResult`와 `decisions`의 나머지 칸은 줄였어요. `warnings`가 있으면 대기 목록을 읽거나 쓰지 못한 거예요. 컨덕터가 이 확인을 모르고 머지할 수 있으니 사람에게 알려요.
+
+이름이 비슷한 `awaiting_human`과는 달라요. `awaiting_human`은 [관점 전환을 다 써도 점수가 안 올라](./05-evolve.md#human-escalation--사람-판단-게이트) 멈춘 세션 상태이고 `gate_resolve`로 풀어요. `awaiting_human_check`은 점수를 채운 평가의 응답이에요. 세션 상태는 `completed`이고 아래처럼 `evaluate`로 답을 내요. 기다리는 동안에는 고칠 것이 정해지지 않았으니 `evolve`를 부르지 않아요. PR 올리기와 리뷰는 이어서 해도 되고 머지와 완료 처리만 답이 날 때까지 미뤄요.
+
+#### 답하는 곳
+
+사람만 답해요. 호스트 에이전트나 컨덕터, 워커, 봇이 대신 답하지 않아요. 답하는 곳은 두 군데예요.
+
+- **평가한 세션**: 사람에게 `humanEyeChecks`의 문장을 보여 주고 받은 답을 `humanVerdicts`로 내요.
+- **사람이 쓰는 터미널이나 컨덕터 세션**: `gestalt conductor decision resolve <id> --approve`나 `--reject`로 답해요. `<id>`는 `decisions`에 실린 `eye-…`예요. 워커 세션과 봇 채팅에서는 거절돼요. 이 명령은 답을 대기 목록에 적기만 해요. 평가한 세션이 빈 `humanVerdicts`로 `evaluate`를 불러야 세션에 반영돼요.
+
+대기 목록은 `~/.gestalt/human-eye/pending.json`이고 세션마다 항목이 하나예요. 명령 승인 대기 목록과는 다른 파일이라 `gestalt commands pending`에는 안 나와요.
+
+#### 답 반영하기
+
+`evaluate`에 답만 실어 불러요. `evaluationResult`나 `structuralResult`를 같이 싣지 않아요. 평가를 다시 시작하지 않고 이미 낸 평가에 답만 더해요.
+
+```javascript
+// 이 세션에서 사람이 답했을 때
+ges_execute({
+  action: 'evaluate',
+  sessionId: 'exec-456',
+  humanPresent: true,
+  humanVerdicts: [{ acId: 'AC-3', passed: true }],
+});
+
+// 다른 곳에서 답을 적었는지 확인할 때
+ges_execute({ action: 'evaluate', sessionId: 'exec-456', humanVerdicts: [] });
+```
+
+- 대기 목록에 이미 답이 적혀 있으면 그 답을 써요. 함께 보낸 `humanVerdicts`는 안 봐요.
+- `humanVerdicts`에는 `waitingAcIds`의 AC를 하나씩 전부 실어요. 빠지거나 겹치거나 없는 AC가 있으면 `humanVerdicts do not match the ACs waiting for a person`으로 거절해요.
+- `humanPresent: true`가 없거나 컨덕터가 배정한 워크트리의 세션이면 보낸 답을 쓰지 않아요. 적힌 답도 없으면 `awaiting_human_check`이 다시 와요.
+- 기다리는 확인이 없는 세션에 `humanVerdicts`만 보내면 `humanVerdicts must be submitted together with evaluationResult` 오류가 나요.
+
+| 답                | 결과                                                                                                                                                           |
+| :---------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 모두 맞음         | 평가가 성공으로 끝나요                                                                                                                                         |
+| 하나라도 아님     | 성공이 아니에요. 거절한 AC를 미충족으로 바꾸고 `gaps`에 `사람이 확인하고 거절했다`를 넣은 뒤 `nextAction: "evolve"`를 돌려줘요. 고치고 다시 평가하면 또 물어요 |
+| `--reject`로 답함 | 어느 AC가 문제인지 적을 수 없어서 함께 물은 AC가 모두 미충족이 돼요. 일부만 거절하려면 평가한 세션에서 `humanVerdicts`로 답해요                                |
+
+컨덕터 주문이면 답이 없거나 거절한 동안 머지 승인도 막혀요. 막히는 자리와 못 막는 자리는 [컨덕터 문서](./conductor.md#humaneye-사람-확인과-머지)를 보세요.
+
+#### 확인이 유효한 범위
+
+확인은 그 평가 한 번에만 통해요. 고쳐서 다시 평가하면 앞서 받은 답은 무효가 되고 처음부터 다시 물어요. 평가를 다시 하지 않고 커밋만 늘었으면 답을 그대로 두고 답할 때의 커밋을 `humanEyeCheck.confirmedCommit`에 남겨요. 이 값은 `ges_status`에서 볼 수 있어요.
+
+그래서 확인을 받은 뒤 리뷰 대응으로 화면이 바뀐 건 못 잡아요. 화면을 건드린 커밋이 늘었으면 `confirmedCommit` 뒤의 diff를 보고 사람이 다시 확인해야 해요.
+
 ---
 
 ## 처리 흐름 (Passthrough 모드) — 3-Call 패턴
@@ -231,7 +310,17 @@ ges_execute({
   },
   humanVerdicts: [{ acId: "AC-3", passed: true }]   // humanChecks가 있을 때만
 })
-→ 최종 평가 결과 반환 (acCheckRuns, 기다리는 명령이 있으면 decisions)
+→ 최종 평가 결과 반환 (acCheckRuns, 기다리는 결정이 있으면 decisions)
+  humanEye AC만 남았으면 status: awaiting_human_check
+
+// 답 반영: awaiting_human_check을 받았을 때만. 평가는 다시 시작하지 않는다
+ges_execute({
+  action: "evaluate",
+  sessionId: "<id>",
+  humanPresent: true,
+  humanVerdicts: [{ acId: "AC-5", passed: true }]   // []이면 다른 곳에서 적힌 답만 확인
+})
+→ 성공 또는 nextAction: evolve
 ```
 
 ---
@@ -239,7 +328,7 @@ ges_execute({
 ## 성공 판정 기준
 
 ```
-성공 조건: overallScore ≥ 0.85 AND goalAlignment ≥ 0.80 AND 실패한 명령 검사 없음
+성공 조건: overallScore ≥ 0.85 AND goalAlignment ≥ 0.80 AND 실패한 명령 검사 없음 AND 남은 사람 확인 없음
 ```
 
 | 조건                          |   값   | 환경변수                                  |
@@ -251,6 +340,8 @@ ges_execute({
 
 가장 최근 평가의 `acCheckRuns`에 `result: 'failed'`가 하나라도 있으면 점수와 상관없이 성공이 아니에요. AC 10개 중 하나가 실패하면 점수가 0.9까지 나와서 점수만 보면 통과하거든요. `judge: "human"`에서 사람이 실패로 판정한 AC도 똑같이 막아요. `manual`로 남은 AC와 호스트가 검사 없이 `satisfied: false`로 적은 AC는 막지 않고 점수에만 반영해요. 어떤 명령이 실패했는지는 응답의 `hint`와 `acCheckRuns`에서 볼 수 있어요.
 
+`humanEye`로 표시한 AC를 사람에게 물었는데 아직 답이 없거나 사람이 거절했으면 점수와 상관없이 성공이 아니에요([사람 확인](#사람-확인-humaneye)).
+
 소스: `packages/core/src/core/constants.ts`
 
 ---
@@ -261,9 +352,10 @@ ges_execute({
 | :--------------------------------------- | :---------------------------------------------------------- |
 | `evaluate` (Call 1)                      | Evaluate 시작 → structuralContext 반환                      |
 | `evaluate` + `structuralResult` (Call 2) | Structural 결과 제출 → contextualContext 또는 Short-Circuit |
-| `evaluate` + `evaluationResult` (Call 3) | Contextual 결과 제출 → 최종 판정                            |
+| `evaluate` + `evaluationResult` (Call 3) | Contextual 결과 제출 → 최종 판정 또는 사람 확인 대기        |
+| `evaluate` + `humanVerdicts`만           | 기다리던 사람 확인의 답 반영 → 최종 판정                    |
 
-Call 1의 `humanPresent`, Call 2의 `structuralResult.acChecks`, Call 3의 `humanVerdicts`는 [command AC 검사](#command-ac-검사)에 쓰는 입력이에요.
+Call 1의 `humanPresent`, Call 2의 `structuralResult.acChecks`, Call 3의 `humanVerdicts`는 [command AC 검사](#command-ac-검사)에 쓰는 입력이에요. `humanVerdicts`만 보내는 호출은 [사람 확인](#사람-확인-humaneye)에 써요.
 
 ---
 
@@ -294,6 +386,9 @@ Structural 실패 원인은 명확해요 — 코드 오류, 누락된 의존성,
 | `packages/engine/src/execute/structure-verdict.ts`        | 계획한 구조와 만든 구조 대조                                  |
 | `packages/engine/src/execute/ac-checks.ts`                | command AC 판정, 보고 대조, 점수 반영                         |
 | `packages/engine/src/execute/command-trust/`              | 믿는 명령 판정과 승인 대기 목록                               |
+| `packages/engine/src/execute/human-eye-checks.ts`         | 사람에게 물을 AC 고르기, 거절 반영                            |
+| `packages/engine/src/execute/human-eye-pending.ts`        | 사람 확인 대기 목록                                           |
+| `packages/engine/src/execute/human-eye-sync.ts`           | 세션과 사람 확인 대기 목록 맞추기                             |
 | `packages/core/src/core/ac-refs.ts`                       | AC 순번과 id 맞추기, 빠진 AC 찾기                             |
 | `packages/core/src/core/constants.ts`                     | `EVOLVE_SUCCESS_THRESHOLD`, `EVOLVE_GOAL_ALIGNMENT_THRESHOLD` |
 | `src/mcp/tools/execute-passthrough.ts`                    | MCP 핸들러                                                    |

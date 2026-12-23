@@ -25,6 +25,7 @@ interface Spec {
     criterion: string;
     verifyBy: 'test' | 'command' | 'manual';
     check?: string | { run: string; judge: 'exit-code' | 'human' };  // test면 문자열, command면 객체, manual이면 없음
+    humanEye?: true;                   // 사람이 봤다고 답해야 평가가 성공한다. manual만
   }[];
   ontologySchema: {
     entities: {                        // 도메인 주요 개체
@@ -66,6 +67,7 @@ interface Spec {
 | `criterion` | 완료 기준 문장 |
 | `verifyBy` | 확인 방법이에요. `test`는 자동 테스트, `command`는 셸 명령, `manual`은 사람 판단이에요. 빼면 `manual`이에요 |
 | `check` | `verifyBy`에 따라 모양이 달라요. 아래 표에 있어요 |
+| `humanEye` | `true`면 사람이 직접 보고 맞다고 답해야 평가가 성공해요. `manual`에만 써요([사람 확인](./04-evaluate.md#사람-확인-humaneye)) |
 
 | `verifyBy` | `check` | 예 |
 |:---|:---|:---|
@@ -93,12 +95,13 @@ interface Spec {
 | `judge`가 `exit-code`나 `human`이 아님 | 거절. 입력 스키마에서 걸려서 오류 문구가 달라요 |
 | `command`의 `check`가 문자열임 | `{ run: <문자열>, judge: "exit-code" }`로 저장하고 알려요 |
 | `command`의 `check`에 `judge`가 없음 | `judge: "exit-code"`로 저장하고 알려요 |
+| `test`나 `command`에 `humanEye`가 있음 | 거절. `verifyBy`를 `manual`로 바꾸거나 `humanEye`를 빼야 해요 |
 | `verifyBy`가 없음(문자열 AC 포함) | `manual`로 저장하고 알려요 |
 | `manual`인데 `check`가 있음 | `check`를 지우고 저장한 뒤 알려요 |
 
-`ges_execute` `start`도 같은 규칙으로 거절하고 고치지만 응답에 `warnings`는 없어요. 이미 저장된 Spec을 읽을 때는 거절하지 않아요. `command`의 문자열 `check`는 `{ run, judge: "exit-code" }`로 읽고 규칙에 안 맞는 AC는 `manual`로 읽어요.
+`ges_execute` `start`도 같은 규칙으로 거절하고 고치지만 응답에 `warnings`는 없어요. 이미 저장된 Spec을 읽을 때는 거절하지 않아요. `command`의 문자열 `check`는 `{ run, judge: "exit-code" }`로 읽고 규칙에 안 맞는 AC는 `manual`로 읽어요. `manual`이 아닌 AC에 붙은 `humanEye`는 버려요.
 
-스펙의 AC를 직접 싣는 프롬프트에는 `[0] AC-1 (manual) 만료 토큰은 401`처럼 순번과 id, 확인 방법을 한 줄에 실어요. `check`가 있으면 `[1] AC-2 (command: pnpm build) 빌드가 통과한다`처럼 괄호 안에 같이 보여요. `judge`가 `human`이면 `(command: pnpm demo, judge: human)`처럼 덧붙여요. AC를 태스크로 나누는 closure 프롬프트에는 아직 AC 문장만 실어요. Evolve 패치에서 id를 어떻게 다루는지는 [MCP 레퍼런스의 AC 패치 규칙](./mcp-reference.md#evolve_patch--ac-패치-규칙)을 보세요.
+스펙의 AC를 직접 싣는 프롬프트에는 `[0] AC-1 (manual) 만료 토큰은 401`처럼 순번과 id, 확인 방법을 한 줄에 실어요. `check`가 있으면 `[1] AC-2 (command: pnpm build) 빌드가 통과한다`처럼 괄호 안에 같이 보여요. `judge`가 `human`이면 `(command: pnpm demo, judge: human)`처럼 덧붙여요. `humanEye` AC는 줄 끝에 `[사람 확인]`이 붙어요. AC를 태스크로 나누는 closure 프롬프트에는 아직 AC 문장만 실어요. Evolve 패치에서 id를 어떻게 다루는지는 [MCP 레퍼런스의 AC 패치 규칙](./mcp-reference.md#evolve_patch--ac-패치-규칙)을 보세요.
 
 > 📝 **Note:** `command` AC는 Evaluate에서 명령 결과로 판정해요. 서버는 믿는 명령만 호스트에게 돌리라고 요청해요([command AC 검사](./04-evaluate.md#command-ac-검사)).
 
@@ -122,7 +125,8 @@ ges_generate_spec({
     acceptanceCriteria: [
       { criterion: "...", verifyBy: "test", check: "tests/auth.test.ts > 만료 토큰은 401" },
       { criterion: "...", verifyBy: "command", check: { run: "pnpm build", judge: "exit-code" } },
-      { criterion: "...", verifyBy: "manual" }
+      { criterion: "...", verifyBy: "manual" },
+      { criterion: "...", verifyBy: "manual", humanEye: true }
     ],
     ontologySchema: { entities: [...], relations: [...] },
     gestaltAnalysis: [{ principle: "closure", finding: "...", confidence: 0.9 }]

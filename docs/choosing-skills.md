@@ -44,7 +44,7 @@
 | 스펙이 이미 있다                                        | `execute` (`solve`는 쓰지 않는다)                   |
 | 요구사항만 정리하면 되고 구현은 아직이다                | `interview`에서 멈춘다                              |
 
-`solve`는 인터뷰 이후를 자율로 돌지만 사람이 아예 빠지는 건 아니다. 막혔을 때 쓰는 대안 관점(lateral persona)을 다 써서 `awaiting_human`으로 멈췄을 때만 사람에게 묻는다.
+`solve`는 인터뷰 이후를 자율로 돌지만 사람이 아예 빠지는 건 아니다. 막혔을 때 쓰는 대안 관점(lateral persona)을 다 써서 `awaiting_human`으로 멈췄을 때만 사람에게 묻는다. 스펙에 `humanEye: true`인 AC가 있으면 루프가 끝난 뒤에 [사람이 봤는지](./04-evaluate.md#사람-확인-humaneye) 묻는다.
 
 같이 쓰는 순서는 `interview`, `spec`, `execute`다. `solve`는 이 셋을 한 번에 묶은 것이라 둘을 섞어 쓸 필요가 없다. `execute`는 끝에서 코드 리뷰까지 이어진다. 자세한 흐름은 [03-execute.md](./03-execute.md)와 [06-code-review.md](./06-code-review.md)에 있다.
 
