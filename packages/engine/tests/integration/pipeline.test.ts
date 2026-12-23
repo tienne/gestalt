@@ -323,7 +323,7 @@ describe('pipeline integration (passthrough)', () => {
     const specResult = specGen.validateAndStore(completedSession, createExternalSpec(), true);
     expect(isOk(specResult)).toBe(true);
     if (!specResult.ok) return;
-    const spec: Spec = specResult.value;
+    const spec: Spec = specResult.value.spec;
     expect(spec.goal).toBe('Build a user authentication system');
     expect(spec.acceptanceCriteria).toHaveLength(4);
     expect(spec.metadata.specId).toBeTruthy();

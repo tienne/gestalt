@@ -38,6 +38,12 @@ describe('SpecTemplateRegistry', () => {
     expect(ctx).toContain('Template Base Acceptance Criteria');
   });
 
+  it('buildTemplateContext는 AC마다 추천 검증 방법을 앞에 적는다', () => {
+    const ctx = registry.buildTemplateContext('react-dashboard')!;
+    expect(ctx).toContain('- [test] 대시보드 메인 페이지가 핵심 KPI 카드를 표시한다');
+    expect(ctx).toContain('- [manual] 다크 모드 전환이 즉시 적용된다');
+  });
+
   it('buildTemplateContext returns null for unknown id', () => {
     expect(registry.buildTemplateContext('unknown')).toBeNull();
   });

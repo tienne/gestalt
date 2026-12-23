@@ -40,8 +40,10 @@ export async function specCommand(sessionId: string, options: { force?: boolean 
       return;
     }
 
-    rememberSpec(result.value, session);
-    console.log(JSON.stringify(result.value, null, 2));
+    const { spec, warnings } = result.value;
+    rememberSpec(spec, session);
+    console.log(JSON.stringify(spec, null, 2));
+    for (const warning of warnings) console.error(`⚠️  ${warning}`);
     console.log('\n✅ Spec generated successfully.\n');
   } catch (e) {
     console.error(`Error: ${errorMessage(e)}`);

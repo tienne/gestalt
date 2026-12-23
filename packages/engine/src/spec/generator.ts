@@ -1,4 +1,4 @@
-import type { InterviewSession, Spec } from '#core/core/types.js';
+import type { InterviewSession } from '#core/core/types.js';
 import { ResolutionThresholdError, SpecGenerationError } from '#core/core/errors.js';
 import { RESOLUTION_THRESHOLD, MAX_SPEC_RETRIES } from '#core/core/constants.js';
 import { type Result, err } from '#core/core/result.js';
@@ -6,7 +6,7 @@ import { SpecExtractor, type ExtractedData } from './extractor.js';
 import type { LLMAdapter } from '#core/llm/types.js';
 import { EventStore } from '#core/events/store.js';
 import type { InterviewOptions } from '../interview/session.js';
-import { checkSpecReadiness, storeSpec, type SpecOrigin } from './finalize.js';
+import { checkSpecReadiness, storeSpec, type SpecOrigin, type StoredSpec } from './finalize.js';
 
 export class SpecGenerator {
   private extractor: SpecExtractor;
@@ -25,7 +25,7 @@ export class SpecGenerator {
     session: InterviewSession,
     force = false,
     cwd?: string,
-  ): Promise<Result<Spec, SpecGenerationError | ResolutionThresholdError>> {
+  ): Promise<Result<StoredSpec, SpecGenerationError | ResolutionThresholdError>> {
     const readiness = checkSpecReadiness(session, this.resolutionThreshold, force);
     if (!readiness.ok) return readiness;
 
@@ -49,7 +49,7 @@ export class SpecGenerator {
   async generateFromText(
     context: { systemPrompt: string; specPrompt: string },
     cwd?: string,
-  ): Promise<Result<Spec, SpecGenerationError>> {
+  ): Promise<Result<StoredSpec, SpecGenerationError>> {
     return this.extractAndStore(
       () => this.extractor.extractFromPrompt(context.systemPrompt, context.specPrompt),
       { kind: 'text' },
@@ -62,7 +62,7 @@ export class SpecGenerator {
     extract: () => Promise<ExtractedData>,
     origin: SpecOrigin,
     cwd?: string,
-  ): Promise<Result<Spec, SpecGenerationError>> {
+  ): Promise<Result<StoredSpec, SpecGenerationError>> {
     let lastError: Error | null = null;
     for (let attempt = 0; attempt < MAX_SPEC_RETRIES; attempt++) {
       try {

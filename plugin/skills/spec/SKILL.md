@@ -131,7 +131,7 @@ API 키 없이 MCP 서버 실행 시 자동 활성화. Spec 생성을 caller가 
 | `cwd` | string | 권장 | 현재 작업 디렉토리. 인터뷰에 레포 정보가 없거나 text 입력일 때 스펙의 레포와 브랜치로 남는다. 빠지면 MCP 서버의 작업 디렉토리가 기준이 된다 |
 | `spec.goal` | string | 필수 | 프로젝트 목표 |
 | `spec.constraints` | string[] | 필수 | 기술/비즈니스 제약조건 |
-| `spec.acceptanceCriteria` | (string \| object)[] | 필수 | 수용 기준. 문자열이나 `{ criterion, verifyBy?, check? }`. `verifyBy`는 `test`, `command`, `manual`(기본) 중 하나고 id는 서버가 붙인다 |
+| `spec.acceptanceCriteria` | (string \| object)[] | 필수 | 수용 기준. 문자열이나 `{ criterion, verifyBy?, check? }`. `verifyBy`는 `test`, `command`, `manual`(기본) 중 하나고 id는 서버가 붙인다. `check` 모양은 아래 [AC 검증 방법](#ac-검증-방법)에 있다 |
 | `spec.ontologySchema` | object | 필수 | 엔티티-관계 모델 |
 | `spec.gestaltAnalysis` | array | 필수 | 게슈탈트 분석 결과 |
 
@@ -156,7 +156,11 @@ ges_generate_spec({
   spec: {
     goal: "명확한 프로젝트 목표",
     constraints: ["TypeScript 사용", "REST API"],
-    acceptanceCriteria: ["응답 시간 200ms 이하", { criterion: "로그인 실패는 401", verifyBy: "manual" }],
+    acceptanceCriteria: [
+      { criterion: "로그인 실패는 401", verifyBy: "test", check: "tests/auth.test.ts > 로그인 실패" },
+      { criterion: "빌드가 통과한다", verifyBy: "command", check: { run: "pnpm build", judge: "exit-code" } },
+      { criterion: "오류 문구가 이해하기 쉽다", verifyBy: "manual" }
+    ],
     ontologySchema: {
       entities: [{ name: "User", description: "...", attributes: ["id", "email"] }],
       relations: [{ from: "User", to: "Order", type: "has_many" }]
@@ -167,7 +171,22 @@ ges_generate_spec({
   }
 })
 ```
-→ `{ status: "generated", spec }` (metadata 자동 생성 포함) 또는 `{ error }` 반환. 돌려받는 `spec.acceptanceCriteria`는 `{ id, criterion, verifyBy, check? }` 객체 배열이다
+→ `{ status: "generated", spec, warnings? }` (metadata 자동 생성 포함) 또는 `{ error }` 반환. 돌려받는 `spec.acceptanceCriteria`는 `{ id, criterion, verifyBy, check? }` 객체 배열이다
+
+### AC 검증 방법
+
+AC마다 `test`, `command`, `manual` 순서로 먼저 되는 방법을 고른다.
+
+| `verifyBy` | 고르는 때 | `check` |
+|---|---|---|
+| `test` | 자동 테스트로 확인할 수 있을 때. 아직 없는 테스트여도 된다 | `"<테스트 파일> > <테스트 이름>"` |
+| `command` | 명령 하나로 확인할 수 있을 때 | `{ run, judge }`. `run`은 500자 이하 한 줄이다. 종료 코드 0만으로 충족을 알 수 있으면 `judge: "exit-code"`, 사람이 출력을 읽어야 하면 `"human"` |
+| `manual` | UX나 문구처럼 사람만 판단할 수 있을 때 | 쓰지 않는다 |
+
+- `run`에는 파괴적인 명령이나 끝나지 않는 서버 명령을 넣지 않는다.
+- `check`는 한 줄로 쓰고 제어문자나 눈에 안 보이는 문자(이모지에 붙는 U+FE0F 포함)를 넣지 않는다. `run`의 공백은 일반 공백만 쓴다.
+- `test`나 `command`인데 `check`가 없거나 규칙에 어긋나면 `Spec validation failed`로 시작하는 오류가 온다. 오류가 가리키는 AC의 `check`를 고쳐 다시 제출한다. 통과시키려고 `manual`로 낮추지 않는다.
+- 응답에 `warnings`가 있으면 서버가 고쳐서 저장한 AC가 있다는 뜻이다. 어떤 AC가 어떻게 바뀌었는지 사용자에게 알린다.
 
 ### Reasoning Model 서브에이전트로 Spec 추론
 

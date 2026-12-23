@@ -1,4 +1,8 @@
-import { INTERVIEW_SYSTEM_PROMPT } from '#core/llm/prompts.js';
+import {
+  AC_JSON_EXAMPLE,
+  AC_VERIFICATION_RULES,
+  INTERVIEW_SYSTEM_PROMPT,
+} from '#core/llm/prompts.js';
 import type { AgentRegistry } from '../agent/registry.js';
 import { mergeSystemPrompt } from '../agent/prompt-resolver.js';
 import type { ProjectMemory } from '#core/core/types.js';
@@ -52,7 +56,7 @@ Respond with ONLY a JSON object:
 {
   "goal": "Clear, concise project goal",
   "constraints": ["constraint 1", "constraint 2"],
-  "acceptanceCriteria": ["criterion 1", "criterion 2"],
+  "acceptanceCriteria": ${AC_JSON_EXAMPLE},
   "ontologySchema": {
     "entities": [{"name": "EntityName", "description": "what it is", "attributes": ["attr1"]}],
     "relations": [{"from": "Entity1", "to": "Entity2", "type": "relationship_type"}]
@@ -60,7 +64,9 @@ Respond with ONLY a JSON object:
   "gestaltAnalysis": [
     {"principle": "closure|proximity|similarity|figure_ground|continuity", "finding": "what was inferred", "confidence": 0.0-1.0}
   ]
-}`;
+}
+
+${AC_VERIFICATION_RULES}`;
 }
 
 export class TextBasedSpecGenerator {

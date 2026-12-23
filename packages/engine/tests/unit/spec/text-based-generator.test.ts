@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { TextBasedSpecGenerator } from '#engine/spec/text-based-spec-generator.js';
+import { AC_VERIFICATION_RULES } from '#core/llm/prompts.js';
 import type { ProjectMemory } from '#core/core/types.js';
 
 /**
@@ -65,5 +66,10 @@ describe('텍스트 기반 스펙 생성의 메모리 주입', () => {
     const { memoryContext } = generator.buildSpecContext('무언가 만든다', memoryWith({}));
 
     expect(memoryContext).toBeUndefined();
+  });
+
+  it('인터뷰 프롬프트와 같은 AC 검증 방법 규칙을 싣는다', () => {
+    const { specPrompt } = generator.buildSpecContext('무언가 만든다', memoryWith({}));
+    expect(specPrompt).toContain(AC_VERIFICATION_RULES);
   });
 });

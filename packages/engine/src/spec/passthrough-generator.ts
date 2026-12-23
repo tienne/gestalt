@@ -1,4 +1,4 @@
-import type { InterviewSession, Spec, InterviewRound } from '#core/core/types.js';
+import type { InterviewSession, InterviewRound } from '#core/core/types.js';
 import { ResolutionThresholdError, SpecGenerationError, errorMessage } from '#core/core/errors.js';
 import { RESOLUTION_THRESHOLD } from '#core/core/constants.js';
 import { type Result, err } from '#core/core/result.js';
@@ -7,7 +7,13 @@ import { INTERVIEW_SYSTEM_PROMPT, buildSpecPrompt } from '#core/llm/prompts.js';
 import type { AgentRegistry } from '../agent/registry.js';
 import { mergeSystemPrompt, getActiveAgentNames } from '../agent/prompt-resolver.js';
 import type { InterviewOptions } from '../interview/session.js';
-import { checkSpecReadiness, storeSpec, type SpecBody, type SpecOrigin } from './finalize.js';
+import {
+  checkSpecReadiness,
+  storeSpec,
+  type SpecBody,
+  type SpecOrigin,
+  type StoredSpec,
+} from './finalize.js';
 
 export { TEXT_INPUT_SESSION_ID } from './finalize.js';
 
@@ -70,7 +76,7 @@ export class PassthroughSpecGenerator {
     externalSpec: ExternalSpec,
     force = false,
     cwd?: string,
-  ): Result<Spec, SpecGenerationError | ResolutionThresholdError> {
+  ): Result<StoredSpec, SpecGenerationError | ResolutionThresholdError> {
     const readiness = checkSpecReadiness(session, this.resolutionThreshold, force);
     if (!readiness.ok) return readiness;
 
@@ -87,7 +93,7 @@ export class PassthroughSpecGenerator {
   validateAndStoreFromText(
     externalSpec: ExternalSpec,
     cwd?: string,
-  ): Result<Spec, SpecGenerationError> {
+  ): Result<StoredSpec, SpecGenerationError> {
     return this.store(externalSpec, cwd, { kind: 'text' });
   }
 
@@ -95,7 +101,7 @@ export class PassthroughSpecGenerator {
     externalSpec: ExternalSpec,
     cwd: string | undefined,
     origin: SpecOrigin,
-  ): Result<Spec, SpecGenerationError> {
+  ): Result<StoredSpec, SpecGenerationError> {
     try {
       return storeSpec(this.eventStore, externalSpec, origin, cwd);
     } catch (e) {

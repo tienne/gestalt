@@ -1,7 +1,7 @@
 import { findExistingSpec } from '#engine/spec/repository.js';
-import { rememberSpec } from '#engine/spec/finalize.js';
+import { rememberSpec, type StoredSpec } from '#engine/spec/finalize.js';
 import type { IEventStore } from '#core/events/store.js';
-import type { InterviewSession, Spec } from '#core/core/types.js';
+import type { InterviewSession } from '#core/core/types.js';
 import type { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
 import { formatError } from './tool-failure.js';
@@ -32,9 +32,9 @@ export function reusedSpecReply(
   return existing ? JSON.stringify({ status: 'existing', spec: existing }) : null;
 }
 
-/** 저장까지 끝난 스펙을 프로젝트 메모리에 남기고 알린 뒤 응답을 만든다 */
+/** 저장까지 끝난 스펙을 프로젝트 메모리에 남기고 알린 뒤 응답을 만든다. 고친 AC가 없으면 warnings를 뺀다 */
 export function generatedSpecReply(
-  spec: Spec,
+  { spec, warnings }: StoredSpec,
   session: InterviewSession | null,
   memoryStore?: ProjectMemoryStore,
 ): string {
@@ -43,5 +43,9 @@ export function generatedSpecReply(
     event: 'spec_generated',
     message: `Spec 생성 완료 — ${spec.goal.slice(0, 50)}`,
   });
-  return JSON.stringify({ status: 'generated', spec }, null, 2);
+  return JSON.stringify(
+    { status: 'generated', spec, ...(warnings.length > 0 && { warnings }) },
+    null,
+    2,
+  );
 }

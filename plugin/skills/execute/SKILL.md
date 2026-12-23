@@ -733,6 +733,8 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 
 // 2. Spec patch 제출 (AC/constraints 수정, goal 변경 불가)
 //    acceptanceCriteria는 패치 뒤의 목록 전체다. 남기거나 고친 AC에는 id를 싣고 새 AC에는 id를 뺀다. 빠진 AC는 지워진다
+//    문자열은 문장이 그대로인 AC에만 쓴다. 문장을 고쳐 문자열로 보내면 새 manual AC가 되고 원래 AC는 지워진다
+//    verifyBy와 check를 새로 쓰거나 바꿀 때는 evolveContext.evolvePrompt의 규칙을 따른다
 {
   "action": "evolve_patch",
   "sessionId": "...",
@@ -766,7 +768,7 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 { "action": "evolve", "sessionId": "..." }
 → { status: "lateral_thinking", lateralContext: { persona, pattern, lateralPrompt, ... } }
 
-// Lateral result 제출
+// Lateral result 제출 (AC 목록은 Flow B의 evolve_patch와 같게 쓰고 check는 lateralContext.lateralPrompt의 규칙을 따른다)
 {
   "action": "evolve_lateral_result",
   "sessionId": "...",

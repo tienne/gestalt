@@ -3,13 +3,13 @@ import type { ExecuteSession } from '#core/core/types.js';
 import { executionPlanSchema } from '#engine/execute/plan-schema.js';
 import { validateDAG } from '#engine/execute/dag-validator.js';
 import { computeParallelGroups } from '#engine/execute/parallel-groups.js';
-import { specSchema } from '#engine/spec/schema.js';
+import { storedSpecSchema } from '#engine/spec/schema.js';
 
 const preparedPlanSchema = z.object({
   version: z.literal(1),
   sessionId: z.string().uuid(),
   repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
-  spec: specSchema,
+  spec: storedSpecSchema,
   plan: executionPlanSchema,
 });
 
@@ -47,7 +47,7 @@ export function validateFinalizedSession(session: ExecuteSession): PreparedPlan[
   if (session.status !== 'plan_complete' || !session.executionPlan)
     throw new Error('구현을 시작하기 전에 공식 실행 계획을 확정해 주세요');
   return validatePlan(
-    specSchema.parse(session.spec),
+    storedSpecSchema.parse(session.spec),
     executionPlanSchema.parse(session.executionPlan),
   );
 }

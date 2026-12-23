@@ -90,9 +90,9 @@ describe('SpecGenerator', () => {
 
     expect(isOk(result)).toBe(true);
     if (result.ok) {
-      expect(result.value.goal).toBe('Build a dashboard');
-      expect(result.value.version).toBe('1.0.0');
-      expect(result.value.metadata.interviewSessionId).toBe('test-session');
+      expect(result.value.spec.goal).toBe('Build a dashboard');
+      expect(result.value.spec.version).toBe('1.0.0');
+      expect(result.value.spec.metadata.interviewSessionId).toBe('test-session');
     }
   });
 
@@ -112,7 +112,7 @@ describe('SpecGenerator', () => {
     llm.response = JSON.stringify({
       goal: 'Build it',
       constraints: [],
-      acceptanceCriteria: [],
+      acceptanceCriteria: ['Works'],
       ontologySchema: { entities: [], relations: [] },
       gestaltAnalysis: [],
     });
@@ -140,7 +140,7 @@ describe('SpecGenerator', () => {
     llm.response = JSON.stringify({
       goal: 'Build it',
       constraints: [],
-      acceptanceCriteria: [],
+      acceptanceCriteria: ['Works'],
       ontologySchema: { entities: [], relations: [] },
       gestaltAnalysis: [],
     });
@@ -169,7 +169,7 @@ describe('SpecGenerator', () => {
     expect(typeof payload.timestamp).toBe('string');
 
     if (result.ok) {
-      expect(payload.specId).toBe(result.value.metadata.specId);
+      expect(payload.specId).toBe(result.value.spec.metadata.specId);
     }
   });
 
@@ -178,7 +178,7 @@ describe('SpecGenerator', () => {
     llm.response = JSON.stringify({
       goal: 'Build it',
       constraints: [],
-      acceptanceCriteria: [],
+      acceptanceCriteria: ['Works'],
       ontologySchema: { entities: [], relations: [] },
       gestaltAnalysis: [],
     });
@@ -211,7 +211,7 @@ describe('SpecGenerator', () => {
 
     expect(isOk(result)).toBe(true);
     if (!result.ok) return;
-    expect(result.value.metadata.resolutionScore).toBeCloseTo(0.75);
-    expect(result.value.metadata).not.toHaveProperty('ambiguityScore');
+    expect(result.value.spec.metadata.resolutionScore).toBeCloseTo(0.75);
+    expect(result.value.spec.metadata).not.toHaveProperty('ambiguityScore');
   });
 });

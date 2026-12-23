@@ -116,10 +116,10 @@ describe('Interview → Spec Pipeline', () => {
     expect(isOk(specResult)).toBe(true);
 
     if (specResult.ok) {
-      expect(specResult.value.goal).toContain('analytics dashboard');
-      expect(specResult.value.constraints.length).toBeGreaterThan(0);
-      expect(specResult.value.acceptanceCriteria.length).toBeGreaterThan(0);
-      expect(specResult.value.metadata.interviewSessionId).toBe(session.sessionId);
+      expect(specResult.value.spec.goal).toContain('analytics dashboard');
+      expect(specResult.value.spec.constraints.length).toBeGreaterThan(0);
+      expect(specResult.value.spec.acceptanceCriteria.length).toBeGreaterThan(0);
+      expect(specResult.value.spec.metadata.interviewSessionId).toBe(session.sessionId);
     }
   });
 });

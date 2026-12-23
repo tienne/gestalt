@@ -109,11 +109,12 @@ function serializeComparable(spec: Spec): string {
   return JSON.stringify({
     goal: spec.goal,
     constraints: spec.constraints,
-    // criterion과 check 값만 비교한다. id와 verifyBy 같은 필드 이름이 토큰에 섞이면 유사도가
+    // criterion과 테스트 이름, 실행할 명령만 비교한다. id와 verifyBy 같은 필드 이름이 토큰에 섞이면 유사도가
     // AC가 문자열이던 때와 달라진다
-    acceptanceCriteria: spec.acceptanceCriteria.map((ac) =>
-      ac.check ? `${ac.criterion} ${ac.check}` : ac.criterion,
-    ),
+    acceptanceCriteria: spec.acceptanceCriteria.map((ac) => {
+      const check = ac.verifyBy === 'command' ? ac.check.run : ac.check;
+      return check === undefined ? ac.criterion : `${ac.criterion} ${check}`;
+    }),
     ontologySchema: spec.ontologySchema,
   });
 }
