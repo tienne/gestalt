@@ -140,3 +140,61 @@ describe('AC 입력 칸의 verifyBy와 check', () => {
     expect(start({ criterion: '가', verifyBy: 'test' })).toBe(false);
   });
 });
+
+describe('AC를 가리키는 acIndex와 acId, sourceACIds 칸', () => {
+  const verification = { satisfied: true, evidence: 'ok', gaps: [] };
+  const evaluate = (verifications: unknown[]) => ({
+    action: 'evaluate',
+    sessionId: 's',
+    evaluationResult: { verifications, overallScore: 1, goalAlignment: 1, recommendations: [] },
+  });
+
+  it('ges_execute 등록 스키마와 핸들러 스키마 둘 다 verifications의 acId를 남긴다', async () => {
+    const tools = await registeredTools();
+    const refs = [{ acIndex: 0 }, { acId: 'AC-2' }, { acIndex: 2, acId: 'AC-3' }];
+    const input = evaluate(refs.map((ref) => ({ ...ref, ...verification })));
+    const once = tools['ges_execute']!.inputSchema!.parse(input);
+    const twice = executeInputSchema.parse(once);
+    expect(twice.evaluationResult!.verifications).toEqual(input.evaluationResult.verifications);
+  });
+
+  it('계획 단계의 acId와 sourceACIds도 두 스키마를 거쳐 남는다', async () => {
+    const tools = await registeredTools();
+    const steps = [
+      {
+        principle: 'figure_ground',
+        classifiedACs: [
+          {
+            acId: 'AC-1',
+            acText: '가',
+            classification: 'figure',
+            priority: 'high',
+            reasoning: 'r',
+          },
+        ],
+      },
+      {
+        principle: 'closure',
+        atomicTasks: [
+          {
+            taskId: 't',
+            title: 't',
+            description: 'd',
+            sourceACIds: ['AC-1'],
+            isImplicit: false,
+            estimatedComplexity: 'low',
+            dependsOn: [],
+          },
+        ],
+      },
+    ];
+    for (const stepResult of steps) {
+      const once = tools['ges_execute']!.inputSchema!.parse({
+        action: 'plan_step',
+        sessionId: 's',
+        stepResult,
+      });
+      expect(executeInputSchema.parse(once).stepResult).toMatchObject(stepResult);
+    }
+  });
+});

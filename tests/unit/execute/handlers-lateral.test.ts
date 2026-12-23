@@ -32,6 +32,9 @@ interface LateralResultResponse {
   status?: string;
   impactedTaskIds?: string[];
   reExecuteContext?: { currentTask?: { taskId: string } };
+  nextAction?: string;
+  nextActionParams?: { sessionId: string };
+  hint?: string;
 }
 
 function evaluation(score: number, alignment = score): EvaluationResult {
@@ -155,9 +158,14 @@ describe('ges_execute evolve_lateral_result 핸들러', () => {
   });
   afterEach(() => fx.close());
 
-  async function lateralSession(): Promise<{ sessionId: string; persona: string }> {
+  /** satisfied면 점수만 낮고 미충족 AC가 없어 제약만 바꾼 패치가 고를 태스크가 없다 */
+  async function lateralSession(
+    satisfied = false,
+  ): Promise<{ sessionId: string; persona: string }> {
     const { sessionId } = fx.executingSession();
-    fx.engine.getSession(sessionId).evaluationResult = evaluation(0.4);
+    const result = evaluation(0.4);
+    result.verifications[0]!.satisfied = satisfied;
+    fx.engine.getSession(sessionId).evaluationResult = result;
     const res = await fx.call<LateralResponse>({ action: 'evolve_lateral', sessionId });
     return { sessionId, persona: res.lateralContext!.persona };
   }
@@ -191,6 +199,8 @@ describe('ges_execute evolve_lateral_result 핸들러', () => {
     expect(res.status).toBe('re_executing');
     expect([...res.impactedTaskIds!].sort()).toEqual(['task-0', 'task-1', 'task-2']);
     expect(res.reExecuteContext).toBeDefined();
+    expect(res.nextAction).toBe('evolve_re_execute');
+    expect(res.nextActionParams).toEqual({ sessionId });
 
     const session = fx.engine.getSession(sessionId);
     expect(session.lateralTriedPersonas).toEqual([persona]);
@@ -199,8 +209,8 @@ describe('ges_execute evolve_lateral_result 핸들러', () => {
     expect(session.spec.acceptanceCriteria[0]!.criterion).toBe('AC0 reframed');
   });
 
-  it('재실행할 태스크가 없는 패치면 lateral_patch_applied로 끝낸다', async () => {
-    const { sessionId, persona } = await lateralSession();
+  it('재실행할 태스크가 없는 패치면 lateral_patch_applied와 함께 evaluate를 안내한다', async () => {
+    const { sessionId, persona } = await lateralSession(true);
     const res = await fx.call<LateralResultResponse>({
       action: 'evolve_lateral_result',
       sessionId,
@@ -213,6 +223,9 @@ describe('ges_execute evolve_lateral_result 핸들러', () => {
 
     expect(res.status).toBe('lateral_patch_applied');
     expect(res.impactedTaskIds).toEqual([]);
+    expect(res.nextAction).toBe('evaluate');
+    expect(res.nextActionParams).toEqual({ sessionId });
+    expect(res.hint).toContain('evaluate');
     expect(fx.engine.getSession(sessionId).spec.constraints).toContain('No new deps');
   });
 
@@ -243,7 +256,7 @@ describe('ges_execute evolve_lateral_result 핸들러', () => {
   });
 
   it('검증에 걸린 뒤 같은 페르소나로 다시 내면 시도는 한 번만 센다', async () => {
-    const { sessionId, persona } = await lateralSession();
+    const { sessionId, persona } = await lateralSession(true);
     const submit = (specPatch: Record<string, unknown>) =>
       fx.call<LateralResultResponse>({
         action: 'evolve_lateral_result',

@@ -182,6 +182,8 @@ API 키 없이 MCP 서버 실행 시 자동 활성화. LLM 작업을 caller가 �
 
 → `{ status, sessionId, stepsCompleted, isLastStep, executeContext?, dependencyWarnings?, message }`
 
+AC는 프롬프트의 AC 목록에 적힌 순번과 id를 그대로 옮겨 가리킨다. `classifiedACs` 항목에는 `acIndex`와 `acId`를, closure 태스크에는 `sourceAC`와 `sourceACIds`를 싣는다. 하나만 보내면 서버가 나머지를 채우고 둘이 서로 다른 AC를 가리키면 거절한다.
+
 closure 단계와 마지막 단계 응답에는 의존 경고(`dependencyWarnings`)가 실릴 수 있다. 경고가 없으면 필드가 아예 없다. [의존 경고를 받았을 때](#의존-경고를-받았을-때)를 본다.
 
 continuity에서 DAG가 무효면 `error`가 함께 실린 `status: "plan_rewound"` 응답이 온다. [DAG가 무효일 때](#dag가-무효일-때--closure로-되감기)를 본다.
@@ -626,7 +628,7 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
   "action": "evaluate",
   "sessionId": "...",
   "evaluationResult": {
-    "verifications": [{ "acIndex": 0, "satisfied": true, "evidence": "...", "gaps": [] }],
+    "verifications": [{ "acIndex": 0, "acId": "AC-1", "satisfied": true, "evidence": "...", "gaps": [] }],
     "overallScore": 0.92,
     "goalAlignment": 0.88,
     "recommendations": []
@@ -634,6 +636,8 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
   "humanVerdicts": [{ "acId": "AC-3", "passed": true }]
 }
 ```
+
+`verifications`에는 이번 `evaluatePrompt`의 AC 목록에 있는 AC를 전부 싣고 `acIndex`와 `acId`도 그 목록에서 옮긴다. evolve로 AC를 지우면 순번이 당겨지므로 계획이나 앞 평가에서 쓴 순번을 다시 쓰지 않는다. `ACs not verified: AC-4 (index 3)`으로 거절되면 적힌 AC를 마저 검증해 전체를 다시 낸다. `acIndex 1 points to AC-3, but acId is "AC-2"`로 거절되면 목록을 다시 보고 어느 AC를 검증한 결과인지 확인해 고친다.
 
 `humanVerdicts`는 `contextualContext.humanChecks`가 있을 때만 싣는다. 항목마다 `criterion`, `run`, `exitCode`, `output`을 사람에게 보여 주고 받은 답을 넣는다. 대신 답하지 않는다. 답을 받을 수 없으면 `humanPresent` 없이 Call 1부터 다시 한다. 실패한 검사의 AC는 서버가 `satisfied`를 `false`로 내리고 `overallScore`를 낮춘다.
 
@@ -654,7 +658,7 @@ PR 여러 개로 나눈 계획은 코디네이터가 태스크마다 PR 주소�
 | `false` | `null` | 처음 미룬 evaluate | `resumeContext.completedTaskIds` 개수가 `totalTasks`와 같아야 이어 받는다. 모자라면 제출 안 한 PR 묶음이 남은 것이라 dispatch로 돌아간다. 같으면 이 절의 2단계로 간다 |
 | `true` | `fix` | Flow A가 고칠 PR을 기다린다 | 미룬 기록에 덧붙인 고칠 PR을 이 절의 2단계로 확인하고 이 절의 3단계대로 기본 브랜치를 받는다. `evolve_fix`로 `fixTasks`를 낸 뒤 이 절의 4단계로 간다. `fixDescription`에 PR URL을 적고 `artifacts`는 `gh pr diff --name-only` 결과로 채운다 |
 | `false` | `fix` | Flow A가 `fixTasks`를 냈고 다시 평가하기 전이다 | 고칠 PR은 `fixTasks`를 내기 전에 머지를 확인했다. 이 절의 3단계대로 평가할 자리가 그 PR까지 받은 상태인지 보고 이 절의 4단계로 간다 |
-| `true` | `re_executing` | Flow B, C가 새 PR 묶음을 기다린다 | status의 `taskResults` 개수를 `resumeContext.totalTasks`와 비교한다. 모자라면 아직 안 낸 태스크가 있으니 이 절의 5단계 Flow B, C 행으로 돌아간다. 같으면 이 절의 2단계로 간다 |
+| `true` | `re_executing` | Flow B, C가 새 PR 묶음을 기다린다 | status의 `taskResults` 개수를 `resumeContext.totalTasks`와 비교한다. 모자라면 아직 안 낸 태스크가 있으니 이 절의 5단계 Flow B, C 행으로 돌아간다. 패치는 이미 냈으니 다시 내지 않고 지시서에 적을 평가 결과는 미룬 기록의 "직전 평가" 칸에서 가져온다. 같으면 이 절의 2단계로 간다 |
 | 그 밖의 조합 | | 이 절의 PR 흐름 밖이다. Lateral 중이면 `true`와 `lateral`, 사람 게이트를 푼 직후면 `true`와 `null`이다 | 이 절로 이어 받지 않는다. status 응답의 `hasEvaluation`, `evolveStage`, `evaluateStage` 값과 미룬 기록의 PR 목록을 사람에게 보고하고 멈춘다 |
 
 - 세션 기록은 계획을 세운 머신의 이벤트 저장소(`~/.gestalt/events.db`, `GESTALT_HOME`을 줬으면 그 아래)에 기한 없이 남는다. 다른 머신에서는 같은 UUID로 못 찾으니 그 머신에서 이어 받는다.
@@ -712,7 +716,7 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 | 흐름 | 할 일 |
 |---|---|
 | Flow A | `evolve_fix`로 `fixContext`를 받고 실패한 명령과 출력을 지시서에 담아 고칠 PR 하나를 [`handoff`](../handoff/SKILL.md)로 띄운다. 고칠 PR의 URL과 브랜치를 미룬 기록에 덧붙인다. PR이 머지되면 이 절의 3단계대로 기본 브랜치를 받고 `fixTasks`를 낸 뒤 이 절의 4단계로 간다. `fixDescription`에 PR URL을 적고 `artifacts`는 `gh pr diff --name-only` 결과로 채운다. 그 사이 세션이 끝났으면 이 절의 1단계 표에서 `evolveStage`가 `fix`인 두 행 가운데 `hasEvaluation`이 맞는 쪽으로 이어 받는다 |
-| Flow B, C | 받은 `impactedTaskIds`를 새 PR 묶음으로 나눠 dispatch 2단계 소절대로 handoff의 PR 여러 개 경로로 보낸다. `worker_done`마다 그 PR 묶음의 태스크를 `evolve_re_execute`로 대신 낸다. `output`에 PR URL과 브랜치를 적고 `artifacts`는 `gh pr diff --name-only` 결과로 채운다. 새 PR을 미룬 기록에 덧붙이고 PR이 다 머지되면 이 절의 1단계부터 다시 한다 |
+| Flow B, C | 패치(`evolve_patch`나 `evolve_lateral_result`)를 내기 전에 직전 평가의 AC별 `gaps`와 실패한 명령, 종료 코드, 출력을 비밀 값을 가려 미룬 기록의 "직전 평가" 칸에 적는다. 앞 평가 내용이 있으면 덮어쓴다. 스펙은 맞고 코드만 덜 됐으면 `specPatch`를 `{}`로 낸다. 받은 `impactedTaskIds`를 새 PR 묶음으로 나눠 dispatch 2단계 소절대로 handoff의 PR 여러 개 경로로 보낸다. 지시서마다 그 태스크가 맡은 AC의 `gaps`와 실패한 명령, 종료 코드, 출력을 미룬 기록의 "직전 평가" 칸에서 옮겨 적는다. 비밀 값은 가린 채로 둔다. `worker_done`마다 그 PR 묶음의 태스크를 `evolve_re_execute`로 대신 낸다. `output`에 PR URL과 브랜치를 적고 `artifacts`는 `gh pr diff --name-only` 결과로 채운다. 새 PR을 미룬 기록에 덧붙이고 PR이 다 머지되면 이 절의 1단계부터 다시 한다. `unclaimedAcIds`가 오면 그 AC를 구현할 PR 묶음을 지시서에 적는다. `impactedTaskIds`가 비었는데 `unclaimedAcIds`가 있으면 그 AC를 구현할 PR 하나를 handoff로 띄우고 URL과 브랜치를 미룬 기록에 덧붙인다. 지시서에는 AC 문장을 적고 `gaps`와 실패한 명령 결과를 같은 칸에서 비밀 값을 가린 채로 옮겨 적는다. PR이 머지되면 이 절의 1단계부터 다시 한다 |
 
 ---
 
@@ -750,6 +754,7 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 //    acceptanceCriteria는 패치 뒤의 목록 전체다. 남기거나 고친 AC에는 id를 싣고 새 AC에는 id를 뺀다. 빠진 AC는 지워진다
 //    문자열은 문장이 그대로인 AC에만 쓴다. 문장을 고쳐 문자열로 보내면 새 manual AC가 되고 원래 AC는 지워진다
 //    verifyBy와 check를 새로 쓰거나 바꿀 때는 evolveContext.evolvePrompt의 규칙을 따른다
+//    스펙은 맞고 코드만 덜 됐으면 specPatch를 {}로 낸다. 직전 평가에서 충족되지 않은 AC의 태스크가 재실행 대상으로 잡힌다
 {
   "action": "evolve_patch",
   "sessionId": "...",
@@ -761,8 +766,14 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
     "constraints": ["추가 제약조건..."]
   }
 }
-→ { impactedTaskIds, reExecuteContext }
-// impactedTaskIds가 비고 nextAction이 evaluate면 3을 건너뛰고 4로 간다
+→ { impactedTaskIds, reExecuteContext, unclaimedAcIds?, waitingAcIds?, nextAction?, hint? }
+// unclaimedAcIds: 맡은 태스크가 계획에 없는 AC. 재실행하는 태스크 중 맞는 곳에서 구현하고 없으면 직접 구현한 뒤 평가한다
+// waitingAcIds: 사람의 명령 승인이나 판정을 기다려 재실행에서 뺀 AC
+//   명령 승인을 기다리면 승인이나 거절 답을 받은 뒤 평가한다
+//   판정을 기다리면 결과를 볼 사람이 있을 때 humanPresent: true로 평가해 humanChecks로 답을 받는다
+//   사람이 없으면 기다리지 않고 평가한다. 사람 대신 승인하거나 판정하지 않는다
+// impactedTaskIds가 비고 nextAction이 evaluate면 위 두 필드를 먼저 처리하고 3을 건너뛰어 4로 간다
+// impactedTaskIds가 비고 nextAction도 없으면 다시 평가할 수 없는 세션이다. evaluate를 부르지 않는다
 
 // 3. 영향받은 태스크 재실행 (allTasksCompleted까지 반복)
 {
@@ -801,8 +812,8 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
   }
 }
 
-// status가 lateral_patch_applied면 다시 돌릴 태스크가 없다. 재실행 없이 evaluate로 간다
-// 그 밖에는 Re-execute + Re-evaluate (Flow B와 동일)
+// 응답은 evolve_patch와 같다. 다시 돌릴 태스크가 없을 때의 status만 lateral_patch_applied다
+// nextAction을 따라 Re-execute + Re-evaluate (Flow B와 동일)
 
 // 다음 persona 요청 (점수 미달 시)
 { "action": "evolve_lateral", "sessionId": "..." }

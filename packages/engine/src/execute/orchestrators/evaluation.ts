@@ -1,9 +1,12 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type {
+  ACVerification,
   AcCheckReport,
+  ClassifiedAC,
   AcHumanVerdict,
   ExecuteSession,
+  EvaluationInput,
   EvaluationResult,
   StructuralResult,
 } from '#core/core/types.js';
@@ -15,6 +18,7 @@ import {
   errorMessage,
 } from '#core/core/errors.js';
 import { type Result, ok, err } from '#core/core/result.js';
+import { findAc, missingAcs, resolveAcRef, type AcRef } from '#core/core/ac-refs.js';
 import { EventStore } from '#core/events/store.js';
 import { ExecuteSessionManager } from '../session.js';
 import { EXECUTE_EVALUATION_SYSTEM_PROMPT, buildContextualEvaluationPrompt } from '../prompts.js';
@@ -52,6 +56,17 @@ import {
 } from '../structure-verdict.js';
 import { githubRepositoryName } from '../../harness-review/related-repos.js';
 import { toRepoRelative } from '../artifact-verifier.js';
+
+/**
+ * 계획의 분류를 현재 스펙의 순번과 문장으로 옮긴다. 계획 시점의 순번을 그대로 실으면 AC를 지운 뒤 호스트가
+ * 그 순번으로 다른 AC를 검증한다. 지워진 AC의 분류는 뺀다
+ */
+function currentClassifications(session: ExecuteSession): ClassifiedAC[] {
+  return session.executionPlan!.classifiedACs.flatMap((c) => {
+    const found = findAc(session.spec, c);
+    return found ? [{ ...c, acIndex: found.index, acText: found.ac.criterion }] : [];
+  });
+}
 
 /**
  * 세션 태스크와 evolve_fix의 fixTasks가 산출물로 보고한 파일 합집합(레포 루트 기준). 구조 판정이 계획에 없던
@@ -440,7 +455,7 @@ export class EvaluationOrchestrator {
    */
   submitEvaluation(
     sessionId: string,
-    evaluationResult: EvaluationResult,
+    submitted: EvaluationInput,
     humanVerdicts: AcHumanVerdict[] = [],
   ): Result<PassthroughEvaluateResult, ExecuteError> {
     try {
@@ -455,13 +470,17 @@ export class EvaluationOrchestrator {
       }
 
       // Validate evaluation covers all ACs
-      const acCount = session.spec.acceptanceCriteria.length;
-      const verifiedIndices = new Set(evaluationResult.verifications.map((v) => v.acIndex));
-      for (let i = 0; i < acCount; i++) {
-        if (!verifiedIndices.has(i)) {
-          return err(new EvaluationError(`AC index ${i} is not verified`));
-        }
+      const verifications: (ACVerification & AcRef)[] = [];
+      for (const [i, v] of submitted.verifications.entries()) {
+        const ref = resolveAcRef(session.spec, v);
+        if (!ref.ok) return err(new EvaluationError(`verifications[${i}]: ${ref.error}`));
+        verifications.push({ ...v, ...ref.value });
       }
+      const missing = missingAcs(session.spec, verifications);
+      if (missing.length > 0) {
+        return err(new EvaluationError(`ACs not verified: ${missing.join(', ')}`));
+      }
+      const evaluationResult: EvaluationResult = { ...submitted, verifications };
 
       // Validate score ranges
       if (evaluationResult.overallScore < 0 || evaluationResult.overallScore > 1) {
@@ -533,10 +552,10 @@ export class EvaluationOrchestrator {
   }
 
   private buildContextualEvaluateContext(session: ExecuteSession): ContextualEvaluateContext {
-    const plan = session.executionPlan!;
+    const classifiedACs = currentClassifications(session);
     const evaluatePrompt = buildContextualEvaluationPrompt(
       session.spec,
-      plan.classifiedACs,
+      classifiedACs,
       session.taskResults,
       session.structuralResult!,
       session.acCheckRuns,
@@ -561,7 +580,7 @@ export class EvaluationOrchestrator {
       stage: 'contextual',
       spec: session.spec,
       taskResults: session.taskResults,
-      classifiedACs: plan.classifiedACs,
+      classifiedACs,
       structuralResult: session.structuralResult!,
       ...(humanChecks.length > 0 ? { humanChecks } : {}),
     };

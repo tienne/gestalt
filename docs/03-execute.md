@@ -147,7 +147,7 @@ ges_execute({
   sessionId: "<id>",
   stepResult: {
     principle: "figure_ground",
-    classifiedACs: [{ acIndex: 0, classification: "core" }, ...]
+    classifiedACs: [{ acIndex: 0, acId: "AC-1", classification: "figure" }, ...]
   }
 })
 → 다음 executeContext 반환

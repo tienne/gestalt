@@ -7,7 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCli } from '../../../src/cli/index.js';
 import { changeBotOwner } from '#conductor/conductor/bot-owner.js';
 import { buildWorkerPrompt, chooseWorkerKind } from '#conductor/conductor/launcher.js';
-import { prepareOrderPlan, preparedPlanSourceRef } from '#conductor/conductor/prepared-plan.js';
+import {
+  prepareOrderPlan,
+  preparedPlanSourceRef,
+  readPreparedPlan,
+} from '#conductor/conductor/prepared-plan.js';
+import type { Spec } from '#core/core/types.js';
 import { EventType } from '#core/events/types.js';
 import { claimPlanDestination, readPlanDestination } from '#engine/execute/plan-destination.js';
 import { gestaltPath } from '#core/core/home.js';
@@ -20,6 +25,7 @@ import { ExecuteSessionManager } from '#engine/execute/session.js';
 import type { Order } from '#conductor/conductor/types.js';
 import {
   createExecuteFixture,
+  makeSpec,
   makeTask,
   type ExecuteFixture,
 } from '../../helpers/execute-fixture.js';
@@ -473,6 +479,62 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
       expect(restarted.startExecution(sessionId).ok).toBe(false);
     },
   );
+
+  describe('AC id를 저장하기 전의 계획을 담은 주문', () => {
+    interface LegacyPlan {
+      classifiedACs: { acId?: string }[];
+      atomicTasks: { title: string; sourceACIds?: string[] }[];
+    }
+
+    function legacyPlanOrder(spec?: Spec, rewrite: (plan: LegacyPlan) => void = () => {}) {
+      changeBotOwner(stateDir, undefined, owner);
+      const { sessionId } = fx.plannedSession(undefined, spec, dir);
+      const prepared = prepareOrderPlan(fx.engine.getSession(sessionId), 'acme/app');
+      const legacy = structuredClone(prepared) as unknown as { plan: LegacyPlan };
+      for (const c of legacy.plan.classifiedACs) delete c.acId;
+      for (const t of legacy.plan.atomicTasks) delete t.sourceACIds;
+      rewrite(legacy.plan);
+      const prior = fixtureOrder({
+        sourceRef: preparedPlanSourceRef(prepared.plan.planId),
+        scope: 'approval',
+        preparedPlan: legacy as never,
+      });
+      ConductorStore.open(stateDir).append({
+        type: 'order-added',
+        at: prior.createdAt,
+        order: prior,
+      });
+      return { sessionId, prior, prepared, legacy };
+    }
+
+    it.each([
+      ['번호가 이어진 스펙', undefined],
+      [
+        '번호가 빈 스펙',
+        makeSpec([
+          { id: 'AC-1', criterion: 'AC0' },
+          { id: 'AC-2', criterion: 'AC1' },
+          { id: 'AC-9', criterion: 'AC2' },
+        ]),
+      ],
+    ])('%s의 같은 계획이면 그 주문을 찾는다', async (_label, spec) => {
+      const { sessionId, prior, prepared, legacy } = legacyPlanOrder(spec);
+      expect(readPreparedPlan(legacy)).toEqual(prepared);
+      await submit(sessionId, '--repo', 'acme/app', '--check');
+      expect(last()).toMatchObject({ status: 'accepted', orderId: prior.id });
+    });
+
+    it('계획 내용이 다르면 같은 주문으로 보지 않는다', async () => {
+      const { sessionId } = legacyPlanOrder(undefined, (plan) => {
+        plan.atomicTasks[0]!.title = '다른 태스크';
+      });
+      await submit(sessionId, '--repo', 'acme/app', '--check');
+      expect(last()).toMatchObject({
+        status: 'unconfirmed',
+        error: expect.stringContaining('같은 계획 ID가 다른 주문에 이미 연결돼 있어요'),
+      });
+    });
+  });
 
   it.each(['start-first', 'concurrent'])(
     '기존 주문이 %s로 복구 조회보다 먼저 성립했으면 새 로컬 실행을 막는다',

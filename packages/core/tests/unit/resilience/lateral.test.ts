@@ -127,4 +127,16 @@ describe('buildEscalationContext', () => {
     expect(ctx.message).toContain('exhausted');
     expect(ctx.suggestions.length).toBeGreaterThan(0);
   });
+
+  it.each([
+    ['acId가 있으면 id로', { acId: 'AC-3' }, 'Unresolved: AC-3: g'],
+    ['acId가 없는 옛 기록은 순번으로', {}, 'Unresolved: AC[1]: g'],
+  ])('%s 미충족 AC를 적는다', (_label, ref, expected) => {
+    const result: EvaluationResult = {
+      ...makeEvalResult(),
+      verifications: [{ acIndex: 1, ...ref, satisfied: false, evidence: '', gaps: ['g'] }],
+    };
+    const { suggestions } = buildEscalationContext([], result, []);
+    expect(suggestions.filter((s) => s.startsWith('Unresolved'))).toEqual([expected]);
+  });
 });

@@ -26,14 +26,16 @@ import {
   buildStructuralFixPrompt,
   buildContextualEvolvePrompt,
   buildReExecutionPrompt,
+  type ReExecutionAcs,
 } from '../prompts.js';
 import { DRIFT_THRESHOLD } from '#core/core/constants.js';
 import type { ExecuteConfig } from '#core/core/config.js';
 import { logger } from '#core/core/logger.js';
 import { validateSpecPatch } from '../spec-patch-validator.js';
-import { applySpecPatch } from '../spec-patch-applier.js';
+import { applySpecPatch, foldSpecChanges, type SpecChanges } from '../spec-patch-applier.js';
 import { computeAcIdFloor } from '../../spec/acceptance-criteria.js';
-import { identifyImpactedTasks } from '../impact-identifier.js';
+import { findUnclaimedAcIds, identifyImpactedTasks } from '../impact-identifier.js';
+import { findUnmetAcs, type UnmetAcs } from '../unmet-acs.js';
 import { findNextReadyTask, findPlanTask, taskIdsWithStatus } from '../parallel-groups.js';
 import { hasFailedAcCheck } from '../ac-checks.js';
 import { checkTermination } from '../termination-detector.js';
@@ -213,13 +215,22 @@ export class EvolutionOrchestrator {
       this.sessionManager.patchSpec(sessionId, patch, newSpec, delta);
 
       // Identify impacted tasks
+      const patched = this.sessionManager.get(sessionId);
+      const changes = this.changesSinceEvaluation(patched);
+      const unmet = this.unmetAcs(patched);
       const driftThreshold = this.executeConfig?.driftThreshold ?? DRIFT_THRESHOLD;
       const impactedTaskIds = identifyImpactedTasks(
         plan.atomicTasks,
-        session.driftHistory,
-        delta,
+        patched.driftHistory,
+        changes,
         driftThreshold,
+        unmet.toFix.map((ac) => ac.acId),
       );
+      const acFields = {
+        unclaimedAcIds: this.reExecutionAcs(patched).unclaimedIds,
+        // 패치로 고친 AC는 승인을 기다리던 검사와 상관없이 재실행 대상에 든다
+        waitingAcIds: unmet.waitingAcIds.filter((id) => !changes.acChanges?.modified.includes(id)),
+      };
 
       if (impactedTaskIds.length === 0) {
         // evaluate는 executing 세션만 받는다. 돌릴 태스크가 없어도 재실행 단계를 열어야 재평가가 된다
@@ -227,6 +238,7 @@ export class EvolutionOrchestrator {
         return ok({
           session: this.sessionManager.get(sessionId),
           impactedTaskIds: [],
+          ...acFields,
         });
       }
 
@@ -234,12 +246,13 @@ export class EvolutionOrchestrator {
       this.sessionManager.startReExecution(sessionId, impactedTaskIds);
 
       const updatedSession = this.sessionManager.get(sessionId);
-      const reExecuteContext = this.buildReExecuteContext(updatedSession, delta, impactedTaskIds);
+      const reExecuteContext = this.buildReExecuteContext(updatedSession, impactedTaskIds);
 
       return ok({
         session: updatedSession,
         reExecuteContext: reExecuteContext ?? undefined,
         impactedTaskIds,
+        ...acFields,
       });
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError) return err(e);
@@ -267,10 +280,7 @@ export class EvolutionOrchestrator {
       this.sessionManager.addEvolveTaskResult(sessionId, taskResult);
 
       const updatedSession = this.sessionManager.get(sessionId);
-      const nextContext = this.buildReExecuteContext(
-        updatedSession,
-        updatedSession.evolutionHistory.at(-1)?.delta ?? { fieldsChanged: [] },
-      );
+      const nextContext = this.buildReExecuteContext(updatedSession);
 
       return ok({
         session: updatedSession,
@@ -347,9 +357,51 @@ export class EvolutionOrchestrator {
 
   /** 기준에 못 미친 채 평가만 끝난 세션인지 본다. 성공했거나 종료된 세션은 다시 열지 않는다 */
   private canReEvaluate(session: ExecuteSession): boolean {
-    if (session.status !== 'completed' || session.terminationReason) return false;
+    return session.status === 'completed' && this.isBelowThreshold(session);
+  }
+
+  private isBelowThreshold(session: ExecuteSession): boolean {
+    if (session.terminationReason) return false;
     const checked = this.evaluateTermination(session);
     return checked.ok && checked.value.termination?.reason !== 'success';
+  }
+
+  /**
+   * 재실행으로 풀 AC와 사람을 기다리는 AC. 이미 성공했거나 종료된 세션, 사람 게이트가 열린 세션은
+   * 충족되지 않은 AC가 있어도 비운다. 이 목록 때문에 세션이 다시 열리면 안 된다.
+   */
+  private unmetAcs(session: ExecuteSession): UnmetAcs {
+    // lateral과 gate_resolve 뒤에 내는 패치는 executing 상태로 들어온다
+    const patchable = session.status === 'completed' || session.status === 'executing';
+    if (!patchable || !this.isBelowThreshold(session)) return { toFix: [], waitingAcIds: [] };
+    return findUnmetAcs(session);
+  }
+
+  /** 직전 평가 뒤에 낸 패치를 전부 본다. 다시 평가하기 전에 또 패치하면 앞 패치의 변경도 아직 평가 전이다 */
+  private changesSinceEvaluation(session: ExecuteSession): SpecChanges {
+    const from = session.evaluatedGeneration ?? 0;
+    return foldSpecChanges(
+      session.evolutionHistory.filter((g) => g.generation >= from).map((g) => g.delta),
+    );
+  }
+
+  /** 재실행 프롬프트에 실을 AC 상태. 결과를 낼 때마다 세션에서 다시 계산해 이어 받은 세션도 같은 값을 쓴다 */
+  private reExecutionAcs(session: ExecuteSession): ReExecutionAcs {
+    const changes = this.changesSinceEvaluation(session).acChanges ?? {
+      added: [],
+      removed: [],
+      modified: [],
+    };
+    const unmet = this.unmetAcs(session).toFix;
+    return {
+      changes,
+      unmet,
+      unclaimedIds: findUnclaimedAcIds(session.executionPlan?.atomicTasks ?? [], [
+        ...changes.added,
+        ...changes.modified,
+        ...unmet.map((ac) => ac.acId),
+      ]),
+    };
   }
 
   private precheckPatch(
@@ -537,7 +589,6 @@ export class EvolutionOrchestrator {
    */
   private buildReExecuteContext(
     session: ExecuteSession,
-    delta: { fieldsChanged: string[] },
     impactedTaskIds?: string[],
   ): ReExecutionContext | null {
     if (!session.executionPlan) return null;
@@ -550,14 +601,20 @@ export class EvolutionOrchestrator {
     );
     if (!task) return null;
 
-    const patchSummary = `Fields changed: ${delta.fieldsChanged.join(', ')}`;
+    const patchSummary = `Fields changed: ${this.changesSinceEvaluation(session).fieldsChanged.join(', ') || '(none)'}`;
     return {
       systemPrompt: mergeSystemPrompt(
         EXECUTE_EXECUTION_SYSTEM_PROMPT,
         this.agentRegistry,
         'execute',
       ),
-      taskPrompt: buildReExecutionPrompt(task, session.spec, session.taskResults, patchSummary),
+      taskPrompt: buildReExecutionPrompt(
+        task,
+        session.spec,
+        session.taskResults,
+        patchSummary,
+        this.reExecutionAcs(session),
+      ),
       phase: 'evolving',
       stage: 're_execute',
       currentTask: task,

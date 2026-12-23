@@ -362,7 +362,16 @@ export const executeInputSchema = guardObject(
       .object({
         verifications: z.array(
           z.object({
-            acIndex: z.number(),
+            acIndex: z
+              .number()
+              .optional()
+              .describe('AC index in the current spec. Give acIndex, acId, or both'),
+            acId: z
+              .string()
+              .optional()
+              .describe(
+                'AC id such as AC-1. Rejected when it points to a different AC than acIndex',
+              ),
             satisfied: z.boolean(),
             evidence: z.string(),
             gaps: z.array(z.string()),

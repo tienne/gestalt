@@ -493,8 +493,8 @@ describe('computeAcIdFloor', () => {
 });
 
 describe('applySpecPatch와 validateSpecPatch의 AC id', () => {
-  it('applySpecPatch는 id를 지키고 바뀐 AC 목록을 따로 돌려준다', () => {
-    const { newSpec, acChanges } = applySpecPatch(
+  it('applySpecPatch는 id를 지키고 바뀐 AC 목록을 delta에 싣는다', () => {
+    const { newSpec, delta } = applySpecPatch(
       makeSpec(),
       {
         acceptanceCriteria: [
@@ -505,7 +505,7 @@ describe('applySpecPatch와 validateSpecPatch의 AC id', () => {
       1,
     );
     expect(newSpec.acceptanceCriteria.map((ac) => ac.id)).toEqual(['AC-1', 'AC-3']);
-    expect(acChanges).toEqual({ added: [], removed: ['AC-2'], modified: [] });
+    expect(delta.acChanges).toEqual({ added: [], removed: ['AC-2'], modified: [] });
   });
 
   it('명령만 바꾼 패치도 유사도를 낮춘다', () => {

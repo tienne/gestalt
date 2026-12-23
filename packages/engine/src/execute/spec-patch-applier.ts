@@ -1,13 +1,15 @@
 import type { AcChanges, Spec, SpecPatch, SpecDelta } from '#core/core/types.js';
 import { maxAcIdNumber, mergeCriteriaPatch } from '../spec/acceptance-criteria.js';
 
+/** 재실행 대상과 프롬프트가 보는 스펙 변경 */
+export type SpecChanges = Pick<SpecDelta, 'fieldsChanged' | 'acChanges'>;
+
 /**
  * Spec Patch Applier — 검증 완료된 패치를 현재 Spec에 머지한다.
  *
- * 반환: { newSpec, delta, acChanges }
+ * 반환: { newSpec, delta }
  *   - newSpec: 패치 적용된 새 Spec (원본 불변)
- *   - delta: 변경 필드 목록 + Jaccard similarity
- *   - acChanges: AC를 고친 패치면 추가, 삭제, 수정된 AC id. AC를 안 건드렸으면 없다
+ *   - delta: 변경 필드 목록 + Jaccard similarity. AC를 고친 패치면 추가, 삭제, 수정된 AC id(acChanges)도 싣는다
  *
  * 새 AC 번호는 idFloor보다 큰 값부터 매긴다. 지운 id를 다시 쓰지 않게 진화 이력까지 본 값(computeAcIdFloor)을 넘긴다.
  * 빼면 현재 스펙의 가장 큰 번호를 쓴다.
@@ -17,7 +19,7 @@ export function applySpecPatch(
   patch: SpecPatch,
   generation: number,
   idFloor: number = maxAcIdNumber([currentSpec]),
-): { newSpec: Spec; delta: SpecDelta; acChanges?: AcChanges } {
+): { newSpec: Spec; delta: SpecDelta } {
   let acChanges: AcChanges | undefined;
   const fieldsChanged: string[] = [];
   const newSpec: Spec = structuredClone(currentSpec);
@@ -78,8 +80,36 @@ export function applySpecPatch(
       fieldsChanged,
       similarity,
       generation,
+      ...(acChanges ? { acChanges } : {}),
     },
-    ...(acChanges ? { acChanges } : {}),
+  };
+}
+
+/**
+ * 이어서 낸 패치들의 변경을 하나로 합친다. 구간 안에서 더했다가 지운 AC는 없던 일로 본다.
+ * AC를 바꿨는데 acChanges가 없는 옛 delta가 섞이면 무엇이 바뀌었는지 몰라 결과의 acChanges도 비운다.
+ */
+export function foldSpecChanges(deltas: readonly SpecDelta[]): SpecChanges {
+  const fieldsChanged = [...new Set(deltas.flatMap((d) => d.fieldsChanged))];
+  const added = new Set<string>();
+  const removed = new Set<string>();
+  const modified = new Set<string>();
+  for (const { fieldsChanged: fields, acChanges } of deltas) {
+    if (!acChanges) {
+      if (fields.includes('acceptanceCriteria')) return { fieldsChanged };
+      continue;
+    }
+    for (const id of acChanges.removed) {
+      modified.delete(id);
+      if (!added.delete(id)) removed.add(id);
+    }
+    for (const id of acChanges.added) added.add(id);
+    for (const id of acChanges.modified) if (!added.has(id)) modified.add(id);
+  }
+  if (!fieldsChanged.includes('acceptanceCriteria')) return { fieldsChanged };
+  return {
+    fieldsChanged,
+    acChanges: { added: [...added], removed: [...removed], modified: [...modified] },
   };
 }
 

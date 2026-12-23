@@ -204,6 +204,10 @@ export interface PassthroughEvolvePatchResult {
   session: ExecuteSession;
   reExecuteContext?: ReExecutionContext;
   impactedTaskIds: string[];
+  /** 추가됐거나 바뀌었거나 충족되지 않은 AC 가운데 맡은 태스크가 계획에 없는 것. 없으면 빈 배열 */
+  unclaimedAcIds: string[];
+  /** 충족되지 않았지만 사람의 승인이나 판정을 기다려 재실행 대상에서 뺀 AC. 없으면 빈 배열 */
+  waitingAcIds: string[];
   terminated?: boolean;
   terminationReason?: TerminationReason;
 }

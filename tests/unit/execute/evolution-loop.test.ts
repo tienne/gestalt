@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi, beforeAll } from 'vite
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
 import { validateSpecPatch } from '#engine/execute/spec-patch-validator.js';
-import { applySpecPatch } from '#engine/execute/spec-patch-applier.js';
+import { applySpecPatch, foldSpecChanges } from '#engine/execute/spec-patch-applier.js';
 import { identifyImpactedTasks } from '#engine/execute/impact-identifier.js';
 import { checkTermination } from '#engine/execute/termination-detector.js';
 import { isOk, isErr } from '#core/core/result.js';
@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type {
+  AcChanges,
   Spec,
   FigureGroundResult,
   ClosureResult,
@@ -363,6 +364,50 @@ describe('Spec Patch Applier', () => {
   });
 });
 
+describe('이어서 낸 패치의 변경 합치기', () => {
+  const none: AcChanges = { added: [], removed: [], modified: [] };
+  const delta = (acChanges?: Partial<AcChanges>, ...fields: string[]) => ({
+    fieldsChanged: [...(acChanges ? ['acceptanceCriteria'] : []), ...fields],
+    similarity: 1,
+    generation: 1,
+    ...(acChanges ? { acChanges: { ...none, ...acChanges } } : {}),
+  });
+
+  it('바뀐 필드를 겹치지 않게 모으고 AC를 안 바꿨으면 acChanges가 없다', () => {
+    expect(
+      foldSpecChanges([
+        delta(undefined, 'constraints'),
+        delta(undefined, 'constraints', 'ontologySchema.entities'),
+      ]),
+    ).toEqual({ fieldsChanged: ['constraints', 'ontologySchema.entities'] });
+  });
+
+  it.each([
+    [
+      '더한 뒤 고친 AC는 더한 것',
+      [{ added: ['AC-4'] }, { modified: ['AC-4'] }],
+      { added: ['AC-4'] },
+    ],
+    ['더했다가 지운 AC는 없던 일', [{ added: ['AC-4'] }, { removed: ['AC-4'] }], {}],
+    [
+      '고친 뒤 지운 AC는 지운 것',
+      [{ modified: ['AC-2'] }, { removed: ['AC-2'] }],
+      { removed: ['AC-2'] },
+    ],
+  ])('%s으로 본다', (_label, changes, expected) => {
+    expect(foldSpecChanges(changes.map((c) => delta(c))).acChanges).toEqual({
+      ...none,
+      ...expected,
+    });
+  });
+
+  it('무엇이 바뀌었는지 모르는 옛 패치가 섞이면 acChanges를 비운다', () => {
+    expect(
+      foldSpecChanges([delta({ modified: ['AC-1'] }), delta(undefined, 'acceptanceCriteria')]),
+    ).toEqual({ fieldsChanged: ['acceptanceCriteria'] });
+  });
+});
+
 describe('Impact Identifier', () => {
   const tasks: AtomicTask[] = [
     {
@@ -420,6 +465,92 @@ describe('Impact Identifier', () => {
     expect(result).toContain('task-0');
     expect(result).toContain('task-1');
     expect(result).toContain('task-2');
+  });
+
+  describe('acChanges로 좁히는 재실행 대상', () => {
+    // 의존을 끊어 딸려 오는 태스크 없이 직접 고른 것만 본다
+    const linked = tasks.map((t) => ({
+      ...t,
+      dependsOn: [],
+      sourceACIds: t.sourceAC.map((i) => `AC-${i + 1}`),
+    }));
+    const impacted = (acChanges?: AcChanges, list: AtomicTask[] = linked) =>
+      identifyImpactedTasks(
+        list,
+        [],
+        {
+          fieldsChanged: ['acceptanceCriteria'],
+          similarity: 0.8,
+          generation: 1,
+          ...(acChanges && { acChanges }),
+        },
+        0.3,
+      );
+    const byAc = (acId: string) =>
+      linked.filter((t) => t.sourceACIds.includes(acId)).map((t) => t.taskId);
+    const allLinked = linked.filter((t) => t.sourceAC.length > 0).map((t) => t.taskId);
+
+    it('removed와 modified만 있으면 그 AC를 맡은 태스크만 고른다', () => {
+      expect(byAc('AC-2').length).toBeLessThan(allLinked.length);
+      expect(impacted({ added: [], removed: ['AC-2'], modified: [] })).toEqual(byAc('AC-2'));
+      expect(impacted({ added: [], removed: [], modified: ['AC-2'] })).toEqual(byAc('AC-2'));
+    });
+
+    it('added가 있으면 AC에 연결된 태스크를 전부 고른다', () => {
+      expect(impacted({ added: ['AC-9'], removed: ['AC-2'], modified: [] })).toEqual(allLinked);
+    });
+
+    it('acChanges가 없는 옛 delta도 전부 고른다', () => {
+      expect(impacted()).toEqual(allLinked);
+    });
+
+    it('sourceACIds가 없는 옛 태스크는 좁히지 않고 고른다', () => {
+      const old = linked.map(({ sourceACIds: _ids, ...t }) => t);
+      expect(impacted({ added: [], removed: [], modified: ['AC-2'] }, old)).toEqual(allLinked);
+    });
+
+    it('순번만 같은 태스크는 고르지 않는다', () => {
+      const shifted: AtomicTask[] = [
+        { ...linked[0]!, taskId: 'was-ac-2', sourceAC: [1], sourceACIds: ['AC-2'] },
+        { ...linked[0]!, taskId: 'was-ac-3', sourceAC: [2], sourceACIds: ['AC-3'] },
+      ];
+      expect(impacted({ added: [], removed: [], modified: ['AC-3'] }, shifted)).toEqual([
+        'was-ac-3',
+      ]);
+    });
+
+    describe('맡은 태스크가 계획에 없는 AC', () => {
+      it.each<[string, AcChanges]>([
+        ['앞 패치로 더한 AC를 고치면', { added: [], removed: [], modified: ['AC-9'] }],
+        ['맡은 AC와 섞어 고치면', { added: [], removed: [], modified: ['AC-2', 'AC-9'] }],
+      ])('%s AC에 연결된 태스크를 전부 고른다', (_label, changes) => {
+        expect(impacted(changes)).toEqual(allLinked);
+      });
+
+      it('closure가 어느 태스크에도 안 건 AC를 고치면 전부 고른다', () => {
+        const withoutAc2 = linked.filter((t) => !t.sourceACIds.includes('AC-2'));
+        const ids = withoutAc2.filter((t) => t.sourceAC.length > 0).map((t) => t.taskId);
+        expect(ids.length).toBeGreaterThan(0);
+        expect(impacted({ added: [], removed: [], modified: ['AC-2'] }, withoutAc2)).toEqual(ids);
+      });
+
+      it('지우기만 하면 구현할 것이 없어 아무것도 안 고른다', () => {
+        expect(impacted({ added: [], removed: ['AC-9'], modified: [] })).toEqual([]);
+      });
+    });
+
+    describe('충족되지 않은 AC', () => {
+      const noChange = { fieldsChanged: [], similarity: 1, generation: 1 };
+
+      it('패치가 AC를 안 바꿨어도 그 AC를 맡은 태스크를 고른다', () => {
+        expect(identifyImpactedTasks(linked, [], noChange, 0.3, ['AC-2'])).toEqual(byAc('AC-2'));
+        expect(identifyImpactedTasks(linked, [], noChange, 0.3)).toEqual([]);
+      });
+
+      it('맡은 태스크가 없으면 AC에 연결된 태스크를 전부 고른다', () => {
+        expect(identifyImpactedTasks(linked, [], noChange, 0.3, ['AC-9'])).toEqual(allLinked);
+      });
+    });
   });
 
   it('identifies implicit tasks when ontology changes', () => {
@@ -974,15 +1105,15 @@ describe('evolve 패치의 영향 태스크 식별에 쓰는 드리프트 임계
     if (existsSync(dbPath)) rmSync(dbPath);
   });
 
-  // constraints만 바꿔서 AC 연결 태스크가 통째로 잡히지 않게 하고 드리프트 기준만 남긴다
+  // constraints만 바꾸고 AC는 다 충족으로 내서 AC로 고르는 태스크가 없게 하고 드리프트 기준만 남긴다
   async function patchConstraintsOnly(): Promise<string[]> {
     const sessionId = await setupCompletedExecution();
     submitPassingStructural(sessionId);
     engine.submitEvaluation(sessionId, {
       verifications: [
         { acIndex: 0, satisfied: true, evidence: 'OK', gaps: [] },
-        { acIndex: 1, satisfied: false, evidence: 'No', gaps: ['Gap'] },
-        { acIndex: 2, satisfied: false, evidence: 'No', gaps: ['Gap'] },
+        { acIndex: 1, satisfied: true, evidence: 'OK', gaps: [] },
+        { acIndex: 2, satisfied: true, evidence: 'OK', gaps: [] },
       ],
       overallScore: 0.4,
       goalAlignment: 0.5,

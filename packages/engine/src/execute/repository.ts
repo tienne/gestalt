@@ -33,12 +33,14 @@ import { classifyDrift } from './drift-detector.js';
 import { originField, readSessionOrigin } from '#core/utils/session-origin.js';
 import { DRIFT_THRESHOLD } from '#core/core/constants.js';
 import { normalizeSpec } from '#core/core/acceptance-criteria.js';
+import { restorePlanAcIds, restoreTaskAcIds, withAcId } from '#core/core/ac-refs.js';
 
 /** 구조 평가가 실패해 맥락 평가를 건너뛸 때의 평가 결과. 라이브와 replay가 같이 쓴다. */
 export function buildShortCircuitEvaluation(spec: Spec, reason: string): EvaluationResult {
   return {
-    verifications: spec.acceptanceCriteria.map((_, i) => ({
+    verifications: spec.acceptanceCriteria.map((ac, i) => ({
       acIndex: i,
+      acId: ac.id,
       satisfied: false,
       evidence: 'Short-circuited due to structural failure',
       gaps: [reason],
@@ -46,6 +48,27 @@ export function buildShortCircuitEvaluation(spec: Spec, reason: string): Evaluat
     overallScore: 0,
     goalAlignment: 0,
     recommendations: ['Fix structural issues before contextual evaluation'],
+  };
+}
+
+// 이벤트를 읽을 때 빠진 AC id를 그 시점의 스펙으로 채운다. 계획은 스펙이 바뀌기 전에 끝나서 순번이 늘 맞는다.
+// 계획만 보고 짐작한 id(fillPlanAcIds)가 실려 있으면 여기서 바로잡힌다.
+
+function restoreStepAcIds(spec: Spec, step: PlanningStepResult): PlanningStepResult {
+  if (step.principle === 'figure_ground') {
+    return { ...step, classifiedACs: step.classifiedACs.map((c) => withAcId(spec, c)) };
+  }
+  if (step.principle === 'closure') {
+    return { ...step, atomicTasks: restoreTaskAcIds(spec, step.atomicTasks) };
+  }
+  return step;
+}
+
+/** 순번이 그 시점의 스펙에 없어 못 채운 항목은 acId 없이 두고 읽는 쪽이 순번으로 찾는다 */
+function restoreEvaluationAcIds(spec: Spec, result: EvaluationResult): EvaluationResult {
+  return {
+    ...result,
+    verifications: result.verifications.map((v) => (v.acId === undefined ? withAcId(spec, v) : v)),
   };
 }
 
@@ -160,14 +183,15 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
       targetRepository?: ExecuteSession['targetRepository'];
       conductorPlan?: true;
     };
+    // 옛 이벤트의 문자열 AC를 레코드로 바꾼다
+    const spec = startPayload.spec
+      ? normalizeSpec(startPayload.spec)
+      : this.buildMinimalSpec(startPayload);
     const session = createInitialExecuteSession({
       sessionId,
       specId: startPayload.specId ?? '',
-      // 옛 이벤트의 문자열 AC를 레코드로 바꾼다
-      spec: startPayload.spec
-        ? normalizeSpec(startPayload.spec)
-        : this.buildMinimalSpec(startPayload),
-      preparedPlan: startPayload.preparedPlan,
+      spec,
+      preparedPlan: startPayload.preparedPlan && restorePlanAcIds(spec, startPayload.preparedPlan),
       codeGraphRepoRoot: startPayload.codeGraphRepoRoot,
       targetRepository: startPayload.targetRepository,
       origin: readSessionOrigin(firstEvent.payload),
@@ -194,7 +218,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
       case EventType.EXECUTE_PLANNING_STEP_COMPLETED: {
         const stepResult = payload.stepResult as PlanningStepResult | undefined;
         if (stepResult) {
-          session.planningSteps.push(stepResult);
+          session.planningSteps.push(restoreStepAcIds(session.spec, stepResult));
           session.currentStep = session.planningSteps.length + 1;
         }
         break;
@@ -220,7 +244,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
       case EventType.EXECUTE_PLAN_COMPLETED: {
         const executionPlan = payload.executionPlan as ExecutionPlan | undefined;
         if (executionPlan) {
-          session.executionPlan = executionPlan;
+          session.executionPlan = restorePlanAcIds(session.spec, executionPlan);
         }
         session.status = 'plan_complete';
         break;
@@ -303,21 +327,24 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
           session.structuralResult = shortCircuitResult;
         }
         // 이전 이벤트에는 evaluationResult가 없어 라이브와 같은 함수로 다시 만든다
-        session.evaluationResult =
-          (payload.evaluationResult as EvaluationResult | undefined) ??
-          buildShortCircuitEvaluation(session.spec, (payload.reason as string | undefined) ?? '');
+        const shortCircuited = payload.evaluationResult as EvaluationResult | undefined;
+        session.evaluationResult = shortCircuited
+          ? restoreEvaluationAcIds(session.spec, shortCircuited)
+          : buildShortCircuitEvaluation(session.spec, (payload.reason as string | undefined) ?? '');
+        session.evaluatedGeneration = session.currentGeneration;
         break;
       }
 
       case EventType.EXECUTE_EVALUATION_COMPLETED: {
         const evaluationResult = payload.evaluationResult as EvaluationResult | undefined;
         if (evaluationResult) {
-          session.evaluationResult = evaluationResult;
+          session.evaluationResult = restoreEvaluationAcIds(session.spec, evaluationResult);
           session.evaluateStage = 'complete';
         }
         if (Array.isArray(payload.acCheckRuns)) {
           session.acCheckRuns = payload.acCheckRuns as AcCheckRun[];
         }
+        session.evaluatedGeneration = session.currentGeneration;
         session.evolveStage = undefined;
         break;
       }

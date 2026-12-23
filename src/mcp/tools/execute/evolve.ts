@@ -1,6 +1,7 @@
 import type {
   PassthroughExecuteEngine,
   PassthroughEvolveFixResult,
+  PassthroughEvolvePatchResult,
 } from '#engine/execute/passthrough-engine.js';
 import type { ExecuteInput } from '../../schemas.js';
 import type { NextActionGuide } from '#core/core/types.js';
@@ -132,7 +133,7 @@ export function handleEvolve(
   const evolveGuide: NextActionGuide = {
     nextAction: 'evolve_patch',
     nextActionParams: { sessionId: evolveResult.value.session.sessionId },
-    hint: 'evolveContext에 따라 specPatch를 작성하세요.',
+    hint: 'evolveContext에 따라 specPatch를 작성하세요. 스펙은 맞고 코드만 덜 됐으면 specPatch를 {}로 내세요. 충족되지 않은 AC를 맡은 태스크가 재실행 대상으로 잡힙니다.',
   };
   return JSON.stringify(
     {
@@ -159,8 +160,6 @@ export function handleEvolvePatch(
   const patchResult = engine.submitSpecPatch(input.sessionId, input.specPatch);
   if (!patchResult.ok) return formatError(patchResult.error.message);
 
-  const { impactedTaskIds, reExecuteContext } = patchResult.value;
-
   if (input.cwd) {
     try {
       const patchedSession = patchResult.value.session;
@@ -174,51 +173,80 @@ export function handleEvolvePatch(
     }
   }
 
+  return formatPatchResult(patchResult.value, 'patch_applied', 'Spec patched.');
+}
+
+/** evolve_patch와 evolve_lateral_result가 같이 쓰는 응답. 빈 대상일 때의 status와 첫 문장만 다르다 */
+function formatPatchResult(
+  result: PassthroughEvolvePatchResult,
+  emptyStatus: 'patch_applied' | 'lateral_patch_applied',
+  applied: string,
+): string {
+  const { session, impactedTaskIds, reExecuteContext, unclaimedAcIds, waitingAcIds } = result;
+  const { sessionId } = session;
+  const waitingHint =
+    waitingAcIds.length > 0
+      ? ` ${waitingAcIds.join(', ')}은(는) 사람의 명령 승인이나 판정을 기다려서 재실행 대상에서 뺐습니다. 명령 승인을 기다리면 승인이나 거절 답을 받은 뒤 evaluate를 부르세요. 판정을 기다리면 결과를 볼 사람이 있을 때 humanPresent: true로 evaluate를 부르세요. 사람이 없으면 기다리지 말고 evaluate로 계속하세요.`
+      : '';
+  const acFields = {
+    ...(unclaimedAcIds.length > 0 ? { unclaimedAcIds } : {}),
+    ...(waitingAcIds.length > 0 ? { waitingAcIds } : {}),
+  };
+
   if (impactedTaskIds.length === 0) {
+    const base = { status: emptyStatus, sessionId, impactedTaskIds: [], ...acFields };
     // evaluate가 거절할 세션에 evaluate를 부르라고 안내하지 않는다
-    if (patchResult.value.session.status !== 'executing') {
+    if (session.status !== 'executing') {
       return JSON.stringify(
         {
-          status: 'patch_applied',
-          sessionId: patchResult.value.session.sessionId,
-          impactedTaskIds: [],
-          message: `Spec patched. No tasks need re-execution. This session is "${patchResult.value.session.status}" and cannot be re-evaluated.`,
+          ...base,
+          message: `${applied} No tasks need re-execution. This session is "${session.status}" and cannot be re-evaluated.`,
         },
         null,
         2,
       );
     }
-    const evolvePatchNoTasksGuide: NextActionGuide = {
+    const guide: NextActionGuide = {
       nextAction: 'evaluate',
-      nextActionParams: { sessionId: patchResult.value.session.sessionId },
-      hint: '재실행할 태스크가 없습니다. evaluate로 다시 평가하세요.',
+      nextActionParams: { sessionId },
+      hint:
+        (unclaimedAcIds.length > 0
+          ? `${unclaimedAcIds.join(', ')}을(를) 맡은 태스크가 계획에 없습니다. 직접 구현한 뒤 evaluate로 다시 평가하세요.`
+          : '재실행할 태스크가 없습니다. evaluate로 다시 평가하세요.') + waitingHint,
     };
     return JSON.stringify(
       {
-        status: 'patch_applied',
-        sessionId: patchResult.value.session.sessionId,
-        impactedTaskIds: [],
-        message: 'Spec patched. No tasks need re-execution. Call evaluate to re-assess.',
-        ...evolvePatchNoTasksGuide,
+        ...base,
+        message:
+          unclaimedAcIds.length > 0
+            ? `${applied} No task in the plan owns ${unclaimedAcIds.join(', ')}. Implement them yourself, then call evaluate to re-assess.`
+            : `${applied} No tasks need re-execution. Call evaluate to re-assess.`,
+        ...guide,
       },
       null,
       2,
     );
   }
 
-  const evolvePatchGuide: NextActionGuide = {
+  const guide: NextActionGuide = {
     nextAction: 'evolve_re_execute',
-    nextActionParams: { sessionId: patchResult.value.session.sessionId },
-    hint: 'impactedTaskIds의 태스크를 재실행하세요.',
+    nextActionParams: { sessionId },
+    hint:
+      'impactedTaskIds의 태스크를 재실행하세요.' +
+      (unclaimedAcIds.length > 0
+        ? ` ${unclaimedAcIds.join(', ')}을(를) 맡은 태스크가 계획에 없습니다. 재실행하는 태스크 중 맞는 곳에서 구현하고 맞는 태스크가 없으면 직접 구현한 뒤 평가하세요.`
+        : '') +
+      waitingHint,
   };
   return JSON.stringify(
     {
       status: 're_executing',
-      sessionId: patchResult.value.session.sessionId,
+      sessionId,
       impactedTaskIds,
+      ...acFields,
       reExecuteContext,
-      message: `Spec patched. ${impactedTaskIds.length} tasks need re-execution. Use reExecuteContext to implement the task.`,
-      ...evolvePatchGuide,
+      message: `${applied} ${impactedTaskIds.length} tasks need re-execution. Use reExecuteContext to implement the task.`,
+      ...guide,
     },
     null,
     2,
@@ -339,33 +367,7 @@ export function handleEvolveLateralResult(
   const lrResult = engine.submitLateralResult(input.sessionId, input.lateralResult);
   if (!lrResult.ok) return formatError(lrResult.error.message);
 
-  const { impactedTaskIds, reExecuteContext: lrReExecCtx } = lrResult.value;
-
-  if (impactedTaskIds.length === 0) {
-    return JSON.stringify(
-      {
-        status: 'lateral_patch_applied',
-        sessionId: lrResult.value.session.sessionId,
-        impactedTaskIds: [],
-        message:
-          'Lateral spec patch applied. No tasks need re-execution. Call evaluate to re-assess.',
-      },
-      null,
-      2,
-    );
-  }
-
-  return JSON.stringify(
-    {
-      status: 're_executing',
-      sessionId: lrResult.value.session.sessionId,
-      impactedTaskIds,
-      reExecuteContext: lrReExecCtx,
-      message: `Lateral spec patch applied. ${impactedTaskIds.length} tasks need re-execution. Use reExecuteContext to implement the task.`,
-    },
-    null,
-    2,
-  );
+  return formatPatchResult(lrResult.value, 'lateral_patch_applied', 'Lateral spec patch applied.');
 }
 
 // 세션은 살아 있으므로 active-session을 지우지 않는다. 사람의 답은 gate_resolve로 받는다

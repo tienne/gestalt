@@ -157,12 +157,23 @@ TS 내보내기 가운데 `export { x as "Planned#y" }`, `export { x as "foo-bar
 
 LLM이 Spec의 AcceptanceCriteria를 하나씩 검증해요.
 
-평가 프롬프트의 AC 목록은 **현재 스펙** 기준이에요. Evolve 패치로 AC가 바뀌었으면 패치된 목록을 그대로 보여줘요. 분류 정보(figure/ground, priority)는 계획 때 분류한 같은 문장에서 가져와요. 패치로 새로 생겨 분류가 없는 AC는 `(unclassified)`로 표시해요. 프롬프트의 인덱스와 서버의 커버리지 검증이 같은 목록을 봐요.
+평가 프롬프트의 AC 목록은 **현재 스펙** 기준이에요. Evolve 패치로 AC가 바뀌었으면 패치된 목록을 그대로 보여줘요. 분류 정보(figure/ground, priority)는 계획 때 분류한 AC에서 id로 찾아 가져와요. 그래서 문장을 고친 AC도 분류가 남아요. 패치로 새로 생겨 분류가 없는 AC는 `(unclassified)`로 표시해요. 프롬프트의 인덱스와 서버의 커버리지 검증이 같은 목록을 봐요.
+
+검증 결과는 `acIndex`나 `acId`로 AC를 가리켜요. 서버는 제출을 받을 때 현재 스펙으로 나머지 한쪽을 채워 둘 다 저장해요. Evolve로 AC를 지우면 뒤쪽 AC의 순번이 당겨지지만 id는 그대로라 이후 단계는 id로 AC를 찾아요.
+
+| 제출 | 결과 |
+|------|------|
+| 현재 스펙의 AC가 하나라도 빠짐 | `ACs not verified: AC-4 (index 3)`으로 거절해요 |
+| `acIndex`와 `acId`가 다른 AC를 가리킴 | `acIndex 1 points to AC-3, but acId is "AC-2"`처럼 두 값을 적어 거절해요 |
+| 현재 스펙에 없는 순번이나 id | 그 값을 적어 거절해요 |
+
+`acId`가 없던 때의 평가 결과는 세션을 다시 읽을 때 그 시점의 스펙으로 채워요. 채울 수 없으면 순번으로 읽어요.
 
 ```typescript
 interface EvaluationResult {
   verifications: {
-    acIndex: number;
+    acIndex: number; // 제출할 때는 acIndex와 acId 가운데 하나만 있어도 돼요
+    acId?: string; // 예: "AC-1". 저장할 때 서버가 채워요
     satisfied: boolean;
     evidence: string; // 충족 근거 또는 미충족 이유
     gaps: string[];
@@ -283,5 +294,6 @@ Structural 실패 원인은 명확해요 — 코드 오류, 누락된 의존성,
 | `packages/engine/src/execute/structure-verdict.ts`        | 계획한 구조와 만든 구조 대조                                  |
 | `packages/engine/src/execute/ac-checks.ts`                | command AC 판정, 보고 대조, 점수 반영                         |
 | `packages/engine/src/execute/command-trust/`              | 믿는 명령 판정과 승인 대기 목록                               |
+| `packages/core/src/core/ac-refs.ts`                       | AC 순번과 id 맞추기, 빠진 AC 찾기                             |
 | `packages/core/src/core/constants.ts`                     | `EVOLVE_SUCCESS_THRESHOLD`, `EVOLVE_GOAL_ALIGNMENT_THRESHOLD` |
 | `src/mcp/tools/execute-passthrough.ts`                    | MCP 핸들러                                                    |

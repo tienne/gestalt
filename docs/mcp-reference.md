@@ -450,6 +450,7 @@ ges_execute({
     classifiedACs: [
       {
         acIndex: 0,
+        acId: "AC-1",
         acText: "User can log in with Google in < 3 seconds",
         classification: "figure",
         priority: "critical",
@@ -460,7 +461,21 @@ ges_execute({
 })
 ```
 
-4개 원리(`figure_ground` → `closure` → `proximity` → `continuity`) 각각에 대해 반복 호출한다.
+4개 원리(`figure_ground` → `closure` → `proximity` → `continuity`)마다 반복 호출한다.
+
+#### AC를 가리키는 칸
+
+| 입력 | 순번 | id |
+|------|------|------|
+| `figure_ground`의 `classifiedACs[]` | `acIndex` | `acId` |
+| `closure`의 `atomicTasks[]` | `sourceAC` | `sourceACIds` |
+| `evaluate`의 `evaluationResult.verifications[]` | `acIndex` | `acId` |
+
+순번과 id 가운데 하나만 보내도 된다. 서버가 제출을 받을 때의 현재 스펙으로 나머지를 채워 둘 다 저장한다. 아래에 걸리면 거절한다.
+
+- 둘 다 보냈는데 서로 다른 AC를 가리킨다. 오류에 두 값이 실린다: `classifiedACs[1]: acIndex 1 points to AC-2, but acId is "AC-3"`
+- 둘 다 없거나 현재 스펙에 없는 값이다. `isImplicit: true`인 태스크의 `sourceAC`만 스펙에 없는 순번을 허용한다
+- 현재 스펙의 AC가 `classifiedACs`나 `verifications`에서 빠졌다: `ACs not classified: AC-3 (index 2)`, `ACs not verified: AC-4 (index 3)`
 
 closure의 태스크에는 의존 근거를 단다. `files`는 그 태스크가 만들거나 고칠 파일이고 파일을 안 바꾸면 `[]`다. `dependencyEvidence`는 `dependsOn` 항목마다 하나씩 달고 `uses`에 앞 태스크 `files` 중 쓰는 경로를 적는다. 둘 다 optional이라 없는 옛 계획도 그대로 받는다.
 
@@ -552,6 +567,7 @@ closure 응답과 마지막 단계 응답에는 `dependencyWarnings`가 실릴 �
       "title": "Create OAuth routes",
       "description": "...",
       "sourceAC": [0],
+      "sourceACIds": ["AC-1"],
       "estimatedComplexity": "medium",
       "dependsOn": []
     },
@@ -654,7 +670,7 @@ ges_execute({
   sessionId: "exec-456",
   evaluationResult: {
     verifications: [
-      { acIndex: 0, satisfied: true, evidence: "OAuth2 login implemented", gaps: [] }
+      { acIndex: 0, acId: "AC-1", satisfied: true, evidence: "OAuth2 login implemented", gaps: [] }
     ],
     overallScore: 0.92,
     goalAlignment: 0.88,
@@ -717,6 +733,8 @@ ges_execute({
 | id 없는 레코드 | 새 AC다. 현재 스펙과 진화 이력의 모든 스펙에서 쓴 가장 큰 번호 다음 번호를 받는다. 지운 id는 다시 쓰지 않는다 |
 | 현재 AC의 `criterion`과 글자까지 같은 문자열 | 그 AC를 id, `verifyBy`, `check`째로 남긴다. 문자열만 보내던 옛 스킬과 맞추려는 호환이다 |
 | 그 밖의 문자열 | 새 `manual` AC다 |
+
+스펙은 맞고 코드만 덜 됐으면 `specPatch`를 `{}`로 낸다. 직전 평가에서 충족되지 않은 AC의 태스크가 `impactedTaskIds`로 온다. 두 액션의 응답은 같고 `nextAction`과 `hint`가 함께 온다. 다시 평가할 수 없는 세션에서 대상이 비면 `nextAction`과 `hint`가 둘 다 오지 않는다. 고르는 기준과 `unclaimedAcIds`, `waitingAcIds`의 뜻은 [Evolve 문서의 재실행 대상 고르기](./05-evolve.md#재실행-대상-고르기)에 있다.
 
 패치에 안 나온 현재 AC는 지운다. 현재 스펙에 없는 id나 패치 안에서 겹치는 id가 있으면 패치를 거절하고 오류 문구에 그 id를 싣는다. 번호는 15자리까지라 새로 붙일 번호가 그보다 길어지는 패치도 거절한다. `check`도 스펙을 만들 때와 같은 규칙으로 보고 어긋나면 몇 번째 항목인지 적어 거절한다. 물려받을 값을 채운 뒤에 보므로 `manual` AC를 `command`로 바꾸는 패치는 `check`를 함께 실어야 한다. 새 AC나 `manual` AC에 `verifyBy` 없이 `check`만 실은 패치도 거절한다. 받으면 `check`가 버려지고 `manual`로 남기 때문이다.
 

@@ -1,5 +1,6 @@
-import type { Spec, EvaluationResult, EvolutionGeneration } from '../core/types.js';
+import type { ACVerification, Spec, EvaluationResult, EvolutionGeneration } from '../core/types.js';
 import { formatAcLine } from '../core/acceptance-criteria.js';
+import { findAc } from '../core/ac-refs.js';
 import { AC_PATCH_CHECK_RULE } from '../llm/prompts.js';
 import type { LateralPersonaName, StagnationPattern } from './types.js';
 
@@ -70,17 +71,18 @@ const PERSONA_SYSTEM_PROMPTS: Record<LateralPersonaName, string> = {
 // lateral 프롬프트와 execute의 contextual evolve 프롬프트가 같은 세션 상태를 같은 꼴로 보여준다.
 // lateral이 core에 있어서 engine의 evolve가 이 파일에서 가져다 쓴다(engine → core 방향만 허용).
 
-/** 평가 결과가 순번으로 가리킨 AC 한 줄. 지금 스펙에 그 자리가 없으면 N/A */
-function formatVerifiedAc(spec: Spec, acIndex: number): string {
-  const ac = spec.acceptanceCriteria[acIndex];
-  return ac ? formatAcLine(ac, acIndex) : `[${acIndex}] N/A`;
+/** 평가 결과가 가리킨 AC 한 줄. 평가한 뒤 패치로 지워졌으면 지워졌다고 적는다 */
+function formatVerifiedAc(spec: Spec, v: ACVerification): string {
+  const found = findAc(spec, v);
+  if (found) return formatAcLine(found.ac, found.index);
+  return v.acId === undefined ? `[${v.acIndex}] N/A` : `${v.acId} (removed from the spec)`;
 }
 
 /** 만족하지 못한 AC와 그 gap. 없으면 빈 문자열 */
 export function formatUnsatisfiedCriteria(spec: Spec, evaluationResult: EvaluationResult): string {
   return evaluationResult.verifications
     .filter((v) => !v.satisfied)
-    .map((v) => `  ${formatVerifiedAc(spec, v.acIndex)}\n    gaps: ${v.gaps.join('; ')}`)
+    .map((v) => `  ${formatVerifiedAc(spec, v)}\n    gaps: ${v.gaps.join('; ')}`)
     .join('\n');
 }
 
@@ -121,7 +123,7 @@ export function buildLateralPrompt(
 
   const satisfied = evaluationResult.verifications
     .filter((v) => v.satisfied)
-    .map((v) => `  ${formatVerifiedAc(spec, v.acIndex)}`)
+    .map((v) => `  ${formatVerifiedAc(spec, v)}`)
     .join('\n');
 
   const historySummary =

@@ -715,7 +715,9 @@ describe('Evaluate Phase (2-Stage Pipeline)', () => {
       const result = engine.submitEvaluation(sessionId, evaluationResult);
       expect(isErr(result)).toBe(true);
       if (!result.ok) {
-        expect(result.error.message).toContain('AC index');
+        expect(result.error.message).toContain(
+          'ACs not verified: AC-2 (index 1), AC-3 (index 2), AC-4 (index 3)',
+        );
       }
     });
 

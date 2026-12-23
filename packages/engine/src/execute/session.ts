@@ -451,6 +451,7 @@ export class ExecuteSessionManager {
     session.status = 'completed';
     session.evolveStage = undefined;
     session.evaluationResult = buildShortCircuitEvaluation(session.spec, reason);
+    session.evaluatedGeneration = session.currentGeneration;
     session.updatedAt = new Date().toISOString();
 
     this.record(sessionId, EventType.EVALUATE_SHORT_CIRCUITED, {
@@ -472,6 +473,7 @@ export class ExecuteSessionManager {
   ): void {
     const session = this.get(sessionId);
     session.evaluationResult = evaluationResult;
+    session.evaluatedGeneration = session.currentGeneration;
     session.acCheckRuns = acCheckRuns;
     session.evaluateStage = 'complete';
     session.status = 'completed';

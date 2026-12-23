@@ -12,7 +12,7 @@ import type {
   Spec,
   AtomicTask,
   TaskGroup,
-  FigureGroundResult,
+  PlanningStepInput,
   ClosureResult,
   ProximityResult,
   ContinuityResult,
@@ -73,7 +73,10 @@ export function singleGroup(tasks: AtomicTask[]): TaskGroup[] {
   ];
 }
 
-export function figureGround(spec: Spec): FigureGroundResult {
+/** acIndex만 보내는 옛 호스트의 제출 꼴 */
+export function figureGround(
+  spec: Spec,
+): Extract<PlanningStepInput, { principle: 'figure_ground' }> {
   return {
     principle: 'figure_ground',
     classifiedACs: spec.acceptanceCriteria.map((ac, acIndex) => ({
