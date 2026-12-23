@@ -187,6 +187,7 @@ ges_execute({
 ges_execute({ action: "evolve_lateral", sessionId: "<id>" })
 → 다음 lateralContext 반환
   모든 Persona 소진 시 → { status: "awaiting_human", gate, ... } 반환
+  사람 확인을 기다리는 중이면 → { status: "awaiting_human_check", waitingAcIds, ... } 반환
 ```
 
 ### Human Escalation — 사람 판단 게이트
@@ -243,7 +244,7 @@ ges_execute({
 
 | 조건 | 트리거 |
 |:---|:---|
-| `success` | overallScore ≥ 0.85 AND goalAlignment ≥ 0.80 AND 실패한 명령 검사 없음 |
+| `success` | overallScore ≥ 0.85 AND goalAlignment ≥ 0.80 AND 실패한 명령 검사 없음 AND `humanEye` AC는 모두 사람이 승인 |
 | `stagnation` | 연속 2회 delta < 0.05 |
 | `oscillation` | 연속 2회 점수 up/down 반복 |
 | `hard_cap` | Structural Fix 3회 OR Contextual Evolution 3회 초과 |

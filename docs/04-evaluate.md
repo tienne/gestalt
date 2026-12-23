@@ -194,9 +194,9 @@ Call 3에서 점수와 goalAlignment, 명령 검사가 모두 통과했을 때�
 
 | Call 3 결과                                                    | 응답                                                                |
 | :------------------------------------------------------------- | :------------------------------------------------------------------ |
-| 셋 다 통과했고 충족으로 낸 `humanEye` AC가 있어요              | `awaiting_human_check`. 충족으로 낸 `humanEye` AC를 한 번에 물어요  |
+| 셋 다 통과했고 `humanEye` AC를 모두 충족으로 냈어요            | `awaiting_human_check`. `humanEye` AC를 한 번에 물어요              |
 | 셋 중 하나라도 미달이에요                                      | 묻지 않고 `nextAction: "evolve"`로 가요                             |
-| 셋 다 통과했지만 `humanEye` AC를 모두 미충족으로 냈어요        | 묻지 않고 성공이에요. 미충족인 AC는 점수에만 반영돼요               |
+| 셋 다 통과했지만 미충족으로 낸 `humanEye` AC가 하나라도 있어요 | 묻지 않고 성공도 아니에요. `nextAction: "evolve"`로 가요            |
 | 셋 다 통과했지만 앞 평가에서 거절한 AC가 이번에도 미충족이에요 | 거절이 그대로 이어져 성공이 아니에요. `nextAction: "evolve"`로 가요 |
 
 기다리는 응답은 이렇게 와요.
@@ -328,7 +328,7 @@ ges_execute({
 ## 성공 판정 기준
 
 ```
-성공 조건: overallScore ≥ 0.85 AND goalAlignment ≥ 0.80 AND 실패한 명령 검사 없음 AND 남은 사람 확인 없음
+성공 조건: overallScore ≥ 0.85 AND goalAlignment ≥ 0.80 AND 실패한 명령 검사 없음 AND humanEye AC 모두 충족 AND 남은 사람 확인 없음
 ```
 
 | 조건                          |   값   | 환경변수                                  |
@@ -338,9 +338,9 @@ ges_execute({
 
 조건을 모두 충족하면 `status: 'success'` — Code Review 단계로 진행해요. 하나라도 미달이면 Evolve 단계로 전달해요.
 
-가장 최근 평가의 `acCheckRuns`에 `result: 'failed'`가 하나라도 있으면 점수와 상관없이 성공이 아니에요. AC 10개 중 하나가 실패하면 점수가 0.9까지 나와서 점수만 보면 통과하거든요. `judge: "human"`에서 사람이 실패로 판정한 AC도 똑같이 막아요. `manual`로 남은 AC와 호스트가 검사 없이 `satisfied: false`로 적은 AC는 막지 않고 점수에만 반영해요. 어떤 명령이 실패했는지는 응답의 `hint`와 `acCheckRuns`에서 볼 수 있어요.
+가장 최근 평가의 `acCheckRuns`에 `result: 'failed'`가 하나라도 있으면 점수와 상관없이 성공이 아니에요. AC 10개 중 하나가 실패하면 점수가 0.9까지 나와서 점수만 보면 통과하거든요. `judge: "human"`에서 사람이 실패로 판정한 AC도 똑같이 막아요. `manual`로 남은 AC와 호스트가 검사 없이 `satisfied: false`로 적은 AC는 막지 않고 점수에만 반영해요. `humanEye`로 표시한 AC만 예외예요. 어떤 명령이 실패했는지는 응답의 `hint`와 `acCheckRuns`에서 볼 수 있어요.
 
-`humanEye`로 표시한 AC를 사람에게 물었는데 아직 답이 없거나 사람이 거절했으면 점수와 상관없이 성공이 아니에요([사람 확인](#사람-확인-humaneye)).
+`humanEye`로 표시한 AC를 채점자가 미충족으로 적었거나 사람에게 물었는데 아직 답이 없거나 사람이 거절했으면 점수와 상관없이 성공이 아니에요([사람 확인](#사람-확인-humaneye)).
 
 소스: `packages/core/src/core/constants.ts`
 

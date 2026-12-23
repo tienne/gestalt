@@ -700,8 +700,10 @@ ges_execute({
 | 호출 | 입력 | 응답 |
 |------|------|------|
 | Call 3 | 위와 같다 | `status: "awaiting_human_check"`, `stage: "complete"`, `evaluationResult`, `humanEyeChecks: [{ acId, criterion }]`, `waitingAcIds`, `decisions`, `message`, `hint`, `nextAction: "evaluate"`, `nextActionParams: { sessionId, humanVerdicts: [] }`. 대기 목록을 읽거나 쓰지 못했으면 `warnings` |
-| 답 반영 | `sessionId`와 `humanVerdicts: [{ acId, passed }]`, `humanPresent: true`. `evaluationResult`는 빼고 `cwd`는 실어도 된다 | 모두 맞으면 `status: "completed"`이고 성공이다. 하나라도 거절이면 `status: "completed"`에 `nextAction: "evolve"`가 붙는다. 답이 없으면 `awaiting_human_check` |
+| 답 반영 | `sessionId`와 `humanVerdicts: [{ acId, passed }]`, `humanPresent: true`. `evaluationResult`는 빼고 `cwd`는 실어도 된다 | 모두 맞으면 `status: "completed"`이고 성공이다. 하나라도 거절이면 `status: "completed"`에 `nextAction: "evolve"`가 붙는다. 답이 없으면 `awaiting_human_check`. 컨덕터 워커나 봇 채팅에서 보낸 판정은 쓰지 않고 `warnings`에 이유를 싣는다 |
 | 답 확인 | `sessionId`와 `humanVerdicts: []` | 대기 목록에 적힌 답이 있으면 위와 같이 반영하고 없으면 `awaiting_human_check` |
+
+기다리는 동안 `evolve_lateral`을 부르면 관점 전환을 시작하지 않고 `status: "awaiting_human_check"`과 `waitingAcIds`, `nextAction: "evaluate"`를 돌려준다.
 
 답을 반영하는 호출은 평가를 다시 시작하지 않는다. `humanVerdicts`에는 `waitingAcIds`의 AC를 하나씩 전부 싣는다. `ges_status`는 이 상태를 `humanEyeCheck`(`waiting`, `confirmed`, `rejected`)로 보여 준다. 세션 상태 `awaiting_human`과는 다르고 `gate_resolve`로 풀지 않는다.
 
@@ -751,6 +753,8 @@ ges_execute({
 스펙은 맞고 코드만 덜 됐으면 `specPatch`를 `{}`로 낸다. 직전 평가에서 충족되지 않은 AC의 태스크가 `impactedTaskIds`로 온다. 두 액션의 응답은 같고 `nextAction`과 `hint`가 함께 온다. 다시 평가할 수 없는 세션에서 대상이 비면 `nextAction`과 `hint`가 둘 다 오지 않는다. 고르는 기준과 `unclaimedAcIds`, `waitingAcIds`의 뜻은 [Evolve 문서의 재실행 대상 고르기](./05-evolve.md#재실행-대상-고르기)에 있다.
 
 패치에 안 나온 현재 AC는 지운다. 현재 스펙에 없는 id나 패치 안에서 겹치는 id가 있으면 패치를 거절하고 오류 문구에 그 id를 싣는다. 번호는 15자리까지라 새로 붙일 번호가 그보다 길어지는 패치도 거절한다. `check`와 `humanEye`도 스펙을 만들 때와 같은 규칙으로 보고 어긋나면 몇 번째 항목인지 적어 거절한다. 물려받을 값을 채운 뒤에 보므로 `manual` AC를 `command`로 바꾸는 패치는 `check`를 함께 실어야 한다. 새 AC나 `manual` AC에 `verifyBy` 없이 `check`만 실은 패치도 거절한다. 받으면 `check`가 버려지고 `manual`로 남기 때문이다.
+
+사람이 거절했거나 아직 승인하지 않은 `humanEye` AC는 패치로 빼거나 표시를 없앨 수 없다. 빼면 사람 확인 없이 성공하기 때문이다. 이런 패치는 `AC-5 still needs a person to approve it`처럼 id를 적어 거절한다. 같은 id로 문장을 고치는 패치는 받는다.
 
 ```javascript
 // 현재 스펙: AC-1 "만료 토큰은 401", AC-2 "빌드가 통과한다"
