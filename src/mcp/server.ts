@@ -18,6 +18,7 @@ import { InterviewEngine } from '#engine/interview/engine.js';
 import { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
 import { SpecGenerator } from '#engine/spec/generator.js';
 import { PassthroughSpecGenerator } from '#engine/spec/passthrough-generator.js';
+import { acceptanceCriterionInputSchema } from '#engine/spec/acceptance-criteria.js';
 import { SkillRegistry } from '#engine/skills/registry.js';
 import { AgentRegistry } from '#engine/agent/registry.js';
 import { handleInterview } from './tools/interview.js';
@@ -240,7 +241,7 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
           .object({
             goal: z.string(),
             constraints: z.array(z.string()),
-            acceptanceCriteria: z.array(z.string()),
+            acceptanceCriteria: z.array(acceptanceCriterionInputSchema),
             ontologySchema: z.object({ entities: z.array(z.any()), relations: z.array(z.any()) }),
             gestaltAnalysis: z.array(z.any()),
           })

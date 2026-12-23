@@ -32,6 +32,7 @@ import type { ExecuteConfig } from '#core/core/config.js';
 import { logger } from '#core/core/logger.js';
 import { validateSpecPatch } from '../spec-patch-validator.js';
 import { applySpecPatch } from '../spec-patch-applier.js';
+import { computeAcIdFloor } from '../../spec/acceptance-criteria.js';
 import { identifyImpactedTasks } from '../impact-identifier.js';
 import { findNextReadyTask, findPlanTask, taskIdsWithStatus } from '../parallel-groups.js';
 import { checkTermination } from '../termination-detector.js';
@@ -190,7 +191,12 @@ export class EvolutionOrchestrator {
 
       // Apply patch
       const generation = session.currentGeneration + 1;
-      const { newSpec, delta } = applySpecPatch(session.spec, patch, generation);
+      const { newSpec, delta } = applySpecPatch(
+        session.spec,
+        patch,
+        generation,
+        computeAcIdFloor(session),
+      );
 
       // Record generation snapshot BEFORE applying
       this.sessionManager.recordEvolutionGeneration(sessionId, {
@@ -342,7 +348,7 @@ export class EvolutionOrchestrator {
   ): Result<ExecutionPlan, ExecuteError> {
     if (!session.executionPlan) return err(new ExecuteError('No execution plan found'));
 
-    const validation = validateSpecPatch(patch, session.spec);
+    const validation = validateSpecPatch(patch, session.spec, computeAcIdFloor(session));
     if (validation.valid) return ok(session.executionPlan);
     const msgs = validation.errors.map((e) => `${e.field}: ${e.message}`).join('; ');
     return err(new ExecuteError(`Invalid spec patch: ${msgs}`));

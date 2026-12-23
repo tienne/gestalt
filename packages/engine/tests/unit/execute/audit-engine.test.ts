@@ -1,17 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import { AuditEngine } from '#engine/execute/audit-engine.js';
 import type { Spec } from '#core/core/types.js';
+import { normalizeAcceptanceCriteria } from '#core/core/acceptance-criteria.js';
 
 function makeSpec(overrides: Partial<Spec> = {}): Spec {
   return {
     version: '1.0',
     goal: 'Build a REST API',
     constraints: ['Use TypeScript', 'REST API'],
-    acceptanceCriteria: [
+    acceptanceCriteria: normalizeAcceptanceCriteria([
       'Users can register with email and password',
       'Users can log in and receive a JWT token',
       'Protected routes require valid JWT',
-    ],
+    ]),
     ontologySchema: { entities: [], relations: [] },
     gestaltAnalysis: [],
     metadata: {
@@ -44,9 +45,9 @@ describe('AuditEngine', () => {
     it('includes all acceptance criteria in auditPrompt', () => {
       const spec = makeSpec();
       const ctx = engine.buildAuditContext(spec, 'code');
-      expect(ctx.auditPrompt).toContain('AC[0]');
-      expect(ctx.auditPrompt).toContain('AC[1]');
-      expect(ctx.auditPrompt).toContain('AC[2]');
+      expect(ctx.auditPrompt).toContain('[0] AC-1 (manual)');
+      expect(ctx.auditPrompt).toContain('[1] AC-2 (manual)');
+      expect(ctx.auditPrompt).toContain('[2] AC-3 (manual)');
       expect(ctx.auditPrompt).toContain('Users can register');
       expect(ctx.auditPrompt).toContain('JWT token');
     });

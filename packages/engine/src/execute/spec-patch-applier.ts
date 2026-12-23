@@ -1,23 +1,36 @@
-import type { Spec, SpecPatch, SpecDelta } from '#core/core/types.js';
+import type { AcChanges, Spec, SpecPatch, SpecDelta } from '#core/core/types.js';
+import { maxAcIdNumber, mergeCriteriaPatch } from '../spec/acceptance-criteria.js';
 
 /**
  * Spec Patch Applier — 검증 완료된 패치를 현재 Spec에 머지한다.
  *
- * 반환: { newSpec, delta }
+ * 반환: { newSpec, delta, acChanges }
  *   - newSpec: 패치 적용된 새 Spec (원본 불변)
  *   - delta: 변경 필드 목록 + Jaccard similarity
+ *   - acChanges: AC를 고친 패치면 추가, 삭제, 수정된 AC id. AC를 안 건드렸으면 없다
+ *
+ * 새 AC 번호는 idFloor보다 큰 값부터 매긴다. 지운 id를 다시 쓰지 않게 진화 이력까지 본 값(computeAcIdFloor)을 넘긴다.
+ * 빼면 현재 스펙의 가장 큰 번호를 쓴다.
  */
 export function applySpecPatch(
   currentSpec: Spec,
   patch: SpecPatch,
   generation: number,
-): { newSpec: Spec; delta: SpecDelta } {
+  idFloor: number = maxAcIdNumber([currentSpec]),
+): { newSpec: Spec; delta: SpecDelta; acChanges?: AcChanges } {
+  let acChanges: AcChanges | undefined;
   const fieldsChanged: string[] = [];
   const newSpec: Spec = structuredClone(currentSpec);
 
   // L1: acceptanceCriteria
   if (patch.acceptanceCriteria) {
-    newSpec.acceptanceCriteria = patch.acceptanceCriteria;
+    const merged = mergeCriteriaPatch(
+      currentSpec.acceptanceCriteria,
+      patch.acceptanceCriteria,
+      idFloor,
+    );
+    newSpec.acceptanceCriteria = merged.next;
+    acChanges = merged.changes;
     fieldsChanged.push('acceptanceCriteria');
   }
 
@@ -66,6 +79,7 @@ export function applySpecPatch(
       similarity,
       generation,
     },
+    ...(acChanges ? { acChanges } : {}),
   };
 }
 
@@ -95,7 +109,11 @@ function serializeComparable(spec: Spec): string {
   return JSON.stringify({
     goal: spec.goal,
     constraints: spec.constraints,
-    acceptanceCriteria: spec.acceptanceCriteria,
+    // criterion과 check 값만 비교한다. id와 verifyBy 같은 필드 이름이 토큰에 섞이면 유사도가
+    // AC가 문자열이던 때와 달라진다
+    acceptanceCriteria: spec.acceptanceCriteria.map((ac) =>
+      ac.check ? `${ac.criterion} ${ac.check}` : ac.criterion,
+    ),
     ontologySchema: spec.ontologySchema,
   });
 }

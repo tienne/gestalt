@@ -198,6 +198,49 @@ function createContinuityResult(): ContinuityResult {
   };
 }
 
+async function runTasks(
+  execute: PassthroughExecuteEngine,
+  sessionId: string,
+  taskIds: readonly string[],
+): Promise<void> {
+  expect(isOk(execute.startExecution(sessionId))).toBe(true);
+  for (const taskId of taskIds) {
+    const submitted = await execute.submitTaskResult(sessionId, {
+      taskId,
+      status: 'completed',
+      output: `${taskId} done`,
+      artifacts: [],
+    });
+    expect(isOk(submitted)).toBe(true);
+  }
+}
+
+/** 구조 검사는 통과하고 AC 넷 가운데 뒤의 둘이 미충족인 평가를 제출한다 */
+function submitEvaluationRound(execute: PassthroughExecuteEngine, sessionId: string): void {
+  const evalStart = execute.startEvaluation(sessionId);
+  if (!evalStart.ok) throw evalStart.error;
+  const requested = evalStart.value.structuralContext!.commands;
+  const structural = execute.submitStructuralResult(sessionId, {
+    commands: requested.map((c) => ({ ...c, exitCode: 0, output: 'ok' })),
+    allPassed: true,
+  });
+  if (!structural.ok) throw structural.error;
+  expect(structural.value.contextualContext!.evaluatePrompt).not.toContain('[object Object]');
+
+  const evaluated = execute.submitEvaluation(sessionId, {
+    verifications: [
+      { acIndex: 0, satisfied: true, evidence: 'ok', gaps: [] },
+      { acIndex: 1, satisfied: true, evidence: 'ok', gaps: [] },
+      { acIndex: 2, satisfied: false, evidence: 'no', gaps: ['No reset mail'] },
+      { acIndex: 3, satisfied: false, evidence: 'no', gaps: ['No Google login'] },
+    ],
+    overallScore: 0.5,
+    goalAlignment: 0.6,
+    recommendations: [],
+  });
+  expect(isOk(evaluated)).toBe(true);
+}
+
 // ─── e2e: interview → spec → execute ─────────────────────────────
 
 describe('pipeline integration (passthrough)', () => {
@@ -220,7 +263,7 @@ describe('pipeline integration (passthrough)', () => {
     }
   });
 
-  it('runs the full interview → spec → execute pipeline', () => {
+  it('runs the full interview → spec → execute → evaluate → evolve pipeline', async () => {
     // ── Phase 1: Interview ──
     const interview = new PassthroughEngine(store);
 
@@ -329,5 +372,31 @@ describe('pipeline integration (passthrough)', () => {
     expect(executionPlan.atomicTasks).toHaveLength(6);
     expect(executionPlan.dagValidation.isValid).toBe(true);
     expect(executionPlan.dagValidation.topologicalOrder).toHaveLength(6);
+
+    await runTasks(execute, executeSessionId, executionPlan.dagValidation.topologicalOrder);
+    submitEvaluationRound(execute, executeSessionId);
+
+    // 옛 스킬처럼 AC를 문자열로 보낸다. 그대로 둔 문장은 id를 지키고 고친 문장은 새 번호를 받는다
+    const evolveStart = execute.startContextualEvolve(executeSessionId);
+    expect(isOk(evolveStart)).toBe(true);
+    if (!evolveStart.ok) return;
+    expect(evolveStart.value.evolveContext!.evolvePrompt).not.toContain('[object Object]');
+
+    const patched = execute.submitSpecPatch(executeSessionId, {
+      acceptanceCriteria: [
+        'Users can register with email/password',
+        'Users can login and receive JWT',
+        'Users can reset password via an emailed one-time link',
+        'OAuth2 login with Google supported',
+      ],
+    });
+    expect(isOk(patched)).toBe(true);
+    if (!patched.ok) return;
+    expect(patched.value.session.spec.acceptanceCriteria.map((ac) => ac.id)).toEqual([
+      'AC-1',
+      'AC-2',
+      'AC-5',
+      'AC-4',
+    ]);
   });
 });

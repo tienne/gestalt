@@ -6,6 +6,7 @@ import {
   formatUnsatisfiedCriteria,
 } from '#core/resilience/prompts.js';
 import type { Spec, EvaluationResult, EvolutionGeneration } from '#core/core/types.js';
+import { normalizeAcceptanceCriteria } from '#core/core/acceptance-criteria.js';
 
 // 기대 문자열은 lateral과 evolve 프롬프트가 각자 인라인으로 조립하던 시절의 출력과 같다.
 // 서술 함수를 고치면 두 프롬프트가 함께 바뀌므로 여기서 꼴을 고정해 둔다.
@@ -15,7 +16,11 @@ function makeSpec(): Spec {
     version: '1.0.0',
     goal: 'Build auth system',
     constraints: ['Must use JWT', 'No plaintext passwords'],
-    acceptanceCriteria: ['Users can register', 'Users can login', 'Users can reset password'],
+    acceptanceCriteria: normalizeAcceptanceCriteria([
+      'Users can register',
+      'Users can login',
+      'Users can reset password',
+    ]),
     ontologySchema: {
       entities: [{ name: 'User', description: 'System user', attributes: ['email'] }],
       relations: [],
@@ -64,7 +69,7 @@ function makeHistory(): EvolutionGeneration[] {
 describe('formatUnsatisfiedCriteria', () => {
   it('만족하지 못한 AC만 gap과 함께 적고 범위 밖 index는 N/A로 적는다', () => {
     expect(formatUnsatisfiedCriteria(makeSpec(), makeEvalResult())).toBe(
-      '  [1] Users can login\n    gaps: Missing OAuth; No 2FA\n  [7] N/A\n    gaps: Out of range',
+      '  [1] AC-2 (manual) Users can login\n    gaps: Missing OAuth; No 2FA\n  [7] N/A\n    gaps: Out of range',
     );
   });
 
@@ -97,7 +102,7 @@ describe('formatSpecGoalAndCriteria', () => {
         '\n' +
         '**Current Constraints**: \n  [0] Must use JWT\n  [1] No plaintext passwords\n' +
         '\n' +
-        '**Current Acceptance Criteria**: \n  [0] Users can register\n  [1] Users can login\n  [2] Users can reset password',
+        '**Current Acceptance Criteria**: \n  [0] AC-1 (manual) Users can register\n  [1] AC-2 (manual) Users can login\n  [2] AC-3 (manual) Users can reset password',
     );
   });
 });

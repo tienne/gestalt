@@ -1,4 +1,5 @@
 import type { SpecPatch, Spec } from '#core/core/types.js';
+import { findCriteriaPatchErrors } from '../spec/acceptance-criteria.js';
 
 export interface PatchValidationError {
   field: string;
@@ -14,12 +15,18 @@ export interface PatchValidationResult {
  * Spec Patch Validator — 패치 범위 제약을 검증한다.
  *
  * 허용 범위 (L1~L3):
- *   L1: acceptanceCriteria — 자유 수정 (추가/변경/삭제)
+ *   L1: acceptanceCriteria — 자유 수정 (추가/변경/삭제). 유지하거나 고친 AC는 현재 스펙의 id를 싣고 새 AC는 id를 뺀다
  *   L2: constraints — 자유 수정
  *   L3: ontologySchema — 선택적 (추가/변경만, entity/relation 삭제 불가, 엔티티 필드는 생략하면 기존 값을 유지)
  *   L4: goal — 변경 금지
+ *
+ * idFloor에는 computeAcIdFloor 값을 넘긴다. 빼면 이력에만 남은 번호를 못 봐서 새 번호가 상한을 넘는 패치를 놓칠 수 있다.
  */
-export function validateSpecPatch(patch: SpecPatch, currentSpec: Spec): PatchValidationResult {
+export function validateSpecPatch(
+  patch: SpecPatch,
+  currentSpec: Spec,
+  idFloor = 0,
+): PatchValidationResult {
   const errors: PatchValidationError[] = [];
 
   // goal 변경 시도 감지 (SpecPatch 타입에 goal이 없으므로 런타임 체크)
@@ -37,6 +44,13 @@ export function validateSpecPatch(patch: SpecPatch, currentSpec: Spec): PatchVal
         field: 'acceptanceCriteria',
         message: 'acceptanceCriteria cannot be empty.',
       });
+    }
+    for (const message of findCriteriaPatchErrors(
+      currentSpec.acceptanceCriteria,
+      patch.acceptanceCriteria,
+      idFloor,
+    )) {
+      errors.push({ field: 'acceptanceCriteria', message });
     }
   }
 

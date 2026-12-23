@@ -196,7 +196,7 @@ describe('ges_execute evolve_lateral_result 핸들러', () => {
     expect(session.lateralTriedPersonas).toEqual([persona]);
     expect(session.lateralAttempts).toBe(1);
     expect(session.lateralCurrentPersona).toBeUndefined();
-    expect(session.spec.acceptanceCriteria[0]).toBe('AC0 reframed');
+    expect(session.spec.acceptanceCriteria[0]!.criterion).toBe('AC0 reframed');
   });
 
   it('재실행할 태스크가 없는 패치면 lateral_patch_applied로 끝낸다', async () => {

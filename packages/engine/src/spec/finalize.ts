@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import type { InterviewSession, Spec, SpecHistoryEntry } from '#core/core/types.js';
+import type {
+  AcceptanceCriterionInput,
+  InterviewSession,
+  Spec,
+  SpecHistoryEntry,
+} from '#core/core/types.js';
 import { ResolutionThresholdError, SpecGenerationError } from '#core/core/errors.js';
 import { READINESS_RULE_VERSION } from '#core/core/constants.js';
 import { log } from '#core/core/log.js';
@@ -18,7 +23,7 @@ export const TEXT_INPUT_SESSION_ID = 'text-input';
 export interface SpecBody {
   goal: string;
   constraints: string[];
-  acceptanceCriteria: string[];
+  acceptanceCriteria: AcceptanceCriterionInput[];
   ontologySchema: { entities: unknown[]; relations: unknown[] };
   gestaltAnalysis: unknown[];
 }
@@ -71,7 +76,8 @@ export function storeSpec(
 ): Result<Spec, SpecGenerationError> {
   const fromInterview = origin.kind === 'interview';
   const sessionId = fromInterview ? origin.session.sessionId : TEXT_INPUT_SESSION_ID;
-  const draft: Spec = {
+  // AC는 입력 꼴 그대로 넣고 specSchema가 레코드로 정규화한다
+  const draft = {
     version: '1.0.0',
     goal: body.goal,
     constraints: body.constraints,

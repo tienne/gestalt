@@ -1,4 +1,9 @@
-import type { InterviewSession, GestaltAnalysis, OntologySchema } from '#core/core/types.js';
+import type {
+  AcceptanceCriterionInput,
+  InterviewSession,
+  GestaltAnalysis,
+  OntologySchema,
+} from '#core/core/types.js';
 import { buildSpecPrompt, INTERVIEW_SYSTEM_PROMPT } from '#core/llm/prompts.js';
 import { SpecGenerationError, errorMessage } from '#core/core/errors.js';
 import type { LLMAdapter } from '#core/llm/types.js';
@@ -7,7 +12,7 @@ import { readLlmJson } from '../interview/llm-json.js';
 export interface ExtractedData {
   goal: string;
   constraints: string[];
-  acceptanceCriteria: string[];
+  acceptanceCriteria: AcceptanceCriterionInput[];
   ontologySchema: OntologySchema;
   gestaltAnalysis: GestaltAnalysis[];
 }
@@ -56,7 +61,7 @@ function parseSpecResponse(content: string): ExtractedData {
     return {
       goal: asString(data['goal'], 'Undefined goal'),
       constraints: asStringArray(data['constraints']),
-      acceptanceCriteria: asStringArray(data['acceptanceCriteria']),
+      acceptanceCriteria: parseAcceptanceCriteriaLenient(data['acceptanceCriteria']),
       ontologySchema: parseOntology(data['ontologySchema']),
       gestaltAnalysis: parseGestaltAnalysis(data['gestaltAnalysis']),
     };
@@ -72,6 +77,18 @@ function asString(value: unknown, fallback: string): string {
 function asStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter((v): v is string => typeof v === 'string');
+}
+
+/** 문자열과 criterion이 있는 객체를 둘 다 남긴다. 규칙 검사와 id 부여는 뒤의 specSchema가 한다 */
+function parseAcceptanceCriteriaLenient(value: unknown): AcceptanceCriterionInput[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (v): v is AcceptanceCriterionInput =>
+      typeof v === 'string' ||
+      (typeof v === 'object' &&
+        v !== null &&
+        typeof (v as { criterion?: unknown }).criterion === 'string'),
+  );
 }
 
 function parseOntology(value: unknown): OntologySchema {

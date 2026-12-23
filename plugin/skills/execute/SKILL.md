@@ -732,11 +732,15 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 → evolveContext (또는 terminateReason으로 종료)
 
 // 2. Spec patch 제출 (AC/constraints 수정, goal 변경 불가)
+//    acceptanceCriteria는 패치 뒤의 목록 전체다. 남기거나 고친 AC에는 id를 싣고 새 AC에는 id를 뺀다. 빠진 AC는 지워진다
 {
   "action": "evolve_patch",
   "sessionId": "...",
   "specPatch": {
-    "acceptanceCriteria": ["수정된 AC..."],
+    "acceptanceCriteria": [
+      { "id": "AC-1", "criterion": "수정된 문장" },
+      { "criterion": "새 AC", "verifyBy": "manual" }
+    ],
     "constraints": ["추가 제약조건..."]
   }
 }
@@ -768,7 +772,12 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
   "sessionId": "...",
   "lateralResult": {
     "persona": "multistability",
-    "specPatch": { "acceptanceCriteria": [...] },
+    "specPatch": {
+      "acceptanceCriteria": [
+        { "id": "AC-1", "criterion": "재구성된 문장" },
+        { "criterion": "새 AC", "verifyBy": "manual" }
+      ]
+    },
     "description": "관점 전환으로 요구사항 재구성"
   }
 }

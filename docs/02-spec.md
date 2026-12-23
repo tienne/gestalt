@@ -20,7 +20,12 @@ Spec 생성은 **유사성(Similarity)** 원리가 주도해요.
 interface Spec {
   goal: string;                        // 핵심 목표 (단일 문장)
   constraints: string[];               // 기술적·비즈니스 제약조건
-  acceptanceCriteria: string[];        // 완료 기준 (검증 가능한 항목)
+  acceptanceCriteria: {                // 완료 기준 (검증 가능한 항목)
+    id: string;                        // AC-1 꼴, 서버가 붙인다
+    criterion: string;
+    verifyBy: 'test' | 'command' | 'manual';
+    check?: string;                    // test면 테스트 파일과 이름 패턴, command면 셸 명령
+  }[];
   ontologySchema: {
     entities: {                        // 도메인 주요 개체
       name: string;
@@ -51,6 +56,30 @@ interface Spec {
 
 ---
 
+## 수용 기준(AC) 레코드
+
+`acceptanceCriteria`는 문장만 담던 `string[]`에서 레코드 배열로 바뀌었어요. 저장하고 돌려주는 Spec은 늘 레코드 배열이에요. `ges_generate_spec` 응답의 `spec`과 `ges_execute` 세션의 `spec`이 그래요. AC를 문자열로 읽던 호출자는 `criterion`을 읽도록 고쳐야 해요.
+
+| 필드 | 설명 |
+|:---|:---|
+| `id` | `AC-1` 꼴(`/^AC-[1-9]\d{0,14}$/`)이에요. 서버가 붙이고 Evolve 패치를 거쳐도 그대로예요 |
+| `criterion` | 완료 기준 문장 |
+| `verifyBy` | 확인 방법이에요. `test`는 자동 테스트, `command`는 셸 명령의 종료 코드, `manual`은 사람 판단이에요. 빼면 `manual`이에요 |
+| `check` | `test`면 테스트 파일과 이름 패턴, `command`면 셸 명령이에요. `manual`에서는 쓰지 않아요. 입력에 실려 오면 남을 수 있으니 `verifyBy`를 먼저 보세요 |
+
+입력으로는 옛 문자열도 받아요. Spec 전체를 받는 자리(`ges_generate_spec`과 `ges_execute` `start`의 `spec.acceptanceCriteria`)는 이렇게 정규화해요.
+
+- i번째 문자열은 `{ id: "AC-<i+1>", criterion, verifyBy: "manual" }`이 돼요.
+- id 없는 레코드도 순번 id `AC-<i+1>`을 받아요. 그 번호를 다른 항목이 이미 썼으면 배열에서 쓴 가장 큰 번호 다음 번호를 받아요.
+- id를 직접 실으면 꼴이 맞아야 하고 겹치면 안 돼요. 어기면 검증에서 거절해요. 보통은 id를 빼고 서버에 맡기면 돼요.
+- 문자열 AC로 저장된 옛 세션은 다시 불러올 때 같은 순번 규칙으로 id를 받아요.
+
+스펙의 AC를 직접 싣는 프롬프트에는 `[0] AC-1 (manual) 만료 토큰은 401`처럼 순번과 id, 확인 방법을 한 줄에 실어요. `check`가 있으면 `[1] AC-2 (command: pnpm build) 빌드가 통과한다`처럼 괄호 안에 같이 보여요. AC를 태스크로 나누는 closure 프롬프트에는 아직 AC 문장만 실어요. Evolve 패치에서 id를 어떻게 다루는지는 [MCP 레퍼런스의 AC 패치 규칙](./mcp-reference.md#evolve_patch--ac-패치-규칙)을 보세요.
+
+> 📝 **Note:** 지금은 `verifyBy`와 `check`를 저장하고 보여 주기만 해요. 이 값으로 검증을 돌리지는 않아요. Spec 생성 프롬프트도 AC를 문자열로 받기 때문에 새로 만든 AC는 사실상 모두 `manual`이에요.
+
+---
+
 ## 처리 흐름 (Passthrough 모드)
 
 Passthrough 모드는 2-Call 패턴으로 동작해요.
@@ -66,7 +95,7 @@ ges_generate_spec({
   spec: {
     goal: "...",
     constraints: ["..."],
-    acceptanceCriteria: ["..."],
+    acceptanceCriteria: ["...", { criterion: "...", verifyBy: "manual" }],  // 문자열과 레코드 모두 받음
     ontologySchema: { entities: [...], relations: [...] },
     gestaltAnalysis: [{ principle: "closure", finding: "...", confidence: 0.9 }]
   }
@@ -118,4 +147,6 @@ JSON 파싱 오류 또는 Zod 검증 실패 시 최대 3회 재시도해요. 3�
 | `packages/engine/src/spec/passthrough-generator.ts` | `PassthroughSpecGenerator` — 2-Call 패턴 |
 | `packages/engine/src/spec/generator.ts` | Normal 모드 Spec 생성 (자체 LLM 호출) |
 | `packages/engine/src/spec/extractor.ts` | LLM 응답에서 JSON 추출 + 파싱 |
+| `packages/engine/src/spec/acceptance-criteria.ts` | AC 입력 스키마, Evolve 패치 머지 |
+| `packages/core/src/core/acceptance-criteria.ts` | AC 정규화, 프롬프트 한 줄 표기 |
 | `src/mcp/tools/spec-passthrough.ts` | MCP 핸들러 |

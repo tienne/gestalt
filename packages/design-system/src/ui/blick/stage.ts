@@ -12,7 +12,8 @@ export interface InterviewSource {
 export interface SpecSource {
   goal: string;
   constraints: readonly string[];
-  acceptanceCriteria: readonly string[];
+  /** 저장소에 남은 옛 스펙은 AC가 문자열이라 두 꼴을 다 받는다 */
+  acceptanceCriteria: readonly (string | { criterion: string })[];
 }
 
 /** 인터뷰 라운드를 질문 답변으로 옮긴다. 세션을 못 찾았으면 items가 null이고 답이 비었거나 공백뿐이면 answer를 뺀다 */
@@ -37,7 +38,10 @@ export function specStage(source: SpecSource | undefined): StageDetail {
     items: [
       { question: '목표', answer: source.goal },
       ...source.constraints.map((c, i) => ({ question: `제약 ${i + 1}`, answer: c })),
-      ...source.acceptanceCriteria.map((a, i) => ({ question: `AC ${i + 1}`, answer: a })),
+      ...source.acceptanceCriteria.map((a, i) => ({
+        question: `AC ${i + 1}`,
+        answer: typeof a === 'string' ? a : a.criterion,
+      })),
     ],
   };
 }

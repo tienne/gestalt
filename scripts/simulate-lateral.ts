@@ -16,6 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
+import { normalizeAcceptanceCriteria } from '#core/core/acceptance-criteria.js';
 import type { LateralPersonaName } from '#core/resilience/types.js';
 import {
   GestaltPrinciple,
@@ -101,11 +102,11 @@ function createSpec(): Spec {
     version: '1.0.0',
     goal: '사용자 인증 시스템 구현 (JWT + OAuth2)',
     constraints: ['JWT 기반 인증 필수', 'OAuth2 지원', 'bcrypt 비밀번호 해싱'],
-    acceptanceCriteria: [
+    acceptanceCriteria: normalizeAcceptanceCriteria([
       '이메일/비밀번호로 회원가입 가능',
       'JWT 토큰으로 로그인 가능',
       '토큰 리프레시 엔드포인트 존재',
-    ],
+    ]),
     ontologySchema: {
       entities: [
         { name: 'User', description: '시스템 사용자', attributes: ['email', 'password', 'role'] },
@@ -537,7 +538,7 @@ async function simulate() {
       final.lateralTriedPersonas.map((p) => `${PERSONA_EMOJI[p] ?? ''} ${p}`).join(', ') || 'none',
     );
     info('Current Generation', `${final.currentGeneration}`);
-    info('Current Spec ACs', final.spec.acceptanceCriteria.join(' | '));
+    info('Current Spec ACs', final.spec.acceptanceCriteria.map((ac) => ac.criterion).join(' | '));
 
     console.log(`\n${C.bold}${C.bgGreen}${C.white} 시뮬레이션 완료 ${C.reset}\n`);
   } finally {

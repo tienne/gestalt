@@ -6,13 +6,14 @@ import {
   formatUnsatisfiedCriteria,
 } from '#core/resilience/prompts.js';
 import type { Spec, EvaluationResult, EvolutionGeneration } from '#core/core/types.js';
+import { normalizeAcceptanceCriteria } from '#core/core/acceptance-criteria.js';
 
 function makeSpec(): Spec {
   return {
     version: '1.0.0',
     goal: 'Build auth system',
     constraints: ['Must use JWT'],
-    acceptanceCriteria: ['Users can register', 'Users can login'],
+    acceptanceCriteria: normalizeAcceptanceCriteria(['Users can register', 'Users can login']),
     ontologySchema: {
       entities: [{ name: 'User', description: 'System user', attributes: ['email'] }],
       relations: [],
