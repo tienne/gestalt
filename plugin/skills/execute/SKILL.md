@@ -72,7 +72,7 @@ After all tasks complete, run a 2-stage evaluation:
 - **Stage 1 (Structural)**: run lint → build → test — short-circuits if any fail
 - **Stage 2 (Contextual)**: LLM validates each AC + goal alignment
 
-Success condition: `score ≥ 0.85` AND `goalAlignment ≥ 0.80` AND no `failed` entry in `acCheckRuns`
+Success condition: `score ≥ 0.85` AND `goalAlignment ≥ 0.80` AND no `failed` entry in `acCheckRuns` AND no pending or rejected human check (`humanEye` ACs)
 
 PR 여러 개로 나눈 계획은 PR이 다 머지된 뒤에 평가한다. 절차는 [미룬 evaluate 이어 받기](#미룬-evaluate-이어-받기)에 있다.
 
@@ -580,7 +580,7 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
 
 모든 태스크 완료 후 3-Call 평가 진행.
 
-`start`와 `prepare_conductor`, 성공으로 끝난 evaluate, `evolve` 계열과 `gate_resolve`의 `terminated` 응답에 `decisions`나 `decisionsError`가 실리면 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 처리한다.
+`start`와 `prepare_conductor`, 성공으로 끝났거나 `awaiting_human_check`을 돌려준 evaluate, `evolve` 계열과 `gate_resolve`의 `terminated` 응답에 `decisions`나 `decisionsError`가 실리면 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 처리한다.
 
 **Call 1 — Structural 단계 시작**
 
@@ -642,7 +642,35 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
 `humanVerdicts`는 `contextualContext.humanChecks`가 있을 때만 싣는다. 항목마다 `criterion`, `run`, `exitCode`, `output`을 사람에게 보여 주고 받은 답을 넣는다. 대신 답하지 않는다. 답을 받을 수 없으면 `humanPresent` 없이 Call 1부터 다시 한다. 실패한 검사의 AC는 서버가 `satisfied`를 `false`로 내리고 `overallScore`를 낮춘다.
 
 → `{ status: "completed" }` (score ≥ 0.85, goalAlignment ≥ 0.80, `acCheckRuns`에 `failed` 없음)
+→ 위 조건을 채웠고 `humanEye` AC가 남았으면 `{ status: "awaiting_human_check", humanEyeChecks, waitingAcIds }` → [사람 확인 대기](#사람-확인-대기-awaiting_human_check)
 → 미달 시 `{ evolveContext }` → Evolve Flow B 진입
+
+### 사람 확인 대기 (`awaiting_human_check`)
+
+스펙에 `humanEye: true`를 단 AC는 사람이 봤다고 답해야 평가가 성공한다. **대신 답하지 않는다.** 화면을 캡처해 확인했어도 사람 답이 아니다. 답이 반영될 때까지 완료로 보고하지 않고 머지하지 않으며 `evolve`도 부르지 않는다.
+
+사람이 있으면 이렇게 한다.
+
+1. `humanEyeChecks`의 `criterion`을 그대로 보여 주고 AC마다 봤고 맞는지 묻는다. 어디서 볼 수 있는지(주소, 화면 경로, 캡처)도 같이 알린다.
+2. 받은 답을 `waitingAcIds`의 AC마다 하나씩 전부 싣는다. `evaluationResult`는 싣지 않는다.
+
+```json
+{
+  "action": "evaluate",
+  "sessionId": "...",
+  "humanPresent": true,
+  "humanVerdicts": [{ "acId": "AC-5", "passed": true }]
+}
+```
+
+→ 모두 맞으면 `{ status: "completed" }`이고 `nextAction`이 없다
+→ 하나라도 거절이면 거절한 AC가 미충족으로 바뀌고 `nextAction: "evolve"`가 온다 → Evolve Flow B 진입. 고치고 다시 평가하면 새로 묻는다
+
+사람이 없으면 멈추고 어떤 AC가 확인을 기다리는지 보고한다. PR 올리기와 리뷰 대응은 이어서 해도 된다. 사람이 다른 곳에서 `gestalt conductor decision resolve`로 답했을 수 있으니 이어서 할 때는 `"humanVerdicts": []`로 한 번 불러 적힌 답을 반영한다. 답이 없으면 `awaiting_human_check`이 다시 온다.
+
+- 컨덕터 워커 세션이 보낸 답은 서버가 쓰지 않는다. 사람은 컨덕터의 결정 목록에서 답한다.
+- `warnings`가 있으면 사람에게 그대로 알린다. 컨덕터가 이 확인을 모르고 머지할 수 있다.
+- lateral persona를 다 써서 멈춘 `awaiting_human`(Flow D)과 다르다. `gate_resolve`를 부르지 않는다.
 
 ### 미룬 evaluate 이어 받기
 
@@ -772,6 +800,7 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 //   명령 승인을 기다리면 승인이나 거절 답을 받은 뒤 평가한다
 //   판정을 기다리면 결과를 볼 사람이 있을 때 humanPresent: true로 평가해 humanChecks로 답을 받는다
 //   사람이 없으면 기다리지 않고 평가한다. 사람 대신 승인하거나 판정하지 않는다
+//   humanEye AC의 사람 확인을 기다리면 그대로 평가한다. 조건을 채우면 새로 묻는다
 // impactedTaskIds가 비고 nextAction이 evaluate면 위 두 필드를 먼저 처리하고 3을 건너뛰어 4로 간다
 // impactedTaskIds가 비고 nextAction도 없으면 다시 평가할 수 없는 세션이다. evaluate를 부르지 않는다
 
@@ -869,14 +898,14 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 
 ### 종료 조건
 
-| 조건               | 트리거                                                        |
-| ------------------ | ------------------------------------------------------------- |
-| `success`          | score ≥ 0.85 AND goalAlignment ≥ 0.80, 실패한 명령 검사 없음  |
-| `stagnation`       | 2회 연속 delta < 0.05                                         |
-| `oscillation`      | 2회 연속 점수 역전                                            |
-| `hard_cap`         | structural 3회 + contextual 3회 실패                          |
-| `caller`           | `{ action: "evolve", terminateReason: "caller" }`             |
-| `human_escalation` | 4개 lateral persona 소진 후 사람이 `restart`나 `abort`를 고름 |
+| 조건               | 트리거                                                                            |
+| ------------------ | --------------------------------------------------------------------------------- |
+| `success`          | score ≥ 0.85 AND goalAlignment ≥ 0.80, 실패한 명령 검사 없음, 남은 사람 확인 없음 |
+| `stagnation`       | 2회 연속 delta < 0.05                                                             |
+| `oscillation`      | 2회 연속 점수 역전                                                                |
+| `hard_cap`         | structural 3회 + contextual 3회 실패                                              |
+| `caller`           | `{ action: "evolve", terminateReason: "caller" }`                                 |
+| `human_escalation` | 4개 lateral persona 소진 후 사람이 `restart`나 `abort`를 고름                     |
 
 ---
 
@@ -966,6 +995,14 @@ activeForm: "병렬 실행 중: 그룹 {groupIndex}/{totalGroups} — {agentCoun
 - structural 통과: "평가 중 — contextual 검사" 로 업데이트
 - 평가 완료(success): `TaskUpdate({ status: "completed", description: "완료 | score: {overallScore} | alignment: {goalAlignment}" })`
 - Evolve 진입: description에 "개선 중 (generation {N})" 추가
+
+### 사람 확인 대기 시 (`awaiting_human_check`)
+
+```
+description: "사람 확인 대기 | {waitingAcIds}"
+```
+
+답이 반영돼 성공하면 평가 완료로, 거절이면 Evolve 진입으로 바꾼다.
 
 ### 사람 판단 대기 시 (`awaiting_human`)
 

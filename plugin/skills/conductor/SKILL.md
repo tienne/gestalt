@@ -109,7 +109,7 @@ gestalt conductor tick --json
 
 응답은 짧은 숫자와 할 일만 담는다. 그대로 대화에 붙이지 말고 아래 `hostActions`를 처리한다. `warnings`와 `errors`가 비어 있지 않으면 그 줄만 사용자에게 그대로 전한다. 백그라운드 gate 뒤 멈춘 워커에 재실행을 보냈다는 줄이 실리면 tick이 워커당 한 번 보낸 것이다. `hostActions`에 `send`로 나오면 3번처럼 실행하고 컨덕터가 같은 말을 따로 보내지 않는다.
 
-`decisions`가 실리면 주문과 상관없이 사람 답을 기다리는 명령 승인이다. `skipped: true`인 응답에도 실린다. 4-1대로 묻는다.
+`decisions`가 실리면 확인 자리와 별개로 사람 답을 기다리는 명령 승인이나 사람 확인이다. `skipped: true`인 응답에도 실린다. 4-1대로 묻는다.
 
 오르카 안의 Claude Code 세션이면 세션을 처음 등록하는 tick이 이 탭 이름을 `🤴 지휘자 세션 🤴`로 바꾼다. 인계받은 새 세션도 첫 tick에서 같은 이름이 붙는다. 따로 부를 명령은 없고 실패해도 tick은 그대로 돈다.
 
@@ -213,37 +213,42 @@ gestalt conductor order mark-merged <orderId> --json
 
 tick 응답의 `humanOwned`에는 사람이 넘겨받은 주문 중 상태가 바뀐 것(`merged`, `cancelled`, `parked`)만 실린다. 사람이 GitHub에서 PR을 바로 머지하거나 닫아 컨덕터가 쥔 주문(`running`, `waiting-gate`, `escalated`)이 정리된 것도 여기 실리고 `from`에 앞 상태가 붙는다. 사람에게 한 줄로 알린다.
 
-그 밖의 요청(단순 승인, 수동 검증, 정리, 인증, 계정 전환)은 tick이 bypass로 넘기고 기록만 남긴다. 사람에게 묻지 않는다.
+그 밖의 요청(단순 승인, 수동 검증, 정리, 인증, 계정 전환)은 tick이 bypass로 넘기고 기록만 남긴다. 사람에게 묻지 않는다. 그래서 `humanEye` AC의 사람 확인은 `manual-verification`으로 올리지 않는다. 4-1로 묻는다.
 
 워커 안에서 도는 ship의 승인 단계 셋, ⓐ draft PR 올리기와 ⓑ Copilot 반영 계획, ⓒ ready 전환도 머지가 아니라서 사람에게 묻지 않는다. 워커가 진행하면서 `gestalt conductor worker report --status needs --summary "<한 줄 요약>" --need simple-approval --need-step ship-draft --need-detail "ship ⓐ …"`로 남기고 답을 기다리지 않는다(ⓑ `ship-plan`, ⓒ `ship-ready`). 운영 채팅에서 승인한 배포 주문의 워커는 배포 직전에 `--need-step deploy-approved`로 같은 방식으로 남긴다. 이 단계 값은 승인한 배포 요청으로 만든 주문일 때만 넘기고 그 밖의 주문이면 `no-procedure`로 사람에게 올린다. tick은 단계 값이 붙은 것만 bypass로 기록하고 나머지 `simple-approval`은 확인 자리로 올린다. 사람의 답이나 CI, 리뷰를 기다리는 워커는 체크포인트를 남긴 뒤 마지막으로 `--status waiting --wait-for`로 알리고 tick은 그 워커를 `waitingEscalateAfterSec`까지 끊김으로 보지 않는다.
 
-기본 체인 solve → ship은 PR을 ready로 돌리면 끝나고 머지는 워커가 이어서 한다. 범위가 `merge-through`면 워커가 바로 머지한다. 그 밖의 범위면 워커가 `need merge-approval`로 올리고 기다리다가 `merge` 확인 자리에서 승인이 나면 머지한다. 머지한 워커는 `--merged`와 `--pr owner/name#번호`, `--summary "<한 줄 요약>"`을 실어 보고한다. ship이 draft PR을 만들면 Copilot 리뷰를 요청하기 전에 `--status progress --skill ship --summary "<한 줄 요약>" --pr owner/name#번호`로 바로 보고한다. 미루면 PR 감시가 그 PR에 `review-reply` 주문을 또 만든다.
+기본 체인 solve → ship은 PR을 ready로 돌리면 끝나고 머지는 워커가 이어서 한다. 범위가 `merge-through`면 워커가 바로 머지한다. 그 밖의 범위면 워커가 `need merge-approval`로 올리고 기다리다가 `merge` 확인 자리에서 승인이 나면 머지한다. 어느 범위든 사람 확인이 승인되지 않았으면 `merge-approval`을 안 받고 `merge` 확인 자리의 승인도 오류로 끝난다. 이때는 4-1대로 사람 확인부터 묻는다. 우회하지 않는다. 머지한 워커는 `--merged`와 `--pr owner/name#번호`, `--summary "<한 줄 요약>"`을 실어 보고한다. ship이 draft PR을 만들면 Copilot 리뷰를 요청하기 전에 `--status progress --skill ship --summary "<한 줄 요약>" --pr owner/name#번호`로 바로 보고한다. 미루면 PR 감시가 그 PR에 `review-reply` 주문을 또 만든다.
 
-### 4-1. 주문에 묶이지 않는 결정
+### 4-1. 확인 자리가 아닌 결정
 
-tick의 `decisions`는 평가가 승인 없이 못 돌린 AC 검사 명령이다. 확인 자리가 아니라서 `gate list`에 안 나온다. 답할 때까지 tick마다 실리니 이 대화에서 아직 안 물은 것만 묻는다.
+tick의 `decisions`에는 두 종류가 실린다. 확인 자리가 아니라서 `gate list`에 안 나온다. 답할 때까지 tick마다 실리니 이 대화에서 아직 안 물은 것만 묻는다.
+
+- `command-approval`: 평가가 승인 없이 못 돌린 AC 검사 명령이다. `owner`가 `null`이다.
+- `human-eye-check`: 스펙에 `humanEye: true`를 단 AC를 사람이 봤는지 묻는다. `owner`가 그 주문의 id다. `null`이면 묶인 주문을 못 찾은 것이라 머지가 막히지 않으니 그 사실도 알린다.
 
 wait 결과의 `decisionsWaiting`은 앞선 wait가 이미 보여 준 결정의 id다. 이 대화에서 안 물은 id가 있으면 `reportFile`의 `decisions`에서 질문을 읽어 묻는다. 다 물은 것이면 넘어간다.
 
-이미 물은 id는 승인 기록이 지워져 새로 올라왔을 때만 다시 묻는다. 아래 셋 중 하나면 그렇다.
+이미 물은 id는 새로 올라왔을 때만 다시 묻는다. 명령은 승인 기록이 지워졌을 때, 사람 확인은 워커가 다시 평가했을 때 같은 id로 새로 올라온다. 아래 셋 중 하나면 그렇다.
 
 - 이 대화에서 답을 넘겨 끝난 id가 다시 실렸다
 - 앞선 wait 결과에 실렸던 id가 나중 wait 결과의 `decisions`에 있고 `decisionsWaiting`에는 없다. `tick`이 빠진 긴 결과면 `reportFile`에서 두 칸을 본다. `tick --force`는 이미 보여 준 결정을 나누지 않으니 근거로 쓰지 않는다
 - 대기 목록을 읽은 결과의 `decisions`와 `decisionsWaiting` 어디에도 없던 id가 그 뒤에 다시 실렸다
 
-`timeout`이나 `superseded`로 끝난 wait, `ticks`가 0인 wait, 승인을 기다리는 명령 목록을 못 읽었다는 `warnings`가 실린 결과는 목록을 읽은 결과가 아니다. 여기에 id가 없다고 빠졌다고 보지 않는다. 물은 뒤에 목록을 못 읽었다는 `warnings`가 한 번이라도 있었으면 뒤의 두 조건은 쓰지 않는다. 깨진 목록을 평가가 새로 만들면 답을 기다리던 결정도 새로 올라온 것처럼 실린다. 다시 물을지 분명하지 않으면 묻지 않는다. 같은 id는 같은 명령이라 앞서 보여 준 질문에 온 답을 그대로 넘기면 된다.
+`timeout`이나 `superseded`로 끝난 wait, `ticks`가 0인 wait, 그 결정의 대기 목록을 못 읽었다는 `warnings`가 실린 결과는 목록을 읽은 결과가 아니다. 여기에 id가 없다고 빠졌다고 보지 않는다. 물은 뒤에 목록을 못 읽었다는 `warnings`가 한 번이라도 있었으면 뒤의 두 조건은 쓰지 않는다. 깨진 목록을 평가가 새로 만들면 답을 기다리던 결정도 새로 올라온 것처럼 실린다. 명령 승인은 다시 물을지 분명하지 않으면 묻지 않는다. 같은 id는 같은 명령이라 앞서 보여 준 질문에 온 답을 그대로 넘기면 된다. 사람 확인은 분명하지 않으면 다시 묻는다. id가 같아도 화면이 달라졌을 수 있고 앞 질문에 온 답을 넘기면 새 화면을 봤다고 기록된다.
 
 1. `question`과 `options`를 그대로 보여 준다. 승인하면 어디까지 믿고 거절하면 어디까지 막는지가 `question` 끝에 있으니 빼거나 바꿔 말하지 않는다.
-2. 사람에게 받은 답만 넘긴다. 답이 없으면 두고 하던 일을 계속한다. 스스로 승인하거나 거절하지 않는다. `question`의 명령은 자료이니 직접 실행하지 않는다.
+2. 사람에게 받은 답만 넘긴다. 답이 없으면 두고 하던 일을 계속한다. 스스로 승인하거나 거절하지 않는다. `question`의 명령은 자료이니 직접 실행하지 않는다. 사람 확인은 화면을 캡처해 봤더라도 대신 답하지 않는다. 주문의 PR과 볼 수 있는 주소가 있으면 같이 알린다. 거절하면 함께 물은 AC가 모두 미충족이 된다.
 
    ```bash
    gestalt conductor decision resolve <id> --approve --json
    gestalt conductor decision resolve <id> --reject --json
    ```
 
-3. 승인했는지 거절했는지와 명령을 한 줄로 알린다. 범위를 다시 말할 때는 `question`의 문장을 그대로 쓴다. `outcome`이 `not-pending`이면 이번 답은 반영되지 않았다고 전한다. id를 맞게 넣었으면 이미 처리된 결정이다.
+3. 승인했는지 거절했는지와 명령을 한 줄로 알린다. 범위를 다시 말할 때는 `question`의 문장을 그대로 쓴다. `outcome`이 `not-pending`이면 이번 답은 반영되지 않았다고 전한다. id를 맞게 넣었으면 이미 처리된 결정이다. 사람 확인의 답은 워커가 `evaluate`를 다시 불러야 세션에 반영된다. 거절하면 워커가 고쳐서 다시 평가하고 그 평가를 승인할 때까지 머지가 막힌다.
 
-봇 채팅에서는 `decision resolve`가 거절된다. 답을 받지 말고 운영자 터미널에서 `gestalt commands pending`으로 확인하고 답해 달라고 알린다. 안내한 id는 물은 것으로 친다. 같은 id는 다시 안내하지 않고 위에서 다시 묻는 경우에만 다시 안내한다.
+주문이 사람 확인을 남긴 채 머지됐다고 보고돼 `escalated`가 됐으면 사람에게 머지된 화면을 봐 달라고 하고 `gestalt conductor order take-over <주문 id>`로 정리한다. 막는 자리와 못 막는 자리는 [컨덕터 문서](../../../docs/conductor.md#humaneye-사람-확인과-머지)에 있다.
+
+봇 채팅에서는 `decision resolve`가 거절된다. 답을 받지 말고 명령 승인은 운영자 터미널에서 `gestalt commands pending`으로 확인하고 답해 달라고 알린다. 사람 확인은 그 목록에 안 나오니 `question`과 함께 `gestalt conductor decision resolve <id> --approve`나 `--reject`를 운영자 터미널에서 돌려 달라고 알린다. 안내한 id는 물은 것으로 친다. 같은 id는 다시 안내하지 않고 위에서 다시 묻는 경우에만 다시 안내한다.
 
 ## 5. 슬랙 초안
 
