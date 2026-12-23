@@ -12,6 +12,9 @@ import { formatPlanError, releaseActiveSession, stripContextPrompts } from './ut
 import { formatError } from '../tool-failure.js';
 import { errorMessage } from '#core/core/errors.js';
 import { sessionRepoRoot } from '#engine/execute/orchestrators/evaluation.js';
+import { unmetHumanEyeAcIds } from '#engine/execute/human-eye-checks.js';
+import { humanEyeCheckId } from '#engine/execute/human-eye-pending.js';
+import { assertPersonPresent } from './person-present.js';
 import { acCheckRunFields, pendingDecisionFields } from '../pending-decisions.js';
 
 /** 평가가 끝난 응답. Call 3과 사람 확인의 답 반영이 같이 쓴다 */
@@ -105,7 +108,33 @@ function describeFailure(session: ExecuteSession): { note: string; hint: string 
       hint: `사람이 보고 거절한 AC가 있어요(${rejected}). 점수와 상관없이 성공이 아니에요. evolve를 호출해 고친 뒤 다시 평가하고 사람 확인을 받으세요.`,
     };
   }
+  const unmet = unmetHumanEyeAcIds(session.spec, session.evaluationResult!).join(', ');
+  if (unmet) {
+    return {
+      note: `, 미충족인 사람 확인 AC: ${unmet}`,
+      hint: `사람이 눈으로 볼 AC가 미충족이라(${unmet}) 점수와 상관없이 성공이 아니고 사람에게 묻지도 않았어요. evolve를 호출해 고친 뒤 다시 평가하세요.`,
+    };
+  }
   return { note: '', hint: '점수 미달. evolve를 호출해 개선하세요.' };
+}
+
+/** 워커나 봇 세션이 사람 대신 보낸 판정이면 안 받는 이유를 돌려준다 */
+async function refusePersonAnswer(
+  engine: PassthroughExecuteEngine,
+  { sessionId, humanVerdicts, cwd }: ExecuteInput,
+): Promise<string | undefined> {
+  if (!humanVerdicts?.length) return undefined;
+  const id = humanEyeCheckId(sessionId!);
+  try {
+    await assertPersonPresent(
+      engine.getSession(sessionId!),
+      cwd,
+      `gestalt conductor decision resolve ${id} --approve`,
+    );
+    return undefined;
+  } catch (e) {
+    return `humanVerdicts를 받지 않았어요: ${errorMessage(e)}`;
+  }
 }
 
 export async function handleEvaluate(
@@ -120,14 +149,20 @@ export async function handleEvaluate(
   // 사람 판정만 오면 아래에서 Call 1로 빠져 진행 중이던 평가가 처음부터 다시 시작된다
   if (input.humanVerdicts && !input.evaluationResult) {
     if (!input.structuralResult && engine.isWaitingHumanEye(input.sessionId)) {
-      const { humanPresent, humanVerdicts, cwd } = input;
-      const resolved = engine.resolveHumanEye(input.sessionId, {
-        humanPresent,
+      const { sessionId, humanVerdicts, cwd } = input;
+      const refusal = input.humanPresent ? await refusePersonAnswer(engine, input) : undefined;
+      const resolved = engine.resolveHumanEye(sessionId, {
+        humanPresent: input.humanPresent && refusal === undefined,
         humanVerdicts,
         cwd,
       });
-      if (!resolved.ok) return formatPlanError(resolved.error, input.sessionId);
-      return formatCompletedEvaluation(engine, input, resolved.value);
+      if (!resolved.ok) return formatPlanError(resolved.error, sessionId);
+      const { value } = resolved;
+      return formatCompletedEvaluation(
+        engine,
+        input,
+        refusal ? { ...value, warnings: [refusal, ...(value.warnings ?? [])] } : value,
+      );
     }
     return formatError('humanVerdicts must be submitted together with evaluationResult');
   }

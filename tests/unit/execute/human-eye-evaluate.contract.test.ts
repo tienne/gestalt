@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConductorStore } from '#conductor/conductor/store.js';
+import { loadConfig } from '#core/core/config.js';
 import { EVOLVE_MAX_CONTEXTUAL } from '#core/core/constants.js';
 import type { Decision } from '#core/core/decision.js';
 import type { AcceptanceCriterionInput, EvaluationResult } from '#core/core/types.js';
@@ -26,6 +28,7 @@ import {
   git,
   PNPM_PACKAGE_JSON,
 } from '../../../packages/engine/tests/unit/execute/command-trust/fixture-repo.js';
+import { order, worker } from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 import { InterviewEngine } from '#engine/interview/engine.js';
 import { handleExecutePassthrough } from '../../../src/mcp/tools/execute-passthrough.js';
 import { handleStatus } from '../../../src/mcp/tools/status.js';
@@ -69,6 +72,15 @@ const MOTION: AcceptanceCriterionInput = {
   verifyBy: 'manual',
   humanEye: true,
 };
+const LATERAL_PERSONAS = ['multistability', 'simplicity', 'reification', 'invariance'] as const;
+/** 테스트를 돌리는 세션이 워커나 봇이어도 결과가 같게 비운다 */
+const CALLER_ENV = [
+  'ORCA_AGENT_SESSION_ID',
+  'ORCA_AGENT_SESSION_TOOL_TOKEN',
+  'ORCA_STRUCTURED_SESSION',
+  'GESTALT_CONDUCTOR_WORKER_ID',
+  'GESTALT_CONDUCTOR_STATE_DIR',
+];
 const OLD_ERROR = 'humanVerdicts must be submitted together with evaluationResult';
 
 describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
@@ -82,6 +94,7 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
     home = resolve('.gestalt-test', `human-eye-${randomUUID()}`);
     mkdirSync(home, { recursive: true });
     process.env['GESTALT_HOME'] = home;
+    for (const name of CALLER_ENV) vi.stubEnv(name, undefined);
     repo = createRepo({ 'package.json': PNPM_PACKAGE_JSON, 'pnpm-lock.yaml': '' });
     git(repo.root, 'remote', 'add', 'origin', 'https://github.com/acme/fixture.git');
     repo.commit('init');
@@ -89,6 +102,7 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     fx.close();
     repo.cleanup();
     rmSync(home, { recursive: true, force: true });
@@ -249,15 +263,52 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
       expect(fx.engine.getSession(sessionId).humanEyeCheck).toBeUndefined();
     });
 
-    it('채점자가 미충족으로 적은 AC는 묻지 않는다', async () => {
+    it('표시한 AC 하나가 미충족이면 나머지도 묻지 않고 evolve로 간다', async () => {
       const sessionId = await executing([PLAIN, LOOK, MOTION]);
-      const res = await evaluate(sessionId, { unmet: ['AC-2'], overallScore: 0.9 });
-      expect(res.waitingAcIds).toEqual(['AC-3']);
+      const res = await evaluate(sessionId, { unmet: ['AC-2'], overallScore: 0.95 });
+      expect(res.nextAction).toBe('evolve');
+      expect(res).not.toHaveProperty('waitingAcIds');
+      expect(getHumanEyeCheckBySession(sessionId)).toBeUndefined();
+    });
 
-      const other = await executing();
-      const failed = await evaluate(other, { unmet: ['AC-2'], overallScore: 0.5 });
-      expect(failed.nextAction).toBe('evolve');
-      expect(getHumanEyeCheckBySession(other)).toBeUndefined();
+    it('총점과 goalAlignment, 명령 검사가 다 통과해도 표시한 AC가 미충족이면 성공이 아니라 evolve다', async () => {
+      const sessionId = await executing([
+        { criterion: '빌드된다', verifyBy: 'command', check: { run: 'pnpm build' } },
+        LOOK,
+      ]);
+      const res = await evaluate(sessionId, { unmet: ['AC-2'], overallScore: 0.9 });
+
+      expect(res).toMatchObject({ status: 'completed', nextAction: 'evolve' });
+      expect(res.hint).toContain('AC-2');
+      expect(res).not.toHaveProperty('waitingAcIds');
+      expect(listHumanEyeChecks()).toEqual([]);
+      expect(succeeded(sessionId)).toBe(false);
+
+      await call({ action: 'evolve', sessionId });
+      const patched = await call({ action: 'evolve_patch', sessionId, specPatch: {} });
+      expect(patched.impactedTaskIds).toEqual(['task-1']);
+    });
+
+    it('대기 기록을 평가 완료보다 먼저 남긴다', async () => {
+      const sessionId = await executing();
+      await evaluate(sessionId);
+      const types = fx.store.replay('execute', sessionId).map((e) => e.eventType);
+      const requested = types.indexOf(EventType.EXECUTE_HUMAN_EYE_REQUESTED);
+      expect(requested).toBeGreaterThan(-1);
+      expect(requested).toBeLessThan(types.indexOf(EventType.EXECUTE_EVALUATION_COMPLETED));
+    });
+
+    it('설정에서 바꾼 기준값을 넘기면 묻고 답이 없으면 성공이 아니다', async () => {
+      fx.close();
+      fx = createExecuteFixture('human-eye', undefined, {
+        ...loadConfig().execute,
+        successThreshold: 0.7,
+        goalAlignmentThreshold: 0.6,
+      });
+      const sessionId = await executing();
+      const res = await evaluate(sessionId, { overallScore: 0.75, goalAlignment: 0.65 });
+      expect(res.status).toBe('awaiting_human_check');
+      expect(succeeded(sessionId)).toBe(false);
     });
 
     it('표시가 없는 스펙은 지금처럼 성공하고 파일을 만들지 않는다', async () => {
@@ -302,6 +353,23 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
       }
       expect(await call({ action: 'evolve', sessionId })).toMatchObject({ stage: 'evolve' });
 
+      await answer(sessionId, { 'AC-2': true });
+      expect(succeeded(sessionId)).toBe(true);
+    });
+
+    it.each([
+      ['관점이 남았어도', []],
+      ['관점을 다 썼어도', [...LATERAL_PERSONAS]],
+    ])('%s 기다리는 동안 부른 evolve_lateral은 시작하지 않는다', async (_name, tried) => {
+      const sessionId = await executing();
+      await evaluate(sessionId);
+      fx.engine.getSession(sessionId).lateralTriedPersonas = tried;
+
+      expect(await call({ action: 'evolve_lateral', sessionId })).toMatchObject({
+        status: 'awaiting_human_check',
+        nextAction: 'evaluate',
+        waitingAcIds: ['AC-2'],
+      });
       await answer(sessionId, { 'AC-2': true });
       expect(succeeded(sessionId)).toBe(true);
     });
@@ -381,6 +449,33 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
       const res = await answer(sessionId, verdicts);
       expect(res.error ?? res.message).toContain(message);
       expect(fx.engine.getSession(sessionId).humanEyeCheck?.status).toBe('waiting');
+    });
+
+    it('워커 환경에서 보낸 판정은 안 받고 대기를 남긴다', async () => {
+      const sessionId = await executing();
+      await evaluate(sessionId);
+      vi.stubEnv('GESTALT_CONDUCTOR_WORKER_ID', 'wrk-1');
+      const res = await answer(sessionId, { 'AC-2': true });
+
+      expect(res.status).toBe('awaiting_human_check');
+      expect(res.warnings![0]).toContain('humanVerdicts를 받지 않았어요');
+      expect(succeeded(sessionId)).toBe(false);
+      expect(listHumanEyeChecks({ unansweredOnly: true })).toHaveLength(1);
+    });
+
+    it('환경 변수가 없어도 워커가 쓰는 워크트리의 세션이면 판정을 안 받는다', async () => {
+      const sessionId = await executing();
+      await evaluate(sessionId);
+      const stateDir = resolve(home, 'conductor');
+      vi.stubEnv('GESTALT_CONDUCTOR_STATE_DIR', stateDir);
+      const store = ConductorStore.open(stateDir);
+      store.addOrder(order({ id: 'ord-1' }));
+      store.startWorker(worker('ord-1', { kind: 'git-worktree', handle: repo.root }));
+      const res = await answer(sessionId, { 'AC-2': true });
+
+      expect(res.status).toBe('awaiting_human_check');
+      expect(res.warnings![0]).toContain('워커가 쓰는 워크트리');
+      expect(succeeded(sessionId)).toBe(false);
     });
 
     it('대기가 없는 세션에 판정만 보내면 지금과 같은 오류다', async () => {
@@ -511,6 +606,24 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
       expect(patched).not.toHaveProperty('waitingAcIds');
     });
 
+    it('앞 평가의 질문에 적힌 승인은 이번 평가의 답으로 쓰지 않는다', async () => {
+      const sessionId = await executing();
+      await evaluate(sessionId);
+      const { requestedAt } = getHumanEyeCheckBySession(sessionId)!;
+      const old = readFileSync(humanEyeChecksPath(), 'utf-8').replace(
+        `"requestedAt": "${requestedAt}"`,
+        '"requestedAt": "2000-01-01T00:00:00.000Z", "answer": "approved"',
+      );
+      expect(old).toContain('2000-01-01');
+      writeFileSync(humanEyeChecksPath(), old);
+
+      expect((await answer(sessionId, {}, false)).status).toBe('awaiting_human_check');
+      expect(succeeded(sessionId)).toBe(false);
+      const restored = getHumanEyeCheckBySession(sessionId)!;
+      expect(restored.requestedAt).toBe(requestedAt);
+      expect(restored).not.toHaveProperty('answer');
+    });
+
     it('목록의 답이 세션이 보낸 판정보다 먼저다', async () => {
       const sessionId = await executing();
       await evaluate(sessionId);
@@ -553,6 +666,21 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
       expect(listHumanEyeChecks().map((i) => i.answer)).toEqual(['rejected']);
     });
 
+    it('거절 뒤 다시 물었는데 답 없이 또 평가해 미충족이면 거절이 이어진다', async () => {
+      const sessionId = await executing();
+      await evaluate(sessionId);
+      await reject(sessionId, { 'AC-2': false });
+      expect((await evaluate(sessionId)).status).toBe('awaiting_human_check');
+      await call({ action: 'evolve', sessionId });
+      await call({ action: 'evolve_patch', sessionId, specPatch: {} });
+
+      const again = await evaluate(sessionId, { unmet: ['AC-2'], overallScore: 0.95 });
+      expect(again.nextAction).toBe('evolve');
+      expect(succeeded(sessionId)).toBe(false);
+      // 답은 지난 회차에서 무효가 됐지만 거절한 AC는 남아 머지를 막는다
+      expect(listHumanEyeChecks()).toMatchObject([{ expired: true, rejectedAcIds: ['AC-2'] }]);
+    });
+
     it.each([undefined, 'approved' as const])(
       '다시 평가하면 앞 질문과 승인(%s)은 무효고 점수 미달로 끝나도 답할 수 없는 채 남는다',
       async (given) => {
@@ -590,28 +718,23 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
       expect(succeeded(sessionId)).toBe(true);
     });
 
-    it('evolve로 표시한 AC를 빼고 성공하면 남은 항목을 지운다', async () => {
+    it('거절한 AC는 evolve로 못 빼고 같은 id로 문장만 고칠 수 있다', async () => {
       const sessionId = await executing();
       await evaluate(sessionId);
       await answer(sessionId, { 'AC-2': false });
       await call({ action: 'evolve', sessionId });
-      await call({
-        action: 'evolve_patch',
-        sessionId,
-        specPatch: { acceptanceCriteria: [{ id: 'AC-1', criterion: '저장이 된다' }] },
-      });
-      for (const { taskId } of fx.engine.getSession(sessionId).executionPlan!.atomicTasks) {
-        fx.engine.submitReExecuteTaskResult(sessionId, {
-          taskId,
-          status: 'completed',
-          output: 'ok',
-          artifacts: [],
-        });
-      }
-      const res = await evaluate(sessionId);
-      expect(res.status).toBe('completed');
-      expect(res).not.toHaveProperty('nextAction');
-      expect(listHumanEyeChecks()).toEqual([]);
+      const patch = (acceptanceCriteria: AcceptanceCriterionInput[]) =>
+        call({ action: 'evolve_patch', sessionId, specPatch: { acceptanceCriteria } });
+
+      const dropped = await patch([{ ...PLAIN, id: 'AC-1' }]);
+      expect(dropped.error ?? dropped.message).toContain('AC-2 still needs a person');
+      expect(listHumanEyeChecks().map((i) => i.answer)).toEqual(['rejected']);
+
+      const reworded = await patch([
+        { ...PLAIN, id: 'AC-1' },
+        { ...LOOK, id: 'AC-2', criterion: '버튼 색이 새 시안과 같다' },
+      ]);
+      expect(reworded.impactedTaskIds).toEqual(['task-1']);
     });
   });
 
