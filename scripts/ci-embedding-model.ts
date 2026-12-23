@@ -32,14 +32,26 @@ export async function prepareModel(cacheDir: string, load: ModelLoader): Promise
   }
 }
 
+/** transformers의 env에서 여기서 바꾸는 값 */
+export interface ModelEnv {
+  cacheDir: string;
+  allowRemoteModels: boolean;
+}
+
+export function createLoader(env: ModelEnv, embed: () => Promise<unknown>): ModelLoader {
+  return async ({ cacheDir, allowDownload }) => {
+    env.cacheDir = cacheDir;
+    env.allowRemoteModels = allowDownload;
+    await embed();
+  };
+}
+
 async function main(): Promise<void> {
   const { env } = await import('@xenova/transformers');
   const { LocalEmbeddingProvider } = await import('#core/llm/local-embedding.js');
-  await prepareModel(env.cacheDir, async ({ cacheDir, allowDownload }) => {
-    env.cacheDir = cacheDir;
-    env.allowRemoteModels = allowDownload;
-    await new LocalEmbeddingProvider().embed(['warm up']);
-  });
+  // provider는 올린 모델을 들고 있다. 두 번째에 디스크에서 다시 읽게 부를 때마다 새로 만든다
+  const embed = () => new LocalEmbeddingProvider().embed(['warm up']);
+  await prepareModel(env.cacheDir, createLoader(env, embed));
   console.error('[ci-embedding-model] 모델을 받았다');
 }
 

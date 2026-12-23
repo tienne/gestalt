@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { prepareModel, type LoadOptions } from '../../scripts/ci-embedding-model.js';
+import { createLoader, prepareModel, type LoadOptions } from '../../scripts/ci-embedding-model.js';
 
 let root: string;
 let cacheDir: string;
@@ -59,5 +59,22 @@ describe('prepareModel', () => {
 
     await expect(prepareModel(cacheDir, async () => {})).rejects.toThrow('덮어쓰지 않는다');
     expect(readFileSync(join(cacheDir, 'model.onnx'), 'utf8')).toBe('mine');
+  });
+});
+
+describe('createLoader', () => {
+  it('받을 자리와 네트워크를 쓸지를 임베딩하기 전에 transformers에 넘긴다', async () => {
+    const env = { cacheDir: '', allowRemoteModels: true };
+    const seen: unknown[] = [];
+    const load = createLoader(env, async () => {
+      seen.push({ ...env });
+    });
+
+    await load({ cacheDir: '/a', allowDownload: true });
+    await load({ cacheDir: '/a', allowDownload: false });
+    expect(seen).toEqual([
+      { cacheDir: '/a', allowRemoteModels: true },
+      { cacheDir: '/a', allowRemoteModels: false },
+    ]);
   });
 });
