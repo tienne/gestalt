@@ -98,7 +98,7 @@ Respond with ONLY a JSON object:
     {
       "acIndex": 0,
       "acId": "AC-1",
-      "acText": "the AC text",
+      "acText": "the criterion sentence only, without the [n] AC-x (method) prefix",
       "classification": "figure" | "ground",
       "priority": "critical" | "high" | "medium" | "low",
       "reasoning": "why this classification"
@@ -464,7 +464,7 @@ function formatAcCheckRuns(runs: readonly AcCheckRun[]): string {
 **AC Check Results**:
 ${lines}
 FAIL means the AC is not satisfied: set satisfied=false. The server overrides it anyway.
-For MANUAL, judge the AC from the code and task results. Do not run its command: nobody has approved it for this repository, or no person is here to judge its output.
+For MANUAL, judge the AC from the code and task results. Do not run its command: nobody has approved it for this repository, its exit code can hide a failure, or no person is here to judge its output.
 `;
 }
 

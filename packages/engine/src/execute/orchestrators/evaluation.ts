@@ -26,6 +26,7 @@ import type { AgentRegistry } from '../../agent/registry.js';
 import { mergeSystemPrompt } from '../../agent/prompt-resolver.js';
 import type { ExecuteCodeGraph } from '../code-graph-port.js';
 import type { RoleAgentRegistry } from '../../agent/role-agent-registry.js';
+import { BASELINE_EVENT_DIRTY_LIMIT } from '#core/core/constants.js';
 import { log } from '#core/core/log.js';
 import { GIT_READ_CONFIG, tryGit } from '#core/utils/git.js';
 import {
@@ -140,8 +141,10 @@ function acCheckRoot(projectRoot: string): string {
  * 메모리에만 남은 기준 트리도 안 쓴다. 쓰면 프로세스가 바뀌기 전과 뒤의 판정이 달라진다
  */
 function trustBaseCommit(session: ExecuteSession): string | null {
-  if (session.workingTreeBaselineSkipped) return null;
-  return session.workingTreeBaseline?.head ?? null;
+  const baseline = session.workingTreeBaseline;
+  if (session.workingTreeBaselineSkipped || !baseline) return null;
+  if (Object.keys(baseline.dirty).length > BASELINE_EVENT_DIRTY_LIMIT) return null;
+  return baseline.head;
 }
 
 /**
@@ -196,7 +199,7 @@ export class EvaluationOrchestrator {
       if (!projectRoot.ok) return projectRoot;
       const commands = buildStructuralCommands(projectRoot.value, this.findAffectedTests(session));
       const checkRoot = acCheckRoot(projectRoot.value);
-      const acCheckRuns = planAcChecks(session.spec, {
+      const { runs: acCheckRuns, warnings } = planAcChecks(session.spec, {
         sessionId,
         repoRoot: checkRoot,
         baseCommit: trustBaseCommit(session),
@@ -217,6 +220,7 @@ export class EvaluationOrchestrator {
           acChecks,
           ...(acChecks.length > 0 ? { acCheckCwd: checkRoot } : {}),
           ...(downgradedAcs.length > 0 ? { downgradedAcs } : {}),
+          ...(warnings.length > 0 ? { warnings } : {}),
           message: [
             'Run these structural checks exactly as given and submit each command string unchanged. Submissions with different commands are rejected. All must pass to proceed to contextual evaluation.',
             ...(acChecks.length > 0
@@ -229,6 +233,7 @@ export class EvaluationOrchestrator {
                   'Do not run the commands in downgradedAcs. Those ACs are verified manually in this evaluation.',
                 ]
               : []),
+            ...(warnings.length > 0 ? ['Tell the person every item in warnings.'] : []),
           ].join(' '),
         },
       });

@@ -316,9 +316,9 @@ ges_generate_spec({
 | `ontologySchema.relations` | `Relation[]` | Y | `{ from, to, type }` |
 | `gestaltAnalysis` | `Analysis[]` | Y | `{ principle, finding, confidence? }` — principle: `closure \| proximity \| similarity \| figure_ground \| continuity` |
 
-응답의 `spec.acceptanceCriteria`는 문자열 배열이 아니라 `{ id, criterion, verifyBy, check? }` 객체 배열이다. 예전처럼 문자열로 읽던 호출자는 `criterion`을 읽어야 한다. id는 서버가 붙인다. i번째 문자열은 `{ id: "AC-<i+1>", criterion, verifyBy: "manual" }`이 되고 id 없는 레코드도 순번 id를 받는다. 그 번호가 이미 쓰였으면 배열에서 쓴 가장 큰 번호 다음 번호를 받는다. id를 직접 실으면 `AC-1` 꼴(`/^AC-[1-9]\d*$/`)이어야 하고 겹치면 안 된다. 어기면 검증에서 거절한다. `ges_execute` `start`의 `spec.acceptanceCriteria`도 같은 규칙으로 받는다.
+응답의 `spec.acceptanceCriteria`는 문자열 배열이 아니라 `{ id, criterion, verifyBy, check? }` 객체 배열이다. 예전처럼 문자열로 읽던 호출자는 `criterion`을 읽어야 한다. id는 서버가 붙인다. i번째 문자열은 `{ id: "AC-<i+1>", criterion, verifyBy: "manual" }`이 되고 id 없는 레코드도 순번 id를 받는다. 그 번호가 이미 쓰였으면 배열에서 쓴 가장 큰 번호 다음 번호를 받는다. id를 직접 실으면 `AC-1` 꼴(`/^AC-[1-9]\d{0,14}$/`)이어야 하고 겹치면 안 된다. 어기면 검증에서 거절한다. `ges_execute` `start`의 `spec.acceptanceCriteria`도 같은 규칙으로 받는다.
 
-`verifyBy`와 `check`가 어긋나면 거절하거나 고쳐서 저장한다. `check` 없는 `test`와 `command`, 빈 `run`, 줄바꿈이 들었거나 500자를 넘는 `run`, 빈 AC 배열은 `Spec validation failed`로 시작하는 오류로 거절한다. 문자열로 보낸 `command`의 `check`는 `{ run, judge: "exit-code" }`로 바꾸고 `verifyBy`가 없는 AC는 `manual`로 저장한다. 이렇게 고친 AC가 있으면 응답에 `warnings`가 붙는다.
+`verifyBy`와 `check`가 어긋나면 거절하거나 고쳐서 저장한다. `check` 없는 `test`와 `command`, 빈 `run`, 500자를 넘는 `run`, 줄바꿈이나 제어문자, 눈에 안 보이는 문자(U+202E, U+3164, 이모지에 붙는 U+FE0F 등)가 든 `check`, 일반 공백이 아닌 공백(U+00A0, U+3000 등)이 든 `run`, 빈 AC 배열은 `Spec validation failed`로 시작하는 오류로 거절한다. 문자열로 보낸 `command`의 `check`는 `{ run, judge: "exit-code" }`로 바꾸고 `verifyBy`가 없는 AC는 `manual`로 저장한다. 이렇게 고친 AC가 있으면 응답에 `warnings`가 붙는다.
 
 ```json
 {
@@ -685,28 +685,30 @@ ges_execute({
 
 | 호출 | 입력 | 응답 |
 |------|------|------|
-| Call 1 | `humanPresent?: boolean`. 없으면 무인. 컨덕터가 배정한 워크트리의 세션은 `true`여도 무인 | `structuralContext.acChecks: [{ acId, run, judge }]`(늘 배열), 돌릴 게 있으면 `acCheckCwd`, 낮춘 AC가 있으면 `downgradedAcs` |
+| Call 1 | `humanPresent?: boolean`. 없으면 무인. 컨덕터가 배정한 워크트리의 세션은 `true`여도 무인 | `structuralContext.acChecks: [{ acId, run, judge }]`(늘 배열), 돌릴 게 있으면 `acCheckCwd`, 낮춘 AC가 있으면 `downgradedAcs`, 믿는 명령 출처나 대기 목록을 못 읽었거나 시작 커밋이 없어 레포에 적힌 명령을 못 봤으면 사람에게 알릴 `warnings`(문자열 배열) |
 | Call 2 | `structuralResult.acChecks: [{ acId, run, exitCode, output }]` | 사람 판정이 필요하면 `contextualContext.humanChecks: [{ acId, criterion, run, exitCode, output }]` |
 | Call 3 | `humanVerdicts: [{ acId, passed }]`. `evaluationResult`와 함께 낸다 | `acCheckRuns`(출력 제외). 점수를 낮췄으면 `evaluationResult.scoreAdjustment` |
 
-호스트는 `acChecks`를 `acCheckCwd`에서 전부 돌려 `acId`와 `run` 그대로 보고한다. 빠지거나 바뀌었거나 요청에 없거나 두 번 보고한 항목이 있으면 `Submitted acChecks do not match the requested ones`로 거절한다. `downgradedAcs`의 명령은 돌리지 않는다. `humanChecks`의 답은 사람에게 받고 빠지면 거절한다. 검사 실패는 Short-Circuit을 일으키지 않는다. 대신 `acCheckRuns`에 `failed`가 하나라도 있으면 점수가 기준을 넘어도 성공이 아니라서 `nextAction: "evolve"`가 오고 `hint`에 실패한 AC와 명령이 실린다. 이때 `evolve`도 `success`로 끝나지 않는다. 판정과 강등 규칙은 [Evaluate 문서의 command AC 검사](./04-evaluate.md#command-ac-검사)에 있다.
+호스트는 `acChecks`를 `acCheckCwd`에서 전부 돌려 `acId`와 `run` 그대로 보고한다. 빠지거나 바뀌었거나 요청에 없거나 두 번 보고한 항목이 있으면 `Submitted acChecks do not match the requested ones`로 거절한다. `downgradedAcs`의 명령은 돌리지 않는다. `humanChecks`의 답은 사람에게 받는다. 답이 빠진 제출은 서버가 거절한다. 검사 실패는 Short-Circuit을 일으키지 않는다. 대신 `acCheckRuns`에 `failed`가 하나라도 있으면 점수가 기준을 넘어도 성공이 아니라서 `nextAction: "evolve"`가 오고 `hint`에 실패한 AC와 명령이 실린다. 이때 `evolve`도 `success`로 끝나지 않는다. 판정과 강등 규칙은 [Evaluate 문서의 command AC 검사](./04-evaluate.md#command-ac-검사)에 있다.
+
+`noCodeChange: true`로 낸 태스크 결과는 contextual 프롬프트에 `(noCodeChange)` 표시가 붙는다. 결과 문장이 PR이나 브랜치를 가리키면 지금 코드에서 그 변경을 확인하라는 안내도 함께 실린다.
 
 ### 결정 칸 (`decisions`)
 
-평가가 믿지 못한 AC 명령이 그 레포의 승인 대기 목록에 남아 있으면 응답에 `decisions`가 실린다. 없으면 칸 자체가 없다.
+평가가 믿지 못한 AC 명령이 그 레포의 승인 대기 목록에 남아 있으면 응답에 `decisions`가 실린다. 없으면 칸 자체가 없다. 최근 평가에 나온 명령부터 다섯 개까지 싣는다. 넘치면 `decisionsOmitted`에 안 실은 수가 오고 나머지는 `gestalt commands pending`으로 본다. 대기 목록을 못 읽었으면 `decisions` 대신 `decisionsError`에 이유가 문자열로 온다. 하던 요청은 그대로 처리된다.
 
 ```json
 {
   "decisions": [
     {
-      "id": "cmd-1a2b3c4d5e6f",
+      "id": "cmd-1a2b3c4d5e6f708192a3b4c5d6e7f809",
       "kind": "command-approval",
-      "question": "…",
+      "question": "/path/to/repo에서 다음 명령을 앞으로 승인 없이 돌려도 될까요? `./scripts/smoke.sh` (검사 대상: AC-1) 승인하면 이 레포에서 이 명령을 믿어요.",
       "options": [{ "id": "approve", "label": "승인" }, { "id": "reject", "label": "거절" }],
       "owner": null,
       "onAnswer": {
-        "approve": { "name": "approve-command", "args": { "id": "cmd-1a2b3c4d5e6f" } },
-        "reject": { "name": "reject-command", "args": { "id": "cmd-1a2b3c4d5e6f" } }
+        "approve": { "name": "approve-command", "args": { "id": "cmd-1a2b3c4d5e6f708192a3b4c5d6e7f809" } },
+        "reject": { "name": "reject-command", "args": { "id": "cmd-1a2b3c4d5e6f708192a3b4c5d6e7f809" } }
       }
     }
   ]
@@ -717,15 +719,13 @@ ges_execute({
 |------|-------------|
 | `ges_interview` | `start` |
 | `ges_generate_spec` | 생성을 시작하는 `status: "prompt"` 응답. LLM을 직접 부르는 모드는 생성 응답 |
-| `ges_execute` | `start`와 `prepare_conductor`의 플래닝 시작, `evaluate` 완료와 Short-Circuit, `evolve`, `evolve_lateral`, `gate_resolve`의 `terminated` |
+| `ges_execute` | `start`와 `prepare_conductor`의 플래닝 시작, 성공으로 끝난 `evaluate`, `evolve`와 `evolve_lateral`, `gate_resolve`의 `terminated`. 루프가 이어지는 응답(점수 미달, Short-Circuit)에는 없다 |
 
-사람이 있으면 `question`과 `options`를 보여 주고 고른 답의 `onAnswer`를 CLI로 실행한다. `approve-command`는 `gestalt commands approve <id>`, `reject-command`는 `gestalt commands reject <id>`다. 사람이 없으면 답하지 않고 넘어간다. 에이전트가 스스로 승인하지 않는다. 컨덕터 워커 세션에서 부르면 [거절한다](./configuration.md#워커-세션에서는-답하지-못한다).
-
-`noCodeChange: true`로 낸 태스크 결과는 contextual 프롬프트에 `(noCodeChange)` 표시가 붙는다. 결과 문장이 PR이나 브랜치를 가리키면 지금 코드에서 그 변경을 확인하라는 안내도 함께 실린다.
+사람이 있으면 `question`과 `options`를 보여 주고 고른 답의 `onAnswer`를 CLI로 실행한다. `approve-command`는 `gestalt commands approve <id>`, `reject-command`는 `gestalt commands reject <id>`다. 사람이 없으면 답하지 않고 넘어간다. 에이전트가 스스로 승인하지 않는다. 컨덕터 워커 세션에서 부른 `approve`와 `reject`는 CLI가 [받지 않는다](./configuration.md#워커-세션에서는-답하지-못한다).
 
 ### `evolve_patch` — AC 패치 규칙
 
-`evolve_patch`의 `specPatch.acceptanceCriteria`와 `evolve_lateral_result`의 `lateralResult.specPatch.acceptanceCriteria`에는 패치 뒤의 AC 목록 전체를 싣는다. 항목은 문자열이나 `{ id?, criterion, verifyBy?, check? }` 레코드다. 서버는 항목을 현재 스펙의 AC와 맞춰 다음 목록을 만들고 순서는 패치를 따른다.
+`evolve_patch`의 `specPatch.acceptanceCriteria`와 `evolve_lateral_result`의 `lateralResult.specPatch.acceptanceCriteria`에는 패치 뒤의 AC 목록 전체를 싣는다. 항목은 문자열이나 `{ id?, criterion, verifyBy?, check? }` 레코드다. 서버는 항목을 현재 스펙의 AC와 맞춰 패치를 적용한 뒤의 AC 목록을 만든다. 순서는 패치를 따른다.
 
 | 항목 | 결과 |
 |------|------|
@@ -734,7 +734,7 @@ ges_execute({
 | 현재 AC의 `criterion`과 글자까지 같은 문자열 | 그 AC를 id, `verifyBy`, `check`째로 남긴다. 문자열만 보내던 옛 스킬과 맞추려는 호환이다 |
 | 그 밖의 문자열 | 새 `manual` AC다 |
 
-패치에 안 나온 현재 AC는 지운다. 현재 스펙에 없는 id나 패치 안에서 겹치는 id가 있으면 패치를 거절하고 오류 문구에 그 id를 싣는다. `check`도 스펙을 만들 때와 같은 규칙으로 보고 어긋나면 몇 번째 항목인지 적어 거절한다. 물려받을 값을 채운 뒤에 보므로 `manual` AC를 `command`로 바꾸는 패치는 `check`를 함께 실어야 한다.
+패치에 안 나온 현재 AC는 지운다. 현재 스펙에 없는 id나 패치 안에서 겹치는 id가 있으면 패치를 거절하고 오류 문구에 그 id를 싣는다. 번호는 15자리까지라 새로 붙일 번호가 그보다 길어지는 패치도 거절한다. `check`도 스펙을 만들 때와 같은 규칙으로 보고 어긋나면 몇 번째 항목인지 적어 거절한다. 물려받을 값을 채운 뒤에 보므로 `manual` AC를 `command`로 바꾸는 패치는 `check`를 함께 실어야 한다. 새 AC나 `manual` AC에 `verifyBy` 없이 `check`만 실은 패치도 거절한다. 받으면 `check`가 버려지고 `manual`로 남기 때문이다.
 
 ```javascript
 // 현재 스펙: AC-1 "만료 토큰은 401", AC-2 "빌드가 통과한다"
@@ -755,7 +755,7 @@ ges_execute({
 })
 ```
 
-evolve와 lateral 프롬프트는 현재 AC를 `[0] AC-1 (manual) 만료 토큰은 401`처럼 순번과 id를 같이 실어 보여 준다. 프롬프트의 JSON 예시는 id를 단 기존 AC와 `check`를 단 새 `command` AC를 하나씩 보여 준다. `verifyBy`별 `check` 모양도 규칙으로 싣는다. 남기거나 고친 AC는 id를 유지하고 새 AC는 id를 빼라고 안내한다. 지운 id는 다시 쓰지 말라는 규칙도 함께 싣는다.
+evolve와 lateral 프롬프트는 현재 AC를 `[0] AC-1 (manual) 만료 토큰은 401`처럼 순번과 id를 같이 실어 보여 준다. `check`에 든 줄바꿈은 `\n`처럼 이스케이프하고 여러 줄짜리 `criterion`은 둘째 줄부터 들여쓴다. 남기거나 고친 AC는 id를 유지하고 새 AC는 id를 빼라고 안내한다. 그대로 두는 AC는 `verifyBy`와 `check`를 빼서 현재 값을 물려받게 하고 고친 AC는 지금 `check`로 새 문장을 확인할 수 없을 때만 둘을 새로 보내라고 한다. 프롬프트의 JSON 예시는 id를 단 기존 AC와 `check`를 단 새 `command` AC를 하나씩 보여 준다. `verifyBy`별 `check` 모양도 규칙으로 싣는다. 지운 id는 다시 쓰지 말라는 규칙도 함께 싣는다.
 
 ### `gate_resolve` — 사람 판단 게이트 해소
 

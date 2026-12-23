@@ -115,6 +115,8 @@ export interface StructuralEvaluateContext {
   acCheckCwd?: string;
   /** 이번 평가에서 manual로 낮춘 command AC. 명령을 돌리면 안 된다 */
   downgradedAcs?: AcCheckRun[];
+  /** 믿는 명령 출처나 승인 대기 목록을 못 읽은 이유. 사람에게 알린다. 없으면 칸이 없다 */
+  warnings?: string[];
   message: string;
 }
 

@@ -579,6 +579,49 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
     },
   );
 
+  describe('AC가 문자열 배열이던 때 저장한 주문', () => {
+    function legacyOrder(rewrite: (criterion: string) => string = (criterion) => criterion) {
+      const { sessionId } = fx.plannedSession(undefined, undefined, dir);
+      const prepared = prepareOrderPlan(fx.engine.getSession(sessionId), 'acme/app');
+      const legacy = {
+        ...prepared,
+        spec: {
+          ...prepared.spec,
+          acceptanceCriteria: prepared.spec.acceptanceCriteria.map((ac) => rewrite(ac.criterion)),
+        },
+      } as unknown as typeof prepared;
+      const prior = fixtureOrder({
+        sourceRef: preparedPlanSourceRef(prepared.plan.planId),
+        scope: 'approval',
+        preparedPlan: legacy,
+      });
+      ConductorStore.open(stateDir).append({
+        type: 'order-added',
+        at: prior.createdAt,
+        order: prior,
+      });
+      return { sessionId, prior };
+    }
+
+    it('같은 계획이면 확인과 재제출이 모두 그 주문을 찾는다', async () => {
+      const { sessionId, prior } = legacyOrder();
+      for (const flags of [['--check'], []]) {
+        await submit(sessionId, '--repo', 'acme/app', ...flags);
+        expect(last()).toMatchObject({ status: 'accepted', orderId: prior.id });
+      }
+      expect(orders().map((order) => order.id)).toEqual([prior.id]);
+    });
+
+    it('AC 문장이 다르면 같은 주문으로 보지 않는다', async () => {
+      const { sessionId } = legacyOrder((criterion) => `${criterion} 다른 내용`);
+      await submit(sessionId, '--repo', 'acme/app', '--check');
+      expect(last()).toMatchObject({
+        status: 'unconfirmed',
+        error: expect.stringContaining('다른 주문에 이미 연결돼'),
+      });
+    });
+  });
+
   it('이전 목적지에 기록한 주문을 새 형식으로 복구해도 같은 주문을 유지한다', async () => {
     const otherStore = resolve(tempStateDir());
     vi.stubEnv('GESTALT_CONDUCTOR_STATE_DIR', otherStore);

@@ -1,5 +1,5 @@
 import type { AcChanges, Spec, SpecPatch, SpecDelta } from '#core/core/types.js';
-import { formatAcCheck, maxAcIdNumber, mergeCriteriaPatch } from '../spec/acceptance-criteria.js';
+import { maxAcIdNumber, mergeCriteriaPatch } from '../spec/acceptance-criteria.js';
 
 /**
  * Spec Patch Applier — 검증 완료된 패치를 현재 Spec에 머지한다.
@@ -8,7 +8,7 @@ import { formatAcCheck, maxAcIdNumber, mergeCriteriaPatch } from '../spec/accept
  *   - newSpec: 패치 적용된 새 Spec (원본 불변)
  *   - delta: 변경 필드 목록 + Jaccard similarity. AC를 고친 패치면 추가, 삭제, 수정된 AC id(acChanges)도 싣는다
  *
- * idFloor는 새 AC 번호의 바닥이다. 지운 id를 다시 쓰지 않게 진화 이력까지 본 값(computeAcIdFloor)을 넘긴다.
+ * 새 AC 번호는 idFloor보다 큰 값부터 매긴다. 지운 id를 다시 쓰지 않게 진화 이력까지 본 값(computeAcIdFloor)을 넘긴다.
  * 빼면 현재 스펙의 가장 큰 번호를 쓴다.
  */
 export function applySpecPatch(
@@ -108,10 +108,11 @@ function serializeComparable(spec: Spec): string {
   return JSON.stringify({
     goal: spec.goal,
     constraints: spec.constraints,
-    // 문장과 검사만 비교한다. id와 verifyBy 같은 칸 이름이 토큰에 섞이면 유사도가 문자열 AC 시절과 달라진다
+    // criterion과 테스트 이름, 실행할 명령만 비교한다. id와 verifyBy 같은 필드 이름이 토큰에 섞이면 유사도가
+    // AC가 문자열이던 때와 달라진다
     acceptanceCriteria: spec.acceptanceCriteria.map((ac) => {
-      const check = formatAcCheck(ac);
-      return check === null ? ac.criterion : `${ac.criterion} ${check}`;
+      const check = ac.verifyBy === 'command' ? ac.check.run : ac.check;
+      return check === undefined ? ac.criterion : `${ac.criterion} ${check}`;
     }),
     ontologySchema: spec.ontologySchema,
   });

@@ -654,6 +654,20 @@ const hostModelSchema = z.object({
   tierModels: tierModelsSchema.default({}),
 });
 
+/** `gestalt.json`의 `trustedCommands` 칸. 커밋에서 직접 읽는 판정 모듈도 같은 조건으로 검사한다 */
+export const trustedCommandsSchema = z
+  .array(
+    z
+      .string()
+      .min(1)
+      .max(500)
+      .refine((c) => !/[\r\n]/.test(c), {
+        message: 'trustedCommands 항목에 줄바꿈을 넣을 수 없습니다',
+      }),
+  )
+  .max(128)
+  .default([]);
+
 const configSchema = z.object({
   llm: llmConfigSchema.default({}),
   interview: interviewConfigSchema.default({}),
@@ -694,22 +708,11 @@ const configSchema = z.object({
   ruleSourceWarnings: z.array(z.string()).default([]),
   notifications: z.boolean().default(false),
   /**
-   * AC 검사에서 사람 승인 없이 돌려도 되는 명령. 평가는 이 값을 실행 시작 커밋의 gestalt.json에서 읽는다.
-   * 작업 트리에서 읽으면 실행 중인 에이전트가 자기가 돌릴 명령을 목록에 넣을 수 있다.
-   * 항목으로 시작하는 명령(`pnpm test`면 `pnpm test --run foo`)도 믿는다. 위험 패턴은 목록과 상관없이 승인 대상이다
+   * AC 검사에서 사람 승인 없이 돌려도 되는 명령. 판정 모듈(packages/engine의 command-trust)만 읽고
+   * 평가에는 아직 연결하지 않았다. 판정 모듈은 이 값을 작업 트리가 아니라 실행 시작 커밋의 gestalt.json에서 읽는다.
+   * 작업 트리에서 읽으면 실행 중인 에이전트가 자기가 돌릴 명령을 목록에 넣을 수 있다
    */
-  trustedCommands: z
-    .array(
-      z
-        .string()
-        .min(1)
-        .max(500)
-        .refine((c) => !/[\r\n]/.test(c), {
-          message: 'trustedCommands 항목에 줄바꿈을 넣을 수 없습니다',
-        }),
-    )
-    .max(128)
-    .default([]),
+  trustedCommands: trustedCommandsSchema,
   codeGraph: codeGraphConfigSchema.default({}),
   webFetchCache: webFetchCacheConfigSchema.default({}),
   conductor: conductorConfigSchema.default({}),
@@ -807,10 +810,20 @@ function loadGestaltJson(): Record<string, unknown> {
 }
 
 /**
+ * 레포 안 파일이 정하면 안 되는 변수. 명령 승인 기록을 읽을 홈과 git이 볼 레포,
+ * 워커 세션인지 가릴 때 읽는 컨덕터 상태 저장소가 이 값으로 바뀐다
+ */
+const NOT_FROM_DOTENV = /^(?:GESTALT_HOME$|GESTALT_CONDUCTOR_STATE_DIR$|GIT_)/;
+
+/**
  * Load .env file via dotenv. Does not override existing env vars.
  */
 function loadDotEnv(): void {
+  const before = new Set(Object.keys(process.env));
   dotenvConfig({ quiet: true }); // loads .env, respects existing env vars
+  for (const name of Object.keys(process.env)) {
+    if (NOT_FROM_DOTENV.test(name) && !before.has(name)) delete process.env[name];
+  }
 }
 
 /**

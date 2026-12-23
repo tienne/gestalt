@@ -177,6 +177,15 @@ describe('평가 기준값 설정 연결', () => {
 
       const defaults = new PassthroughExecuteEngine(store);
       expect(defaults.getEvaluateThresholds()).toEqual({ success: 0.85, goalAlignment: 0.8 });
+
+      const evaluationResult = {
+        overallScore: 0.75,
+        goalAlignment: 0.65,
+        verifications: [],
+        recommendations: [],
+      };
+      expect(configured.meetsSuccessCondition({ evaluationResult })).toBe(true);
+      expect(defaults.meetsSuccessCondition({ evaluationResult })).toBe(false);
     } finally {
       store.close();
       for (const suffix of ['', '-wal', '-shm']) {

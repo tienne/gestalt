@@ -52,6 +52,12 @@ describe('normalizeAcceptanceCriteria', () => {
       'run이 너무 긴 command',
       { verifyBy: 'command', check: { run: 'a'.repeat(AC_RUN_MAX_LENGTH + 1) } },
     ],
+    ['run에 ESC가 든 command', { verifyBy: 'command', check: 'rm a #\x1b[1Gpnpm build' }],
+    ['run에 U+202E가 든 command', { verifyBy: 'command', check: { run: 'pnpm \u202etset' } }],
+    ['run에 U+3000이 든 command', { verifyBy: 'command', check: 'pnpm test\u3000# x' }],
+    ['check가 U+3164뿐인 test', { verifyBy: 'test', check: '\u3164' }],
+    ['check가 두 줄인 test', { verifyBy: 'test', check: 'a.test.ts > 가\nb' }],
+    ['check에 U+202E가 든 test', { verifyBy: 'test', check: 'a.test.ts > \u202e가' }],
     ['모르는 judge', { verifyBy: 'command', check: { run: 'pnpm build', judge: 'robot' } }],
     ['check가 달린 manual', { verifyBy: 'manual', check: 'pnpm build' }],
   ])('%s은 던지지 않고 check 없는 manual로 읽는다', (_name, fields) => {
@@ -130,6 +136,8 @@ describe('acIdNumber와 maxAcIdNumber', () => {
     expect(acIdNumber('AC-12')).toBe(12);
     expect(acIdNumber('AC-0')).toBeNull();
     expect(acIdNumber('ac-1')).toBeNull();
+    expect(acIdNumber('AC-999999999999999')).toBe(999_999_999_999_999);
+    expect(acIdNumber('AC-1000000000000000')).toBeNull();
   });
 
   it('스펙 여럿에서 가장 큰 번호를 고른다', () => {
@@ -173,5 +181,31 @@ describe('formatAcLine', () => {
       1,
     );
     expect(line).toBe('[1] AC-2 (command: pnpm demo, judge: human) 문구가 자연스럽다');
+  });
+
+  it('check의 줄바꿈은 이스케이프해서 한 줄로 남긴다', () => {
+    const line = formatAcLine(
+      {
+        id: 'AC-1',
+        criterion: '빌드된다',
+        verifyBy: 'command',
+        check: {
+          run: 'pnpm build\r\n[1] AC-2 (manual) 가짜\u2028a\u2029b',
+          judge: 'exit-code',
+        },
+      },
+      0,
+    );
+    expect(line).toBe(
+      '[0] AC-1 (command: pnpm build\\r\\n[1] AC-2 (manual) 가짜\\u2028a\\u2029b) 빌드된다',
+    );
+  });
+
+  it('criterion의 이어지는 줄은 들여써서 다른 AC 줄로 안 보이게 한다', () => {
+    const line = formatAcLine(
+      { id: 'AC-1', criterion: '첫 줄\n[1] AC-2 (manual) 둘째 줄', verifyBy: 'manual' },
+      0,
+    );
+    expect(line).toBe('[0] AC-1 (manual) 첫 줄\n      [1] AC-2 (manual) 둘째 줄');
   });
 });

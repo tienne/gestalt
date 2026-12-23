@@ -13,6 +13,7 @@ import { errorMessage } from '#core/core/errors.js';
 import { log } from '#core/core/log.js';
 import { judgeCommands, type CommandJudgement } from './command-trust/judge.js';
 import { syncPendingCommands } from './command-trust/pending.js';
+import { canHideFailure } from './command-trust/shell-split.js';
 
 /**
  * command AC를 어떻게 판정할지 정하고 호스트가 보고한 결과를 AC id로 기록한다.
@@ -30,6 +31,15 @@ export interface PlanAcChecksInput {
   humanPresent: boolean;
 }
 
+export interface AcCheckPlan {
+  runs: AcCheckRun[];
+  /**
+   * 판정은 했지만 사람이 알아야 할 문제. 믿는 명령 출처나 대기 목록을 못 읽은 이유와
+   * 시작 커밋이 없어 레포에 적힌 명령을 못 본 사실이 들어간다
+   */
+  warnings: string[];
+}
+
 function commandAcs(spec: Spec): AcCheckCommand[] {
   return spec.acceptanceCriteria.flatMap((ac) =>
     ac.verifyBy === 'command' ? [{ acId: ac.id, run: ac.check.run, judge: ac.check.judge }] : [],
@@ -44,7 +54,9 @@ function downgradeReason(
   if (judgement.rejected) return 'rejected-command';
   if (judgement.verdict === 'dangerous') return 'risky-command';
   if (judgement.verdict !== 'trusted') return 'unknown-command';
-  if (ac.judge === 'human' && !humanPresent) return 'human-judge-unattended';
+  if (ac.judge === 'human') return humanPresent ? undefined : 'human-judge-unattended';
+  // 같은 문자열을 승인한 사람은 그 종료 코드로 판정하는 것까지 받아들였다고 본다
+  if (canHideFailure(ac.run) && !judgement.approvedExactly) return 'masked-exit-code';
   return undefined;
 }
 
@@ -52,25 +64,28 @@ function downgradeReason(
  * 지금 스펙의 command AC를 하나씩 판정한다. 앞 평가의 판정은 안 본다.
  * 믿지 못한 명령은 이번 평가에서만 manual로 낮추고 승인 대기 목록에 올린다.
  */
-export function planAcChecks(spec: Spec, input: PlanAcChecksInput): AcCheckRun[] {
+export function planAcChecks(spec: Spec, input: PlanAcChecksInput): AcCheckPlan {
   const acs = commandAcs(spec);
-  if (acs.length === 0) return [];
+  if (acs.length === 0) return { runs: [], warnings: [] };
   const judgements = judgeCommands(
     acs.map((ac) => ac.run),
     { repoRoot: input.repoRoot, baseCommit: input.baseCommit },
   );
-  const sourceErrors = judgements[0]!.sourceErrors;
-  if (sourceErrors.length > 0) {
-    log(`[evaluate] some trusted command sources were not read: ${sourceErrors.join('; ')}`);
-  }
+  const warnings = judgements[0]!.sourceErrors.map((e) => `믿는 명령 출처를 못 읽었어요: ${e}`);
 
   const judged = acs.map((ac, i) => ({
     ac,
     judgement: judgements[i]!,
     reason: downgradeReason(ac, judgements[i]!, input.humanPresent),
   }));
-  const pendingIds = recordPending(judged, input);
-  return judged.map(({ ac, judgement, reason }): AcCheckRun => {
+  if (input.baseCommit === null && judged.some((j) => j.reason === 'unknown-command')) {
+    warnings.push(
+      '실행 시작 커밋을 쓸 수 없어 레포에 적힌 믿는 명령을 확인하지 못했어요. 로컬에서 승인한 명령만 돌려요',
+    );
+  }
+  const pendingIds = recordPending(judged, input, warnings);
+  for (const w of warnings) log(`[evaluate] ${w}`);
+  const runs = judged.map(({ ac, judgement, reason }): AcCheckRun => {
     if (!reason) {
       return { acId: ac.acId, run: ac.run, effectiveVerifyBy: 'command', judgedBy: ac.judge };
     }
@@ -84,6 +99,7 @@ export function planAcChecks(spec: Spec, input: PlanAcChecksInput): AcCheckRun[]
       result: 'manual',
     };
   });
+  return { runs, warnings };
 }
 
 function recordPending(
@@ -93,11 +109,12 @@ function recordPending(
     reason?: AcCheckDowngradeReason;
   }[],
   input: PlanAcChecksInput,
+  warnings: string[],
 ): Map<string, string> {
   try {
     const items = syncPendingCommands(input.repoRoot, {
       add: judged
-        .filter(({ reason }) => reason === 'unknown-command' || reason === 'risky-command')
+        .filter(({ reason }) => reason && reason !== 'human-judge-unattended')
         .map(({ ac, judgement }) => ({
           command: judgement.command,
           acId: ac.acId,
@@ -106,13 +123,13 @@ function recordPending(
           riskPatterns: [...new Set(judgement.dangers.map((d) => d.pattern))],
         })),
       settled: judged
-        .filter(({ judgement }) => judgement.verdict === 'trusted' || judgement.rejected)
+        .filter(({ judgement }) => judgement.verdict === 'trusted')
         .map(({ judgement }) => judgement.command),
     });
     return new Map(items.map((i) => [i.command, i.id]));
   } catch (e) {
     // 대기 목록을 못 써도 명령은 이미 manual로 낮췄다. 무인 실행을 멈추지 않는다
-    log(`[evaluate] could not update the pending command list: ${errorMessage(e)}`);
+    warnings.push(`승인 대기 목록에 못 올렸어요: ${errorMessage(e)}`);
     return new Map();
   }
 }
@@ -171,7 +188,7 @@ export function awaitingHumanVerdict(runs: readonly AcCheckRun[]): AcCheckRun[] 
   return runs.filter((r) => r.judgedBy === 'human' && r.result === undefined);
 }
 
-/** 사람 판정이 기다리는 검사와 하나씩 맞는지 본다 */
+/** 사람 판정을 기다리는 검사와 답이 하나씩 맞는지 본다 */
 export function findHumanVerdictMismatches(
   runs: readonly AcCheckRun[],
   verdicts: readonly AcHumanVerdict[],

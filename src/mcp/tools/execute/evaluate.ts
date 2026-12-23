@@ -80,7 +80,7 @@ export async function handleEvaluate(
         : '';
     const missHint =
       failedChecks.length > 0
-        ? `명령 검사에 실패한 AC가 있으면 점수와 상관없이 성공이 아니에요(${failedChecks.map((r) => `${r.acId}: ${r.run}`).join(', ')}). evolve를 호출해 개선하세요.`
+        ? `명령 검사에 실패한 AC가 있어요(${failedChecks.map((r) => `${r.acId}: ${r.run}`).join(', ')}). 점수와 상관없이 성공이 아니에요. evolve를 호출해 개선하세요.`
         : '점수 미달. evolve를 호출해 개선하세요.';
     const success = engine.meetsSuccessCondition(completedSession);
     gestaltNotify({
@@ -91,6 +91,8 @@ export async function handleEvaluate(
     });
     const evalCompleteExtra = success
       ? {
+          // 미달이면 evolve로 이어지는 중간 응답이라 묻지 않는다. 끝나는 응답에서만 묻는다
+          ...pendingDecisionFields(sessionRepoRoot(completedSession, input.cwd)),
           hint: `구현 완료! score ≥ ${thresholds.success}, alignment ≥ ${thresholds.goalAlignment.toFixed(2)} 달성.`,
         }
       : {
@@ -105,7 +107,6 @@ export async function handleEvaluate(
         stage: 'complete',
         evaluationResult,
         ...acCheckRunFields(completedSession.acCheckRuns),
-        ...pendingDecisionFields(sessionRepoRoot(completedSession, input.cwd)),
         message: `Evaluation complete. Overall score: ${score.toFixed(2)}, goal alignment: ${alignment.toFixed(2)}. Session is now completed.`,
         ...evalCompleteExtra,
       },
@@ -144,7 +145,6 @@ export async function handleEvaluate(
           evaluationResult,
           ...(structureVerdict ? { structureVerdict } : {}),
           ...acCheckRunFields(result.value.session.acCheckRuns),
-          ...pendingDecisionFields(sessionRepoRoot(result.value.session, input.cwd)),
           message:
             structureVerdict && !structureVerdict.passed
               ? 'Structural checks failed: the built structure does not match plannedStructure (see structureVerdict.mismatches). Fix the code or the plan and retry.'

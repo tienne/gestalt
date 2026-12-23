@@ -4,19 +4,20 @@ import {
   type RepoCommandRecords,
 } from './approvals.js';
 import { detectDangers, type DangerMatch } from './danger.js';
-import { splitCommand, startsWithTokens, type UnsplittableReason } from './shell-split.js';
+import { rejectionCovers } from './rejections.js';
+import { splitCommand, trimCommand, type UnsplittableReason } from './shell-split.js';
+import { collectRepoEntries, entriesFromApprovals } from './sources.js';
 import {
-  collectRepoEntries,
-  entriesFromApprovals,
+  matchesEntry,
   type RepoCodeLocation,
   type TrustedEntry,
   type TrustSource,
-} from './sources.js';
+} from './sources/entry.js';
 
 /**
  * 명령 문자열 하나가 믿는 명령인지, 모르는 명령인지, 위험 패턴이 든 명령인지 가른다.
  *
- * 평가 흐름은 이 결과를 보고 trusted만 종료 코드로 판정하고 나머지는 그 실행에서 manual로 낮춘다.
+ * 평가는 trusted만 돌려 판정하고 나머지는 그 평가에서만 manual로 낮춘다(ac-checks.ts).
  */
 
 export type CommandVerdict = 'trusted' | 'unknown' | 'dangerous';
@@ -36,18 +37,22 @@ export interface CommandJudgement {
   /** 앞뒤 공백을 뺀 명령 */
   command: string;
   verdict: CommandVerdict;
-  /** 조각마다 판정. 조각으로 못 나눴으면 그 자리 앞까지만 있다 */
+  /** 조각마다 판정. 단순한 명령이 아니면 막힌 자리 앞에서 끝난 조각만 있다 */
   fragments: FragmentJudgement[];
-  /** 믿지 못한 조각. 조각으로 못 나눴으면 명령 전체가 들어간다 */
+  /** 믿지 못한 조각. 단순한 명령이 아니면 명령 전체가 들어간다 */
   unknownFragments: string[];
+  /** 단순한 명령이 아닌 이유. 있으면 같은 문자열을 승인한 기록으로만 믿는다 */
   unsplittable?: UnsplittableReason;
   /** 걸린 위험 패턴. verdict가 dangerous면 비어 있지 않다 */
   dangers: DangerMatch[];
-  /** 같은 레포에서 같은 문자열을 거절한 기록이 있다. 있으면 verdict는 trusted가 아니다 */
+  /**
+   * 같은 레포에서 거절한 명령이 이 명령까지 덮는다. true면 verdict는 trusted가 아니다.
+   * 거절한 대상 이름만 들어 있어도 true라 이 명령 자체를 거절한 적은 없을 수 있다
+   */
   rejected: boolean;
-  /** 같은 문자열 승인 기록으로 믿었다. 위험 패턴이 든 명령은 이 길로만 trusted가 된다 */
+  /** 같은 문자열을 승인했고 그 뒤로 거절하지 않았다. 위험 패턴이 들었거나 단순하지 않은 명령은 이 길로만 trusted가 된다 */
   approvedExactly: boolean;
-  /** 못 읽은 레포 출처. 있으면 그 출처는 아무것도 믿지 않은 채로 판정했다 */
+  /** 못 읽은 이유. 레포 출처면 못 읽은 파일이나 칸만 빼고 판정했고 승인 기록이면 아무 명령도 믿지 않았다 */
   sourceErrors: string[];
 }
 
@@ -76,7 +81,7 @@ function findEntry(
   // 더 긴 항목이 더 구체적인 출처를 알려 준다
   let best: TrustedEntry | undefined;
   for (const e of entries) {
-    if (!startsWithTokens(tokens, e.tokens)) continue;
+    if (!matchesEntry(tokens, e)) continue;
     if (!best || e.tokens.length > best.tokens.length) best = e;
   }
   return best;
@@ -100,34 +105,40 @@ function judgeFragment(
 }
 
 function decideVerdict(parts: {
+  recordsUnreadable: boolean;
   rejected: boolean;
   approvedExactly: boolean;
   dangerous: boolean;
   allTrusted: boolean;
 }): CommandVerdict {
   if (parts.dangerous && !parts.approvedExactly) return 'dangerous';
-  if (parts.rejected) return 'unknown';
+  if (parts.recordsUnreadable || parts.rejected) return 'unknown';
   if (parts.approvedExactly || parts.allTrusted) return 'trusted';
   return 'unknown';
 }
 
 function judgeWith(command: string, ctx: TrustContext): CommandJudgement {
-  const text = command.trim();
+  const text = trimCommand(command);
   const dangers = detectDangers(text, ctx.repoRoot);
-  const rejected = ctx.records.rejected.some((r) => r.command === text);
-  const approvedExactly = !rejected && ctx.records.approved.some((a) => a.command === text);
+  const { approved, rejected: rejections, error: recordsError } = ctx.records;
+  const covering = rejections.filter((r) => rejectionCovers(r.command, text));
+  // 이 문자열을 콕 집어 승인한 뒤로 이 명령까지 덮는 거절이 없었으면 승인이 이긴다
+  const approvedExactly = approved.some(
+    (a) => a.command === text && covering.every((r) => r.decidedAt < a.decidedAt),
+  );
+  const rejected = !approvedExactly && covering.length > 0;
   const split = splitCommand(text);
   const fragments = split.fragments.map((f) => judgeFragment(f.text, f.tokens, ctx.entries));
 
   const unknownFragments = split.unsplittable
     ? [text]
     : fragments.filter((f) => !f.trusted).map((f) => f.text);
-  const allTrusted =
-    text !== '' && !split.unsplittable && fragments.length > 0 && unknownFragments.length === 0;
+  const allTrusted = !split.unsplittable && fragments.length > 0 && unknownFragments.length === 0;
 
   return {
     command: text,
     verdict: decideVerdict({
+      recordsUnreadable: recordsError !== undefined,
       rejected,
       approvedExactly,
       dangerous: dangers.length > 0,
@@ -153,7 +164,7 @@ function buildContext(input: JudgeCommandInput): TrustContext {
     repoRoot: input.repoRoot,
     records,
     entries: [...entriesFromApprovals(records), ...repo.entries],
-    sourceErrors: repo.sourceErrors,
+    sourceErrors: [...(records.error ? [records.error] : []), ...repo.sourceErrors],
   };
 }
 

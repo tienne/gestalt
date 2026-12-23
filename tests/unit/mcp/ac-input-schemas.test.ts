@@ -7,7 +7,7 @@ import { executeInputSchema, specInputSchema } from '../../../src/mcp/schemas.js
 import { makeSpec } from '../../helpers/execute-fixture.js';
 
 // z.object는 모르는 키를 소리 없이 지운다. AC 입력 칸 네 곳이 verifyBy와 check를 지우면
-// 이후 PR의 자동 검증이 받을 정보가 MCP 경계에서 사라지므로 칸마다 파싱 결과를 확인한다.
+// 자동 검증이 읽을 정보가 MCP 경계에서 사라지므로 칸마다 파싱 결과를 확인한다.
 
 const commandAc = {
   criterion: '빌드가 통과한다',
