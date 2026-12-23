@@ -737,13 +737,13 @@ Makefile 타깃과 justfile 레시피, `scripts/` 아래 셸 파일은 레포에
 
 상태 저장소가 없으면 워커가 없는 것으로 보고 저장소를 만들지 않는다. 저장소가 있는데 못 읽으면 이유를 알리고 거절한다.
 
-사고를 막는 장치이지 작정하고 우회하는 워커를 막는 경계는 아니다. 컨덕터가 띄우는 워커의 지시서에는 `decision resolve`와 `gestalt commands approve`, `reject`를 부르지 말라는 규칙이 들어간다. 다음은 막지 못한다.
+사고를 막는 장치이지 작정하고 우회하는 워커를 막는 경계는 아니다. MCP `evaluate`에 실은 `humanVerdicts`로 사람 확인에 답하는 것도 같은 판정으로 막는다. 컨덕터가 띄우는 워커의 지시서에는 `decision resolve`와 `gestalt commands approve`, `reject`를 부르지 말고 `evaluate`에 사람 답을 싣지 말라는 규칙이 들어간다. 다음은 막지 못한다.
 
 - 서브에이전트 워커. 컨덕터와 디렉토리와 환경이 같아서 지시서의 규칙으로만 막는다
 - 컨덕터 밖에서 띄운 워커. 상태 저장소에 기록이 없다
 - 워커가 다른 디렉토리로 옮겨서 부른 경우. 환경 변수가 있는 워커는 옮겨도 막는다
 - 워커가 셸에서 `GESTALT_CONDUCTOR_STATE_DIR`이나 `GESTALT_HOME`을 일부러 다른 폴더로 바꾼 경우
-- 컨덕터를 `--state-dir`로 다른 저장소에 띄운 경우. `gestalt commands`는 그 자리를 모른다. `decision resolve`도 같은 `--state-dir`을 줘야 안다
+- 컨덕터를 `--state-dir`로 다른 저장소에 띄운 경우. `gestalt commands`는 그 자리를 모른다. `decision resolve`도 같은 `--state-dir`을 줘야 안다. MCP `evaluate`에는 저장소를 줄 자리가 없어서 이렇게 띄운 컨덕터의 워커가 보낸 `humanVerdicts`는 지시서의 규칙으로만 막는다
 
 ---
 

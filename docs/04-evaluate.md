@@ -192,6 +192,8 @@ interface EvaluationResult {
 
 Call 3에서 점수와 goalAlignment, 명령 검사가 모두 통과했을 때만 물어요. 어차피 고쳐서 다시 평가할 결과를 사람이 보지 않게 하려는 거예요.
 
+채점할 때 `[사람 확인]`이 붙은 AC는 코드만 보고 판단해요. 구현이 끝났고 어긋난 점이 안 보이면 충족으로 적고 `evidence`에 화면은 사람이 확인한다고 남겨요. 화면을 못 봤다는 이유로 미충족으로 적으면 사람에게 묻지 못하고 Evolve로 가요. 코드에서 빠졌거나 틀린 점을 찾았을 때만 미충족으로 적어요.
+
 | Call 3 결과                                                    | 응답                                                                |
 | :------------------------------------------------------------- | :------------------------------------------------------------------ |
 | 셋 다 통과했고 `humanEye` AC를 모두 충족으로 냈어요            | `awaiting_human_check`. `humanEye` AC를 한 번에 물어요              |
@@ -214,9 +216,9 @@ Call 3에서 점수와 goalAlignment, 명령 검사가 모두 통과했을 때�
 }
 ```
 
-`evaluationResult`와 `decisions`의 나머지 칸은 줄였어요. `warnings`가 있으면 대기 목록을 읽거나 쓰지 못한 거예요. 컨덕터가 이 확인을 모르고 머지할 수 있으니 사람에게 알려요.
+`evaluationResult`와 `decisions`의 나머지 칸은 줄였어요. `warnings`가 있으면 사람에게 그대로 알려요. `humanVerdicts를 받지 않았어요`로 시작하면 보낸 답이 반영되지 않았으니 적힌 곳에서 다시 답해야 해요. 대기 목록을 읽거나 쓰지 못했다는 경고면 컨덕터가 이 확인을 모르고 머지할 수 있어요.
 
-이름이 비슷한 `awaiting_human`과는 달라요. `awaiting_human`은 [관점 전환을 다 써도 점수가 안 올라](./05-evolve.md#human-escalation--사람-판단-게이트) 멈춘 세션 상태이고 `gate_resolve`로 풀어요. `awaiting_human_check`은 점수를 채운 평가의 응답이에요. 세션 상태는 `completed`이고 아래처럼 `evaluate`로 답을 내요. 기다리는 동안에는 고칠 것이 정해지지 않았으니 `evolve`를 부르지 않아요. PR 올리기와 리뷰는 이어서 해도 되고 머지와 완료 처리만 답이 날 때까지 미뤄요.
+이름이 비슷한 `awaiting_human`과는 달라요. `awaiting_human`은 [관점 전환을 다 써도 점수가 안 올라](./05-evolve.md#human-escalation--사람-판단-게이트) 멈춘 세션 상태이고 `gate_resolve`로 풀어요. `awaiting_human_check`는 점수를 채운 평가의 응답이에요. 세션 상태는 `completed`이고 아래처럼 `evaluate`로 답을 내요. 기다리는 동안에는 고칠 것이 정해지지 않았으니 `evolve`를 부르지 않아요. PR 올리기와 리뷰는 이어서 해도 되고 머지와 완료 처리만 답이 날 때까지 미뤄요.
 
 #### 답하는 곳
 
@@ -246,7 +248,7 @@ ges_execute({ action: 'evaluate', sessionId: 'exec-456', humanVerdicts: [] });
 
 - 대기 목록에 이미 답이 적혀 있으면 그 답을 써요. 함께 보낸 `humanVerdicts`는 안 봐요.
 - `humanVerdicts`에는 `waitingAcIds`의 AC를 하나씩 전부 실어요. 빠지거나 겹치거나 없는 AC가 있으면 `humanVerdicts do not match the ACs waiting for a person`으로 거절해요.
-- `humanPresent: true`가 없거나 컨덕터가 배정한 워크트리의 세션이면 보낸 답을 쓰지 않아요. 적힌 답도 없으면 `awaiting_human_check`이 다시 와요.
+- `humanPresent: true`가 없거나 컨덕터가 배정한 워크트리의 세션이면 보낸 답을 쓰지 않아요. 적힌 답도 없으면 `awaiting_human_check`가 다시 와요.
 - 기다리는 확인이 없는 세션에 `humanVerdicts`만 보내면 `humanVerdicts must be submitted together with evaluationResult` 오류가 나요.
 
 | 답                | 결과                                                                                                                                                           |
@@ -313,7 +315,7 @@ ges_execute({
 → 최종 평가 결과 반환 (acCheckRuns, 기다리는 결정이 있으면 decisions)
   humanEye AC만 남았으면 status: awaiting_human_check
 
-// 답 반영: awaiting_human_check을 받았을 때만. 평가는 다시 시작하지 않는다
+// 답 반영: awaiting_human_check를 받았을 때만. 평가는 다시 시작하지 않는다
 ges_execute({
   action: "evaluate",
   sessionId: "<id>",
