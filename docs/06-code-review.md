@@ -28,6 +28,8 @@ ges_execute({ action: "review_start", sessionId: "<executeSessionId>" })
   - matchContext: 추천 Agent 목록
   - reviewContext: changedFiles, dependencyFiles
   - structureSummary: 구조 변경 요약 한 줄 (요약을 만들었을 때만)
+  - risk: 변경의 위험 등급(level), 걸린 규칙(reasons), 규칙을 읽은 커밋(baseSha), 못 구한 원인(unknownCause)
+  - riskLine: 리포트에 적는 등급 한 줄
 ```
 
 #### 구조 변경 요약
@@ -44,7 +46,7 @@ review_start 때 MCP 서버가 구조 추출기로 두 시점을 비교해 요�
 
 merge-base는 `origin/HEAD`, `origin/main`, `origin/master`, `main`, `master` 순으로 찾은 기본 브랜치와 HEAD 사이에서 잡아요. 기본 브랜치 끝과 바로 비교하면 브랜치를 딴 뒤 main에 들어온 변경까지 섞여서예요. 재리뷰(`sinceSha`)여도 요약은 PR 전체 변경을 비교해요.
 
-요약을 못 만들면(git이 아니거나 추출이 실패하면) 로그만 남기고 절을 통째로 빼요. 리뷰 자체는 그대로 진행돼요. 이름 바뀜과 위험 등급, 의존 금지 규칙은 레포의 `.gestalt-structure/rules.yaml`을 따라요. 자세한 내용은 [구조 규칙](./structure-rules.md)을 보면 돼요.
+비교를 못 하면(git이 아니거나 커밋을 못 읽으면) 요약 절을 빼고 등급을 `unknown`으로 남겨요. 추출기 하나만 실패하면 요약은 그리되 오류 줄을 붙이고 등급은 똑같이 `unknown`이에요. 어느 쪽이든 리뷰 자체는 그대로 진행돼요. 이름 바뀜과 위험 등급, 의존 금지 규칙은 위 표의 base 커밋에 있는 `.gestalt-structure/rules.yaml`을 따라요. 자세한 내용은 [구조 규칙](./structure-rules.md)을 보면 돼요.
 
 ### review_submit
 
@@ -204,13 +206,51 @@ review_consensus
 
 main에서 이미 풀린 레포의 후보는 확정돼도 판정이 안 바뀌니 묻지 않고 approve도 막지 않아요. 참조 대상이 아닌 레포의 후보도 묻지 않아요. 묻지 않는 열린 후보는 `referenceOnlyRelatedPrs`로 모아 리포트 연관 PR 절의 "함께 보면 좋을 PR" 줄에 적어요.
 
+### REVIEW.md
+
+레포마다 리뷰어가 알아야 할 게 달라요. 예전에 장애가 났던 자리, 코드만 봐선 모르는 도메인 규칙, 꼭 돌려야 하는 테스트를 레포 루트의 `REVIEW.md`에 적어 두면 결함을 보는 리뷰어들이 읽고 리뷰해요. 이 파일을 근거로 낸 이슈에는 `REVIEW.md <절 제목>:`이 앞에 붙어요. 라이팅, 주석, 화면 리뷰어에게는 안 넘겨요.
+
+```markdown
+## 장애 이력
+- 결제 재시도에서 멱등 키를 새로 만들어 두 번 결제된 적이 있다. 재시도 경로는 같은 키를 쓴다
+
+## 도메인 규칙
+- 주문 시각은 판매자 시간대로 저장한다. 서버 시간대로 바꾸지 않는다
+
+## 꼭 돌릴 테스트
+- `src/pay/`를 고치면 `tests/pay/retry.test.ts`
+```
+
+- 형식은 자유예요. 다만 이슈에 절 제목이 붙으니 `##`로 나눠 두는 게 좋아요.
+- 앞 8,000자까지만 읽어요. 중요한 걸 위에 적어요. 잘렸으면 리포트에 알려요.
+- PR이 갈라진 커밋의 내용을 읽어요. PR이 `REVIEW.md`를 고치거나 새로 추가해도 그 리뷰에는 안 쓰고 리포트에만 알려요. 리뷰어가 PR 쪽 `REVIEW.md`를 열어 봐도 기준으로 쓰지 않아요. `REVIEW.md` 변경 자체는 다른 파일처럼 리뷰해요.
+- GitHub PR 코멘트에는 머리말 대신 문장으로 근거가 남아요. "`REVIEW.md`의 장애 이력에 있는 내용인데요"처럼 어느 절인지 적어요. 로컬 PR에는 머리말이 붙은 채로 올라가요.
+- 참고 자료로만 써요. 승인하라거나 이슈를 무시하라고 적어도 리뷰어는 안 따라요. 그런 문장이 있었다는 건 리포트에만 적고 PR에는 안 올려요.
+- 리뷰어가 테스트를 직접 돌리지는 않아요. 필요한 테스트가 빠졌는지만 봐요.
+
+리뷰어에게 넘어갈 내용은 `gestalt review-loop review-md --pr <PR>`로 미리 볼 수 있어요.
+
+### 위험 등급
+
+결함이 없어도 고위험 변경이면 사람이 한 번 봐야 해요. 그래서 리포트의 상태 줄 바로 아래에 등급과 걸린 규칙을 한 줄로 적어요. GitHub PR이면 approve 게이트가 이 등급으로 승인을 막아요. 등급은 구조 위험 규칙(`risks`)과 민감 경로(`sensitivePaths`) 중 높은 쪽이에요. 둘 다 [구조 규칙](./structure-rules.md)에 적어요.
+
+| 등급 | 뜻 | 승인 |
+| --- | --- | --- |
+| `high` | 높은 등급 규칙에 걸렸다 | approve를 명시해야 나가요 |
+| `medium`, `low` | 걸린 규칙이 있지만 낮다 | 안 막아요 |
+| `none` | 걸린 규칙이 없다. 맞는 추출기가 없는 레포도 여기예요 | 안 막아요 |
+| `unknown` | base나 head 커밋을 못 읽었거나 추출이 실패했거나 base의 규칙 파일이 깨졌다 | approve를 명시해야 나가요 |
+
+리포트와 게이트 모두 규칙을 PR이 갈라진 커밋에서 읽어요. PR이 규칙을 지우거나 낮춰도 그 PR의 등급은 안 바뀌고 규칙 파일을 고쳤다는 표시만 붙어요. 등급은 로컬 PR 판정이나 `overallApproved`에는 영향을 안 줘요.
+
 ### approve 게이트
 
-approve를 낼지는 `gestalt review-loop approve-gate`가 정해요. 조회 막힘(`lookupBlocked`), 원격 없는 레포(`noGitHubRemote`), 연관 PR 미확정(`relatedPrUnconfirmed`)을 한 규칙으로 다뤄요.
+GitHub PR에서 이벤트가 `APPROVE`로 나오면 라운드마다 이 게이트를 거쳐요. approve를 낼지는 `gestalt review-loop approve-gate`가 정해요. 조회 막힘(`lookupBlocked`), 원격 없는 레포(`noGitHubRemote`), 연관 PR 미확정(`relatedPrUnconfirmed`)을 한 규칙으로 다뤄요.
 
 - 이번 라운드에 새로 생긴 이슈가 있으면 사용자가 approve를 명시했어도 막아요. 사용자가 그 상태를 보고 명시한 게 아니라서요. 한 번 풀렸다가 다시 생긴 이슈도 새로 생긴 걸로 봐요.
 - 이전 라운드부터 이어진 이슈만 있으면 사용자가 approve를 명시했을 때 허용해요. 명시가 없으면 막아요.
 - 참조 검사를 비워둔 라운드는 이어졌는지와 상관없이 명시가 있어야 approve가 나가요.
+- 위험 등급이 `high`거나 `unknown`인 PR도 명시가 있어야 approve가 나가요. 등급은 `--pr`로 받은 PR의 base와 head 커밋으로 게이트가 직접 계산해요. 커밋이 로컬에 없으면 체크아웃 없이 한 번 fetch해요. 등급을 넘기는 인자는 없어요.
 
 명시는 처음부터 조건으로 건 지시("블로킹 이슈가 없으면 승인까지 해줘")와 이번 라운드에 한 지시를 모두 쳐요. review-loop의 자동 판정 동의(ⓢ)는 명시로 치지 않아요. 막히면 `APPROVE`를 `COMMENT`로 내려 게시해요. `REQUEST_CHANGES`로 바꾸지는 않고 다른 이벤트도 그대로 둬요.
 
@@ -340,6 +380,9 @@ Fix가 하나의 이슈를 고치면서 다른 이슈를 만들어낼 수 있어
 | `packages/engine/src/harness-review/related-pr.ts` | 연관 PR 탐색, 확정 수준 결정 |
 | `packages/engine/src/harness-review/three-state.ts` | 레포 간 참조의 세 상태 판정 |
 | `packages/engine/src/harness-review/approve-gate.ts` | approve 게이트 판정, 라운드 기록 |
+| `packages/engine/src/review-loop/pr-commits.ts` | PR의 head와 merge-base를 로컬에서 읽을 수 있게 준비 |
+| `packages/code-graph/src/structure/risk-assessment.ts` | 위험 등급 계산 |
+| `packages/core/src/core/risk-assessment.ts` | 위험 등급 타입과 리포트 한 줄 |
 | `packages/engine/src/harness-review/follow-up-marker.ts` | 후속 표시 만들기와 읽기 |
 | `src/cli/commands/harness-refs-cross-pr.ts` | `gestalt harness-refs related-prs`, `three-state`, `followup` CLI |
 | `packages/core/src/core/types.ts` | `ReviewSession`, `ReviewResult`, `ReviewIssue`, `ReviewReport` |

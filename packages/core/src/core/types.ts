@@ -1,3 +1,4 @@
+import type { RiskAssessment } from './risk-assessment.js';
 import type { StructureChangeSummary } from './structure-summary.js';
 
 // ─── Gestalt Principles ─────────────────────────────────────────
@@ -999,6 +1000,8 @@ export interface ReviewSession {
   sinceSha?: string;
   /** review_start 때 앱이 구조 추출기로 만든 요약. 리포트 맨 위에 그린다. 없으면 절을 뺀다 */
   structureSummary?: StructureChangeSummary;
+  /** review_start 때 매긴 위험 등급. 리포트 판정 줄 아래에 한 줄로 적고 판정에는 안 쓴다 */
+  risk?: RiskAssessment;
   /** review_publish가 PR에 쓴 진행 상태. 재실행 방어와 중단 재개의 근거다. */
   publishState?: ReviewPublishState;
   matchedAgents: string[];

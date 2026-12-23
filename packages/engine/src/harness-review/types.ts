@@ -1,3 +1,5 @@
+import type { RiskAssessmentLevel } from '#core/core/risk-assessment.js';
+
 // ReferenceCandidate
 export const REFERENCE_CANDIDATE_KINDS = [
   'selfContamination',
@@ -186,6 +188,8 @@ export interface ReviewRound {
   userChoice?: UserChoiceType;
   explicitApproveInstruction?: boolean;
   postedEvent?: PostedEventType;
+  /** 이 라운드에 게이트가 계산한 위험 등급. PR 없는 리뷰와 이 칸이 생기기 전 기록에는 없다 */
+  riskLevel?: RiskAssessmentLevel;
 }
 
 // ApproveGate
@@ -203,6 +207,8 @@ export interface ApproveGate {
   explicitInstructionScope?: ExplicitInstructionScope;
   decision: GateDecision;
   reason: string;
+  /** 판정에 쓴 위험 등급. 등급을 안 넘긴 판정에는 없다 */
+  riskLevel?: RiskAssessmentLevel;
 }
 
 // FollowUpMarker

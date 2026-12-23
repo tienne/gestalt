@@ -16,6 +16,10 @@ import {
   userLensFilePath,
 } from '#viewer/lens/notes.js';
 import { setFigurePanels } from '#viewer/lens/panels.js';
+import type { FormulaCheck } from '#viewer/digest/ui-doc/check.js';
+import type { UiDiagnostic } from '#viewer/digest/ui-doc/compile.js';
+import { uiDocGuide } from '#viewer/digest/ui-doc/guide.js';
+import { applyUiDoc, removeUiDoc, uiFormulaSheet } from '#viewer/lens/ui.js';
 import { errorMessage } from '#core/core/errors.js';
 
 /**
@@ -282,4 +286,103 @@ export async function lensContextInputCommand(
   } catch (e) {
     fail(e);
   }
+}
+
+function printDiagnostics(diagnostics: UiDiagnostic[], file: string): void {
+  for (const d of diagnostics) {
+    console.log(`${d.severity} ${d.code} ${file}:${d.line}:${d.column} ${d.message}`);
+  }
+}
+
+/** 화면 문서의 계산과 조건을 원문과 묶어 낸다. 판정은 이 파일을 받은 에이전트가 한다 */
+export async function lensUiFormulasCommand(
+  slug: string,
+  opts: LensCommonOptions & { section: string; file: string; report?: string; out?: string },
+): Promise<void> {
+  try {
+    const { section, report } = opts;
+    const doc = readFileSync(resolve(opts.file), 'utf-8');
+    const { sheet, diagnostics } = await uiFormulaSheet(rootOf(opts), slug, {
+      section,
+      report,
+      doc,
+    });
+    if (!sheet) {
+      printDiagnostics(diagnostics, opts.file);
+      process.exitCode = 1;
+      return;
+    }
+    const text = JSON.stringify(sheet, null, 2);
+    if (!opts.out) return console.log(text);
+    writeFileSync(resolve(opts.out), `${text}\n`);
+    console.log(
+      sheet.formulas.length
+        ? `식 ${sheet.formulas.length}개를 썼어요: ${resolve(opts.out)}`
+        : '맞춰 볼 식이 없어요. 판정 없이 붙이면 돼요',
+    );
+  } catch (e) {
+    fail(e);
+  }
+}
+
+function printCheck(check: FormulaCheck): void {
+  const count = (v: string) => check.items.filter((x) => x.verdict === v).length;
+  const examples = check.items.flatMap((x) => x.examples);
+  const ran = examples.filter((e) => e.status !== 'skipped');
+  console.log(
+    `식 ${check.items.length}개: 맞음 ${count('ok')}, 틀림 ${count('wrong')}, 판단 못 함 ${count('unsure')}. 원문의 예 ${examples.length}개 중 ${ran.length}개를 돌려 봤어요`,
+  );
+  for (const x of check.items.filter((i) => i.verdict === 'unsure')) {
+    console.log(`  판단 못 함 ${x.id}: ${x.reason}`);
+  }
+  for (const e of examples.filter((i) => i.status === 'skipped')) {
+    console.log(`  못 돌린 예: ${e.text}`);
+  }
+}
+
+/** 모델이 직접 쓴 소섹션 화면. 오류가 있으면 저장하지 않고 줄 번호와 함께 돌려준다 */
+export async function lensUiCommand(
+  slug: string,
+  opts: LensCommonOptions & {
+    section: string;
+    file?: string;
+    report?: string;
+    check?: string;
+    remove?: boolean;
+  },
+): Promise<void> {
+  try {
+    const { section, report } = opts;
+    if (opts.remove) {
+      const removed = removeUiDoc(rootOf(opts), slug, { section, report });
+      if (opts.json) console.log(JSON.stringify({ removed }, null, 2));
+      else console.log(removed ? `지웠어요: ${section}` : `지울 화면 문서가 없어요: ${section}`);
+      return;
+    }
+    if (!opts.file) throw new Error('--file이나 --remove가 있어야 해요');
+    const doc = readFileSync(resolve(opts.file), 'utf-8');
+    const check = opts.check ? readFileSync(resolve(opts.check), 'utf-8') : undefined;
+    const r = await applyUiDoc(rootOf(opts), slug, { section, report, doc, check });
+    if (opts.json) {
+      console.log(JSON.stringify(r, null, 2));
+    } else {
+      printDiagnostics(r.diagnostics, opts.file);
+      if (r.check) printCheck(r.check);
+      else if (r.saved && r.formulas) {
+        console.log(`식 ${r.formulas}개를 원문과 맞춰 보지 않아서 화면에 그렇게 표시돼요`);
+      }
+      console.log(
+        r.saved
+          ? `붙였어요: ${r.report}/${r.section}. gestalt digest render ${slug}로 다시 그려 주세요`
+          : `오류가 있어 저장하지 않았어요: ${r.report}/${r.section}`,
+      );
+    }
+    if (!r.saved) process.exitCode = 1;
+  } catch (e) {
+    fail(e);
+  }
+}
+
+export function lensUiGuideCommand(): void {
+  console.log(uiDocGuide());
 }

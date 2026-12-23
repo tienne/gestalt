@@ -54,6 +54,10 @@ import {
   youtubeWatchUrl,
 } from './schema.js';
 import { templateFitsKind, templateKindOf, type DigestTemplate } from './templates.js';
+import { uiKey, type UiArtifact } from './ui-doc/artifact.js';
+import { UI_DOC_CSS } from './ui-doc/css.js';
+import { UI_MOUNT_JS } from './ui-doc/mount-js.js';
+import { UI_MARK, uiBesideWidgets, uiDocHtml } from './ui-doc/render-ui.js';
 
 export interface RenderHtmlOptions extends Partial<SlideContext> {
   /** 프레임 파일이 있는지. 상대 경로 모드에서 없는 프레임은 자리를 만들지 않는다 */
@@ -72,6 +76,8 @@ export interface RenderHtmlOptions extends Partial<SlideContext> {
    * 0이나 false일 때만 끈다. 저장된 HTML에 링크가 남으므로 끄고 나면 다시 렌더해야 한다
    */
   externalFonts?: boolean;
+  /** 모델이 직접 쓴 소섹션 화면. 키는 uiKey(리포트 키, 소섹션 id)다. 비면 출력이 그대로다 */
+  uiDocs?: ReadonlyMap<string, UiArtifact>;
 }
 
 function externalFontsEnabled(opt: boolean | undefined): boolean {
@@ -279,8 +285,10 @@ export function renderDigestHtml(
         )
         .join('')}</ul>`;
     // 원문 표와 그림은 source.json에서 옮긴다. lint가 id를 확인했지만 렌더도 없는 id는 건너뛴다
-    const sourceBlocks = (sub: Subsection): string =>
-      [
+    const sourceBlocks = (sub: Subsection): string => {
+      const widgets = (sub.widgets ?? []).map((w) => widgetHtml(w, lens)).join('');
+      const ui = opts.uiDocs?.get(uiKey(key, sub.id));
+      return [
         ...(sub.tables ?? []).map((t) => {
           const table = source?.tables.find((x) => x.id === t.ref);
           return table ? sourceTableHtml(table, t.note, lens) : '';
@@ -289,8 +297,14 @@ export function renderDigestHtml(
           const fig = source?.figures.find((x) => x.id === f.ref);
           return fig ? sourceFigureHtml(fig, f.note, lens) : '';
         }),
-        ...(sub.widgets ?? []).map((w) => widgetHtml(w, lens)),
+        ui
+          ? uiBesideWidgets(
+              uiDocHtml(ui, stripNumbering(sub.title), { escape: e, loc, block: blockCtx }),
+              widgets,
+            )
+          : widgets,
       ].join('');
+    };
 
     // 장면이 있으면 첫 문장 프레임 대신 장면을 본문 옆에 둔다. 장면이 같은 구간을 더 잘 보여 줘서 둘 다 싣지 않는다
     const subBody = (sub: Subsection): string => {
@@ -558,7 +572,7 @@ ${skippedHtml}</div>`;
     referrer: 'strict-origin-when-cross-origin',
     themeBoot: true,
     lineBreaks: true,
-    head: `${externalFontsEnabled(opts.externalFonts) ? DIARY_FONT_LINK : ''}<style>${CSS}${LENS_CSS}${WIDGET_CSS}${DIARY_CSS}${opts.slides?.size ? SLIDE_CSS : ''}</style>
+    head: `${externalFontsEnabled(opts.externalFonts) ? DIARY_FONT_LINK : ''}<style>${CSS}${LENS_CSS}${WIDGET_CSS}${DIARY_CSS}${opts.slides?.size ? SLIDE_CSS : ''}${opts.uiDocs?.size ? UI_DOC_CSS : ''}</style>
 ${hasTabs ? '<noscript><style>.ext{display:block!important}.tabs,.more-btn,.quiz-check,.zoom-btn{display:none}.quiz-exp{display:block!important}</style></noscript>' : ''}
 <noscript><style>.doc-open,.doc-close,.theme-switch{display:none!important}.replay-btn{display:none!important}@media (max-width:900px){.is-doc .side{position:static;height:auto;transform:none;visibility:visible;transition:none}}</style></noscript>`,
     bodyAttrs: bodyClass ? { class: bodyClass } : undefined,
@@ -576,7 +590,7 @@ ${rendered.map((r) => r.minimap).join('')}
 <script type="application/json" id="digest-data">${jsonForScript(data)}</script>
 <script>${VIEWER_JS}</script>
 ${[...shownSlides].map(([id, deck]) => slideDialogHtml(id, deck, opts.omitCrops)).join('')}
-${opts.slides?.size ? `<script>${SLIDE_VIEWER_JS}</script>` : ''}`,
+${opts.slides?.size ? `<script>${SLIDE_VIEWER_JS}</script>` : ''}${opts.uiDocs?.size ? `${UI_MARK}<script>${UI_MOUNT_JS}</script>` : ''}`,
   })}\n`;
   return { html, warnings: [...new Set(warnings)] };
 }

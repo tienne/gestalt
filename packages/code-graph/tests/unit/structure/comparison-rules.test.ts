@@ -410,6 +410,7 @@ risks:
       risks: [],
       risksDeclared: false,
       forbidden: [],
+      sensitivePaths: [],
     });
   });
 });
