@@ -184,10 +184,18 @@ function formatPatchResult(
 ): string {
   const { session, impactedTaskIds, reExecuteContext, unclaimedAcIds, waitingAcIds } = result;
   const { sessionId } = session;
-  const waitingHint =
-    waitingAcIds.length > 0
-      ? ` ${waitingAcIds.join(', ')}은(는) 사람의 명령 승인이나 판정을 기다려서 재실행 대상에서 뺐습니다. 명령 승인을 기다리면 승인이나 거절 답을 받은 뒤 evaluate를 부르세요. 판정을 기다리면 결과를 볼 사람이 있을 때 humanPresent: true로 evaluate를 부르세요. 사람이 없으면 기다리지 말고 evaluate로 계속하세요.`
+  const unseen = session.humanEyeCheck?.status === 'waiting' ? session.humanEyeCheck.acIds : [];
+  const eyeWaiting = waitingAcIds.filter((id) => unseen.includes(id));
+  const commandWaiting = waitingAcIds.filter((id) => !unseen.includes(id));
+  const eyeHint =
+    eyeWaiting.length > 0
+      ? ` ${eyeWaiting.join(', ')}은(는) 사람이 눈으로 보고 답해야 해서 재실행 대상에서 뺐습니다. evaluate로 다시 평가하면 확인을 새로 올립니다.`
       : '';
+  const commandHint =
+    commandWaiting.length > 0
+      ? ` ${commandWaiting.join(', ')}은(는) 사람의 명령 승인이나 판정을 기다려서 재실행 대상에서 뺐습니다. 명령 승인을 기다리면 승인이나 거절 답을 받은 뒤 evaluate를 부르세요. 판정을 기다리면 결과를 볼 사람이 있을 때 humanPresent: true로 evaluate를 부르세요. 사람이 없으면 기다리지 말고 evaluate로 계속하세요.`
+      : '';
+  const waitingHint = commandHint + eyeHint;
   const acFields = {
     ...(unclaimedAcIds.length > 0 ? { unclaimedAcIds } : {}),
     ...(waitingAcIds.length > 0 ? { waitingAcIds } : {}),

@@ -6,6 +6,11 @@ import type { Decision } from '#core/core/decision.js';
 import { EventStore } from '#core/events/store.js';
 import type { LLMAdapter } from '#core/llm/types.js';
 import { pendingCommandsPath, syncPendingCommands } from '#engine/execute/command-trust/pending.js';
+import {
+  answerHumanEyeCheck,
+  humanEyeChecksPath,
+  upsertHumanEyeCheck,
+} from '#engine/execute/human-eye-pending.js';
 import { InterviewEngine } from '#engine/interview/engine.js';
 import { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
 import { SpecGenerator } from '#engine/spec/generator.js';
@@ -15,6 +20,7 @@ import {
   type FixtureRepo,
   git,
 } from '../../../packages/engine/tests/unit/execute/command-trust/fixture-repo.js';
+import { pendingDecisionFields } from '../../../src/mcp/tools/pending-decisions.js';
 import { handleInterview } from '../../../src/mcp/tools/interview.js';
 import { handleInterviewPassthrough } from '../../../src/mcp/tools/interview-passthrough.js';
 import { handleSpec } from '../../../src/mcp/tools/spec.js';
@@ -79,6 +85,17 @@ describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
       settled: [],
     });
     return item!.id;
+  }
+
+  function addHumanEye(root: string, requestedAt: string, sessionId = randomUUID()): string {
+    return upsertHumanEyeCheck({
+      sessionId,
+      repoRoot: root,
+      worktreePath: root,
+      acIds: ['AC-2'],
+      criteria: ['버튼 색이 시안과 같다'],
+      requestedAt,
+    }).id;
   }
 
   const noMemory = { search: async () => [] };
@@ -226,6 +243,49 @@ describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('사람 확인', () => {
+    const LATER = '2999-01-01T00:00:00.000Z';
+
+    it('명령 승인과 함께 최근에 올라온 것부터 싣고 다른 레포 항목은 뺀다', () => {
+      const command = addPending(repo.root);
+      const newer = addHumanEye(repo.root, LATER);
+      const older = addHumanEye(repo.root, '2000-01-01T00:00:00.000Z');
+      addHumanEye(other.root, LATER);
+
+      const { decisions } = pendingDecisionFields(repo.root);
+
+      expect(decisions!.map((d) => [d.id, d.kind])).toEqual([
+        [newer, 'human-eye-check'],
+        [command, 'command-approval'],
+        [older, 'human-eye-check'],
+      ]);
+      expect(decisions![0]!.question).toContain('버튼 색이 시안과 같다');
+    });
+
+    it('답한 항목은 안 싣는다', () => {
+      const id = addHumanEye(repo.root, LATER);
+      answerHumanEyeCheck(id, 'rejected', { answeredAt: LATER });
+      expect(pendingDecisionFields(repo.root)).toEqual({});
+    });
+
+    it('올린 폴더가 지워진 항목이 있어도 나머지를 싣는다', () => {
+      addHumanEye(resolve(home, 'gone'), LATER);
+      const id = addHumanEye(repo.root, LATER);
+      expect(pendingDecisionFields(repo.root).decisions!.map((d) => d.id)).toEqual([id]);
+    });
+
+    it('목록이 깨지면 이유를 싣고 명령 승인은 그대로 싣는다', () => {
+      const command = addPending(repo.root);
+      addHumanEye(repo.root, LATER);
+      writeFileSync(humanEyeChecksPath(), '{ 깨짐');
+
+      const fields = pendingDecisionFields(repo.root);
+
+      expect(fields.decisions!.map((d) => d.id)).toEqual([command]);
+      expect(fields.decisionsError).toContain('읽지 못했어요');
+    });
   });
 
   it.each<[string, () => void, string]>([

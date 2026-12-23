@@ -387,13 +387,13 @@ export const executeInputSchema = guardObject(
       .boolean()
       .optional()
       .describe(
-        'evaluate (Call 1): true only when a person is here to judge command output. ACs whose check.judge is human are requested only then. Omitted: unattended',
+        'evaluate (Call 1): true only when a person is here to judge command output. ACs whose check.judge is human are requested only then. Answering awaiting_human_check: true only when that person looked at the result and answered themselves. Omitted: unattended',
       ),
     humanVerdicts: z
       .array(z.object({ acId: z.string(), passed: z.boolean() }))
       .optional()
       .describe(
-        "The person's pass/fail answer for each contextualContext.humanChecks item. Submit together with evaluationResult",
+        "The person's pass/fail answers. For contextualContext.humanChecks, submit them together with evaluationResult. For awaiting_human_check, submit only sessionId, humanPresent: true and one answer per waitingAcIds item; the evaluation does not restart. An empty array applies an answer already recorded elsewhere. Never answer for the person",
       ),
 
     // ─── Evolution Loop Fields ────────────────────────────────

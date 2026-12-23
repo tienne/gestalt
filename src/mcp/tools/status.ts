@@ -324,6 +324,17 @@ function taskCounts(session: ExecuteSession) {
   return { total, completed, failed };
 }
 
+/** 점수는 채웠는데 아직 성공이 아닌 이유. 확인이 필요 없거나 끝났으면 빈 문자열이다 */
+function humanEyeNote({ humanEyeCheck }: ExecuteSession): string {
+  if (humanEyeCheck?.status === 'waiting') {
+    return ` — 사람 확인 대기(${humanEyeCheck.acIds.join(', ')})`;
+  }
+  if (humanEyeCheck?.status === 'rejected') {
+    return ` — 사람이 거절함(${(humanEyeCheck.failedAcIds ?? []).join(', ')})`;
+  }
+  return '';
+}
+
 function summarizeExecuteSession(session: ExecuteSession): string {
   const { total, completed } = taskCounts(session);
   const shortId = session.sessionId.slice(0, 8);
@@ -336,7 +347,7 @@ function summarizeExecuteSession(session: ExecuteSession): string {
       session.evaluationResult?.goalAlignment != null
         ? `, alignment ${session.evaluationResult.goalAlignment.toFixed(2)}`
         : '';
-    return `세션 ${shortId}: completed —${scoreStr}${alignStr}`;
+    return `세션 ${shortId}: completed —${scoreStr}${alignStr}${humanEyeNote(session)}`;
   }
   if (session.status === 'awaiting_human') {
     return `세션 ${shortId}: 사람 판단 대기 — ges_execute gate_resolve로 답을 넘겨야 이어져요`;
@@ -362,6 +373,7 @@ function formatExecuteSessionSummary(session: ExecuteSession) {
     evaluationScore: session.evaluationResult?.overallScore ?? null,
     goalAlignment: session.evaluationResult?.goalAlignment ?? null,
     evaluateStage: session.evaluateStage ?? null,
+    ...(session.humanEyeCheck ? { humanEyeCheck: session.humanEyeCheck } : {}),
     evolveStage: session.evolveStage ?? null,
     currentGeneration: session.currentGeneration,
     lateralPersonas: session.lateralTriedPersonas.length > 0 ? session.lateralTriedPersonas : null,
@@ -396,6 +408,7 @@ function formatExecuteSession(
     taskCounts: counts,
     satisfiedACs: `${satisfiedACs}/${totalACs}`,
     evaluateStage: session.evaluateStage ?? null,
+    ...(session.humanEyeCheck ? { humanEyeCheck: session.humanEyeCheck } : {}),
     hasEvaluation: !!session.evaluationResult,
     evaluationScore: session.evaluationResult?.overallScore ?? null,
     goalAlignment: session.evaluationResult?.goalAlignment ?? null,
