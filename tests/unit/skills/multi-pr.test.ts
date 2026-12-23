@@ -112,7 +112,7 @@ describe('PR 여러 개로 나뉘는 일', () => {
     expect(route).toContain('noCodeChange: true');
     const brief = section(raw, '3단계');
     expect(brief).toContain('이 브리핑으로 넣지 않는다');
-    expect(brief).toContain('`sourceAC`가 가리키는 스펙의 완료 조건');
+    expect(brief).toContain('`sourceACIds`의 id로 현재 스펙에서 찾은 완료 조건');
     expect(brief).toContain('`taskContext`가 그 태스크 것이면');
     expect(brief).toContain('받을 길이 없다');
     expect(brief).not.toContain('PR 묶음의 태스크마다 `taskContext.taskPrompt`를');
