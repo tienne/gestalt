@@ -124,13 +124,15 @@ function emptyFile(): PendingFile {
   return { version: PENDING_VERSION, items: [] };
 }
 
+function isOtherVersion(raw: unknown): boolean {
+  return isPlainObject(raw) && raw['version'] !== undefined && raw['version'] !== PENDING_VERSION;
+}
+
 function unreadable(raw: unknown): GestaltError {
-  const otherVersion =
-    isPlainObject(raw) && raw['version'] !== undefined && raw['version'] !== PENDING_VERSION;
   return new GestaltError(
     `사람 확인 대기 목록(${STORE_DIR}/${PENDING_FILE})을 읽지 못했어요`,
     'HUMAN_EYE_CHECKS_UNREADABLE',
-    otherVersion
+    isOtherVersion(raw)
       ? '다른 버전의 gestalt가 쓴 파일이라 건드리지 않았어요. gestalt 버전을 맞춰 주세요'
       : '사람 확인을 새로 올리는 평가가 읽히는 항목만 남기고 이 파일을 옆에 옮겨 둬요. 직접 고쳐도 돼요',
   );
@@ -153,10 +155,13 @@ function readOrRepair(path: string): PendingFile {
   const raw = readJsonOrQuarantine(path);
   if (raw === undefined) return emptyFile();
   if (isPendingFile(raw)) return raw;
-  const items = isPlainObject(raw) && raw['version'] === PENDING_VERSION ? raw['items'] : undefined;
-  if (!Array.isArray(items)) throw unreadable(raw);
+  if (isOtherVersion(raw)) throw unreadable(raw);
+  const items = isPlainObject(raw) ? raw['items'] : undefined;
   readJsonOrQuarantine(path, isPendingFile);
-  return { version: PENDING_VERSION, items: items.filter(isHumanEyeCheck) };
+  return {
+    version: PENDING_VERSION,
+    items: Array.isArray(items) ? items.filter(isHumanEyeCheck) : [],
+  };
 }
 
 /** 깨져서 옆에 옮겨 둔 대기 파일들. 사람이 내용을 보고 지울 때까지 남는다 */
@@ -252,11 +257,11 @@ export function getHumanEyeCheckBySession(
 
 type ApprovedCheck = Pick<
   HumanEyeCheck,
-  'sessionId' | 'repoRoot' | 'worktreePath' | 'criteria' | 'requestedAt'
+  'sessionId' | 'repoRoot' | 'worktreePath' | 'branch' | 'criteria' | 'requestedAt'
 >;
 
 /**
- * 같은 작업 폴더에서 먼저 올라온 다른 세션의 항목을 이번 승인이 대신하는지. 스펙을 다시 만들면 앞 세션은
+ * 같은 작업 폴더와 브랜치에서 먼저 올라온 다른 세션의 항목을 이번 승인이 대신하는지. 스펙을 다시 만들면 앞 세션은
  * 다시 평가되지 않아 항목이 영영 남는다. AC 문장이 모두 이번 승인에 들어 있을 때만 대신한다
  */
 function supersededBy(approved: ApprovedCheck): (item: HumanEyeCheck) => boolean {
@@ -265,6 +270,7 @@ function supersededBy(approved: ApprovedCheck): (item: HumanEyeCheck) => boolean
     item.answer !== 'approved' &&
     item.repoRoot === approved.repoRoot &&
     item.worktreePath === approved.worktreePath &&
+    item.branch === approved.branch &&
     item.requestedAt < approved.requestedAt &&
     item.criteria.every((criterion) => approved.criteria.includes(criterion));
 }

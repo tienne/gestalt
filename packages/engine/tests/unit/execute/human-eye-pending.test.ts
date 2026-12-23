@@ -160,6 +160,16 @@ describe('사람 확인 대기 목록', () => {
     expect(readFileSync(backup!, 'utf-8')).toBe('{ 깨짐');
   });
 
+  it.each(['{}', '{"version":1,"items":{}}'])(
+    '목록 자리가 배열이 아닌 %s도 새 항목을 올릴 때 옆으로 옮긴다',
+    (body) => {
+      write(body);
+      const item = upsert();
+      expect(listHumanEyeChecks({ home })).toEqual([item]);
+      expect(humanEyeBackups({ home })).toHaveLength(1);
+    },
+  );
+
   it('항목 하나만 깨졌으면 읽히는 항목은 이어 쓴다', () => {
     const kept = upsert({ sessionId: 's0' });
     write(JSON.stringify({ version: 1, items: [kept, { id: 'eye-x' }] }));
@@ -198,10 +208,18 @@ describe('사람 확인 대기 목록', () => {
 
     it.each<[string, Partial<HumanEyeCheckInput>]>([
       ['폴더가 다르면', { worktreePath: '/repo/other' }],
+      ['브랜치가 다르면', { branch: 'other' }],
       ['승인한 문장에 없는 AC가 있으면', { criteria: ['색이 맞다'] }],
     ])('%s 앞 항목이 남는다', (_name, over) => {
       upsert();
       answerHumanEyeCheck(upsert({ ...next, ...over }).id, 'approved', ANSWERED, { home });
+      expect(ids()).toEqual(['s1', 's2']);
+    });
+
+    it('앞 세션을 뒤늦게 승인해도 새 세션의 거절은 남는다', () => {
+      const old = upsert();
+      answerHumanEyeCheck(upsert(next).id, 'rejected', ANSWERED, { home });
+      answerHumanEyeCheck(old.id, 'approved', ANSWERED, { home });
       expect(ids()).toEqual(['s1', 's2']);
     });
 
