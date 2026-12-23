@@ -25,6 +25,13 @@ describe('humanEyeHold', () => {
     expect(hold.gate).toContain('사람 확인 eye-1, eye-2가 아직 열려 있');
   });
 
+  it('다시 평가하는 중이면 답하라고 하지 않고 평가를 끝내라고 한다', () => {
+    const hold = humanEyeHold([{ id: 'eye-1', expired: true }])!;
+    expect(hold.worker).toContain('평가를 끝내고 새 질문에 답을 받은 뒤');
+    expect(hold.gate).toContain('다시 평가하는 중');
+    expect(hold.gate).not.toContain('decision resolve');
+  });
+
   it('하나라도 거절했으면 고치고 다시 평가하라고 한다', () => {
     const hold = humanEyeHold([check('eye-1'), check('eye-2', 'rejected')])!;
     for (const text of [hold.worker, hold.gate]) {

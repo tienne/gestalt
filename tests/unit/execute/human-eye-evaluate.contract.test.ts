@@ -553,6 +553,43 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
       expect(listHumanEyeChecks().map((i) => i.answer)).toEqual(['rejected']);
     });
 
+    it.each([undefined, 'approved' as const])(
+      '다시 평가하면 앞 질문과 승인(%s)은 무효고 점수 미달로 끝나도 답할 수 없는 채 남는다',
+      async (given) => {
+        const sessionId = await executing();
+        await evaluate(sessionId);
+        const id = humanEyeCheckId(sessionId);
+        if (given) answerHumanEyeCheck(id, given, { answeredAt: 't', confirmedCommit: 'abc123' });
+        await call({ action: 'evolve', sessionId });
+        await call({ action: 'evolve_patch', sessionId, specPatch: {} });
+
+        const again = await evaluate(sessionId, { overallScore: 0.5 });
+
+        expect(again.nextAction).toBe('evolve');
+        const [item, ...rest] = listHumanEyeChecks();
+        expect(rest).toEqual([]);
+        expect(item).toMatchObject({ id, expired: true });
+        expect(item).not.toHaveProperty('answer');
+        expect(item).not.toHaveProperty('confirmedCommit');
+        expect(listHumanEyeChecks({ unansweredOnly: true })).toEqual([]);
+        expect(() => answerHumanEyeCheck(id, 'approved', { answeredAt: 't' })).toThrow();
+      },
+    );
+
+    it('만료된 질문은 다음 평가가 조건을 채우면 새 질문으로 바뀐다', async () => {
+      const sessionId = await executing();
+      await evaluate(sessionId);
+      for (const overallScore of [0.5, 1]) {
+        await call({ action: 'evolve', sessionId });
+        await call({ action: 'evolve_patch', sessionId, specPatch: {} });
+        await evaluate(sessionId, { overallScore });
+      }
+      const [item] = listHumanEyeChecks({ unansweredOnly: true });
+      expect(item).not.toHaveProperty('expired');
+      await answer(sessionId, { 'AC-2': true });
+      expect(succeeded(sessionId)).toBe(true);
+    });
+
     it('evolve로 표시한 AC를 빼고 성공하면 남은 항목을 지운다', async () => {
       const sessionId = await executing();
       await evaluate(sessionId);

@@ -43,6 +43,8 @@ export interface HumanEyeCheck {
   answeredAt?: string;
   /** 답한 때의 작업 폴더 HEAD. 못 읽었으면 없다 */
   confirmedCommit?: string;
+  /** 새 평가가 시작돼 더는 답할 수 없다. 새 평가가 다시 묻거나 성공할 때까지 머지만 막는다 */
+  expired?: true;
 }
 
 export type HumanEyeCheckInput = Pick<
@@ -65,7 +67,7 @@ export class HumanEyeCheckNotFoundError extends GestaltError {
     super(
       `답을 기다리는 사람 확인이 아니에요: ${printableCommand(id)}`,
       'HUMAN_EYE_CHECK_NOT_FOUND',
-      '이미 답했거나 id가 달라요. ges_status나 컨덕터 tick의 decisions에서 id를 확인해 주세요',
+      '이미 답했거나 다시 평가하는 중이거나 id가 달라요. ges_status나 컨덕터 tick의 decisions에서 id를 확인해 주세요',
     );
     this.name = 'HumanEyeCheckNotFoundError';
   }
@@ -95,12 +97,13 @@ function isTextArray(value: unknown): value is string[] {
 
 function isHumanEyeCheck(value: unknown): value is HumanEyeCheck {
   if (!isPlainObject(value)) return false;
-  const { answer } = value;
+  const { answer, expired } = value;
   return (
     REQUIRED_TEXT.every((key) => typeof value[key] === 'string') &&
     isTextArray(value['acIds']) &&
     isTextArray(value['criteria']) &&
-    (answer === undefined || answer === 'approved' || answer === 'rejected')
+    (answer === undefined || answer === 'approved' || answer === 'rejected') &&
+    (expired === undefined || expired === true)
   );
 }
 
@@ -176,15 +179,19 @@ export function upsertHumanEyeCheck(
   });
 }
 
+function isAnswerable(item: HumanEyeCheck): boolean {
+  return item.answer === undefined && !item.expired;
+}
+
 export interface ListHumanEyeOptions extends HumanEyeStoreOptions {
-  /** 아직 답이 없는 것만 */
+  /** 지금 답할 수 있는 것만 */
   unansweredOnly?: boolean;
 }
 
 /** 먼저 올라온 것이 앞에 온다. 파일이 깨졌으면 옮기지 않고 던진다 */
 export function listHumanEyeChecks(opts: ListHumanEyeOptions = {}): HumanEyeCheck[] {
   const { items } = readFile(humanEyeChecksPath(opts));
-  return opts.unansweredOnly ? items.filter((i) => i.answer === undefined) : items;
+  return opts.unansweredOnly ? items.filter(isAnswerable) : items;
 }
 
 /** 이 세션의 항목. 없으면 undefined, 파일이 깨졌으면 옮기지 않고 던진다 */
@@ -195,7 +202,7 @@ export function getHumanEyeCheckBySession(
   return listHumanEyeChecks(opts).find((i) => i.sessionId === sessionId);
 }
 
-/** 사람 답을 적는다. 없는 id거나 이미 답한 항목이면 HumanEyeCheckNotFoundError를 던진다 */
+/** 사람 답을 적는다. 없는 id거나 이미 답했거나 만료된 항목이면 HumanEyeCheckNotFoundError를 던진다 */
 export function answerHumanEyeCheck(
   id: string,
   answer: HumanEyeAnswer,
@@ -204,7 +211,7 @@ export function answerHumanEyeCheck(
 ): HumanEyeCheck {
   return update(opts, (file) => {
     const found = file.items.find((i) => i.id === id);
-    if (!found || found.answer !== undefined) throw new HumanEyeCheckNotFoundError(id);
+    if (!found || !isAnswerable(found)) throw new HumanEyeCheckNotFoundError(id);
     const item: HumanEyeCheck = {
       ...found,
       answer,
@@ -224,6 +231,18 @@ export function closeHumanEyeCheck(sessionId: string, opts: HumanEyeStoreOptions
   if (!existsSync(humanEyeChecksPath(opts))) return;
   update(opts, (file) => {
     file.items = file.items.filter((i) => i.sessionId !== sessionId);
+  });
+}
+
+/** 새 평가가 시작되면 앞 회차의 질문과 승인을 무효로 한다. 거절은 새 평가에서 승인받을 때까지 남긴다 */
+export function expireHumanEyeCheck(sessionId: string, opts: HumanEyeStoreOptions = {}): void {
+  if (!existsSync(humanEyeChecksPath(opts))) return;
+  update(opts, (file) => {
+    file.items = file.items.map((item) => {
+      if (item.sessionId !== sessionId || item.answer === 'rejected') return item;
+      const { answer: _answer, answeredAt: _at, confirmedCommit: _commit, ...asked } = item;
+      return { ...asked, expired: true };
+    });
   });
 }
 

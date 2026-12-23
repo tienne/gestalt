@@ -54,6 +54,7 @@ import {
   waitingHumanEye,
 } from '../human-eye-checks.js';
 import {
+  expireStoredCheck,
   headCommit,
   readStoredCheck,
   removeStoredCheck,
@@ -264,6 +265,7 @@ export class EvaluationOrchestrator {
       const acChecks = requestedAcChecks(acCheckRuns);
       const downgradedAcs = acCheckRuns.filter((r) => r.effectiveVerifyBy === 'manual');
       this.sessionManager.startStructuralEvaluation(sessionId, commands, acCheckRuns);
+      expireStoredCheck(sessionId, warnings);
 
       return ok({
         session: this.sessionManager.get(sessionId),

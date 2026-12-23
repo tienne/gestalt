@@ -8,6 +8,7 @@ import { describeHumanEyeAcs } from './human-eye-checks.js';
 import {
   answerHumanEyeCheck,
   closeHumanEyeCheck,
+  expireHumanEyeCheck,
   getHumanEyeCheckBySession,
   humanEyeChecksPath,
   upsertHumanEyeCheck,
@@ -80,6 +81,16 @@ export function storeRejectedCheck(
     const item = upsertHumanEyeCheck(toInput(session, check, root));
     answerHumanEyeCheck(item.id, 'rejected', at);
   });
+}
+
+export function expireStoredCheck(sessionId: string, warnings: string[]): void {
+  attempt(
+    warnings,
+    '앞 평가의 질문을 닫지 못했어요. 옛 질문에 승인하면 머지가 풀릴 수 있어요',
+    () => {
+      expireHumanEyeCheck(sessionId);
+    },
+  );
 }
 
 export function removeStoredCheck(sessionId: string, warnings: string[]): void {
