@@ -10,4 +10,3 @@ section: Added
   - 명령을 거절하면 거기 든 이름이 하나라도 있는 명령을 모두 막아요. 도구나 순서, 옵션, 패키지를 바꿔 불러도 막아요. `pnpm test e2e`를 거절하면 `pnpm e2e`도 막히는 것처럼 상관없는 명령까지 걸릴 수 있고 그 명령을 그대로 승인하면 풀려요. `make deploy`를 거절하면 타깃 없는 `make`와 타깃 앞에 옵션이 온 `make -C web lint`도 막히고 `bash scripts/x.sh "$ENV"`처럼 셸과 변수가 같이 든 명령을 거절하면 모든 명령에 사람 승인이 필요해요.
   - 승인과 거절은 `~/.gestalt/command-trust/records.json`에 레포 단위로 남아요. 이 파일이 깨졌거나 못 읽으면 아무 명령도 안 믿고 새 기록도 쓰지 않아요.
 - **`gestalt.json`에 `trustedCommands`를 더했어요.** 사람 승인 없이 돌려도 되는 명령을 적는 자리예요.
-- **`.env`에 적은 `GESTALT_HOME`과 `GESTALT_CONDUCTOR_STATE_DIR`은 무시해요.** 레포가 승인 기록이나 컨덕터 상태 저장소 위치를 바꾸지 못하게 했어요. 셸에서 준 값은 그대로 써요. 컨덕터 상태 저장소 위치를 `.env`에 적어 뒀다면 셸 환경 변수나 `~/.gestalt/conductor.json`의 `stateDir`로 옮겨 주세요.

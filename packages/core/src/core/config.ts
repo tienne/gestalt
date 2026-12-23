@@ -811,7 +811,8 @@ function loadGestaltJson(): Record<string, unknown> {
 
 /**
  * `.env`에서 받는 변수. 레포 안 파일이라 게슈탈트 설정과 LLM SDK가 직접 읽는 값만 받는다. 자식 프로세스가 읽는
- * `BASH_ENV`나 `GIT_DIR` 같은 변수까지 받으면 레포가 승인 없이 명령을 실행하거나 승인 기록 위치를 바꿀 수 있다
+ * `BASH_ENV`나 `GIT_DIR` 같은 변수까지 받으면 레포가 승인 없이 명령을 실행하거나 승인 기록 위치를 바꿀 수 있다.
+ * 뺀 셋은 승인 기록과 컨덕터 상태의 위치, 실행할 파이썬을 정한다
  */
 const FROM_DOTENV = /^(?:GESTALT_(?!(?:HOME|CONDUCTOR_STATE_DIR|LENS_PYTHON)$)|ANTHROPIC_|OPENAI_)/;
 

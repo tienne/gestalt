@@ -739,7 +739,7 @@ npx @tienne/gestalt setup
 
 **설정 우선순위** (높음 → 낮음): 코드 override → 쉘 환경변수 → `.env` → `gestalt.json` → 기본값
 
-`.env`에서는 `GESTALT_`, `ANTHROPIC_`, `OPENAI_`로 시작하는 변수만 읽어요. `GESTALT_HOME`과 `GESTALT_CONDUCTOR_STATE_DIR`, `GESTALT_LENS_PYTHON`은 여기서도 무시해요. 레포가 명령 승인 기록이나 컨덕터 상태 저장소 위치, git 동작, 게슈탈트가 실행할 프로그램을 바꾸지 못하게 하려는 거예요. 셸에서 준 값은 그대로 써요.
+`.env`에서는 `GESTALT_`, `ANTHROPIC_`, `OPENAI_`로 시작하는 변수만 읽어요. `GESTALT_HOME`과 `GESTALT_CONDUCTOR_STATE_DIR`, `GESTALT_LENS_PYTHON`은 `GESTALT_`로 시작해도 무시해요. 레포가 명령 승인 기록이나 컨덕터 상태 저장소 위치, git 동작, 게슈탈트가 실행할 프로그램을 바꾸지 못하게 하려는 거예요. 셸에서 준 값은 그대로 써요.
 
 잘못된 값은 경고를 출력하고 기본값을 사용해요.
 
