@@ -15,7 +15,7 @@ import {
   sendLocal,
   sendRewrittenHtmlFile,
   LOCAL_SECURITY_HEADERS,
-  type HtmlLengthCache,
+  type HtmlHeadCache,
 } from '#core/utils/local-server.js';
 import { askFitsIr, frameLiveAsk, liveAskSchema } from './live-ask.js';
 import {
@@ -109,7 +109,7 @@ export class ArchitectureLiveServer {
   private readonly accessKey = randomBytes(32).toString('base64url');
   private readonly accessDigest = sha256(this.accessKey);
   // 뷰어가 HEAD로 ETag를 계속 본다. 파일이 그대로면 다시 읽지 않고 토큰을 끼운 길이를 쓴다
-  private readonly htmlLengths: HtmlLengthCache = new Map();
+  private readonly htmlHeads: HtmlHeadCache = new Map();
 
   private readonly session: LiveSessionBridge;
   private readonly now: () => number;
@@ -384,8 +384,8 @@ export class ArchitectureLiveServer {
       res,
       real,
       (html) => this.prepare(html),
-      { 'Content-Type': HTML_TYPE, ...LOCAL_SECURITY_HEADERS },
-      this.htmlLengths,
+      () => ({ 'Content-Type': HTML_TYPE, ...LOCAL_SECURITY_HEADERS }),
+      this.htmlHeads,
     );
   }
 

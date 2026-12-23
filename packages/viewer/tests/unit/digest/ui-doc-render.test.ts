@@ -5,6 +5,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -32,7 +33,8 @@ async function serve(root: string) {
   const server = new DigestServer(join(root, '.gestalt', 'digest'));
   await server.start(0);
   cleanups.push(() => server.stop());
-  return (path: string) => fetch(`http://127.0.0.1:${server.port!}${path}`);
+  return (path: string, init?: RequestInit) =>
+    fetch(`http://127.0.0.1:${server.port!}${path}`, init);
 }
 const directives = (csp: string) =>
   new Map(csp.split(';').map((d) => [d.trim().split(' ')[0]!, d.trim().split(' ').slice(1)]));
@@ -178,6 +180,26 @@ describe('응답 정책', () => {
       ['script-src', 'hash'],
     ]);
     expect([...ui.keys()].sort()).toEqual([...base.keys()].sort());
+  });
+
+  it('HEAD는 파일이 그대로면 HTML을 다시 안 읽고 GET과 같은 정책을 알린다', async () => {
+    const r = fresh();
+    await r.apply('s1-1', GOOD_DOC);
+    r.render();
+    const file = join(r.dir, 'digest.html');
+    const at = new Date('2026-01-01T00:00:00Z');
+    utimesSync(file, at, at);
+    const get = await serve(r.root);
+    const csp = async (method: string) =>
+      (await get(`/${LENS_SLUG}/`, { method })).headers.get('content-security-policy');
+    expect(await csp('GET')).toBe(DIGEST_UI_CSP);
+    // 크기와 수정 시각을 그대로 두고 표시만 지운다. 다시 읽었다면 정책이 달라진다
+    writeFileSync(file, r.html().replace(UI_MARK, ' '.repeat(UI_MARK.length)));
+    utimesSync(file, at, at);
+    expect(await csp('HEAD')).toBe(DIGEST_UI_CSP);
+    const later = new Date('2026-01-02T00:00:00Z');
+    utimesSync(file, later, later);
+    expect(await csp('HEAD')).toBe(DIGEST_CSP);
   });
 
   it('runner는 네트워크와 출처가 없는 자체 정책으로 나가고 토큰을 싣지 않는다', async () => {

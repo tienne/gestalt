@@ -16,7 +16,7 @@ import {
   sendLocal,
   sendRewrittenHtmlFile,
   TEXT_TYPE,
-  type HtmlLengthCache,
+  type HtmlHeadCache,
   type JsonBodyRejection,
 } from '#core/utils/local-server.js';
 
@@ -233,7 +233,7 @@ describe('sendRewrittenHtmlFile', () => {
     dirs.push(dir);
     const file = join(dir, 'a.html');
     writeFileSync(file, '<head></head>');
-    const cache: HtmlLengthCache = new Map();
+    const cache: HtmlHeadCache = new Map();
     let reads = 0;
     const server = createLocalServer('test', (req, res) =>
       sendRewrittenHtmlFile(
@@ -244,7 +244,7 @@ describe('sendRewrittenHtmlFile', () => {
           reads++;
           return injectHeadMeta(html, 't', 'v');
         },
-        { 'Content-Type': 'text/html' },
+        () => ({ 'Content-Type': 'text/html' }),
         cache,
       ),
     );
@@ -258,5 +258,36 @@ describe('sendRewrittenHtmlFile', () => {
     expect(head.headers.etag).toBe(get.headers.etag);
     expect(head.body).toBe('');
     expect(reads).toBe(1);
+  });
+
+  it('내용으로 정하는 헤더도 파일이 그대로면 앞의 값을 쓰고 바뀌면 다시 정한다', async () => {
+    const dir = resolve('.gestalt-test', `local-server-${randomUUID()}`);
+    mkdirSync(dir, { recursive: true });
+    dirs.push(dir);
+    const file = join(dir, 'a.html');
+    writeFileSync(file, '<p>one</p>');
+    const cache: HtmlHeadCache = new Map();
+    const seen: string[] = [];
+    const server = createLocalServer('test', (req, res) =>
+      sendRewrittenHtmlFile(
+        req,
+        res,
+        file,
+        (html) => html.toUpperCase(),
+        (html) => {
+          seen.push(html);
+          return { 'X-Kind': html.includes('one') ? 'one' : 'other' };
+        },
+        cache,
+      ),
+    );
+    const port = await serve(server);
+    for (let i = 0; i < 3; i++) {
+      expect((await send(port, { method: 'HEAD' })).headers['x-kind']).toBe('one');
+    }
+    expect(seen).toEqual(['<p>one</p>']);
+    writeFileSync(file, '<p>three</p>');
+    expect((await send(port, { method: 'HEAD' })).headers['x-kind']).toBe('other');
+    expect((await send(port)).headers['x-kind']).toBe('other');
   });
 });
