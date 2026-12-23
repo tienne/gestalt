@@ -1999,6 +1999,7 @@ export function createCli(): Command {
     )
     .option('--approve', '승인')
     .option('--reject', '거절')
+    .option('--discard', '버린 평가 세션의 사람 확인을 지운다. 명령 승인에는 못 쓴다')
     .addOption(stateDir())
     .option('--json', '에이전트가 파싱할 JSON으로')
     .action(conductorDecisionResolveCommand);

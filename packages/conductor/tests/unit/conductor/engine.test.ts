@@ -4315,11 +4315,12 @@ describe('사람 확인이 열린 주문의 머지', () => {
     expect(r.warnings).toEqual([]);
   });
 
-  it('목록을 못 읽은 머지 보고는 정산하고 확인을 못 봤다고 경고한다', async () => {
+  it('목록을 못 읽은 머지 보고는 정산하고 확인이 남았는지 모른다고 경고한다', async () => {
     const { store, d, workerId } = await launched();
     eye.breakFile();
     const r = await reportMerged(store, d, workerId);
     expect(store.order('ord-0')!.status).toBe('done');
+    expect(r.warnings).toContainEqual(expect.stringContaining('확인하지 못했어요'));
     expect(r.warnings).toContainEqual(expect.stringContaining('읽지 못했어요'));
   });
 });
