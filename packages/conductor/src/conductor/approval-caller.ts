@@ -11,6 +11,16 @@ export interface ApprovalScope extends Pick<Ctx, 'env' | 'cwd'> {
   stateDir?: string;
 }
 
+/** 봇 채팅에서 불렀을 때의 거절. 명령 승인이 아닌 답을 받는 쪽은 이걸 잡아 안내를 바꾼다 */
+export class BotApprovalError extends Error {
+  constructor() {
+    super(
+      '봇 채팅에서는 명령 승인을 못 받아요. 운영자 터미널에서 gestalt commands pending으로 확인하고 답해 주세요',
+    );
+    this.name = 'BotApprovalError';
+  }
+}
+
 /**
  * 명령 승인과 거절은 사람만 한다. 워커 세션이나 봇 채팅에서 부르면 던진다.
  * `gestalt commands approve`, `reject`와 `gestalt conductor decision resolve`가 같이 쓴다.
@@ -40,8 +50,5 @@ export async function assertHumanApprover(scope: ApprovalScope, retry: string): 
       `여기는 워커 ${workerId}의 세션이라 명령을 승인하거나 거절할 수 없어요. 사람이 쓰는 터미널이나 컨덕터 세션에서 \`${retry}\`를 불러 주세요`,
     );
   }
-  if (await botCaller(scope.env, dirs))
-    throw new Error(
-      '봇 채팅에서는 명령 승인을 못 받아요. 운영자 터미널에서 gestalt commands pending으로 확인하고 답해 주세요',
-    );
+  if (await botCaller(scope.env, dirs)) throw new BotApprovalError();
 }

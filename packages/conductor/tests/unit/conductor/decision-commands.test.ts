@@ -22,7 +22,7 @@ import { openOrReuse } from '#conductor/conductor/gates.js';
 import type { Ctx } from '#conductor/conductor/run-context.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import { owner, runCtx } from './bot-fixtures.js';
-import { calls, fakeOrca } from './fake-orca.js';
+import { botChatEnv, calls, fakeOrca } from './fake-orca.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
 
 describe('명령 승인을 받을 수 없는 자리', () => {
@@ -115,18 +115,7 @@ describe('명령 승인을 받을 수 없는 자리', () => {
   });
 
   function botCtx(): Ctx {
-    const chatId = randomUUID();
-    const orca = fakeOrca(ctx.store.dir, 'orca', {
-      'bot chats': {
-        ok: true,
-        result: { bot: 'Conductor', chats: [{ id: chatId, closed: false, self: true }] },
-      },
-      'bot list': {
-        ok: true,
-        result: { bots: [{ id: 'ops-bot', name: 'Conductor', paused: false }] },
-      },
-    });
-    return { ...ctx, env: { ORCA_AGENT_SESSION_ID: chatId, ORCA_CLI_COMMAND: orca.path } };
+    return { ...ctx, env: botChatEnv(ctx.store.dir) };
   }
 
   it('봇 채팅이면 거절하고 운영자 터미널로 안내한다', async () => {

@@ -1,6 +1,6 @@
 import { loadConfig } from '#core/core/config.js';
 import type { ExecuteSession } from '#core/core/types.js';
-import { assertHumanApprover } from '#conductor/conductor/approval-caller.js';
+import { assertHumanApprover, BotApprovalError } from '#conductor/conductor/approval-caller.js';
 import { workerSession } from '#conductor/conductor/conductor-session.js';
 import { resolveStateDir } from '#conductor/conductor/state-dir.js';
 import { readWorkers } from '#conductor/conductor/store.js';
@@ -16,7 +16,15 @@ export async function assertPersonPresent(
 ): Promise<void> {
   const { env } = process;
   const config = loadConfig().conductor;
-  await assertHumanApprover({ env, cwd: process.cwd(), config }, retry);
+  try {
+    await assertHumanApprover({ env, cwd: process.cwd(), config }, retry);
+  } catch (e) {
+    if (!(e instanceof BotApprovalError)) throw e;
+    throw new Error(
+      `봇 채팅에서는 사람 확인에 답할 수 없어요. 운영자 터미널에서 \`${retry}\`를 불러 주세요`,
+      { cause: e },
+    );
+  }
   const folders = [cwd, session.codeGraphRepoRoot, session.origin?.worktreePath].filter(
     (folder) => folder !== undefined,
   );

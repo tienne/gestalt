@@ -28,6 +28,7 @@ import {
   git,
   PNPM_PACKAGE_JSON,
 } from '../../../packages/engine/tests/unit/execute/command-trust/fixture-repo.js';
+import { botChatEnv } from '../../../packages/conductor/tests/unit/conductor/fake-orca.js';
 import { order, worker } from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 import { InterviewEngine } from '#engine/interview/engine.js';
 import { handleExecutePassthrough } from '../../../src/mcp/tools/execute-passthrough.js';
@@ -463,7 +464,20 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
       expect(listHumanEyeChecks({ unansweredOnly: true })).toHaveLength(1);
     });
 
-    it('환경 변수가 없어도 워커가 쓰는 워크트리의 세션이면 판정을 안 받는다', async () => {
+    it('봇 채팅에서 보낸 판정은 안 받고 운영자 터미널로 안내한다', async () => {
+      const sessionId = await executing();
+      await evaluate(sessionId);
+      for (const [name, value] of Object.entries(botChatEnv(home))) vi.stubEnv(name, value);
+      const res = await answer(sessionId, { 'AC-2': true });
+
+      expect(res.status).toBe('awaiting_human_check');
+      expect(res.warnings![0]).toContain('봇 채팅');
+      expect(res.warnings![0]).toContain('운영자 터미널');
+      expect(res.warnings![0]).not.toContain('commands pending');
+      expect(succeeded(sessionId)).toBe(false);
+    });
+
+    it('다른 폴더에서 불러도 워커가 쓰는 워크트리의 세션이면 판정을 안 받는다', async () => {
       const sessionId = await executing();
       await evaluate(sessionId);
       const stateDir = resolve(home, 'conductor');
@@ -471,7 +485,13 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
       const store = ConductorStore.open(stateDir);
       store.addOrder(order({ id: 'ord-1' }));
       store.startWorker(worker('ord-1', { kind: 'git-worktree', handle: repo.root }));
-      const res = await answer(sessionId, { 'AC-2': true });
+      const res = await call({
+        action: 'evaluate',
+        sessionId,
+        cwd: home,
+        humanPresent: true,
+        humanVerdicts: [{ acId: 'AC-2', passed: true }],
+      });
 
       expect(res.status).toBe('awaiting_human_check');
       expect(res.warnings![0]).toContain('워커가 쓰는 워크트리');
@@ -728,6 +748,11 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
 
       const dropped = await patch([{ ...PLAIN, id: 'AC-1' }]);
       expect(dropped.error ?? dropped.message).toContain('AC-2 still needs a person');
+      const unmarked = await patch([
+        { ...PLAIN, id: 'AC-1' },
+        { id: 'AC-2', criterion: LOOK.criterion, verifyBy: 'test', check: 'a.test.ts > 색' },
+      ]);
+      expect(unmarked.error ?? unmarked.message).toContain('AC-2 still needs a person');
       expect(listHumanEyeChecks().map((i) => i.answer)).toEqual(['rejected']);
 
       const reworded = await patch([
@@ -735,6 +760,72 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
         { ...LOOK, id: 'AC-2', criterion: '버튼 색이 새 시안과 같다' },
       ]);
       expect(reworded.impactedTaskIds).toEqual(['task-1']);
+    });
+
+    it.each<[string, Judged]>([
+      ['미충족으로 채점돼', { overallScore: 0.9, unmet: ['AC-2'] }],
+      ['점수가 모자라', { overallScore: 0.5 }],
+    ])('%s 아직 묻지 않은 AC도 evolve로 못 뺀다', async (_name, judged) => {
+      const sessionId = await executing();
+      expect((await evaluate(sessionId, judged)).nextAction).toBe('evolve');
+      await call({ action: 'evolve', sessionId });
+      const patch = (...rest: AcceptanceCriterionInput[]) =>
+        call({
+          action: 'evolve_patch',
+          sessionId,
+          specPatch: { acceptanceCriteria: [{ ...PLAIN, id: 'AC-1' }, ...rest] },
+        });
+
+      for (const rest of [
+        [],
+        ['버튼 색이 새 시안과 같다'],
+        [{ criterion: '버튼 색이 새 시안과 같다', verifyBy: 'manual' as const }],
+        [
+          {
+            id: 'AC-2',
+            criterion: LOOK.criterion,
+            verifyBy: 'test' as const,
+            check: 'a.test.ts > 색',
+          },
+        ],
+      ]) {
+        const refused = await patch(...rest);
+        expect(refused.error ?? refused.message).toContain('AC-2 still needs a person');
+      }
+      const reworded = await patch({ ...LOOK, id: 'AC-2', criterion: '버튼 색이 새 시안과 같다' });
+      expect(reworded.impactedTaskIds).toContain('task-1');
+    });
+
+    it('대기 목록이 지워져도 세션이 기억한 거절이 이어진다', async () => {
+      const sessionId = await executing();
+      await evaluate(sessionId);
+      await reject(sessionId, { 'AC-2': false });
+      rmSync(humanEyeChecksPath());
+
+      const again = await evaluate(sessionId, { unmet: ['AC-2'], overallScore: 0.95 });
+
+      expect(again.nextAction).toBe('evolve');
+      expect(succeeded(sessionId)).toBe(false);
+      expect(listHumanEyeChecks()).toMatchObject([{ answer: 'rejected', acIds: ['AC-2'] }]);
+      expect(fx.engine.getSession(sessionId).rejectedHumanEyeAcIds).toEqual(['AC-2']);
+      const store = new EventStore(fx.dbPath);
+      const replayed = new PassthroughExecuteEngine(store).getSession(sessionId);
+      expect(replayed.rejectedHumanEyeAcIds).toEqual(['AC-2']);
+      store.close();
+    });
+
+    it('같은 폴더의 새 세션을 평가 응답으로 바로 승인하면 앞 세션의 거절도 지워진다', async () => {
+      const old = await executing();
+      await evaluate(old);
+      await answer(old, { 'AC-2': false });
+      const next = await executing();
+      await evaluate(next);
+      expect(listHumanEyeChecks()).toHaveLength(2);
+
+      await answer(next, { 'AC-2': true });
+
+      expect(succeeded(next)).toBe(true);
+      expect(listHumanEyeChecks()).toEqual([]);
     });
   });
 
