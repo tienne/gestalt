@@ -10,7 +10,7 @@
 4. `gestalt.json` 파일
 5. 기본값
 
-`.env`에 적은 `GESTALT_HOME`과 `GIT_`로 시작하는 변수는 무시한다. 레포가 명령 승인 기록의 위치나 git 동작을 바꾸지 못하게 하려는 것이다. 셸에서 준 값은 그대로 쓴다.
+`.env`에 적은 `GESTALT_HOME`과 `GESTALT_CONDUCTOR_STATE_DIR`, `GIT_`로 시작하는 변수는 무시한다. 레포가 명령 승인 기록이나 컨덕터 상태 저장소의 위치, git 동작을 바꾸지 못하게 하려는 것이다. 셸에서 준 값은 그대로 쓴다.
 
 리뷰와 출하 기본값을 정하는 사용자 프로필은 이 병합에 안 들어간다. 따로 읽는다 → [사용자 프로필](#사용자-프로필-gestaltprofilejson)
 
@@ -731,7 +731,7 @@ Makefile 타깃과 justfile 레시피, `scripts/` 아래 셸 파일은 레포에
 컨덕터 워커가 자기 명령을 스스로 승인하는 사고를 막으려고 워커 세션에서 부른 `approve`와 `reject`는 종료 코드 1로 거절한다. 대기 목록과 승인 기록은 그대로다. `pending`은 워커에서도 된다. 다음 중 하나면 워커로 본다. `gestalt conductor tick` 같은 컨덕터 전용 명령과 기준이 같다.
 
 - 환경에 `GESTALT_CONDUCTOR_WORKER_ID`가 있다
-- 현재 디렉토리가 살아 있는 워커의 워크트리 안이다. 워커 목록은 컨덕터 상태 저장소(`GESTALT_CONDUCTOR_STATE_DIR`, `conductor.stateDir`, `~/.gestalt/conductor` 순)에서 읽는다
+- 현재 디렉토리가 살아 있는 워커의 워크트리 안이다. 워커 목록은 컨덕터 상태 저장소(`GESTALT_CONDUCTOR_STATE_DIR`, `conductor.stateDir`, `~/.gestalt/conductor` 순)에서 읽는다. `GESTALT_CONDUCTOR_STATE_DIR`은 셸에서 준 값만 본다
 
 상태 저장소가 없으면 워커가 없는 것으로 보고 저장소를 만들지 않는다. 저장소가 있는데 못 읽으면 이유를 알리고 거절한다.
 

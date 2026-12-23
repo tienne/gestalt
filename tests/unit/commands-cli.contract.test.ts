@@ -167,10 +167,10 @@ describe('gestalt commands', { timeout: 30_000 }, () => {
     }
 
     /** 워커가 도는 워크트리 경로를 돌려준다 */
-    function startWorker(): string {
+    function startWorker(dir = stateDir()): string {
       const worktree = join(home, 'wt', 'ord-1');
       mkdirSync(join(worktree, 'src'), { recursive: true });
-      const store = ConductorStore.open(stateDir());
+      const store = ConductorStore.open(dir);
       store.addOrder(order({ id: 'ord-1' }));
       store.startWorker(worker('ord-1', { id: 'wrk-g', kind: 'git-worktree', handle: worktree }));
       return worktree;
@@ -188,6 +188,14 @@ describe('gestalt commands', { timeout: 30_000 }, () => {
     it('살아 있는 워커의 워크트리 안이면 거절한다', async () => {
       const worktree = startWorker();
       vi.spyOn(process, 'cwd').mockReturnValue(join(worktree, 'src'));
+      await expectRefused('wrk-g');
+    });
+
+    it('레포의 .env가 상태 저장소를 다른 자리로 돌려도 거절한다', async () => {
+      vi.stubEnv('GESTALT_CONDUCTOR_STATE_DIR', undefined);
+      const worktree = startWorker(join(home, '.gestalt', 'conductor'));
+      writeFileSync(join(worktree, '.env'), `GESTALT_CONDUCTOR_STATE_DIR=${home}/none\n`);
+      vi.spyOn(process, 'cwd').mockReturnValue(worktree);
       await expectRefused('wrk-g');
     });
 
