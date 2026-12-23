@@ -210,6 +210,7 @@ export async function runConductorTick(
   return {
     report,
     ...(decisions.length > 0 ? { decisions } : {}),
+    ...(warning ? { decisionsUnread: true as const } : {}),
     ...(handoff ? { handoff } : {}),
     handoffClose,
   };

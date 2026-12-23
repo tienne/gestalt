@@ -226,6 +226,20 @@ describe('컨덕터의 명령 승인 결정', { timeout: 30_000 }, () => {
     },
   );
 
+  it('이미 보여 준 결정은 대기 목록을 못 읽은 wait가 끼어도 복구된 뒤 다시 깨우지 않는다', async () => {
+    addPending(SMOKE);
+    const pending = readFileSync(pendingCommandsPath(), 'utf-8');
+    const wait = async () => {
+      const args = ['wait', '--no-pr-watch', '--no-queue', '--max-wait-sec', '1', '--json'];
+      return JSON.parse((await conductor(env, args)).stdout) as unknown;
+    };
+    expect(await wait()).toMatchObject({ reasons: ['decisions'] });
+    writeFileSync(pendingCommandsPath(), '{broken');
+    expect(await wait()).toMatchObject({ reasons: ['warnings'] });
+    writeFileSync(pendingCommandsPath(), pending);
+    expect(await wait()).toMatchObject({ reason: 'timeout' });
+  });
+
   it('대기 목록이 깨졌으면 답하는 명령도 복구 안내를 함께 낸다', async () => {
     const id = addPending(SMOKE);
     writeFileSync(pendingCommandsPath(), '{broken');

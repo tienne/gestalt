@@ -249,6 +249,24 @@ describe('wait 소유 표식과 본 목록', () => {
     expect(attentionReasons(again, seen)).toEqual(['errors']);
   });
 
+  it('대기 목록을 못 읽은 wait는 앞서 본 결정을 지우지 않아 복구된 뒤 다시 깨우지 않는다', async () => {
+    const dir = tempStateDir();
+    const key = 'decision:a@t';
+    const seen = new Set([key, '풀린 오류']);
+    const run = (outcome: WaitTickOutcome) =>
+      waitForAttention(
+        { runTick: async () => outcome, ...fakeClock(), stillOwner: () => true, seen },
+        { maxWaitMs: 60_000, intervalMs: 60_000 },
+      );
+    const unread = await run({ report: report(), handoffClose: [], decisionsUnread: true });
+    writeSeen(dir, seen, unread.observed, []);
+    expect([...readSeen(dir)]).toEqual([key]);
+
+    const answered = await run({ report: report(), handoffClose: [] });
+    writeSeen(dir, seen, answered.observed, []);
+    expect([...readSeen(dir)]).toEqual([]);
+  });
+
   it('답한 결정의 열쇠는 빠지고 문장은 최근 200개만 남는다', () => {
     const dir = tempStateDir();
     const errors = Array.from({ length: 201 }, (_, i) => `오류 ${i}`);

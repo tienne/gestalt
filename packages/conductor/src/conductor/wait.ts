@@ -21,6 +21,8 @@ export interface WaitTickOutcome {
   report: TickReport;
   /** 주문에 묶이지 않고 사람 답을 기다리는 결정. 없으면 칸을 안 만든다 */
   decisions?: OpenDecision[];
+  /** 대기 목록을 못 읽어 decisions가 비었다 */
+  decisionsUnread?: true;
   handoff?: HandoffStatus;
   handoffClose: HandoffCloseResult[];
   carriedHandoffs?: HandoffStatus[];
@@ -137,6 +139,9 @@ export async function waitForAttention(
     if (!last.report.skipped) {
       observed ??= new Set();
       for (const line of shownLines(last)) observed.add(line);
+      // 못 읽은 목록으로는 답한 결정인지 모른다. 열쇠를 지우면 복구된 뒤 같은 질문으로 다시 깨운다
+      if (last.decisionsUnread)
+        for (const key of deps.seen ?? []) if (isDecisionSeenKey(key)) observed.add(key);
     }
     if (reasons.length > 0 || deps.hasCarry?.()) return result('attention', reasons);
     if (!last.report.skipped) openGates = last.report.counts.openGates;
