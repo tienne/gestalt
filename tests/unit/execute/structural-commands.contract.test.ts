@@ -5,6 +5,7 @@ import {
   collectChangedFiles,
   detectPackageManager,
   findCommandMismatches,
+  pickPackageManager,
 } from '#engine/execute/structural-commands.js';
 import { createFakeRepo, cleanupFakeRepos } from '../../helpers/fake-repo.js';
 
@@ -48,6 +49,27 @@ describe('detectPackageManager', () => {
 
   it('falls back to npm without any hint', () => {
     expect(detectPackageManager(createFakeRepo().root)).toBe('npm');
+  });
+});
+
+describe('pickPackageManager', () => {
+  const only = (file: string) => (name: string) => name === file;
+
+  it('필드가 잠금 파일보다 먼저다', () => {
+    expect(pickPackageManager('yarn@4.1.0', only('pnpm-lock.yaml'))).toBe('yarn');
+  });
+
+  it('pnpm-workspace.yaml이 같이 있어도 yarn.lock이 있으면 yarn이다', () => {
+    const exists = (name: string) => ['yarn.lock', 'pnpm-workspace.yaml'].includes(name);
+    expect(pickPackageManager(undefined, exists)).toBe('yarn');
+  });
+
+  it('필드가 문자열이 아니면 파일로 정한다', () => {
+    expect(pickPackageManager({ name: 'yarn' }, only('bun.lockb'))).toBe('bun');
+  });
+
+  it('단서가 없으면 npm이다', () => {
+    expect(pickPackageManager(undefined, () => false)).toBe('npm');
   });
 });
 

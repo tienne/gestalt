@@ -246,6 +246,9 @@ importers:
       gray-matter:
         specifier: ^4.0.3
         version: 4.0.3
+      yaml:
+        specifier: ^2.9.0
+        version: 2.9.0
       zod:
         specifier: ^3.24.2
         version: 3.25.76

@@ -130,6 +130,18 @@
       "description": "Directory containing agent definitions (env: GESTALT_AGENTS_DIR)",
       "default": "agents"
     },
+    "trustedCommands": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500,
+        "pattern": "^[^\\r\\n]+$"
+      },
+      "maxItems": 128,
+      "description": "Commands that acceptance-criteria checks may run without human approval. Not connected to evaluation yet: only the command trust module reads this list, from gestalt.json at the commit where the run started, not from the working tree. Only simple commands are trusted: words, plain quotes, and the separators &&, ||, ; and |. Redirects, $, backticks, backslashes, globs and other shell syntax always need approval. A command that starts with an entry's tokens is trusted too (\"pnpm test\" covers \"pnpm test --run foo\"). Commands with risky patterns (curl, wget, ssh, piping into a shell, sudo, rm -rf outside the repo, git push, writes under the home directory) still need approval even when listed. If any entry is malformed, the whole list is ignored",
+      "default": []
+    },
     "relatedRepos": {
       "type": "array",
       "items": {
