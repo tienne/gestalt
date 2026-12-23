@@ -47,6 +47,7 @@ import {
   reviewLoopVerdictCommand,
 } from './commands/review-loop.js';
 import { approveGateCommand, reviewRoundsCommand } from './commands/approve-gate.js';
+import { reviewMdCommand } from './commands/review-md.js';
 import {
   commandsApproveCommand,
   commandsPendingCommand,
@@ -144,6 +145,9 @@ import {
 import {
   lensAttachCommand,
   lensContextInputCommand,
+  lensUiCommand,
+  lensUiFormulasCommand,
+  lensUiGuideCommand,
   lensIngestCommand,
   lensKnowledgeCommand,
   lensNotesCommand,
@@ -881,6 +885,32 @@ export function createCli(): Command {
     .option('--with-transcript', 'transcript 문단을 { i, text }로 함께 싣는다')
     .action((slug, o, cmd) => lensContextInputCommand(slug, { ...lensInherited(cmd), ...o }));
 
+  lens
+    .command('ui <slug>')
+    .description(
+      '마크다운과 JSX로 쓴 화면 하나를 검사해 소섹션에 붙인다. 오류가 있으면 줄 번호와 함께 돌려주고 저장하지 않는다',
+    )
+    .requiredOption('--section <id>', '붙일 소섹션 id')
+    .option('--file <path>', '화면 문서(.mdx)')
+    .option('--report <key>', '붙일 리포트 키 (기본: 뷰어가 처음 보여 주는 리포트)')
+    .option('--check <path>', '다른 에이전트가 낸 식 판정(JSON). 틀린 식이 있으면 붙이지 않는다')
+    .option('--remove', '이 소섹션의 화면 문서를 지운다')
+    .action((slug, o, cmd) => lensUiCommand(slug, { ...lensInherited(cmd), ...o }));
+
+  lens
+    .command('ui-formulas <slug>')
+    .description('화면 문서의 계산과 조건을 원문과 묶어 낸다. 식을 판정할 에이전트에게 줄 입력이다')
+    .requiredOption('--section <id>', '붙일 소섹션 id')
+    .requiredOption('--file <path>', '화면 문서(.mdx)')
+    .option('--report <key>', '붙일 리포트 키 (기본: 뷰어가 처음 보여 주는 리포트)')
+    .option('--out <path>', '파일로 쓴다 (기본: stdout)')
+    .action((slug, o, cmd) => lensUiFormulasCommand(slug, { ...lensInherited(cmd), ...o }));
+
+  lens
+    .command('ui-guide')
+    .description('lens ui 문서의 작성 지침과 컴포넌트 목록을 찍는다')
+    .action(() => lensUiGuideCommand());
+
   const digest = program
     .command('digest')
     .description('영상 요약 — 스크립트 수집, 프레임, 뷰어')
@@ -1084,9 +1114,17 @@ export function createCli(): Command {
     .action((o) => reviewRoundsCommand(o));
 
   reviewLoop
+    .command('review-md')
+    .description('레포 루트의 REVIEW.md를 갈라진 커밋(merge-base) 내용으로 읽어 JSON으로 낸다')
+    .option('--pr <target>', 'PR 번호나 URL. --base, --head와 같이 못 쓴다')
+    .option('--base <ref>', '비교할 base 커밋. 안 주면 기본 브랜치')
+    .option('--head <ref>', '리뷰할 커밋이나 브랜치. 안 주면 HEAD')
+    .action((o) => reviewMdCommand(o));
+
+  reviewLoop
     .command('approve-gate')
     .description('이번 라운드에 APPROVE 를 내도 되는지. 막히면 COMMENT 로 내린다')
-    .option('--pr <target>', 'PR 번호나 URL')
+    .option('--pr <target>', 'PR 번호나 URL. APPROVE 면 이 PR의 위험 등급도 본다')
     .option('--dir <path>', '기록을 둘 디렉토리')
     .option('--branch <name>', 'PR 없는 리뷰의 브랜치')
     .option('--scope <scope>', '사용자 명시 범위 precondition|thisRound|none', 'none')

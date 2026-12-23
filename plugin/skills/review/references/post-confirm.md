@@ -8,7 +8,7 @@ PR #<number 또는 로컬 PR id>에 이렇게 올릴게요.
   2. ...
 ```
 
-N은 `mergedIssues` 수입니다. 3.7단계에서 뺀 이슈는 세지 않습니다. 코멘트는 어투 검사를 거친 뒤의 본문을 싣습니다 — 검사에 걸려 고쳐 쓴 코멘트는 고친 상태로 보입니다. 이벤트는 `리뷰 이벤트 결정` 절을 먼저 돌려 정합니다. 그 절이 `approve-gate`를 부르는 라운드면 미리보기에서는 `--record` 없이 불러 값만 얻고 게시할 때 `--record`를 붙여 다시 부릅니다. 기록을 먼저 남기면 사용자가 게시를 거절했을 때 나가지 않은 이벤트가 라운드 기록에 남습니다. `prTarget`이 `local`이면 이벤트 줄에 `review_publish`가 낼 판정을 적습니다.
+N은 `mergedIssues` 수입니다. 3.7단계에서 뺀 이슈는 세지 않습니다. 코멘트는 어투 검사를 거친 뒤의 본문을 싣습니다 — 검사에 걸려 고쳐 쓴 코멘트는 고친 상태로 보입니다. 이벤트는 `리뷰 이벤트 결정` 절을 먼저 돌려 정합니다. GitHub PR에서 `APPROVE`가 나온 라운드는 늘 `approve-gate`를 거칩니다. 그 절이 `approve-gate`를 부르는 라운드면 미리보기에서는 `--record` 없이 불러 값만 얻고 게시할 때 `--record`를 붙여 다시 부릅니다. 기록을 먼저 남기면 사용자가 게시를 거절했을 때 나가지 않은 이벤트가 라운드 기록에 남습니다. `prTarget`이 `local`이면 이벤트 줄에 `review_publish`가 낼 판정을 적습니다.
 
 게시 의사는 `게시 확인` 절의 규칙대로 사용자가 직접 쓴 호출 문장에서만 읽습니다. 그 문장에 게시하라는 말이 있으면 아래 기준으로 의사를 확정합니다.
 
@@ -25,7 +25,7 @@ N은 `mergedIssues` 수입니다. 3.7단계에서 뺀 이슈는 세지 않습니
 
 사용자가 `approveWhenNoBlocking`을 끈 채 suggestion만 남거나 이슈가 없어 나온 `APPROVE`는 미리보기 끝에서 묻습니다: **"이벤트를 APPROVE로 낼까요? 아니면 COMMENT로 올릴게요."** 거절하면 `COMMENT`로 게시합니다. `approve-gate`를 `--record`로 부르는 라운드면 `--event`도 `COMMENT`로 넘깁니다. "코멘트 달아줘"는 코멘트를 남기라는 말이지 승인하라는 말이 아니어서요.
 
-**로컬 PR에는 이 `COMMENT` 폴백이 없습니다.** `review_publish`가 받는 인자는 `reviewSessionId`, `prId`, `prReviewer`, `repoRoot`뿐이고 판정은 합의 결과로 `approve`나 `request_changes`가 정해집니다. 이벤트를 고르는 인자가 없어서 `COMMENT`로 바꿔 부를 수 없습니다. 그래서 `prTarget`이 `local`이고 판정이 `approve`인데 approve 명시도 켜진 `approveWhenNoBlocking`도 없으면 묻습니다. `approveWhenNoBlocking`이 켜져 있어도 `--scope`가 `none`이고 이번 라운드에 막힘이 있으면 같이 묻습니다. 막힘은 조회 막힘, 원격 없는 레포, 연관 PR 미확정, 비워 둔 참조 검사입니다. GitHub PR이었다면 `approve-gate`가 이 막힘 때문에 `APPROVE`를 `COMMENT`로 내렸을 라운드입니다. 묻는 말은 이렇습니다: **"로컬 PR에는 approve 판정으로 올라가요. 이대로 올릴까요?"** 거절하면 `review_publish`를 부르지 않고 써 둔 코멘트는 버린 채 리포트만 보여줍니다. 코멘트만 남기려고 `gestalt pr comment`를 이슈마다 돌지 않습니다. 그 경로를 안 쓰는 이유는 `게시 — 로컬 PR` 절에 있습니다.
+**로컬 PR에는 이 `COMMENT` 폴백이 없습니다.** `review_publish`가 받는 인자는 `reviewSessionId`, `prId`, `prReviewer`, `repoRoot`뿐이고 판정은 합의 결과로 `approve`나 `request_changes`가 정해집니다. 이벤트를 고르는 인자가 없어서 `COMMENT`로 바꿔 부를 수 없습니다. 그래서 `prTarget`이 `local`이고 판정이 `approve`인데 approve 명시도 켜진 `approveWhenNoBlocking`도 없으면 묻습니다. `approveWhenNoBlocking`이 켜져 있어도 `--scope`가 `none`이고 이번 라운드에 막힘이 있으면 같이 묻습니다. 막힘은 조회 막힘, 원격 없는 레포, 연관 PR 미확정, 비워 둔 참조 검사입니다. GitHub PR이었다면 `approve-gate`가 이 막힘 때문에 `APPROVE`를 `COMMENT`로 내렸을 라운드입니다. 위험 등급은 로컬 PR의 판정에 안 걸고 리포트에만 적습니다. 묻는 말은 이렇습니다: **"로컬 PR에는 approve 판정으로 올라가요. 이대로 올릴까요?"** 거절하면 `review_publish`를 부르지 않고 써 둔 코멘트는 버린 채 리포트만 보여줍니다. 코멘트만 남기려고 `gestalt pr comment`를 이슈마다 돌지 않습니다. 그 경로를 안 쓰는 이유는 `게시 — 로컬 PR` 절에 있습니다.
 
 **게시 의사가 있어도 묻는 자리는 남습니다.** 게시 의사는 이번 PR에 이번 리뷰를 올리는 것까지만 덮습니다.
 

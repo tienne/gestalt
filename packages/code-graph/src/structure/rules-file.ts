@@ -44,6 +44,16 @@ export interface ForbiddenRuleSpec {
   message?: string;
 }
 
+/** 바뀌면 사람이 봐야 하는 경로. 구조가 안 바뀌어도 파일이 바뀌면 걸린다 */
+export interface SensitivePathRuleSpec {
+  name: string;
+  /** 레포 루트 기준 글롭. 하나라도 맞으면 걸린다 */
+  paths: string[];
+  level: RiskLevel;
+  /** 왜 민감한지 한 줄. 리뷰 리포트와 승인 게이트 이유에 규칙 이름과 함께 보인다 */
+  reason?: string;
+}
+
 export interface StructureRulesFile {
   /** 읽은 파일 경로. 오류 메시지에 쓴다 */
   source: string;
@@ -55,6 +65,8 @@ export interface StructureRulesFile {
    */
   risksDeclared: boolean;
   forbidden: ForbiddenRuleSpec[];
+  /** 내장 기본값이 없다. 절이 없으면 아무 경로도 안 걸린다 */
+  sensitivePaths: SensitivePathRuleSpec[];
 }
 
 /** 규칙 파일이나 규칙 식이 틀렸다. rule에 어느 규칙인지 담는다 */
@@ -70,12 +82,19 @@ export class StructureRuleError extends Error {
 }
 
 export function emptyRulesFile(source = DEFAULT_RULES_PATH): StructureRulesFile {
-  return { source, renames: [], risks: [], risksDeclared: false, forbidden: [] };
+  return {
+    source,
+    renames: [],
+    risks: [],
+    risksDeclared: false,
+    forbidden: [],
+    sensitivePaths: [],
+  };
 }
 
 type Raw = Record<string, unknown>;
 
-const SECTIONS = ['renames', 'risks', 'forbidden'] as const;
+const SECTIONS = ['renames', 'risks', 'forbidden', 'sensitivePaths'] as const;
 
 function isRecord(v: unknown): v is Raw {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -102,6 +121,35 @@ function readString(
     throw new StructureRuleError(`${key}는 비지 않은 문자열이어야 합니다`, ctx.source, ctx.rule);
   }
   return v;
+}
+
+function readLevel(entry: Raw, ctx: { source: string; rule: string }): RiskLevel {
+  const level = readString(entry, 'level', ctx, true)!;
+  if (!(RISK_LEVELS as readonly string[]).includes(level)) {
+    throw new StructureRuleError(
+      `level은 ${RISK_LEVELS.join(', ')} 중 하나여야 합니다`,
+      ctx.source,
+      ctx.rule,
+    );
+  }
+  return level as RiskLevel;
+}
+
+/** 문자열 하나나 빈 목록은 받지 않는다. 아무것도 안 걸리는 규칙이 조용히 통과하면 안 된다 */
+function readPaths(entry: Raw, ctx: { source: string; rule: string }): string[] {
+  const paths = entry['paths'];
+  const valid =
+    Array.isArray(paths) &&
+    paths.length > 0 &&
+    paths.every((p) => typeof p === 'string' && p.trim() !== '');
+  if (!valid) {
+    throw new StructureRuleError(
+      'paths는 비지 않은 글롭 문자열의 목록이어야 합니다',
+      ctx.source,
+      ctx.rule,
+    );
+  }
+  return paths as string[];
 }
 
 function assertKnownKeys(entry: Raw, allowed: string[], ctx: { source: string; rule: string }) {
@@ -170,17 +218,10 @@ export function parseRulesFile(text: string, source = DEFAULT_RULES_PATH): Struc
   const risks = sectionEntries(doc, 'risks', source).map((entry, i): RiskRuleSpec => {
     const ctx = { source, rule: ruleLabel(entry, 'risks', i) };
     assertKnownKeys(entry, ['name', 'level', 'extractor', 'when', 'reason'], ctx);
-    const level = readString(entry, 'level', ctx, true)!;
-    if (!(RISK_LEVELS as readonly string[]).includes(level)) {
-      throw new StructureRuleError(
-        `level은 ${RISK_LEVELS.join(', ')} 중 하나여야 합니다`,
-        source,
-        ctx.rule,
-      );
-    }
+    const level = readLevel(entry, ctx);
     return {
       name: readString(entry, 'name', ctx, true)!,
-      level: level as RiskLevel,
+      level,
       extractor: readString(entry, 'extractor', ctx, false),
       when: readString(entry, 'when', ctx, true)!,
       reason: readString(entry, 'reason', ctx, false),
@@ -209,15 +250,30 @@ export function parseRulesFile(text: string, source = DEFAULT_RULES_PATH): Struc
     };
   });
 
+  const sensitivePaths = sectionEntries(doc, 'sensitivePaths', source).map(
+    (entry, i): SensitivePathRuleSpec => {
+      const ctx = { source, rule: ruleLabel(entry, 'sensitivePaths', i) };
+      assertKnownKeys(entry, ['name', 'paths', 'level', 'reason'], ctx);
+      return {
+        name: readString(entry, 'name', ctx, true)!,
+        paths: readPaths(entry, ctx),
+        level: readLevel(entry, ctx),
+        reason: readString(entry, 'reason', ctx, false),
+      };
+    },
+  );
+
   assertUniqueNames(renames, 'renames', source);
   assertUniqueNames(risks, 'risks', source);
   assertUniqueNames(forbidden, 'forbidden', source);
+  assertUniqueNames(sensitivePaths, 'sensitivePaths', source);
   return {
     source,
     renames,
     risks,
     risksDeclared: doc['risks'] !== undefined && doc['risks'] !== null,
     forbidden,
+    sensitivePaths,
   };
 }
 

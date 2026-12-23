@@ -70,12 +70,12 @@ describe('리뷰 코멘트 audience 옵션', () => {
       expect(repoRules).toMatch(/강제성 세 단계와 그 자리는 유지/);
     });
 
-    it('자가점검 10번과 11번이 junior 조건부로 있고 전체 분포 안내에 든다', () => {
+    it('자가점검 12번과 13번이 junior 조건부로 있고 전체 분포 안내에 든다', () => {
       const check = section(writer!.systemPrompt, '## 내보내기 전 자가점검');
       expect(check).toMatch(/`junior`[^\n]*두 항목을 더 센다/);
-      expect(check).toMatch(/^10\.[^\n]*용어[^\n]*(반복|첫 등장)/m);
-      expect(check).toMatch(/^11\.[^\n]*비유[^\n]*(둘 이상|하나)/m);
-      expect(check).toMatch(/1~5와[^\n]*10~11[^\n]*세트 전체의 분포/);
+      expect(check).toMatch(/^12\.[^\n]*용어[^\n]*(반복|첫 등장)/m);
+      expect(check).toMatch(/^13\.[^\n]*비유[^\n]*(둘 이상|하나)/m);
+      expect(check).toMatch(/1~5와[^\n]*12~13[^\n]*세트 전체의 분포/);
     });
 
     it('인라인 사본이 explainer 대상표의 junior 항목과 안 갈라진다', () => {
