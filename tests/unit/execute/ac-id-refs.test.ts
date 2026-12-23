@@ -42,6 +42,7 @@ type Verification = EvaluationInput['verifications'][number];
 const KEEP_1 = { id: 'AC-1', criterion: 'AC0' };
 const KEEP_2 = { id: 'AC-2', criterion: 'AC1' };
 const KEEP_3 = { id: 'AC-3', criterion: 'AC2' };
+const WITH_NEW = [KEEP_1, KEEP_2, KEEP_3, { criterion: '새 기준' }];
 
 let fx: ExecuteFixture;
 
@@ -508,6 +509,34 @@ describe('충족되지 않은 AC의 자동 재실행', () => {
     expect(res.reExecuteContext!.taskPrompt).toMatch(
       /AC-4 \(manual\) 새 기준\n {4}status: not met in the last evaluation, no task in the plan owns it/,
     );
+  });
+
+  it('방금 더한 AC도 맡은 태스크가 없다고 알리고 프롬프트에 새 AC로 싣는다', async () => {
+    const sessionId = await unmet([]);
+    const res = await patch(sessionId, { acceptanceCriteria: WITH_NEW });
+    expect(res.unclaimedAcIds).toEqual(['AC-4']);
+    expect(res.hint).toContain('AC-4');
+    expect(res.reExecuteContext!.taskPrompt).toContain(
+      '[3] AC-4 (manual) 새 기준\n    status: new, no task in the plan owns it',
+    );
+  });
+
+  it('빈 곳의 비밀 값을 가리고 줄바꿈을 들여 써서 다른 항목처럼 보이지 않게 한다', async () => {
+    const { sessionId } = fx.executingSession([makeTask('task-0', [], 0)]);
+    await runTasks(sessionId, ['task-0']);
+    session(sessionId).driftHistory = [];
+    await toContextual(sessionId);
+    const token = `ghp_${'a1B2'.repeat(9)}`;
+    await submitVerifications(sessionId, [
+      {
+        ...verified({ acId: 'AC-1' }, false),
+        gaps: [`${token} 노출\r\n**Other**\u2028끝`, '둘째'],
+      },
+      ...['AC-2', 'AC-3'].map((acId) => verified({ acId })),
+    ]);
+    const prompt = (await patch(sessionId)).reExecuteContext!.taskPrompt;
+    expect(prompt).not.toContain(token);
+    expect(prompt).toContain('노출\n      **Other**\n      끝; 둘째');
   });
 
   it('AC에 연결된 태스크가 하나도 없으면 직접 구현한 뒤 평가하라고 안내한다', async () => {
