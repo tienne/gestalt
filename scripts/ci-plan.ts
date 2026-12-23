@@ -9,6 +9,8 @@
  * - 소스가 바뀌면 dist/bin을 띄우는 테스트, plugin md가 바뀌면 스킬과 에이전트 테스트
  * - 레포 전체 파일을 훑는 테스트 (사내 이름 금지 검사 등). 늘 돈다
  *
+ * native 잡의 macOS 칸은 full과 따로 정한다. 네이티브 모듈이 깨질 수 있는 파일이 바뀔 때만 돈다.
+ *
  * 하위 명령
  *   plan --base <ref> --head <ref>   계획을 JSON으로 stdout에 쓰고 GITHUB_OUTPUT이 있으면 거기에도 쓴다
  *   plan --files a,b                 git 대신 파일 목록으로 계획만 미리 본다 (로컬 확인용)
@@ -40,6 +42,43 @@ const CLI_HELPERS = ['tests/helpers/cli.ts'];
 const CLI_MARKERS = ['bin/gestalt', 'gestalt-hook'];
 /** 본문에 이 문자열이 있으면 레포의 파일 전체를 훑는 테스트로 보고 늘 돈다 */
 const REPO_SCAN_MARKERS = ["'ls-files'"];
+
+/**
+ * 아키텍처나 Node 버전마다 바이너리가 갈리는 패키지와 그 바이너리를 불러오는 패키지(@xenova/transformers).
+ * package.json의 pnpm.onlyBuiltDependencies에 더하면 여기도 더한다. 빠지면 테스트가 실패한다
+ */
+export const NATIVE_PACKAGES = [
+  '@xenova/transformers',
+  'better-sqlite3',
+  'esbuild',
+  'node-pty',
+  'onnxruntime-node',
+  'sharp',
+];
+
+/** 네이티브 패키지나 better-sqlite3를 여는 core/sqlite.ts를 불러오는 코드 */
+const NATIVE_IMPORT = new RegExp(
+  `['"](?:(?:${NATIVE_PACKAGES.join('|')})(?:/[^'"]*)?|[^'"]*/sqlite\\.js)['"]`,
+);
+
+/** 바뀌면 내용과 상관없이 macOS 칸을 도는 파일 */
+const MACOS_FILES: readonly RegExp[] = [
+  // 의존성과 pnpm 설정
+  /(^|\/)package\.json$/,
+  /(^|\/)\.npmrc$/,
+  /^pnpm-(lock|workspace)\.yaml$/,
+  /^\.pnpmfile\.c?js$/,
+  /^patches\//,
+  // Node 버전
+  /^\.(nvmrc|node-version|tool-versions)$/,
+  // native 잡이 도는 테스트와 그 설정
+  /^tests\/native\//,
+  /^tests\/env-setup\.ts$/,
+  /^vitest\.config\.ts$/,
+  // CI 설정과 이 계획을 만드는 스크립트
+  /^\.github\//,
+  /^scripts\/(ci-plan|changed-files|lib\/cli-entry)\.ts$/,
+];
 
 /** 이름만으로는 어느 파일인지 못 가려 본문 검색에 쓰면 테스트가 너무 많이 걸리는 파일 이름 */
 const GENERIC_NAMES = new Set(['SKILL.md', 'AGENT.md', 'index.ts', 'types.ts']);
@@ -179,13 +218,55 @@ export function packageDirsOf(projects: readonly string[]): string[] {
     .map((name) => name.slice('@gestalt/'.length));
 }
 
+/**
+ * native 잡의 macOS 칸을 돌 까닭을 모은다. 비어 있으면 안 돈다.
+ * readVersions는 파일의 바뀌기 전과 뒤 내용을 준다. 네이티브 import를 지운 변경도 걸리게 둘 다 본다
+ */
+export function macosReasons(
+  files: readonly string[],
+  readVersions: (path: string) => readonly string[],
+): string[] {
+  if (files.length === 0) return ['바뀐 파일을 못 찾았다'];
+  const reasons: string[] = [];
+  for (const path of files) {
+    if (MACOS_FILES.some((pattern) => pattern.test(path))) {
+      reasons.push(`네이티브 모듈에 걸리는 파일: ${path}`);
+      continue;
+    }
+    // tests/native가 아닌 테스트는 native 잡이 안 돈다
+    if (!CODE.test(path) || classifyFile(path) === 'test') continue;
+    const versions = readVersions(path);
+    if (versions.length === 0) reasons.push(`내용을 못 읽은 파일: ${path}`);
+    else if (versions.some((body) => NATIVE_IMPORT.test(body))) {
+      reasons.push(`네이티브 모듈을 쓰는 코드: ${path}`);
+    }
+  }
+  return reasons;
+}
+
+export interface NativeCell {
+  os: string;
+  'node-version': string;
+}
+
+// macos-latest는 arm64다. better-sqlite3 11.x는 Node 24에서, 13.x는 darwin-arm64에서 깨진 적이 있어 둘 다 본다.
+// ubuntu, Node 24는 full이면 test 잡이 tests/native를 전부 돈다. affected에서는 고른 테스트에 든 것만 돈다
+const UBUNTU_CELLS: readonly NativeCell[] = [{ os: 'ubuntu-latest', 'node-version': '22' }];
+const MACOS_CELLS: readonly NativeCell[] = [
+  { os: 'macos-latest', 'node-version': '22' },
+  { os: 'macos-latest', 'node-version': '24' },
+];
+
 export interface CiPlan {
   mode: 'full' | 'affected';
   reasons: string[];
   changed: string[];
   affectedProjects: string[];
   typecheck: boolean;
+  /** native 잡의 ubuntu 칸을 돌지 */
   native: boolean;
+  /** native 잡의 macOS 칸을 돌 까닭. 비어 있으면 안 돈다 */
+  macosReasons: string[];
   /** affected일 때 eslint에 넘길 파일 */
   lint: string[];
   /** affected일 때 prettier에 넘길 파일 */
@@ -195,10 +276,12 @@ export interface CiPlan {
   shards: number[];
 }
 
+/** macos를 안 넘기면 전체를 도는 까닭을 그대로 써서 macOS 칸도 돈다. 계획 계산에 실패했을 때가 이 경우다 */
 export function fullPlan(
   reasons: string[],
   changed: string[] = [],
   projects: string[] = [],
+  macos: string[] = reasons,
 ): CiPlan {
   return {
     mode: 'full',
@@ -207,6 +290,7 @@ export function fullPlan(
     affectedProjects: projects,
     typecheck: true,
     native: true,
+    macosReasons: macos,
     lint: [],
     format: [],
     tests: [],
@@ -225,11 +309,12 @@ export function buildPlan(
   summary: ChangeSummary,
   affectedProjects: string[],
   tests: string[],
+  macos: string[],
 ): CiPlan {
-  if (summary.full) return fullPlan(summary.reasons, changed, affectedProjects);
+  if (summary.full) return fullPlan(summary.reasons, changed, affectedProjects, macos);
   const wide = affectedProjects.filter((name) => FULL_WHEN_AFFECTED.includes(name));
   if (wide.length > 0) {
-    return fullPlan([`affected에 ${wide.join(', ')}가 있다`], changed, affectedProjects);
+    return fullPlan([`affected에 ${wide.join(', ')}가 있다`], changed, affectedProjects, macos);
   }
   const sourceChanged = summary.byKind.source.length > 0;
   return {
@@ -239,6 +324,7 @@ export function buildPlan(
     affectedProjects,
     typecheck: sourceChanged,
     native: sourceChanged,
+    macosReasons: macos,
     lint: lintTargets(changed),
     format: formatTargets(changed),
     tests,
@@ -246,8 +332,33 @@ export function buildPlan(
   };
 }
 
+/** native 잡의 matrix에 들어갈 칸 */
+export function nativeCells(plan: CiPlan): NativeCell[] {
+  return [
+    ...(plan.native ? UBUNTU_CELLS : []),
+    ...(plan.macosReasons.length > 0 ? MACOS_CELLS : []),
+  ];
+}
+
 function git(args: readonly string[]): string {
   return execFileSync('git', args, { encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024 });
+}
+
+/** 파일의 바뀌기 전과 뒤 내용을 읽는다. 범위 없이 파일 목록만 받았으면 지금 내용만 본다 */
+export function versionReader(
+  range: ChangeRange,
+  root: string = process.cwd(),
+): (path: string) => string[] {
+  const now = (path: string) =>
+    existsSync(resolve(root, path)) ? [readFileSync(resolve(root, path), 'utf-8')] : [];
+  if ('files' in range) return now;
+  const { base, head } = range;
+  const diff = ['diff', '--name-only', '--no-renames', '--diff-filter=A', '-z', base, head];
+  const added = new Set(parseNulList(git(['-C', root, ...diff])));
+  return (path) => [
+    ...(added.has(path) ? [] : [git(['-C', root, 'show', `${base}:${path}`])]),
+    ...now(path),
+  ];
 }
 
 /** 기준 커밋 범위나 파일 목록으로 nx가 고른 affected 프로젝트 */
@@ -299,7 +410,7 @@ function argValue(argv: readonly string[], name: string): string | undefined {
 /** 비교할 범위. files는 로컬에서 계획만 미리 볼 때 쓴다 */
 type ChangeRange = { base: string; head: string } | { files: string[] };
 
-async function makePlan(range: ChangeRange): Promise<CiPlan> {
+export async function makePlan(range: ChangeRange): Promise<CiPlan> {
   const changed =
     'files' in range
       ? [...range.files].sort()
@@ -307,10 +418,11 @@ async function makePlan(range: ChangeRange): Promise<CiPlan> {
           git(['diff', '--name-only', '--no-renames', '-z', range.base, range.head]),
         ).sort();
   const summary = summarizeChanges(changed, (path) => existsSync(resolve(path)));
-  if (summary.full) return fullPlan(summary.reasons, changed);
+  const macos = macosReasons(changed, versionReader(range));
+  if (summary.full) return fullPlan(summary.reasons, changed, [], macos);
 
   const projects = affectedProjectsOf(range);
-  const early = buildPlan(changed, summary, projects, []);
+  const early = buildPlan(changed, summary, projects, [], macos);
   if (early.mode === 'full') return early;
 
   const relatedInput = [
@@ -326,15 +438,18 @@ async function makePlan(range: ChangeRange): Promise<CiPlan> {
     readTest: (path) => readFileSync(path, 'utf-8'),
     relatedTests: related,
   });
-  return buildPlan(changed, summary, projects, tests);
+  return buildPlan(changed, summary, projects, tests, macos);
 }
 
 /** GITHUB_OUTPUT에 쓸 줄. 워크플로의 if와 matrix가 이 값을 읽는다 */
 export function outputLines(plan: CiPlan): string[] {
+  const cells = nativeCells(plan);
   return [
     `mode=${plan.mode}`,
     `typecheck=${plan.typecheck}`,
-    `native=${plan.native}`,
+    `native=${cells.length > 0}`,
+    // 아래 shards와 같은 까닭으로 돌 칸이 없어도 한 칸을 둔다
+    `native-matrix=${JSON.stringify(cells.length > 0 ? cells : UBUNTU_CELLS)}`,
     `run-tests=${plan.shards.length > 0}`,
     // 빈 matrix는 잡의 if보다 먼저 펼쳐지다 실패할 수 있어 테스트가 없어도 한 칸을 둔다
     `shards=${JSON.stringify(plan.shards.length > 0 ? plan.shards : [1])}`,
