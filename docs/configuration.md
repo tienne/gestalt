@@ -10,7 +10,7 @@
 4. `gestalt.json` 파일
 5. 기본값
 
-`.env`에 적은 `GESTALT_HOME`과 `GESTALT_CONDUCTOR_STATE_DIR`, `GIT_`나 `ORCA_`로 시작하는 변수는 무시한다. 레포가 명령 승인 기록이나 컨덕터 상태 저장소의 위치, git 동작, 게슈탈트가 실행할 Orca CLI를 바꾸지 못하게 하려는 것이다. 셸에서 준 값은 그대로 쓴다.
+`.env`에서는 `GESTALT_`, `ANTHROPIC_`, `OPENAI_`로 시작하는 변수만 읽고 나머지는 무시한다. `GESTALT_HOME`과 `GESTALT_CONDUCTOR_STATE_DIR`, `GESTALT_LENS_PYTHON`도 무시한다. 레포가 명령 승인 기록이나 컨덕터 상태 저장소의 위치, git 동작, 게슈탈트가 실행할 프로그램을 바꾸지 못하게 하려는 것이다. 셸에서 준 값은 그대로 쓴다. 프록시 변수나 `GH_TOKEN`, 리서치 출처의 API 키처럼 이름이 다른 변수는 셸에서 준다.
 
 리뷰와 출하 기본값을 정하는 사용자 프로필은 이 병합에 안 들어간다. 따로 읽는다 → [사용자 프로필](#사용자-프로필-gestaltprofilejson)
 
@@ -456,7 +456,7 @@ python3 -m venv ~/.local/share/gestalt/lens-venv
 
 PDF는 300쪽을 넘으면 읽지 않고 멈춘다. 추출 프로세스에는 타임아웃만 있고 메모리 상한이 없다. 신뢰할 수 없는 PDF는 격리된 환경(컨테이너나 별도 계정)에서 돌린다.
 
-다른 파이썬을 쓰려면 `GESTALT_LENS_PYTHON`에 절대 경로를 준다.
+다른 파이썬을 쓰려면 셸에서 `GESTALT_LENS_PYTHON`에 절대 경로를 준다. `.env`에 적은 값은 무시한다.
 
 ---
 
