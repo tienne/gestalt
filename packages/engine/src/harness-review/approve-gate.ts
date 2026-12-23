@@ -12,11 +12,17 @@ import {
   type UserChoiceType,
 } from './types.js';
 import { runGit } from '#core/utils/git.js';
+import {
+  formatRiskRules,
+  isApprovalBlockingRisk,
+  RISK_ASSESSMENT_LEVELS,
+  type RiskAssessment,
+} from '#core/core/risk-assessment.js';
 
 /**
  * approve 를 막는 세 이슈. 셋을 한 규칙으로 다룬다 (A5).
  * 참조 검사 누락(referenceCheckSkipped)은 여기 안 넣는다 — 이전 라운드에서 이어졌는지와
- * 상관없이 명시만 보는 별도 규칙이다 (A3).
+ * 상관없이 명시만 보는 별도 규칙이다 (A3). 위험 등급(risk)도 같은 규칙을 쓴다.
  */
 export const BLOCKING_ISSUES = ['lookupBlocked', 'noGitHubRemote', 'relatedPrUnconfirmed'] as const;
 
@@ -32,10 +38,23 @@ export interface ApproveGateInput {
   scope: ExplicitInstructionScope;
   /** review-loop ⓢ 자동 판정 동의. 기록만 하고 명시로는 치지 않는다 (A4 반대 경계) */
   autoConsent?: boolean;
+  /**
+   * 이 변경의 위험 등급. 부르는 쪽이 base와 head로 계산해서 넘긴다. PR이 없는 리뷰처럼
+   * 계산할 대상이 없으면 비우고 그때는 등급을 안 본다
+   */
+  risk?: Pick<RiskAssessment, 'level' | 'reasons' | 'unknownCause'>;
 }
 
 function isExplicit(scope: ExplicitInstructionScope): boolean {
   return scope === 'precondition' || scope === 'thisRound';
+}
+
+function riskBlockReason(risk: NonNullable<ApproveGateInput['risk']>): string {
+  if (risk.level === 'unknown') {
+    const rules = risk.reasons.length > 0 ? ` 걸린 규칙: ${formatRiskRules(risk.reasons)}.` : '';
+    return `변경 위험 등급을 못 구했다(unknown): ${risk.unknownCause ?? '원인 기록 없음'}.${rules}`;
+  }
+  return `변경 위험 등급이 ${risk.level} 이다. 걸린 규칙: ${formatRiskRules(risk.reasons, 'high')}.`;
 }
 
 function previousRound(history: ReviewRound[]): ReviewRound | undefined {
@@ -49,7 +68,7 @@ function previousRound(history: ReviewRound[]): ReviewRound | undefined {
  * 본다 — 사용자가 그 상태를 보고 명시한 게 아니기 때문이다.
  */
 export function decideApproveGate(input: ApproveGateInput): ApproveGate {
-  const { current, scope } = input;
+  const { current, scope, risk } = input;
   const prev = previousRound(input.history);
   const present = BLOCKING_ISSUES.filter((k) => current[k]);
   const fresh = present.filter((k) => !prev?.[k]);
@@ -59,7 +78,9 @@ export function decideApproveGate(input: ApproveGateInput): ApproveGate {
     blockingIssuesThisRound: fresh,
     blockingIssuesPriorRounds: carried,
     explicitInstructionScope: scope,
+    ...(risk ? { riskLevel: risk.level } : {}),
   };
+  const riskBlocks = risk !== undefined && isApprovalBlockingRisk(risk.level);
   const consentNote = input.autoConsent && !explicit ? ' ⓢ 자동 동의는 명시로 치지 않는다.' : '';
 
   if (fresh.length > 0) {
@@ -83,7 +104,14 @@ export function decideApproveGate(input: ApproveGateInput): ApproveGate {
       reason: `참조 검사를 비워둔 라운드다. 사용자가 approve 를 명시해야 한다.${consentNote}`,
     };
   }
-  if (carried.length > 0 || current.referenceCheckSkipped) {
+  if (riskBlocks && !explicit) {
+    return {
+      ...base,
+      decision: 'block',
+      reason: `${riskBlockReason(risk)} 사용자가 approve 를 명시해야 한다.${consentNote}`,
+    };
+  }
+  if (carried.length > 0 || current.referenceCheckSkipped || riskBlocks) {
     return {
       ...base,
       decision: 'allow',
@@ -124,7 +152,9 @@ function isRound(v: unknown): v is ReviewRound {
     (r.explicitApproveInstruction === undefined ||
       typeof r.explicitApproveInstruction === 'boolean') &&
     (r.postedEvent === undefined ||
-      (POSTED_EVENT_TYPES as readonly unknown[]).includes(r.postedEvent))
+      (POSTED_EVENT_TYPES as readonly unknown[]).includes(r.postedEvent)) &&
+    (r.riskLevel === undefined ||
+      (RISK_ASSESSMENT_LEVELS as readonly unknown[]).includes(r.riskLevel))
   );
 }
 

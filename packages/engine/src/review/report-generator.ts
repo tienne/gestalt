@@ -9,6 +9,7 @@ import {
   formatStructureSummaryMarkdown,
   type StructureChangeSummary,
 } from '#core/core/structure-summary.js';
+import { formatRiskLine, type RiskAssessment } from '#core/core/risk-assessment.js';
 import { SnippetReader, type CodeSnippet } from './snippet-reader.js';
 import { verificationStats } from './verification.js';
 
@@ -19,6 +20,7 @@ export class ReviewReportGenerator {
     continuityVerdict?: ContinuityVerdict,
     repoRoot?: string,
     structureSummary?: StructureChangeSummary,
+    risk?: RiskAssessment,
   ): ReviewReport {
     const passed = consensus.overallApproved;
     // 리더를 호출마다 새로 만든다 — review_fix가 파일을 고치므로 재시도
@@ -31,6 +33,7 @@ export class ReviewReportGenerator {
       continuityVerdict,
       snippets,
       structureSummary,
+      risk,
     );
 
     return {
@@ -48,6 +51,7 @@ export class ReviewReportGenerator {
     continuityVerdict: ContinuityVerdict | undefined,
     snippets: SnippetReader,
     structureSummary: StructureChangeSummary | undefined,
+    risk: RiskAssessment | undefined,
   ): string {
     const lines: string[] = [];
     const statusEmoji = passed ? '✅' : '❌';
@@ -56,6 +60,7 @@ export class ReviewReportGenerator {
     lines.push('');
     lines.push(`**Attempt**: ${attempt}`);
     lines.push(`**Status**: ${passed ? 'PASSED' : 'BLOCKED'}`);
+    if (risk) lines.push(formatRiskLine(risk));
     lines.push('');
 
     // 무엇이 깨질 수 있는지 먼저 보고 이슈를 읽게 하려고 구조 변경 요약을 이슈보다 위에 둔다

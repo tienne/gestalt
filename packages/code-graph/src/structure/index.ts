@@ -28,6 +28,7 @@ import {
   type CheckRulesResult,
   type RuledComparison,
 } from './summarize.js';
+import { assessStructureRisk, type StructureRiskResult } from './risk-assessment.js';
 import {
   shortStructureRef,
   structureSummarySections,
@@ -65,6 +66,7 @@ export * from './comparison-rules.js';
 export * from './structure-rules.js';
 export * from './change-summary.js';
 export * from './summarize.js';
+export * from './risk-assessment.js';
 export { builtinExtractors, createBuiltinRegistry } from './extractors/index.js';
 export type { ModuleExport } from './extractors/ts-public-api.js';
 
@@ -246,6 +248,24 @@ export function structureSummary(
     rulesPath: opts.rulesPath,
     ...prepare(repoRoot, opts).run,
     cache: cacheFor(repoRoot, opts),
+  });
+}
+
+/**
+ * 승인 게이트와 리뷰 리포트가 쓰는 위험 등급. `structure diff`와 달리 규칙과 추출기 등록을 base에서
+ * 읽는다. 추출기 신뢰는 다른 명령과 같이 기억한 것만 믿는다. 실패하면 던지지 않고 unknown을 낸다
+ */
+export function structureRisk(
+  repoRoot: string,
+  opts: StructureCommandOptions & { base: string; head?: string },
+): Promise<StructureRiskResult> {
+  return assessStructureRisk(repoRoot, {
+    base: opts.base,
+    head: opts.head,
+    run: (config) => ({
+      ...prepare(repoRoot, { ...opts, config: opts.config ?? config }).run,
+      cache: cacheFor(repoRoot, opts),
+    }),
   });
 }
 

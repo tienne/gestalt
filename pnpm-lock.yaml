@@ -327,6 +327,12 @@ importers:
       gray-matter:
         specifier: ^4.0.3
         version: 4.0.3
+      quickjs-emscripten:
+        specifier: ^0.32.0
+        version: 0.32.0
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
       zod:
         specifier: ^3.24.2
         version: 3.25.76
@@ -337,9 +343,6 @@ importers:
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
-      typescript:
-        specifier: ^5.8.2
-        version: 5.9.3
       vitest:
         specifier: ^3.0.9
         version: 3.2.4(@types/node@22.19.15)(happy-dom@21.0.4)(tsx@4.21.0)(yaml@2.9.0)

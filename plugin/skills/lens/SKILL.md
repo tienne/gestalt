@@ -1,6 +1,6 @@
 ---
 name: lens
-version: '1.1.0'
+version: '1.2.0'
 description: '논문 PDF나 웹 글, 사내 문서, 팟캐스트 한 편을 읽기 뷰어로 만든다. 원문을 해석하고 검증해 비유와 예시, 단계별로 넘겨 보는 그림으로 읽히게 하고 문장마다 원문 출처를 단다. 원문 표 숫자와 어긋나는 주장에는 의심 표시를 단다("이 논문 같이 읽어줘", "논문 읽기 뷰어 만들어줘", "이 사내 문서 렌즈로 읽어줘"). 유튜브 영상이면 video-digest로 넘긴다. 레포 diff나 개념 하나는 explain, 경쟁 서비스 조사는 research를 쓴다.'
 triggers:
   - '이 논문 같이 읽어줘'
@@ -13,7 +13,7 @@ triggers:
   - '이 컨플루언스 문서 렌즈로 읽어줘'
   - '이 글 비유 넣어 렌즈로 읽어줘'
 routing:
-  note: 'lens ingest로 문단 단위 원문과 표, 그림을 받는다 → lens-reader가 리포트 작성 → digest merge로 표 칸과 의심 표시 숫자 대조 → lens knowledge로 노트 후보 찾기 → lens-context가 맥락 카드, lens-link가 연결 카드 작성 → 두 초안을 합쳐 lens attach → 윤문 → render → serve. 기본(difficulty 비었거나 easy)은 lens-reader가 보통 리포트를 풀어 쓴 쉬운 리포트를 더하고 뷰어가 쉬운 리포트를 먼저 연다. difficulty=normal이면 보통 리포트를 새로 쓰고 이미 있는 쉬운 리포트도 바탕이 바뀌어서 다시 쓴다. 쉬운 리포트가 없으면 새로 만들지 않는다. templates를 받으면 템플릿마다 확장 리포트를 써서 merge --extension으로 합친다. 이미 수집한 slug면 수집을, 이미 있는 리포트는 다시 쓰지 않는다. 유튜브 주소면 video-digest, 경쟁사 조사 안의 자료면 research'
+  note: 'lens ingest로 문단 단위 원문과 표, 그림을 받는다 → lens-reader가 리포트 작성 → digest merge로 표 칸과 의심 표시 숫자 대조 → lens knowledge로 노트 후보 찾기 → lens-context가 맥락 카드, lens-link가 연결 카드 작성 → 두 초안을 합쳐 lens attach → 윤문 → render → serve. 기본(difficulty 비었거나 easy)은 lens-reader가 보통 리포트를 풀어 쓴 쉬운 리포트를 더하고 뷰어가 쉬운 리포트를 먼저 연다. difficulty=normal이면 보통 리포트를 새로 쓰고 이미 있는 쉬운 리포트도 바탕이 바뀌어서 다시 쓴다. 쉬운 리포트가 없으면 새로 만들지 않는다. templates를 받으면 템플릿마다 확장 리포트를 써서 merge --extension으로 합친다. 움직여 봐야 이해되는 소섹션이 있으면 lens-reader가 화면 문서를 쓰고 formula-checker가 계산식을 원문과 맞춰 본 뒤 lens ui로 최대 2개 붙인다(ui=false면 건너뛴다). 이미 수집한 slug면 수집을, 이미 있는 리포트는 다시 쓰지 않는다. 유튜브 주소면 video-digest, 경쟁사 조사 안의 자료면 research'
 inputs:
   source:
     type: string
@@ -59,6 +59,10 @@ inputs:
     type: string
     required: false
     description: "사용자가 이름으로 정한 도식 종류와 쓸 자리. '피시본으로 그려줘', '방법 장은 순서도로' 같은 요청 문장 그대로. 200자까지"
+  ui:
+    type: boolean
+    required: false
+    description: '값을 바꾸거나 단계를 넘겨 봐야 이해되는 소섹션에 직접 움직여 보는 화면을 붙일지. 기본 true이고 리포트마다 최대 2개다. 맞는 소섹션이 없으면 안 붙인다'
 outputs:
   - digestJsonPath
   - htmlPath
@@ -101,6 +105,9 @@ PDF 수집 경고와 `source.json`의 `pages[].textMethod`에서 OCR 및 미추�
 | `gestalt lens knowledge <slug> [--source <폴더>]`                           | 내 노트 폴더에서 원문 이름과 겹치는 줄을 찾아 `knowledge.json`에 둔다                     |
 | `gestalt lens context-input <slug> --report <key> --with-transcript`        | `links`를 뺀 리포트 사본과 원문 문단을 JSON으로 낸다. `lens-context` 프롬프트에 싣는다    |
 | `gestalt lens attach <slug> --cards <파일> --links <파일> [--report <key>]` | 맥락 카드와 연결 카드를 리포트에 붙이며 merge 검사를 다시 돌린다. 넘긴 쪽 필드만 바꾼다   |
+| `gestalt lens ui-guide`                                                     | 화면 문서 작성 지침 출력. `lens-reader`에 파일로 넘긴다                                   |
+| `gestalt lens ui-formulas <slug> --section <id> --file <mdx> --out <파일>`  | 화면 문서의 계산과 조건을 원문 문단과 묶어 낸다. `formula-checker`에 넘긴다               |
+| `gestalt lens ui <slug> --section <id> --file <mdx> --check <판정 파일>`     | 화면 문서와 식 판정을 검사해 붙인다. 틀린 식이 있으면 저장하지 않는다                         |
 | `ges_digest action=validate`                                                | `digest.json` 검사와 리포트 키 목록                                                       |
 | `ges_digest action=prose_extract` / `prose_apply`                           | 윤문할 문장을 뽑고 되돌려 넣는다                                                          |
 | `ges_digest action=render`                                                  | `digest.html`과 `digest.md` 쓰기                                                          |
@@ -112,7 +119,7 @@ PDF 수집 경고와 `source.json`의 `pages[].textMethod`에서 OCR 및 미추�
 ```
 Step 0 종류 판단 → Step 1 ingest → Step 2 리포트 작성 → Step 3 merge
 → Step 3.5 맥락 카드와 연결 카드 → Step 3.6 쉬운 리포트 → Step 3.7 확장 리포트
-→ Step 4 윤문 → Step 5 render → Step 6 serve 또는 export, 보고
+→ Step 3.8 화면 문서 → Step 4 윤문 → Step 5 render → Step 6 serve 또는 export, 보고
 ```
 
 **`<repoRoot>`는 Step 1 전에 한 번 정한다.** 작업 디렉토리의 절대 경로(`pwd`)다. 모든 `gestalt` 명령에 `--repo-root '<repoRoot>'`를, 모든 `ges_digest` 호출에 `repoRoot`를 같은 값으로 넘긴다.
@@ -442,6 +449,10 @@ gestalt lens attach '<slug>' --cards '<폴더>/cards.easy.json' --links '<폴더
 - 논문과 웹 글에는 시각이 없다. 타임스탬프 템플릿의 항목과 마인드맵, 도식 노드의 출처는 시각 대신 쪽이나 문단 번호로 그려진다.
 - 확장 리포트의 숫자는 merge가 원문 표와 대조하지 않는다. 의심 표시와 한계 단락처럼 막아 주는 검사가 없으니 원문 숫자를 그대로 옮기라는 위 줄을 빼지 않는다.
 
+## Step 3.8 — 화면 문서
+
+값을 바꾸거나 단계를 넘겨 봐야 이해되는 소섹션에만 직접 움직여 보는 화면을 붙인다. `ui`가 false이거나 `output`이 `md`면 건너뛴다. 어떤 소섹션을 고를지와 쓰고 식을 확인해 붙이는 순서는 [`../_shared/ui-doc.md`](../_shared/ui-doc.md)를 따른다. 보통 리포트의 키는 Step 3 merge 출력의 `key`, 쉬운 리포트의 키는 `<easyKey>`다. 지난 실행에서 만든 리포트의 키는 `validate` 출력에서 찾는다.
+
 ## Step 4 — 윤문
 
 `reportLang`을 안 받았으면 `ko`로 본다. `reportLang`의 첫 하위 태그(`-` 앞 부분, 대소문자 무시)가 `ko`가 아니면 윤문을 건너뛰고 Step 6 보고에 이유를 적는다. 윤문 절차와 아래 지킬 것 두 줄은 한국어 문장 기준이다.
@@ -490,6 +501,7 @@ gestalt digest serve '<slug>' --repo-root '<repoRoot>'
 - merge를 몇 번 돌았는지와 남은 경고
 - 윤문 결과. 넣은 개수와 원문을 둔 항목. 건너뛰었으면 그 이유(`reportLang`)
 - 쉬운 리포트를 만들었는지와 그 키. 이미 있어 건너뛴 리포트 키
+- 화면 문서를 붙인 소섹션과 못 붙인 이유. 담을 내용은 [`../_shared/ui-doc.md`](../_shared/ui-doc.md)의 보고 절에 있다
 - 만든 확장 키(`<template>.<lang>`)와 merge 횟수. 없는 템플릿과 렌즈에서 못 쓰는 템플릿
 
 **뷰어 버튼이 하는 일도 적는다.** 원문 가까이 보기 토글에서 아직 없는 리포트를 고르거나 "+ 더 만들기"에서 템플릿을 고르면 serve가 자기를 띄운 Claude Code 세션을 찾아 그 세션 인박스 소켓에 이 스킬을 부르는 명령을 넣는다. 그 세션이 Step 1의 "이미 수집한 자료" 경로로 리포트를 만든다. 기다리는 동안 뷰어에 만드는 중 탭이나 칩이 뜨고 다 만들어지면 새로고침 없이 그 자리에 들어간다. 세션을 못 찾거나 넣기가 실패하면 뷰어가 예전처럼 명령을 보여 주고 복사하게 한다. 이 세션의 셸 도구로 띄운 serve만 세션을 찾는다. 따로 연 터미널에서 띄운 serve는 늘 명령 복사로 간다.
@@ -502,5 +514,6 @@ gestalt digest serve '<slug>' --repo-root '<repoRoot>'
 - HTML이나 마크다운을 손으로 쓰거나 고치지 않는다. 고칠 게 있으면 리포트 파일을 고쳐 다시 merge한다.
 - 원문 표를 글로 옮겨 적게 하지 않는다. 표는 `source.json`의 칸을 렌더러가 옮긴다.
 - 의심 표시에 바깥 자료의 반론을 섞지 않는다. 원문 안에서 숫자끼리 어긋난 자리와 방향 주장이 표 부호와 어긋난 자리만 짚는다.
-- 모델이 쓴 SVG나 HTML, 스크립트를 받지 않는다. 그림은 렌더러가 구조 JSON으로 그린다.
+- 모델이 쓴 SVG나 HTML, 스크립트를 받지 않는다. 그림은 렌더러가 구조 JSON으로 그린다. Step 3.8의 화면 문서만 예외이고 그것도 검사를 통과한 문서를 격리된 자리에서만 돌린다.
+- 화면 문서의 식은 쓴 에이전트가 스스로 맞다고 하지 않는다. 늘 새 `formula-checker`가 본다.
 - 뷰어 안에서 LLM을 부르지 않는다. 필요한 글은 리포트를 쓸 때 미리 만든다. 뷰어 버튼은 세션에 요청만 넣고 리포트는 세션이 이 스킬로 만든다.
