@@ -248,6 +248,13 @@ describe('wait 소유 표식과 본 목록', () => {
     const again = { report: report({ errors: ['오류 A'] }), handoffClose: [] };
     expect(attentionReasons(again, seen)).toEqual(['errors']);
   });
+
+  it('답한 결정의 열쇠는 빠지고 문장은 최근 200개만 남는다', () => {
+    const dir = tempStateDir();
+    const errors = Array.from({ length: 201 }, (_, i) => `오류 ${i}`);
+    writeSeen(dir, new Set(['decision:a@t']), errors, errors);
+    expect([...readSeen(dir)]).toEqual(errors.slice(1));
+  });
 });
 
 describe('wait 결과 넘김', () => {

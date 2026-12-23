@@ -79,6 +79,26 @@ describe('명령 승인을 받을 수 없는 자리', () => {
     });
   });
 
+  describe('--state-dir로 고른 저장소에만 기록이 있을 때', () => {
+    it('오르카 워커의 워크트리면 거절한다', async () => {
+      ctx.store.addOrder(order({ id: 'ord-1' }));
+      ctx.store.startWorker(worker('ord-1', { id: 'wrk-s', kind: 'orca-worktree', attempt: 1 }));
+      const cwd = join(root, 'workspaces', 'ord-1-1');
+      mkdirSync(cwd, { recursive: true });
+      await expect(decisionResolve({ ...ctx, cwd }, id, { approve: true })).rejects.toThrow(
+        '여기는 워커 wrk-s의 세션',
+      );
+    });
+
+    it('Orca로 확인하지 못했는데 운영 봇이 있으면 거절한다', async () => {
+      changeBotOwner(ctx.store.dir, undefined, owner);
+      const env = { PATH: '', ORCA_AGENT_SESSION_ID: randomUUID() };
+      await expect(decisionResolve({ ...ctx, env }, id, { approve: true })).rejects.toThrow(
+        'Orca CLI에서 현재 세션을 확인해야 해요',
+      );
+    });
+  });
+
   it('승인 기록을 못 읽으면 이미 처리된 결정이라고 하지 않고 그 오류로 끝낸다', async () => {
     mkdirSync(commandRecordsPath(), { recursive: true });
     await expect(decisionResolve(ctx, id, { approve: true, json: true })).rejects.toThrow(/EISDIR/);
