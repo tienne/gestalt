@@ -811,9 +811,9 @@ function loadGestaltJson(): Record<string, unknown> {
 
 /**
  * 레포 안 파일이 정하면 안 되는 변수. 명령 승인 기록을 읽을 홈과 git이 볼 레포,
- * 워커 세션인지 가릴 때 읽는 컨덕터 상태 저장소가 이 값으로 바뀐다
+ * 워커 세션인지 가릴 때 읽는 컨덕터 상태 저장소, 봇 채팅인지 물을 때 실행하는 Orca CLI가 이 값으로 바뀐다
  */
-const NOT_FROM_DOTENV = /^(?:GESTALT_HOME$|GESTALT_CONDUCTOR_STATE_DIR$|GIT_)/;
+const NOT_FROM_DOTENV = /^(?:GESTALT_HOME$|GESTALT_CONDUCTOR_STATE_DIR$|GIT_|ORCA_)/;
 
 /**
  * Load .env file via dotenv. Does not override existing env vars.

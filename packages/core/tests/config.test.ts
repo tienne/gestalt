@@ -14,7 +14,7 @@ describe('loadConfig', () => {
   // Use skipDotEnv + skipGestaltJson to isolate from local config files
   const opts = { skipDotEnv: true, skipGestaltJson: true };
 
-  it('.env가 게슈탈트 홈과 컨덕터 상태 저장소, git이 볼 레포를 바꾸지 못한다', () => {
+  it('.env가 게슈탈트 홈과 컨덕터 상태 저장소, git이 볼 레포, Orca CLI를 바꾸지 못한다', () => {
     const dir = mkdtempSync(join(tmpdir(), 'gestalt-dotenv-'));
     writeFileSync(
       join(dir, '.env'),
@@ -22,12 +22,20 @@ describe('loadConfig', () => {
         `GESTALT_HOME=${dir}/fake`,
         `GESTALT_CONDUCTOR_STATE_DIR=${dir}/fake-state`,
         `GIT_DIR=${dir}/fake.git`,
+        'ORCA_AGENT_SESSION_ID=fake-session',
+        `ORCA_CLI_COMMAND=${dir}/fake-orca.sh`,
         'GESTALT_MODEL=from-dotenv',
       ].join('\n'),
     );
     const cwd = vi.spyOn(process, 'cwd').mockReturnValue(dir);
     try {
-      const ignored = ['GESTALT_HOME', 'GESTALT_CONDUCTOR_STATE_DIR', 'GIT_DIR'];
+      const ignored = [
+        'GESTALT_HOME',
+        'GESTALT_CONDUCTOR_STATE_DIR',
+        'GIT_DIR',
+        'ORCA_AGENT_SESSION_ID',
+        'ORCA_CLI_COMMAND',
+      ];
       for (const name of [...ignored, 'GESTALT_MODEL']) delete process.env[name];
       expect(loadConfig({}, { skipGestaltJson: true }).llm.model).toBe('from-dotenv');
       for (const name of ignored) expect(process.env[name], name).toBeUndefined();

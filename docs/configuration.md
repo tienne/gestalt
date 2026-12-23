@@ -10,7 +10,7 @@
 4. `gestalt.json` 파일
 5. 기본값
 
-`.env`에 적은 `GESTALT_HOME`과 `GESTALT_CONDUCTOR_STATE_DIR`, `GIT_`로 시작하는 변수는 무시한다. 레포가 명령 승인 기록이나 컨덕터 상태 저장소의 위치, git 동작을 바꾸지 못하게 하려는 것이다. 셸에서 준 값은 그대로 쓴다.
+`.env`에 적은 `GESTALT_HOME`과 `GESTALT_CONDUCTOR_STATE_DIR`, `GIT_`나 `ORCA_`로 시작하는 변수는 무시한다. 레포가 명령 승인 기록이나 컨덕터 상태 저장소의 위치, git 동작, 게슈탈트가 실행할 Orca CLI를 바꾸지 못하게 하려는 것이다. 셸에서 준 값은 그대로 쓴다.
 
 리뷰와 출하 기본값을 정하는 사용자 프로필은 이 병합에 안 들어간다. 따로 읽는다 → [사용자 프로필](#사용자-프로필-gestaltprofilejson)
 

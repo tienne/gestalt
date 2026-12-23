@@ -6,3 +6,4 @@ section: Added
 - **`gestalt conductor decision resolve <id> --approve|--reject`를 더했어요.** 결과는 `gestalt commands approve`, `reject`와 같아요. 이미 처리된 결정이면 아무것도 바꾸지 않고 종료 코드 0으로 알려요.
 - **명령 승인은 사람만 해요.** 워커 세션과 봇 채팅에서 부른 `decision resolve`와 `gestalt commands approve`, `reject`는 거절해요. `--state-dir`로 다른 저장소를 골라도 기본 저장소의 워커 기록을 함께 봐요.
 - **거절하면 어디까지 막히는지 알려요.** 결정 질문과 거절 결과에 이름이 겹치는 다른 명령도 승인을 받아야 한다는 문장이 나와요.
+- **`.env`에 적은 `ORCA_`로 시작하는 변수도 무시해요.** 명령을 승인할 때 봇 채팅인지 Orca CLI에 물어보는데 레포가 다른 실행 파일을 끼워 넣지 못하게 했어요. `ORCA_CLI_COMMAND`를 `.env`에 적어 쓰고 있었다면 셸에서 주세요.
