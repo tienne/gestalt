@@ -1,3 +1,4 @@
+import { AC_RUN_MAX_LENGTH } from '../core/acceptance-criteria.js';
 import { GestaltPrinciple } from '../core/types.js';
 import { PRINCIPLE_QUESTION_STRATEGIES } from '../core/constants.js';
 
@@ -115,21 +116,28 @@ export const AC_JSON_EXAMPLE = `[
     {"criterion": "observable statement", "verifyBy": "manual"}
   ]`;
 
+const AC_COMMAND_RUN_RULE = `a single line of at most ${AC_RUN_MAX_LENGTH} characters, only ordinary spaces, no control or invisible characters. No destructive operations, no long-running servers`;
+
+const AC_JUDGE_RULE = `"exit-code" when exit code 0 proves the criterion, "human" when a person must read the output`;
+
 /** AC의 검증 방법을 고르는 규칙. 서버의 거절 규칙(engine의 spec/acceptance-criteria.ts)과 맞춘다 */
 export const AC_VERIFICATION_RULES = `Acceptance criteria verification rules:
 - Provide at least one acceptance criterion. Do not invent ids; the server assigns them.
 - Choose verifyBy in this order of preference: "test" > "command" > "manual".
-- "test": an automated test can assert it. check is a non-empty string, "<test file path> > <test name or pattern>". The test may not exist yet; name the test that should prove this criterion.
+- "test": an automated test can assert it. check is a non-empty string, "<test file path> > <test name or pattern>". The test may not exist yet; name the test that should prove this criterion. Single line, no control or invisible characters.
 - "command": one non-interactive shell command shows it. check is {"run", "judge"}.
-  - run: a single line of at most 500 characters. No destructive operations, no long-running servers.
-  - judge: "exit-code" when exit code 0 proves the criterion, "human" when a person must read the output.
+  - run: ${AC_COMMAND_RUN_RULE}.
+  - judge: ${AC_JUDGE_RULE}.
 - "manual": only when human judgment is required (UX, copy, visual quality). Omit check.`;
 
 const BROWNFIELD_CHECK_RULE = `
 - This is an existing project: prefer its existing test files, test runner and scripts in check.`;
 
-/** evolve와 lateral 패치 프롬프트에 싣는 검증 방법 규칙 한 줄 */
-export const AC_PATCH_CHECK_RULE = `- acceptanceCriteria: omit verifyBy and check to keep the current ones. "test" requires check as a string "<test file path> > <test name>", "command" requires check as {"run": "<single-line command>", "judge": "exit-code" | "human"}, "manual" takes no check`;
+/** evolve와 lateral 패치 프롬프트에 싣는 검증 방법 규칙 */
+export const AC_PATCH_CHECK_RULE = `- acceptanceCriteria: for a kept criterion, omit verifyBy and check so the current values are preserved. For a modified criterion, omit them only if the current check still verifies the new sentence. Otherwise send the updated verifyBy and check. Never downgrade verifyBy to manual just to make a criterion pass
+- acceptanceCriteria: when you add a check to a new or "manual" criterion, send verifyBy with it. A check without verifyBy is rejected there
+- acceptanceCriteria: "test" requires check as a string "<test file path> > <test name>", "command" requires check as {"run": "<single-line command>", "judge": "exit-code" | "human"}, "manual" takes no check. Both forms are a single line with no control or invisible characters
+- acceptanceCriteria: for "command", run is ${AC_COMMAND_RUN_RULE}. judge is ${AC_JUDGE_RULE}`;
 
 export function buildSpecPrompt(
   topic: string,

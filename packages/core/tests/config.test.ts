@@ -14,6 +14,33 @@ describe('loadConfig', () => {
   // Use skipDotEnv + skipGestaltJson to isolate from local config files
   const opts = { skipDotEnv: true, skipGestaltJson: true };
 
+  it('.env가 게슈탈트 홈과 컨덕터 상태 저장소, git이 볼 레포를 바꾸지 못한다', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gestalt-dotenv-'));
+    writeFileSync(
+      join(dir, '.env'),
+      [
+        `GESTALT_HOME=${dir}/fake`,
+        `GESTALT_CONDUCTOR_STATE_DIR=${dir}/fake-state`,
+        `GIT_DIR=${dir}/fake.git`,
+        'GESTALT_MODEL=from-dotenv',
+      ].join('\n'),
+    );
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(dir);
+    try {
+      const ignored = ['GESTALT_HOME', 'GESTALT_CONDUCTOR_STATE_DIR', 'GIT_DIR'];
+      for (const name of [...ignored, 'GESTALT_MODEL']) delete process.env[name];
+      expect(loadConfig({}, { skipGestaltJson: true }).llm.model).toBe('from-dotenv');
+      for (const name of ignored) expect(process.env[name], name).toBeUndefined();
+
+      process.env['GESTALT_HOME'] = join(dir, 'from-shell');
+      loadConfig({}, { skipGestaltJson: true });
+      expect(process.env['GESTALT_HOME']).toBe(join(dir, 'from-shell'));
+    } finally {
+      cwd.mockRestore();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('loads config with empty API key for passthrough mode', () => {
     delete process.env['ANTHROPIC_API_KEY'];
     const config = loadConfig({}, opts);
@@ -860,6 +887,34 @@ describe('loadConfig — ruleSources', () => {
     const ok = loadConfig({ ruleSources: [{ id: 'a', kind: 'file', ref: 'x.md' }] }, opts);
     expect(ok.ruleSourceErrors).toEqual([]);
     expect(loadConfig({}, opts).ruleSourceErrors).toEqual([]);
+  });
+});
+
+describe('loadConfig — trustedCommands', () => {
+  const opts = { skipDotEnv: true, skipGestaltJson: true };
+  const load = (trustedCommands: unknown) => loadConfig({ trustedCommands }, opts).trustedCommands;
+
+  it('빈 배열이 기본값이다', () => {
+    expect(loadConfig({}, opts).trustedCommands).toEqual([]);
+  });
+
+  it('상한 안의 명령을 받는다', () => {
+    expect(load(['pnpm e2e'])).toEqual(['pnpm e2e']);
+    expect(load(['x'.repeat(500)])).toHaveLength(1);
+    expect(load(Array.from({ length: 128 }, (_, i) => `make t${i}`))).toHaveLength(128);
+  });
+
+  it.each([
+    ['LF가 든 항목', 'a\nb'],
+    ['CR이 든 항목', 'a\rb'],
+    ['빈 항목', ''],
+    ['501자 항목', 'x'.repeat(501)],
+  ])('%s은 빼고 나머지만 받는다', (_label, bad) => {
+    expect(load(['pnpm e2e', bad])).toEqual(['pnpm e2e']);
+  });
+
+  it('129개면 목록을 통째로 거부한다', () => {
+    expect(load(Array.from({ length: 129 }, (_, i) => `make t${i}`))).toEqual([]);
   });
 });
 

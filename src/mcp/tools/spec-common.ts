@@ -1,4 +1,3 @@
-import type { Decision } from '#core/core/decision.js';
 import { findExistingSpec } from '#engine/spec/repository.js';
 import { rememberSpec, type StoredSpec } from '#engine/spec/finalize.js';
 import type { IEventStore } from '#core/events/store.js';
@@ -6,6 +5,7 @@ import type { InterviewSession } from '#core/core/types.js';
 import type { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
 import { formatError } from './tool-failure.js';
+import type { PendingDecisionFields } from './pending-decisions.js';
 
 // normal과 passthrough 스펙 핸들러가 같이 쓰는 응답. 두 모드의 응답 꼴이 갈라지지 않게 한 곳에 둔다.
 
@@ -38,7 +38,7 @@ export function generatedSpecReply(
   { spec, warnings }: StoredSpec,
   session: InterviewSession | null,
   memoryStore?: ProjectMemoryStore,
-  extra: { decisions?: Decision[] } = {},
+  extra: PendingDecisionFields = {},
 ): string {
   rememberSpec(spec, session, memoryStore);
   gestaltNotify({

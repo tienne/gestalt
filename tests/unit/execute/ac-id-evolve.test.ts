@@ -16,7 +16,7 @@ import {
 
 const ids = (spec: Spec) => spec.acceptanceCriteria.map((ac) => ac.id);
 
-/** 이 PR 전의 스펙. AC가 문자열 배열이다 */
+/** AC가 문자열 배열인 옛 형식 스펙 */
 function legacySpec(): Record<string, unknown> {
   const spec = makeSpec();
   return { ...spec, acceptanceCriteria: ['AC0', 'AC1', 'AC2'] };
@@ -54,8 +54,8 @@ describe('AC id와 evolve 패치', () => {
     expect(ids(replayed.spec)).toEqual(['AC-1', 'AC-2', 'AC-3']);
   });
 
-  it('엔진에 바로 넘긴 문자열 AC도 첫 계획 프롬프트에 레코드로 실린다', () => {
-    const r = fx.engine.start(legacySpec() as never);
+  it('문자열 AC 스펙으로 start해도 첫 계획 프롬프트에 AC 문장이 실린다', () => {
+    const r = fx.engine.start(legacySpec() as unknown as Spec);
     if (!isOk(r)) throw r.error;
     expect(r.value.executeContext.planningPrompt).toContain('[0] AC-1 (manual) AC0');
   });
@@ -105,6 +105,18 @@ describe('AC id와 evolve 패치', () => {
     expect(ids(replayed.getSession(sessionId).spec)).toEqual(['AC-1', 'AC-2', 'AC-4', 'AC-5']);
   });
 
+  it('가장 큰 번호를 지운 직후에 재생해도 이력에서 그 번호를 찾아 건너뛴다', () => {
+    const { sessionId } = fx.plannedSession();
+    patch(sessionId, { acceptanceCriteria: ['AC0', 'AC1'] });
+
+    const replayed = new PassthroughExecuteEngine(fx.store);
+    const r = replayed.submitSpecPatch(sessionId, {
+      acceptanceCriteria: ['AC0', 'AC1', '새 기준'],
+    });
+    expect(isOk(r)).toBe(true);
+    expect(ids(replayed.getSession(sessionId).spec)).toEqual(['AC-1', 'AC-2', 'AC-4']);
+  });
+
   it('현재 AC 문장과 같은 문자열 항목은 그 AC의 id와 verifyBy, check를 유지한다', () => {
     const spec = makeSpec([
       'AC0',
@@ -143,6 +155,23 @@ describe('AC id와 evolve 패치', () => {
     });
     expect(isErr(r)).toBe(true);
     if (isErr(r)) expect(r.error.message).toContain('AC-99');
+  });
+
+  it('새 번호가 상한을 넘는 lateral 패치는 시도로 기록하지 않는다', () => {
+    const spec = makeSpec(['AC0', 'AC1', { id: 'AC-999999999999999', criterion: 'AC2' }]);
+    const { sessionId } = fx.plannedSession(undefined, spec);
+    // 상한 번호를 지워서 이력에만 남긴다. 현재 스펙만 보면 걸리지 않는다
+    patch(sessionId, { acceptanceCriteria: ['AC0', 'AC1'] });
+
+    const before = fx.engine.getSession(sessionId).lateralAttempts;
+    const r = fx.engine.submitLateralResult(sessionId, {
+      persona: 'multistability',
+      specPatch: { acceptanceCriteria: ['AC0', 'AC1', '새 기준'] },
+      description: 'd',
+    });
+    expect(isErr(r)).toBe(true);
+    if (isErr(r)) expect(r.error.message).toContain('out of range');
+    expect(fx.engine.getSession(sessionId).lateralAttempts).toBe(before);
   });
 });
 

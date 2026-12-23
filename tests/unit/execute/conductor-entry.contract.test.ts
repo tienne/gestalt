@@ -102,6 +102,24 @@ describe('인터뷰, 스펙, 실행의 컨덕터 준비 진입점', () => {
     }
   });
 
+  it('AC가 빈 저장 세션도 읽어서 선택한 Spec과 내용이 다르다고 알린다', async () => {
+    const fx = createExecuteFixture('conductor-entry-empty-ac');
+    const root = repoForPlanning('empty-ac');
+    try {
+      const spec = makeSpec();
+      const stored = fx.engine.start(
+        { ...spec, acceptanceCriteria: [] },
+        { conductorPlan: true, codeGraphRepoRoot: root },
+      );
+      if (!stored.ok) throw stored.error;
+      const result = await fx.call({ action: 'prepare_conductor', spec, codeGraphRepoRoot: root });
+      expect(result['error']).toContain('저장된 실행 세션의 Spec 내용이 선택한 Spec과 달라요');
+    } finally {
+      fx.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('현재 레포의 계획만 자동 선택하고 다른 레포의 명시적 계획은 거절한다', async () => {
     const fx = createExecuteFixture('conductor-plan-repo');
     const first = mkdtempSync(join(tmpdir(), 'gestalt-conductor-a-'));

@@ -853,7 +853,7 @@ gh로 읽을 수 있는 PR 목록과 계정 전환은 tick이 직접 한다. 오
 
 이벤트의 `refs`는 워커가 보낸 값 그대로 두고 사본 결과는 `refCopies`에 따로 남긴다. 항목마다 원래 값(`ref`)과 저장소 기준 사본 경로(`path`)가 있고 앞부분만 남겼으면 `truncated`와 원래 크기(`size`), 복사하지 않았으면 `skipped`(`report-limit`, `denied`, `error` 중 하나)가 붙는다. 복사 대상이 아닌 ref는 비밀 자리나 이름으로 거부한 경우만 `refCopies`에 `denied`로 있다. 컨덕터 스킬은 값의 꼴이 아니라 하는 일로 가른다. 사본이 없는 ref로 파일 본문을 읽으려는데 상대 경로이거나 `..` 칸이 있으면 기록과 상관없이 `denied`처럼 다룬다. 커밋 SHA나 브랜치 이름 ref로는 메타데이터만 보고 본문이나 diff(`git show`, `git diff`, `git log -p`)를 읽는 일은 `denied`처럼 다룬다. 주소, PR 약칭, 지라 키는 그 서비스에서 상태를 보는 데만 쓴다. `path`는 저장소 기준이라 `order show --json`의 `stateDir` 아래에 붙여 읽는다. 컨덕터 스킬은 사본이 있으면 원래 경로보다 사본을 먼저 읽는다. 같은 PR에 리뷰 주문이 두 번 생기면 워커가 같은 경로에 결과를 덮어써서 원래 경로가 뒤 주문의 본문을 가리킬 수 있어서다. `truncated`면 원래 파일 크기가 `size`와 같을 때만 나머지를 원래 경로에서 읽는다. `skipped`가 `denied`인 ref는 원래 경로를 바로 읽지 않고 사용자에게 알린 뒤 사용자가 지시할 때만 읽는다. 컨덕터 세션의 작업 디렉토리는 저장소가 아니다. 이 칸이 없는 옛 이벤트도 그대로 재생된다.
 
-위치는 `--state-dir`, `GESTALT_CONDUCTOR_STATE_DIR`, `~/.gestalt/conductor.json`의 `stateDir`, 기본값 `~/.gestalt/conductor` 순서로 정한다. 워커는 다른 레포에서 돌아 그쪽 `gestalt.json`을 읽기 때문에 워커 지시에는 저장소 절대 경로를 `--state-dir`로 박아 둔다.
+위치는 `--state-dir`, `GESTALT_CONDUCTOR_STATE_DIR`, `~/.gestalt/conductor.json`의 `stateDir`, 기본값 `~/.gestalt/conductor` 순서로 정한다. `GESTALT_CONDUCTOR_STATE_DIR`은 셸에서 준 값만 보고 `.env`에 적은 값은 무시한다. 워커는 다른 레포에서 돌아 그쪽 `gestalt.json`을 읽기 때문에 워커 지시에는 저장소 절대 경로를 `--state-dir`로 박아 둔다.
 
 ### 끝난 주문 보관
 

@@ -141,7 +141,7 @@ API 키 없이 MCP 서버 실행 시 자동 활성화. Spec 생성을 caller가 
 ```
 ges_generate_spec({ sessionId: "<id>" })
 ```
-→ `{ status: "prompt", specContext, message }` 반환. `decisions`가 실리면 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 처리한다
+→ `{ status: "prompt", specContext, message }` 반환. `decisions`나 `decisionsError`가 실리면 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 처리한다
 
 SpecContext 필드:
 - `systemPrompt`: Spec 생성용 시스템 프롬프트
@@ -180,11 +180,12 @@ AC마다 `test`, `command`, `manual` 순서로 먼저 되는 방법을 고른다
 | `verifyBy` | 고르는 때 | `check` |
 |---|---|---|
 | `test` | 자동 테스트로 확인할 수 있을 때. 아직 없는 테스트여도 된다 | `"<테스트 파일> > <테스트 이름>"` |
-| `command` | 명령 하나로 확인할 수 있을 때 | `{ run, judge }`. `run`은 500자 이하 한 줄이다. 종료 코드 0이면 충족이면 `judge: "exit-code"`, 사람이 출력을 읽어야 하면 `"human"` |
+| `command` | 명령 하나로 확인할 수 있을 때 | `{ run, judge }`. `run`은 500자 이하 한 줄이다. 종료 코드 0만으로 충족을 알 수 있으면 `judge: "exit-code"`, 사람이 출력을 읽어야 하면 `"human"` |
 | `manual` | UX나 문구처럼 사람만 판단할 수 있을 때 | 쓰지 않는다 |
 
 - `run`에는 파괴적인 명령이나 끝나지 않는 서버 명령을 넣지 않는다.
-- `test`나 `command`인데 `check`가 없거나 `run`이 규칙에 어긋나면 `Spec validation failed`로 시작하는 오류가 온다. 오류가 가리키는 AC의 `check`를 고쳐 다시 제출한다. 통과시키려고 `manual`로 낮추지 않는다.
+- `check`는 한 줄로 쓰고 제어문자나 눈에 안 보이는 문자(이모지에 붙는 U+FE0F 포함)를 넣지 않는다. `run`의 공백은 일반 공백만 쓴다.
+- `test`나 `command`인데 `check`가 없거나 규칙에 어긋나면 `Spec validation failed`로 시작하는 오류가 온다. 오류가 가리키는 AC의 `check`를 고쳐 다시 제출한다. 통과시키려고 `manual`로 낮추지 않는다.
 - 응답에 `warnings`가 있으면 서버가 고쳐서 저장한 AC가 있다는 뜻이다. 어떤 AC가 어떻게 바뀌었는지 사용자에게 알린다.
 
 ### Reasoning Model 서브에이전트로 Spec 추론
@@ -197,7 +198,7 @@ Spec 생성은 인터뷰 조각들을 하나의 완전한 구조로 결정화하
 ges_status()  →  { reasoningModel: "fable", reasoningModelFallback: "opus", ... }
 ```
 
-**스폰.** Agent 도구로 서브에이전트를 띄우되 `model` 파라미터에 `reasoningModel` 값을 넘긴다. 서브에이전트에는 1단계에서 받은 `systemPrompt`, `specPrompt`, `allRounds[]`를 그대로 전달하고 위 Spec 검증 스키마에 맞는 Spec JSON을 산출하게 한다. 일이 PR 여러 개로 나뉘면 위 "일이 PR 여러 개로 나뉠 때" 절도 함께 넘긴다. 서브에이전트는 이 스킬 본문을 못 보니 안 넘기면 머지 순서만 적힌 constraints가 다시 나온다. 서브에이전트 결과를 2단계 `ges_generate_spec({ sessionId, cwd, spec })`로 제출한다.
+**스폰.** Agent 도구로 서브에이전트를 띄우되 `model` 파라미터에 `reasoningModel` 값을 넘긴다. 서브에이전트에는 1단계에서 받은 `systemPrompt`, `specPrompt`, `allRounds[]`를 그대로 전달하고 아래 Spec 검증 스키마에 맞는 Spec JSON을 산출하게 한다. 일이 PR 여러 개로 나뉘면 위 "일이 PR 여러 개로 나뉠 때" 절도 함께 넘긴다. 서브에이전트는 이 스킬 본문을 못 보니 안 넘기면 머지 순서만 적힌 constraints가 다시 나온다. 서브에이전트 결과를 2단계 `ges_generate_spec({ sessionId, cwd, spec })`로 제출한다.
 
 **폴백은 스킬 런타임에서 발동한다.** 서버는 폴백 대상(`reasoningModelFallback`)만 알려줄 뿐, 모델 가용성을 감지하거나 재시도하지 않는다. Agent 도구가 `reasoningModel`(예: `fable`)을 지원하지 않아 스폰이 거부/실패하면, 그때 스킬이 직접 `model`을 `reasoningModelFallback`(예: `opus`)로 바꿔 1회 재시도한다. 폴백 판단과 재시도는 전적으로 이 스킬 런타임의 책임이다. Codex의 폴백 선택과 상속은 `host-runtime.md`를 따른다.
 

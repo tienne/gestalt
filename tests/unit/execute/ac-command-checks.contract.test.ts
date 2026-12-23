@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Decision } from '#core/core/decision.js';
 import type {
@@ -11,10 +11,16 @@ import type {
   EvaluationResult,
   StructuralCommandResult,
 } from '#core/core/types.js';
-import { approveCommand } from '#engine/execute/command-trust/approvals.js';
+import { BASELINE_EVENT_DIRTY_LIMIT } from '#core/core/constants.js';
+import {
+  approveCommand,
+  commandRecordsPath,
+  rejectCommand,
+} from '#engine/execute/command-trust/approvals.js';
 import {
   approvePendingCommand,
   listPendingCommands,
+  pendingCommandsPath,
   rejectPendingCommand,
 } from '#engine/execute/command-trust/pending.js';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
@@ -47,6 +53,7 @@ interface Reply {
     acChecks: AcCheckCommand[];
     acCheckCwd?: string;
     downgradedAcs?: AcCheckRun[];
+    warnings?: string[];
   };
   contextualContext?: {
     evaluatePrompt: string;
@@ -160,6 +167,7 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
     first: Reply,
     exitCodes?: Record<string, number>,
     overallScore?: number,
+    verdictOver: Partial<EvaluationResult> = {},
   ) {
     const second = await call({
       action: 'evaluate',
@@ -172,7 +180,7 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       action: 'evaluate',
       sessionId,
       cwd: repo.root,
-      evaluationResult: verdict(count, overallScore),
+      evaluationResult: { ...verdict(count, overallScore), ...verdictOver },
     });
   }
 
@@ -185,8 +193,9 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       { acId: 'AC-1', run: TRUSTED, judge: 'exit-code' },
       { acId: 'AC-2', run: 'pnpm test', judge: 'exit-code' },
     ]);
-    expect(first.structuralContext!.acCheckCwd).toBeTruthy();
+    expect(first.structuralContext!.acCheckCwd).toBe(realpathSync(repo.root));
     expect(first.structuralContext).not.toHaveProperty('downgradedAcs');
+    expect(first.structuralContext).not.toHaveProperty('warnings');
 
     const done = await finish(sessionId, first, { 'AC-2': 1 });
     expect(done.acCheckRuns).toEqual([
@@ -223,6 +232,94 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       overriddenAcIds: ['AC-1'],
     });
     expect(done.nextAction).toBe('evolve');
+    expect(done).not.toHaveProperty('decisions');
+  });
+
+  it('명령 AC가 첫 번째가 아니어도 실패한 AC만 내린다', async () => {
+    const { sessionId } = await executing(['수동 AC', commandAc(TRUSTED)]);
+    const { evaluationResult } = await finish(sessionId, await evaluate(sessionId), { 'AC-2': 2 });
+    expect(evaluationResult!.verifications.map((v) => v.satisfied)).toEqual([true, false]);
+    expect(evaluationResult!.scoreAdjustment!.overriddenAcIds).toEqual(['AC-2']);
+  });
+
+  it('호스트가 충족한 AC 비율보다 낮은 점수를 냈으면 올리지 않는다', async () => {
+    const { sessionId } = await executing([commandAc(TRUSTED), '수동 AC']);
+    const { evaluationResult } = await finish(
+      sessionId,
+      await evaluate(sessionId),
+      { 'AC-1': 2 },
+      0.3,
+    );
+    expect(evaluationResult!.overallScore).toBe(0.3);
+  });
+
+  it('검사가 통과해도 호스트가 못 채웠다고 본 AC를 올리지 않는다', async () => {
+    const { sessionId } = await executing([commandAc(TRUSTED)]);
+    const [verification] = verdict(1).verifications;
+    const done = await finish(sessionId, await evaluate(sessionId), {}, 0.5, {
+      verifications: [{ ...verification!, satisfied: false, gaps: ['빈틈'] }],
+    });
+    expect(done.acCheckRuns![0]).toMatchObject({ result: 'passed' });
+    expect(done.evaluationResult!.verifications[0]!.satisfied).toBe(false);
+  });
+
+  it('호스트가 만든 scoreAdjustment는 저장하지 않는다', async () => {
+    const { sessionId } = await executing([commandAc(TRUSTED)]);
+    const first = await evaluate(sessionId);
+    const second = fx.engine.submitStructuralResult(sessionId, structural(first, reported(first)));
+    expect(second.ok).toBe(true);
+    // 스키마를 안 거치고 엔진을 바로 불러도 버려야 한다
+    const done = fx.engine.submitEvaluation(sessionId, {
+      ...verdict(1),
+      scoreAdjustment: { reportedScore: 1, appliedScore: 0, overriddenAcIds: ['AC-1'] },
+    });
+    expect(done.ok).toBe(true);
+    expect(fx.engine.getSession(sessionId).evaluationResult).not.toHaveProperty('scoreAdjustment');
+  });
+
+  it('하위 폴더에서 계획한 세션도 레포 루트의 명령만 믿고 루트에서 돌리게 한다', async () => {
+    repo.write('sub/package.json', JSON.stringify({ name: 'sub', scripts: { only: 'true' } }));
+    repo.commit('sub');
+    const { sessionId } = await executing([commandAc(TRUSTED), commandAc('pnpm only')]);
+    fx.engine.getSession(sessionId).codeGraphRepoRoot = join(repo.root, 'sub');
+    const { structuralContext } = await evaluate(sessionId);
+    expect(structuralContext!.acCheckCwd).toBe(realpathSync(repo.root));
+    expect(structuralContext!.acChecks.map((c) => c.run)).toEqual([TRUSTED]);
+  });
+
+  it('평가 프롬프트에 AC마다 검사 결과를 적고 낮춘 명령은 돌리지 말라고 한다', async () => {
+    const { sessionId } = await executing([commandAc(TRUSTED), commandAc(UNKNOWN)]);
+    const first = await evaluate(sessionId);
+    const second = await call({
+      action: 'evaluate',
+      sessionId,
+      structuralResult: structural(first, reported(first, { 'AC-1': 2 })),
+    });
+    const prompt = second.contextualContext!.evaluatePrompt;
+    expect(prompt).toContain('AC-1: FAIL (exit 2)');
+    expect(prompt).toContain('AC-2: MANUAL (unknown-command)');
+    expect(prompt).toContain('Do not run its command');
+  });
+
+  it('검사 출력의 비밀 값은 가리고 뒤쪽만 이벤트에 남긴다', async () => {
+    const { sessionId } = await executing([commandAc(TRUSTED)]);
+    const first = await evaluate(sessionId);
+    const secret = `ghp_${'a'.repeat(36)}`;
+    const output = `${'x'.repeat(3000)}\n${secret}`;
+    const stored = () =>
+      new PassthroughExecuteEngine(fx.store).getSession(sessionId).acCheckRuns![0]!.output!;
+    const expectStored = () => {
+      expect(stored()).not.toContain(secret);
+      expect(stored()).toMatch(/앞 \d+자 생략/);
+    };
+    await call({
+      action: 'evaluate',
+      sessionId,
+      structuralResult: structural(first, [{ acId: 'AC-1', run: TRUSTED, exitCode: 0, output }]),
+    });
+    expectStored();
+    await call({ action: 'evaluate', sessionId, evaluationResult: verdict(1) });
+    expectStored();
   });
 
   it.each([
@@ -323,6 +420,70 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
     expect(pending[0]!.sessionIds).toEqual([a.sessionId, b.sessionId]);
   });
 
+  it('대기 목록 밖에서 승인한 명령도 다시 평가하면 목록에서 빠진다', async () => {
+    const { sessionId } = await executing([commandAc(UNKNOWN)]);
+    await evaluate(sessionId);
+    expect(listPendingCommands()).toHaveLength(1);
+    approveCommand(repo.root, UNKNOWN);
+    await evaluate((await executing([commandAc(UNKNOWN)])).sessionId);
+    expect(listPendingCommands()).toEqual([]);
+  });
+
+  describe('앞 명령의 실패를 가릴 수 있는 명령', () => {
+    it.each(['pnpm test || true', 'pnpm test | cat', 'pnpm test; true'])(
+      '%s는 승인을 기다리고 승인한 뒤에는 돌린다',
+      async (run) => {
+        // 조각은 전부 믿는 명령이라 종료 코드를 못 믿는다는 이유만 남는다
+        for (const part of ['true', 'cat']) approveCommand(repo.root, part);
+        const { sessionId } = await executing([commandAc(run)]);
+        const first = await evaluate(sessionId);
+        expect(first.structuralContext!.acChecks).toEqual([]);
+        expect(runs(sessionId)[0]).toMatchObject({
+          downgradeReason: 'masked-exit-code',
+          pendingId: listPendingCommands()[0]!.id,
+        });
+
+        approvePendingCommand(listPendingCommands()[0]!.id);
+        const again = await evaluate((await executing([commandAc(run)])).sessionId);
+        expect(again.structuralContext!.acChecks.map((c) => c.run)).toEqual([run]);
+        expect(listPendingCommands()).toEqual([]);
+      },
+    );
+
+    it('&&로만 이었거나 사람이 판정하면 바로 돌린다', async () => {
+      approveCommand(repo.root, 'true');
+      const { sessionId } = await executing([
+        commandAc('pnpm build && pnpm test'),
+        commandAc('pnpm test || true', 'human'),
+      ]);
+      const first = await evaluate(sessionId, true);
+      expect(first.structuralContext!.acChecks.map((c) => c.acId)).toEqual(['AC-1', 'AC-2']);
+      expect(listPendingCommands()).toEqual([]);
+    });
+  });
+
+  describe('대기 목록이나 믿는 명령 출처를 못 읽을 때', () => {
+    it('대기 목록을 못 쓰면 manual로 낮춘 채 평가하고 warnings로 알린다', async () => {
+      mkdirSync(pendingCommandsPath(), { recursive: true });
+      const { sessionId } = await executing([commandAc(UNKNOWN)]);
+      const { structuralContext } = await evaluate(sessionId);
+      expect(runs(sessionId)[0]).toMatchObject({ effectiveVerifyBy: 'manual', result: 'manual' });
+      expect(runs(sessionId)[0]).not.toHaveProperty('pendingId');
+      expect(structuralContext!.warnings).toEqual([
+        expect.stringContaining('승인 대기 목록에 못 올렸어요'),
+      ]);
+    });
+
+    it('승인 기록이 깨졌으면 아무 명령도 안 돌리고 이유를 warnings에 싣는다', async () => {
+      approveCommand(repo.root, UNKNOWN);
+      writeFileSync(commandRecordsPath(), '{ 깨짐');
+      const { sessionId } = await executing([commandAc(TRUSTED), commandAc(UNKNOWN)]);
+      const { structuralContext } = await evaluate(sessionId);
+      expect(structuralContext!.acChecks).toEqual([]);
+      expect(structuralContext!.warnings![0]).toContain('승인 기록');
+    });
+  });
+
   describe('judge가 human인 AC', () => {
     it.each([[undefined], [false]])(
       'humanPresent가 %s면 manual로 남고 대기 목록에도 안 오른다',
@@ -366,6 +527,9 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
         expect.objectContaining({ acId: 'AC-1', run: TRUSTED, exitCode, output: 'AC-1 출력' }),
       ]);
       expect(second.message).toContain('humanVerdicts');
+      expect(second.contextualContext!.evaluatePrompt).toContain(
+        `AC-1: WAITING FOR HUMAN VERDICT (exit ${exitCode})`,
+      );
       expect(runs(sessionId)[0]).not.toHaveProperty('result');
 
       const missing = await call({
@@ -408,6 +572,27 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       expect(res.error).toContain('AC-1: not waiting for a human verdict');
       expect(runs(sessionId)[0]).toMatchObject({ result: 'failed' });
     });
+
+    it('같은 AC를 두 번 판정하면 거절한다', async () => {
+      const { sessionId } = await executing([commandAc(TRUSTED, 'human')]);
+      const first = await evaluate(sessionId, true);
+      await call({
+        action: 'evaluate',
+        sessionId,
+        structuralResult: structural(first, reported(first)),
+      });
+      const res = await call({
+        action: 'evaluate',
+        sessionId,
+        evaluationResult: verdict(1),
+        humanVerdicts: [
+          { acId: 'AC-1', passed: false },
+          { acId: 'AC-1', passed: true },
+        ],
+      });
+      expect(res.error).toContain('AC-1: judged more than once');
+      expect(runs(sessionId)[0]).not.toHaveProperty('result');
+    });
   });
 
   it('승인한 뒤 같은 스펙으로 다시 평가하면 acChecks에 실려 종료 코드로 판정한다', async () => {
@@ -441,7 +626,25 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
     expect(listPendingCommands()).toEqual([]);
   });
 
+  it('거절한 명령과 이름만 겹친 명령은 안 돌리되 대기 목록에 올린다', async () => {
+    rejectCommand(repo.root, 'make build');
+    const { sessionId } = await executing([commandAc(TRUSTED)]);
+    const first = await evaluate(sessionId);
+    expect(first.structuralContext!.acChecks).toEqual([]);
+    const [item] = listPendingCommands();
+    expect(runs(sessionId)[0]).toMatchObject({
+      downgradeReason: 'rejected-command',
+      pendingId: item!.id,
+    });
+    approvePendingCommand(item!.id);
+    const again = await evaluate((await executing([commandAc(TRUSTED)])).sessionId);
+    expect(again.structuralContext!.acChecks.map((c) => c.run)).toEqual([TRUSTED]);
+  });
+
   describe('시작 커밋을 못 잡은 세션', () => {
+    const NO_BASE_WARNING =
+      '실행 시작 커밋을 쓸 수 없어 레포에 적힌 믿는 명령을 확인하지 못했어요. 로컬에서 승인한 명령만 돌려요';
+
     it.each<[string, (id: string) => void]>([
       ['workingTreeBaseline이 없으면', (id) => delete fx.engine.getSession(id).workingTreeBaseline],
       [
@@ -464,12 +667,48 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       expect(first.structuralContext!.acChecks.map((c) => c.run)).toEqual([UNKNOWN]);
       expect(runs(sessionId)[0]).toMatchObject({ downgradeReason: 'unknown-command' });
       expect(listPendingCommands().map((p) => p.command)).toEqual([TRUSTED]);
+      expect(first.structuralContext!.warnings).toEqual([NO_BASE_WARNING]);
     });
+
+    it('승인한 명령만 있으면 알릴 게 없다', async () => {
+      approveCommand(repo.root, UNKNOWN);
+      const { sessionId } = await executing([commandAc(UNKNOWN)], 'baseline_failed');
+      const first = await evaluate(sessionId);
+      expect(first.structuralContext!.acChecks.map((c) => c.run)).toEqual([UNKNOWN]);
+      expect(first.structuralContext).not.toHaveProperty('warnings');
+    });
+
+    it.each([
+      [BASELINE_EVENT_DIRTY_LIMIT, [TRUSTED], undefined],
+      [BASELINE_EVENT_DIRTY_LIMIT + 1, [], [NO_BASE_WARNING]],
+    ])(
+      '시작할 때 바뀐 파일이 %i개면 프로세스가 바뀌어도 판정이 같다',
+      async (count, trusted, warnings) => {
+        const { sessionId } = fx.plannedSession(
+          [makeTask('t', [], 0)],
+          makeSpec([commandAc(TRUSTED)]),
+          repo.root,
+        );
+        const capture = await fx.engine.captureBaseline(sessionId, repo.root);
+        capture.baseline!.dirty = Object.fromEntries(
+          Array.from({ length: count }, (_, i) => [`f${i}.txt`, 'hash']),
+        );
+        const started = fx.engine.startExecution(sessionId, capture);
+        if (!started.ok) throw started.error;
+        for (const engine of [new PassthroughExecuteEngine(fx.store), fx.engine]) {
+          const res = engine.startEvaluation(sessionId, repo.root);
+          if (!res.ok) throw res.error;
+          expect(res.value.structuralContext!.acChecks.map((c) => c.run)).toEqual(trusted);
+          expect(res.value.structuralContext!.warnings).toEqual(warnings);
+        }
+      },
+    );
 
     it('기준 트리를 못 잡고 시작한 세션은 다시 읽어도 같은 판정이다', async () => {
       const { sessionId } = await executing([commandAc(TRUSTED)], 'baseline_failed');
       const first = await evaluate(sessionId);
       expect(first.structuralContext!.acChecks).toEqual([]);
+      expect(first.structuralContext!.warnings).toEqual([NO_BASE_WARNING]);
       const replayed = new PassthroughExecuteEngine(fx.store).getSession(sessionId);
       expect(replayed.acCheckRuns).toEqual(runs(sessionId));
     });
@@ -510,7 +749,7 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
     expect(replay()!.map((r) => r.result)).toEqual(['passed', 'manual', 'passed']);
   });
 
-  it('구조 검사가 실패해 끊긴 평가도 검사 기록과 결정을 싣는다', async () => {
+  it('구조 검사가 실패해 끊긴 평가는 검사 기록만 싣고 결정은 안 싣는다', async () => {
     const { sessionId } = await executing([commandAc(TRUSTED), commandAc(UNKNOWN)]);
     const first = await evaluate(sessionId);
     const result = structural(first, reported(first));
@@ -522,7 +761,8 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       structuralResult: result,
     });
     expect(res.acCheckRuns!.map((r) => r.result)).toEqual(['passed', 'manual']);
-    expect(res.decisions).toHaveLength(1);
+    expect(listPendingCommands()).toHaveLength(1);
+    expect(res).not.toHaveProperty('decisions');
   });
 
   describe('성공 판정', () => {
@@ -558,6 +798,7 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       expect(failed.evaluationResult!.overallScore).toBe(0.9);
       expect(failed.nextAction).toBe('evolve');
       expect(failed.hint).toContain(`AC-1: ${TRUSTED}`);
+      expect(failed).not.toHaveProperty('decisions');
 
       const evolving = await call({ action: 'evolve', sessionId });
       expect(evolving.terminationReason).toBeUndefined();
@@ -755,14 +996,46 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       });
     });
 
-    it('evolve를 그만둔 응답에도 기다리는 결정이 실린다', async () => {
+    it('미달로 끝난 평가에는 결정을 안 싣고 evolve를 그만둔 응답에 싣는다', async () => {
       const { sessionId } = await executing([commandAc(UNKNOWN), commandAc(TRUSTED)]);
-      await finish(sessionId, await evaluate(sessionId), { 'AC-2': 1 });
+      const missed = await finish(sessionId, await evaluate(sessionId), { 'AC-2': 1 });
+      expect(missed.nextAction).toBe('evolve');
+      expect(missed).not.toHaveProperty('decisions');
       const res = await call({
         action: 'evolve',
         sessionId,
         cwd: repo.root,
         terminateReason: 'caller',
+      });
+      expect(res.status).toBe('terminated');
+      expect(res.decisions).toHaveLength(1);
+    });
+
+    it('lateral이 성공으로 끝낸 응답에도 기다리는 결정이 실린다', async () => {
+      const { sessionId } = await executing([commandAc(UNKNOWN)]);
+      await finish(sessionId, await evaluate(sessionId));
+      const res = await call({ action: 'evolve_lateral', sessionId, cwd: repo.root });
+      expect(res).toMatchObject({ status: 'terminated', terminationReason: 'success' });
+      expect(res.decisions).toHaveLength(1);
+    });
+
+    it('사람이 게이트에서 그만둔 응답에도 기다리는 결정이 실린다', async () => {
+      const { sessionId } = await executing([commandAc(UNKNOWN)]);
+      await finish(sessionId, await evaluate(sessionId), {}, 0.4);
+      fx.engine.getSession(sessionId).lateralTriedPersonas = [
+        'multistability',
+        'simplicity',
+        'reification',
+        'invariance',
+      ];
+      const gate = await call({ action: 'evolve_lateral', sessionId, cwd: repo.root });
+      expect(gate.status).toBe('awaiting_human');
+      expect(gate).not.toHaveProperty('decisions');
+      const res = await call({
+        action: 'gate_resolve',
+        sessionId,
+        cwd: repo.root,
+        gateResolution: { optionId: 'abort', decision: '그만둔다', rationale: '범위 밖' },
       });
       expect(res.status).toBe('terminated');
       expect(res.decisions).toHaveLength(1);

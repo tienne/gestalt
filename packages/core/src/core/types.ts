@@ -155,10 +155,12 @@ export interface SpecMetadata {
 }
 
 /** AC를 무엇으로 확인하는가. test는 자동 테스트, command는 셸 명령, manual은 사람 판단 */
-export type AcVerifyBy = 'test' | 'command' | 'manual';
+export const AC_VERIFY_BY = ['test', 'command', 'manual'] as const;
+export type AcVerifyBy = (typeof AC_VERIFY_BY)[number];
 
 /** command AC를 누가 판정하는가. exit-code는 종료 코드 0이면 충족, human은 사람이 출력을 보고 정한다 */
-export type AcJudge = 'exit-code' | 'human';
+export const AC_JUDGE = ['exit-code', 'human'] as const;
+export type AcJudge = (typeof AC_JUDGE)[number];
 
 export interface AcCommandCheck {
   /** 셸 명령 한 줄. 줄바꿈이 없고 500자를 넘지 않는다 */
@@ -174,7 +176,7 @@ export type AcVerification =
 
 /** 저장되는 수용 기준. id는 서버가 붙이고 evolve 패치를 거쳐도 유지된다 */
 export type AcceptanceCriterion = {
-  /** /^AC-[1-9]\d*$/ 꼴. 지운 id는 다시 쓰지 않는다 */
+  /** /^AC-[1-9]\d{0,14}$/ 꼴. 지운 id는 다시 쓰지 않는다 */
   id: string;
   criterion: string;
 } & AcVerification;
@@ -469,13 +471,15 @@ export interface AcHumanVerdict {
  * command AC를 이번 평가에서만 manual로 낮춘 이유.
  * - unknown-command: 믿는 명령 목록에 없다
  * - risky-command: 위험 패턴이 들었다
- * - rejected-command: 사람이 이 레포에서 거절한 명령이다
+ * - rejected-command: 사람이 이 레포에서 거절한 명령이거나 거절한 명령과 이름이 겹친다
+ * - masked-exit-code: 믿는 명령이지만 앞 조각이 실패해도 종료 코드가 0일 수 있다
  * - human-judge-unattended: judge가 human인데 판정할 사람이 없다
  */
 export type AcCheckDowngradeReason =
   | 'unknown-command'
   | 'risky-command'
   | 'rejected-command'
+  | 'masked-exit-code'
   | 'human-judge-unattended';
 
 /** 평가 한 번에서 command AC 하나를 어떻게 판정했는지의 기록. 스펙의 verifyBy와 check는 고치지 않는다 */
