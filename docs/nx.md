@@ -78,7 +78,7 @@ PR(`pull_request`)의 CI는 먼저 plan 잡이 `scripts/ci-plan.ts plan`을 돌�
 - `nx show projects --affected`에 `@gestalt/core`나 `@gestalt/engine`이 있다. 거의 모든 패키지가 의존 프로젝트로 따라 잡혀서 일부만 고를 이득이 없다.
 - 바뀐 파일이나 affected 프로젝트, 테스트 목록을 구하다 명령이 실패했다. plan 잡이 실패하면 뒤 잡이 전부 건너뛰므로 실패 대신 전체 계획을 낸다.
 
-전체일 때는 이전과 같다. 테스트를 러너 두 대로 나눠 커버리지와 함께 돌고 test-report가 합친다.
+전체일 때는 테스트를 러너 두 대로 나눠 커버리지와 함께 돌고 test-report가 합친다. native 잡의 macOS 칸은 전체여도 [따로 정한다](#native-잡의-macos-칸).
 
 ### affected일 때 도는 것
 
@@ -88,7 +88,7 @@ PR(`pull_request`)의 CI는 먼저 plan 잡이 `scripts/ci-plan.ts plan`을 돌�
 |---|---|
 | check | typecheck는 소스가 바뀔 때만 전체로 돈다(tsc는 프로그램 전체를 봐야 한다). lint와 format:check는 바뀐 파일만 본다. verify:skill-confusion과 build, test:plugin-install은 늘 돈다. build의 postbuild가 plugin과 docs의 md를 verify:*로, `changelog.d/` 조각의 형식을 verify:changelog로 검사하므로 md만 바뀌어도 이 검사는 그대로 걸린다 |
 | test | 아래 방식으로 고른 테스트만 커버리지 없이 돈다. 고른 파일이 200개(`SHARD_THRESHOLD`) 이하면 러너 한 대로 돌고 test-report를 건너뛴다. 고른 테스트가 없으면 잡을 건너뛴다 |
-| native | 소스가 바뀔 때만 돈다 |
+| native | ubuntu 칸은 소스가 바뀔 때만 돈다. macOS 두 칸은 [아래 기준](#native-잡의-macos-칸)으로 정한다 |
 
 테스트는 이렇게 고른다.
 
@@ -99,6 +99,20 @@ PR(`pull_request`)의 CI는 먼저 plan 잡이 `scripts/ci-plan.ts plan`을 돌�
 5. `git ls-files`로 레포 파일 전체를 훑는 테스트(사내 이름 금지 검사 등). 늘 돈다.
 
 일부만 돌므로 affected PR에는 커버리지 코멘트가 안 붙는다. 일부로 잰 커버리지는 실제보다 낮게 나와서 일부러 뺐다.
+
+### native 잡의 macOS 칸
+
+GitHub가 macOS 러너를 제때 못 주면 코드와 상관없이 잡이 실패한다. 2026-12-15부터 23일까지 끝난 CI 58번 가운데 16번이 첫 시도에 이 까닭으로 실패했다. 그래서 PR에서는 네이티브 모듈이 깨질 수 있는 변경일 때만 macOS 두 칸(Node 22, 24)을 돈다. 전체인지 일부인지와는 따로 판정한다. core나 engine 소스만 바뀐 PR은 전체를 돌지만 macOS 칸은 안 돈다.
+
+아래 중 하나라도 바뀌면 돈다. 기준은 `scripts/ci-plan.ts`의 `macosReasons`에 있고 걸린 까닭은 plan 잡 로그의 `macosReasons`에 남는다.
+
+- 의존성: `pnpm-lock.yaml`, 모든 `package.json`, `pnpm-workspace.yaml`, `.npmrc`, `.pnpmfile.cjs`, `patches/`
+- Node 버전: `.nvmrc`
+- 네이티브 모듈을 쓰는 코드: 바뀌기 전이나 뒤 내용에서 `NATIVE_PACKAGES`에 적힌 패키지(better-sqlite3, node-pty, onnxruntime-node, sharp, esbuild, @xenova/transformers)나 better-sqlite3를 여는 `core/sqlite.ts`를 import하는 코드. @xenova/transformers는 onnxruntime-node와 sharp를 불러와서 넣었다. 지운 파일도 본다
+- native 잡이 도는 것: `tests/native/`, `tests/env-setup.ts`, `vitest.config.ts`
+- CI 설정과 계획 스크립트: `.github/`, `scripts/ci-plan.ts`, `scripts/changed-files.ts`, `scripts/lib/cli-entry.ts`
+
+바뀐 파일을 못 찾았거나 파일 내용을 못 읽었거나 계획 계산이 실패하면 macOS도 돈다. main push와 nightly의 matrix-full은 늘 macOS까지 전체 테스트를 돈다. PR에서 안 돈 macOS 문제는 여기서 드러난다.
 
 ### Nx가 패키지를 가르는 방식
 

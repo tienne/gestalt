@@ -27,6 +27,7 @@ jobs:
       mode: ${{ steps.plan.outputs.mode || 'full' }}
       typecheck: ${{ steps.plan.outputs.typecheck || 'true' }}
       native: ${{ steps.plan.outputs.native || 'true' }}
+      native_matrix: ${{ steps.plan.outputs.native-matrix || '[{"os":"ubuntu-latest","node-version":"22"}]' }}
       run_tests: ${{ steps.plan.outputs.run-tests || 'true' }}
       shards: ${{ steps.plan.outputs.shards || '[1,2]' }}
       shard_count: ${{ steps.plan.outputs.shard-count || '2' }}
@@ -249,7 +250,9 @@ jobs:
           json-summary-path: coverage/coverage-summary.json
 
   # PR에서 아키텍처와 Node 버전마다 네이티브 모듈이 깨지는지만 본다. 전체 테스트는 matrix-full이 main에서 돈다
-  # affected에서는 src, packages/*/src, bin, benchmarks의 코드가 바뀔 때만 돈다
+  # ubuntu 칸은 전체를 돌거나 src, packages/*/src, bin, benchmarks의 코드가 바뀔 때 돈다.
+  # macOS 두 칸은 러너를 못 받아 실패하는 일이 잦아서 의존성이나 Node 버전, 네이티브 모듈을 쓰는 코드, tests/native,
+  # CI 설정이 바뀔 때만 돈다. 칸과 기준은 scripts/ci-plan.ts에 있다
   native:
     if: github.event_name == 'pull_request' && needs.plan.outputs.native == 'true'
     needs: plan
@@ -258,17 +261,7 @@ jobs:
       # 한 칸이 깨져도 나머지 칸을 끝까지 돌려야 어느 아키텍처에서 깨졌는지 한 번에 보인다
       fail-fast: false
       matrix:
-        # macos-latest는 arm64다. better-sqlite3가 네이티브 모듈이라 아키텍처마다
-        # 따로 깨진다 — 11.x는 Node 24에서, 13.x는 darwin-arm64에서 사고가 났었다.
-        # 리눅스만 보면 그걸 못 잡아서 두 아키텍처를 함께 돌린다.
-        # ubuntu, Node 24는 test 잡이 전체 테스트로 tests/native까지 돈다
-        include:
-          - os: ubuntu-latest
-            node-version: '22'
-          - os: macos-latest
-            node-version: '22'
-          - os: macos-latest
-            node-version: '24'
+        include: ${{ fromJSON(needs.plan.outputs.native_matrix) }}
 
     steps:
       - uses: actions/checkout@v7
@@ -286,7 +279,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # tests/native는 빌드 결과를 쓰지 않는다. 그래도 네 조합 모두에서 빌드가 도는지 PR에서 보기로 해서 남긴다
+      # tests/native는 빌드 결과를 쓰지 않는다. 그래도 도는 칸마다 빌드가 되는지 PR에서 보기로 해서 남긴다
       - name: Build
         run: pnpm build
 

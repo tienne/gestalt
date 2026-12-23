@@ -4,6 +4,10 @@ import { describe, expect, it } from 'vitest';
 import {
   buildPlan,
   classifyFile,
+  fullPlan,
+  macosReasons,
+  nativeCells,
+  NATIVE_PACKAGES,
   outputLines,
   packageDirsOf,
   planOrFull,
@@ -15,6 +19,15 @@ import {
 } from '../../scripts/ci-plan.js';
 
 const always = () => true;
+const ROOT = join(import.meta.dirname, '../..');
+const readRepo = (path: string) => [readFileSync(join(ROOT, path), 'utf8')];
+
+/** 바뀐 파일로 계획을 세우고 native 잡에 들어갈 칸을 `os node` 꼴로 돌려준다 */
+function cellsFor(changed: string[], affected: string[]): string[] {
+  const summary = summarizeChanges(changed, always);
+  const plan = buildPlan(changed, summary, affected, [], macosReasons(changed, readRepo));
+  return nativeCells(plan).map((cell) => `${cell.os} ${cell['node-version']}`);
+}
 
 describe('classifyFile', () => {
   it('소스와 테스트 코드를 가른다', () => {
@@ -209,6 +222,7 @@ describe('buildPlan', () => {
       summary,
       ['@gestalt/core', '@tienne/gestalt'],
       [],
+      [],
     );
     expect(plan.mode).toBe('full');
     expect(plan.shards).toEqual([1, 2]);
@@ -221,6 +235,7 @@ describe('buildPlan', () => {
       summary,
       ['@tienne/gestalt'],
       ['tests/unit/doc.test.ts'],
+      [],
     );
     expect(plan).toMatchObject({
       mode: 'affected',
@@ -234,9 +249,111 @@ describe('buildPlan', () => {
 
   it('소스가 바뀌면 typecheck와 native를 돌고 바뀐 파일만 린트한다', () => {
     const changed = ['packages/viewer/src/a.ts'];
-    const plan = buildPlan(changed, summarizeChanges(changed, always), ['@gestalt/viewer'], []);
+    const plan = buildPlan(changed, summarizeChanges(changed, always), ['@gestalt/viewer'], [], []);
     expect(plan).toMatchObject({ typecheck: true, native: true, lint: changed, format: changed });
     expect(plan.shards).toEqual([]);
+  });
+});
+
+describe('macosReasons', () => {
+  const reasonsFor = (path: string, ...versions: string[]) => macosReasons([path], () => versions);
+
+  it('의존성, Node 버전, tests/native, CI 설정과 계획 스크립트가 바뀌면 내용과 상관없이 돈다', () => {
+    for (const path of [
+      'pnpm-lock.yaml',
+      'pnpm-workspace.yaml',
+      '.npmrc',
+      'package.json',
+      'packages/viewer/package.json',
+      '.nvmrc',
+      'tests/native/sqlite.test.ts',
+      'tests/env-setup.ts',
+      'vitest.config.ts',
+      '.github/workflows/ci.yml',
+      'scripts/ci-plan.ts',
+      'scripts/changed-files.ts',
+    ]) {
+      expect(reasonsFor(path), path).toHaveLength(1);
+    }
+  });
+
+  it('레포에서 네이티브 모듈을 쓰는 코드를 알아본다', () => {
+    for (const path of [
+      'packages/core/src/core/sqlite.ts',
+      'packages/core/src/events/store.ts',
+      'packages/core/src/llm/embedding.ts',
+      'packages/core/src/llm/local-embedding.ts',
+      'packages/code-graph/src/code-graph/storage.ts',
+      'packages/code-graph/src/structure/render/png-compare.ts',
+      'packages/peer/src/peer/state.ts',
+    ]) {
+      expect(macosReasons([path], readRepo), path).toHaveLength(1);
+    }
+  });
+
+  it('네이티브 import를 지운 변경도 바뀌기 전 내용으로 잡는다', () => {
+    const before = "const pty = await import('node-pty');";
+    expect(reasonsFor('src/a.ts', before, 'export {};')).toHaveLength(1);
+    expect(reasonsFor('src/a.ts', before)).toHaveLength(1);
+  });
+
+  it('이름이 주석이나 다른 문자열에 섞여 있기만 하면 안 돈다', () => {
+    expect(reasonsFor('src/a.ts', '// better-sqlite3는 동기로 돈다')).toEqual([]);
+    expect(reasonsFor('src/a.ts', "'npm:sqlite3 npm:better-sqlite3 file:x'")).toEqual([]);
+  });
+
+  it('native 잡이 안 도는 테스트와 문서는 네이티브 모듈을 적어도 안 돈다', () => {
+    const body = "vi.mock('better-sqlite3')";
+    expect(reasonsFor('tests/unit/agent/a.test.ts', body)).toEqual([]);
+    expect(reasonsFor('docs/nx.md', body)).toEqual([]);
+  });
+
+  it('바뀐 파일을 못 찾았거나 코드 내용을 못 읽으면 돈다', () => {
+    expect(macosReasons([], () => [])).toHaveLength(1);
+    expect(reasonsFor('src/a.ts')).toHaveLength(1);
+  });
+
+  it('설치 때 빌드하는 패키지를 전부 네이티브로 본다', () => {
+    const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
+      pnpm: { onlyBuiltDependencies: string[] };
+    };
+    expect(NATIVE_PACKAGES).toEqual(expect.arrayContaining(manifest.pnpm.onlyBuiltDependencies));
+  });
+});
+
+describe('native 잡의 칸', () => {
+  const UBUNTU = 'ubuntu-latest 22';
+  const MACOS = ['macos-latest 22', 'macos-latest 24'];
+
+  it('core와 engine 소스만 바뀌면 전체를 돌아도 macOS는 안 돈다', () => {
+    const changed = [
+      'packages/core/src/core/types.ts',
+      'packages/engine/src/execute/drift-detector.ts',
+    ];
+    expect(cellsFor(changed, ['@gestalt/core', '@gestalt/engine'])).toEqual([UBUNTU]);
+  });
+
+  it('lockfile이 바뀌면 macOS까지 돈다', () => {
+    expect(cellsFor(['pnpm-lock.yaml'], [])).toEqual([UBUNTU, ...MACOS]);
+    expect(cellsFor(['packages/core/src/core/types.ts', 'pnpm-lock.yaml'], [])).toEqual([
+      UBUNTU,
+      ...MACOS,
+    ]);
+  });
+
+  it('affected에서도 네이티브 모듈을 쓰는 소스가 바뀌면 macOS까지 돈다', () => {
+    expect(cellsFor(['packages/peer/src/peer/state.ts'], ['@gestalt/peer'])).toEqual([
+      UBUNTU,
+      ...MACOS,
+    ]);
+  });
+
+  it('tests/native만 바뀌면 ubuntu 조건은 그대로 두고 macOS만 돈다', () => {
+    expect(cellsFor(['tests/native/sqlite.test.ts'], [])).toEqual(MACOS);
+  });
+
+  it('macOS 까닭을 안 넘긴 전체 계획은 macOS까지 돈다', () => {
+    expect(nativeCells(fullPlan(['--base가 없다']))).toHaveLength(3);
   });
 });
 
@@ -251,10 +368,25 @@ describe('shardsFor', () => {
 describe('outputLines', () => {
   it('테스트가 없어도 matrix에 한 칸을 둔다', () => {
     const summary = summarizeChanges(['docs/nx.md'], always);
-    const lines = outputLines(buildPlan(['docs/nx.md'], summary, [], []));
+    const lines = outputLines(buildPlan(['docs/nx.md'], summary, [], [], []));
     expect(lines).toContain('run-tests=false');
     expect(lines).toContain('shards=[1]');
     expect(lines).toContain('shard-count=1');
+  });
+
+  it('native 잡에 돌 칸이 없으면 잡을 끄고 matrix에는 한 칸을 둔다', () => {
+    const summary = summarizeChanges(['docs/nx.md'], always);
+    const lines = outputLines(buildPlan(['docs/nx.md'], summary, [], [], []));
+    expect(lines).toContain('native=false');
+    expect(lines).toContain('native-matrix=[{"os":"ubuntu-latest","node-version":"22"}]');
+  });
+
+  it('macOS 칸만 돌아도 native 잡을 켠다', () => {
+    const changed = ['tests/native/sqlite.test.ts'];
+    const summary = summarizeChanges(changed, always);
+    const lines = outputLines(buildPlan(changed, summary, [], [], ['까닭']));
+    expect(lines).toContain('native=true');
+    expect(lines.find((line) => line.startsWith('native-matrix='))).not.toContain('ubuntu');
   });
 });
 
@@ -264,6 +396,7 @@ describe('planOrFull', () => {
     expect(plan.mode).toBe('full');
     expect(plan.reasons).toEqual(['계획 계산 실패: nx 실패']);
     expect(outputLines(plan)).toContain('shards=[1,2]');
+    expect(nativeCells(plan)).toHaveLength(3);
   });
 });
 
@@ -274,16 +407,14 @@ describe('packageDirsOf', () => {
 });
 
 describe('ci.yml', () => {
-  const workflow = readFileSync(
-    join(import.meta.dirname, '../../.github/workflows/ci.yml'),
-    'utf8',
-  );
+  const workflow = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
 
   it('outputLines가 쓰는 이름을 plan 잡이 읽는다', () => {
     for (const name of [
       'mode',
       'typecheck',
       'native',
+      'native-matrix',
       'run-tests',
       'shards',
       'shard-count',
