@@ -34,6 +34,7 @@ import {
 const TICK = ['tick', '--force', '--no-pr-watch', '--no-queue'];
 const SMOKE = './scripts/smoke.sh';
 const DEPLOY = 'curl https://example.com/health';
+const RECOVERY = /다음 평가가 이 파일을 옆에 옮겨 두고 목록을 새로 만들어요/;
 
 /** 컨덕터 주문이 하나도 없는 저장소에서 `~/.gestalt` 대기 목록의 결정을 띄우고 답하는 계약 */
 describe('컨덕터의 명령 승인 결정', { timeout: 30_000 }, () => {
@@ -195,30 +196,42 @@ describe('컨덕터의 명령 승인 결정', { timeout: 30_000 }, () => {
     ]);
   });
 
-  it.each<[string, (path: string) => void]>([
-    ['읽기가 실패하면', (path) => mkdirSync(path, { recursive: true })],
-    ['JSON이 깨졌으면', (path) => writeFileSync(path, '{broken')],
-    ['모르는 버전이면', (path) => writeFileSync(path, '{"version":2,"items":[]}')],
-  ])('대기 목록 %s tick과 wait는 끝까지 돌고 못 읽었다고 알린다', async (_name, breakFile) => {
-    mkdirSync(dirname(pendingCommandsPath()), { recursive: true });
-    breakFile(pendingCommandsPath());
-    const warning = '승인을 기다리는 명령 목록을 못 읽었어요';
+  it.each<[string, (path: string) => void, RegExp]>([
+    ['읽기가 실패하면', (path) => mkdirSync(path, { recursive: true }), /EISDIR/],
+    ['JSON이 깨졌으면', (path) => writeFileSync(path, '{broken'), RECOVERY],
+    ['모르는 버전이면', (path) => writeFileSync(path, '{"version":2,"items":[]}'), RECOVERY],
+  ])(
+    '대기 목록 %s tick과 wait는 끝까지 돌고 못 읽었다고 알린다',
+    async (_name, breakFile, detail) => {
+      mkdirSync(dirname(pendingCommandsPath()), { recursive: true });
+      breakFile(pendingCommandsPath());
+      const warning = '승인을 기다리는 명령 목록을 못 읽었어요';
 
-    const json = await conductor(env, [...TICK, '--json']);
-    expect(json.status).toBe(0);
-    const report = JSON.parse(json.stdout) as { warnings: string[]; decisions?: unknown };
-    expect(report.warnings).toEqual([expect.stringContaining(warning)]);
-    expect(report.decisions).toBeUndefined();
+      const json = await conductor(env, [...TICK, '--json']);
+      expect(json.status).toBe(0);
+      const report = JSON.parse(json.stdout) as { warnings: string[]; decisions?: unknown };
+      expect(report.warnings).toEqual([expect.stringContaining(warning)]);
+      expect(report.warnings[0]).toMatch(detail);
+      expect(report.decisions).toBeUndefined();
 
-    // 건너뛴 tick의 사람용 출력에서도 빠지면 기다리는 결정이 없는 것처럼 보인다
-    const skipped = await conductor(env, ['tick', '--no-pr-watch', '--no-queue']);
-    expect(skipped).toMatchObject({ status: 0 });
-    expect(skipped.stdout).toContain('건너뛰었어요');
-    expect(skipped.stdout).toContain(`경고: ${warning}`);
+      // 건너뛴 tick의 사람용 출력에서도 빠지면 기다리는 결정이 없는 것처럼 보인다
+      const skipped = await conductor(env, ['tick', '--no-pr-watch', '--no-queue']);
+      expect(skipped).toMatchObject({ status: 0 });
+      expect(skipped.stdout).toContain('건너뛰었어요');
+      expect(skipped.stdout).toContain(`경고: ${warning}`);
 
-    const wait = await conductor(env, ['wait', '--no-pr-watch', '--no-queue', '--json']);
-    expect(wait.status).toBe(0);
-    expect(JSON.parse(wait.stdout)).toMatchObject({ reason: 'attention', reasons: ['warnings'] });
+      const wait = await conductor(env, ['wait', '--no-pr-watch', '--no-queue', '--json']);
+      expect(wait.status).toBe(0);
+      expect(JSON.parse(wait.stdout)).toMatchObject({ reason: 'attention', reasons: ['warnings'] });
+    },
+  );
+
+  it('대기 목록이 깨졌으면 답하는 명령도 복구 안내를 함께 낸다', async () => {
+    const id = addPending(SMOKE);
+    writeFileSync(pendingCommandsPath(), '{broken');
+    const r = await conductor(env, ['decision', 'resolve', id, '--approve']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(RECOVERY);
   });
 
   describe('컨덕터 없이 돌린 execute', () => {

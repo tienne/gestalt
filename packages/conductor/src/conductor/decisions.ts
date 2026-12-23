@@ -1,5 +1,5 @@
 import type { Decision } from '#core/core/decision.js';
-import { errorMessage } from '#core/core/errors.js';
+import { errorMessage, GestaltError } from '#core/core/errors.js';
 import {
   listPendingCommands,
   pendingCommandDecision,
@@ -27,9 +27,10 @@ export function readOpenDecisions(): { decisions: OpenDecision[]; warning?: stri
     }));
     return { decisions };
   } catch (e) {
+    const hint = e instanceof GestaltError && e.recoveryHint ? `. ${e.recoveryHint}` : '';
     return {
       decisions: [],
-      warning: `승인을 기다리는 명령 목록을 못 읽었어요: ${errorMessage(e)}`,
+      warning: `승인을 기다리는 명령 목록을 못 읽었어요: ${errorMessage(e)}${hint}`,
     };
   }
 }
