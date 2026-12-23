@@ -47,9 +47,12 @@ function waitingCommands(repoRoot: string): DatedDecision[] {
 function waitingHumanEyeChecks(repoRoot: string): DatedDecision[] {
   const items = listHumanEyeChecks({ unansweredOnly: true });
   if (items.length === 0) return [];
-  const key = repoKeyOrPath(repoRoot);
+  // 레포를 찾을 때마다 git을 띄운다. 같은 폴더에서 올린 항목이 여럿이어도 한 번만 찾는다
+  const keys = new Map(
+    [...new Set([repoRoot, ...items.map((i) => i.repoRoot)])].map((r) => [r, repoKeyOrPath(r)]),
+  );
   return items
-    .filter((item) => repoKeyOrPath(item.repoRoot) === key)
+    .filter((item) => keys.get(item.repoRoot) === keys.get(repoRoot))
     .map((item) => ({ at: item.requestedAt, decision: humanEyeDecision(item) }));
 }
 
