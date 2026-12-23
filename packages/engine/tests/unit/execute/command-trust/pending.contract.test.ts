@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -56,6 +64,18 @@ describe('명령 대기 목록', { timeout: 30_000 }, () => {
     syncPendingCommands(repo.root, { add: [], settled: ['pnpm test'] }, { home });
     expect(existsSync(pendingCommandsPath({ home }))).toBe(false);
     expect(listPendingCommands({ home })).toEqual([]);
+  });
+
+  it('처음 만드는 폴더와 파일은 umask와 상관없이 본인만 읽는다', () => {
+    const previous = process.umask(0o002);
+    try {
+      add(repo.root, input('./x.sh'));
+    } finally {
+      process.umask(previous);
+    }
+    const path = pendingCommandsPath({ home });
+    expect((statSync(dirname(path)).mode & 0o777).toString(8)).toBe('700');
+    expect((statSync(path).mode & 0o777).toString(8)).toBe('600');
   });
 
   it('같은 레포의 같은 명령은 워크트리에서 올라와도 항목 하나로 모은다', () => {
@@ -192,16 +212,22 @@ describe('명령 대기 목록', { timeout: 30_000 }, () => {
     ]);
   });
 
-  it('올린 워크트리가 지워진 뒤에 승인해도 같은 레포의 기록에 남는다', () => {
-    const worktree = join(home, 'wt');
-    git(repo.root, 'worktree', 'add', '-q', '-b', 'side', worktree);
-    const [item] = add(worktree, input('./x.sh'));
-    rmSync(worktree, { recursive: true, force: true });
-    approvePendingCommand(item!.id, { home });
-    expect(readCommandRecords(repo.root, { home }).approved.map((a) => a.command)).toEqual([
-      './x.sh',
-    ]);
-  });
+  it.each([
+    ['승인', approvePendingCommand, 'approved'],
+    ['거절', rejectPendingCommand, 'rejected'],
+  ] as const)(
+    '올린 워크트리가 지워진 뒤에 %s해도 같은 레포의 기록에 남는다',
+    (_n, answer, kind) => {
+      const worktree = join(home, 'wt');
+      git(repo.root, 'worktree', 'add', '-q', '-b', 'side', worktree);
+      const [item] = add(worktree, input('./x.sh'));
+      rmSync(worktree, { recursive: true, force: true });
+      answer(item!.id, { home });
+      expect(readCommandRecords(repo.root, { home })[kind].map((r) => r.command)).toEqual([
+        './x.sh',
+      ]);
+    },
+  );
 
   it('없는 id면 던지고 목록과 기록을 안 바꾼다', () => {
     const [item] = add(repo.root, input('./x.sh'), input('./y.sh'));

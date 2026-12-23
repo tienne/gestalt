@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import type { Decision } from '#core/core/decision.js';
 import { GestaltError } from '#core/core/errors.js';
@@ -144,7 +144,10 @@ function update<T>(
   change: (file: PendingFile) => T,
 ): T {
   const path = pendingCommandsPath(opts);
-  return withFileLock(join(dirname(path), LOCK_DIR), () => {
+  const dir = dirname(path);
+  // 잠금이 폴더를 먼저 만들면 권한이 umask대로 정해져 다른 사용자도 읽는다
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return withFileLock(join(dir, LOCK_DIR), () => {
     const file = read(path);
     const before = JSON.stringify(file);
     const result = change(file);
