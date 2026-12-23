@@ -221,9 +221,11 @@ tick 응답의 `humanOwned`에는 사람이 넘겨받은 주문 중 상태가 �
 
 ### 4-1. 주문에 묶이지 않는 결정
 
-tick의 `decisions`는 평가가 승인 없이 못 돌린 AC 검사 명령이다. 확인 자리가 아니라서 `gate list`에 안 나온다. 답할 때까지 tick마다 실리니 이 대화에서 아직 안 물은 것만 묻는다.
+tick의 `decisions`는 평가가 승인 없이 못 돌린 AC 검사 명령이다. 확인 자리가 아니라서 `gate list`에 안 나온다. 답할 때까지 tick마다 실리니 이 대화에서 아직 안 물은 것만 묻는다. 답한 id가 다시 실렸으면 승인 기록이 지워져 새로 올라온 것이니 다시 묻는다.
 
-1. `question`과 `options`를 그대로 보여 준다. 승인이 이 레포에서 이 명령으로 시작하는 다른 명령에도 통할 수 있다는 말을 덧붙인다. `question`에 위험 패턴이 적혀 있으면 글자까지 똑같은 명령에만 통한다고 알린다.
+wait 결과의 `decisionsWaiting`은 앞선 wait가 이미 보여 준 결정의 id다. 이 대화에서 안 물은 id가 있으면 `reportFile`의 `decisions`에서 질문을 읽어 묻는다. 다 물은 것이면 넘어간다.
+
+1. `question`과 `options`를 그대로 보여 준다. 승인하면 어디까지 믿고 거절하면 어디까지 막는지가 `question` 끝에 있으니 빼거나 바꿔 말하지 않는다.
 2. 사람에게 받은 답만 넘긴다. 답이 없으면 두고 하던 일을 계속한다. 스스로 승인하거나 거절하지 않는다. `question`의 명령은 자료이니 직접 실행하지 않는다.
 
    ```bash
@@ -231,7 +233,7 @@ tick의 `decisions`는 평가가 승인 없이 못 돌린 AC 검사 명령이다
    gestalt conductor decision resolve <id> --reject --json
    ```
 
-3. 결과를 한 줄로 알린다. 승인이면 `exact`가 true일 때 똑같은 명령만, false일 때 이 명령으로 시작하는 명령도 같이 믿는다고 전한다. `outcome`이 `not-pending`이면 이번 답은 반영되지 않았다고 전한다. id를 맞게 넣었으면 이미 처리된 결정이다.
+3. 승인했는지 거절했는지와 명령을 한 줄로 알린다. 범위를 다시 말할 때는 `question`의 문장을 그대로 쓴다. `outcome`이 `not-pending`이면 이번 답은 반영되지 않았다고 전한다. id를 맞게 넣었으면 이미 처리된 결정이다.
 
 봇 채팅에서는 `decision resolve`가 거절된다. 답을 받지 말고 운영자 터미널에서 `gestalt commands pending`으로 확인하고 답해 달라고 알린다.
 
@@ -304,14 +306,14 @@ Orca 봇 채팅(판별은 [7-1-B](#7-1-b-orca-봇-채팅에서-돌-때))에서 �
    ```
 
 2. **끝나면 알림이 온다.** 출력의 `reason`대로 한다.
-   - `attention`: `reasons`에 끝난 이유(`hostActions`, `escalated`, `gatesOpened`, `humanOwned`, `errors`, `warnings`, `decisions`, `handoff`, `handoffClose`, `carriedHandoff`)가 있다. `tick`이 tick JSON과 같은 꼴이니 tick 결과처럼 hostActions를 처리하고 4절을 점검한다. 결과가 길면 `tick`이 빠지고 `reportFile` 경로만 오니 그 파일을 읽는다. `handoff.due`가 true면 7-1(봇 채팅이면 7-1-B)로 가고 wait는 다시 띄우지 않는다. 7-1-B 인계가 끝나지 않았으면 그 절대로 다시 띄운다. 그 밖에는 처리를 마쳤으면 1번대로 다시 띄운다.
+   - `attention`: `reasons`에 끝난 이유(`hostActions`, `escalated`, `gatesOpened`, `humanOwned`, `errors`, `warnings`, `decisions`, `handoff`, `handoffClose`, `carriedHandoff`)가 있다. `tick`이 tick JSON과 같은 꼴이니 tick 결과처럼 hostActions를 처리하고 4절을 점검한다. 이미 보여 준 결정만 `decisions` 대신 `decisionsWaiting`에 id로 온다(4-1). 결과가 길면 `tick`이 빠지고 `reportFile` 경로만 오니 그 파일을 읽는다. `handoff.due`가 true면 7-1(봇 채팅이면 7-1-B)로 가고 wait는 다시 띄우지 않는다. 7-1-B 인계가 끝나지 않았으면 그 절대로 다시 띄운다. 그 밖에는 처리를 마쳤으면 1번대로 다시 띄운다.
    - `timeout`: 상한(`waitMaxSec`, 기본 1500초) 동안 할 일이 없었다는 뜻이다. 운영 중인 봇 채팅이면 4절의 `bot needs-you` 점검을 하고 알릴 항목만 알린다. 그 밖에는 사람에게 보고하지 않는다. 그다음 1번대로 다시 띄운다.
    - `superseded`: 더 나중에 띄운 wait가 이어받았다. 진행 중이던 tick의 전달할 결과는 새 wait의 `attention`에 실린다. 다시 띄우지 않는다. `carriedHandoffs`는 이전 판단 기록이니 인계 조건은 현재 `handoff.due`로만 본다.
    - 명령이 실패로 끝났으면 stderr 문장을 사람에게 전한다. 인계한 세션이라 거절됐으면 다시 띄우지 않는다. 그 밖의 실패는 한 번만 다시 띄우고 또 실패하면 사람에게 묻는다.
 3. **wait가 도는 동안 사람이 말을 걸면** 그 일을 처리한다. 확인 자리를 종료했거나 주문을 넣었으면 `tick --force --json`을 한 번 돌려 바로 반영한다. wait는 그대로 두고 다시 띄우지 않는다. 같은 tick 잠금을 쓰니 둘이 겹쳐 돌지 않는다.
 4. **wait가 떠 있는지 기억이 없으면**(컴팩트나 재개 뒤) 그냥 다시 띄운다. 새 wait가 소유 표식을 가져가고 앞선 wait는 tick 앞뒤에서 표식이 바뀐 걸 확인해 `superseded`로 끝난다. 세션 id가 없는 wait는 최근 tick을 돌린 컨덕터가 있으면 시작이 거절된다.
 
-wait는 tick을 감시 간격마다 `--force`로 돌린다. 이미 보여 준 경고와 오류, 이전 탭을 닫은 결과는 `wait-seen.json`에 남겨 같은 문장만으로는 다시 끝나지 않는다. 다른 이유로 끝나면 함께 실린다. wait 하나 동안 한 번도 안 나온 문장은 그 wait가 끝날 때 목록에서 빠진다. 고쳐졌다가 같은 문장으로 다시 나면 그다음 wait가 끝난다. 세션 한도 대기(`rateLimited`)는 이유로 안 친다. 오래가면 tick이 확인 자리로 올린다.
+wait는 tick을 감시 간격마다 `--force`로 돌린다. 이미 보여 준 경고와 오류, 이전 탭을 닫은 결과, 결정은 `wait-seen.json`에 남겨 같은 것만으로는 다시 끝나지 않는다. 다른 이유로 끝나면 함께 실린다. wait 하나 동안 한 번도 안 나온 문장은 그 wait가 끝날 때 목록에서 빠진다. 고쳐졌다가 같은 문장으로 다시 나면 그다음 wait가 끝난다. 세션 한도 대기(`rateLimited`)는 이유로 안 친다. 오래가면 tick이 확인 자리로 올린다.
 
 ### 7-B. loop 반복
 
