@@ -1,15 +1,26 @@
+import { realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { Decision } from '#core/core/decision.js';
 import { errorMessage, GestaltError } from '#core/core/errors.js';
+import { GIT_READ_CONFIG, tryGit } from '#core/utils/git.js';
+import { remoteMatches } from '#core/utils/parent-worktree.js';
 import {
   listPendingCommands,
   pendingCommandDecision,
 } from '#engine/execute/command-trust/pending.js';
+import {
+  type HumanEyeCheck,
+  humanEyeDecision,
+  listHumanEyeChecks,
+} from '#engine/execute/human-eye-pending.js';
+import { readWorkerInfo, worktreeOf } from './activity.js';
+import type { ConductorStore } from './store.js';
 
 /**
- * 주문에 묶이지 않는 결정. 지금은 평가가 믿지 못해 안 돌린 명령의 승인 하나다.
+ * 게이트가 아닌 결정. 평가가 믿지 못해 안 돌린 명령의 승인과 사람이 눈으로 볼 AC의 확인이다.
  *
  * `~/.gestalt` 대기 목록을 부를 때마다 읽고 컨덕터 저장소에는 옮겨 적지 않는다. 그래서
- * `gestalt commands`로 먼저 답한 항목은 다음 tick에서 저절로 빠진다.
+ * 다른 자리에서 먼저 답한 항목은 다음 tick에서 저절로 빠진다.
  */
 
 export interface OpenDecision {
@@ -18,21 +29,137 @@ export interface OpenDecision {
   createdAt: string;
 }
 
-/** 지금 답을 기다리는 결정. 목록을 못 읽어도 tick은 끝나야 해서 이유를 warning으로 돌려준다 */
-export function readOpenDecisions(): { decisions: OpenDecision[]; warning?: string } {
-  try {
-    const decisions = listPendingCommands().map((item) => ({
-      decision: pendingCommandDecision(item),
-      createdAt: item.createdAt,
-    }));
-    return { decisions };
-  } catch (e) {
-    const hint = e instanceof GestaltError && e.recoveryHint ? `. ${e.recoveryHint}` : '';
+/** 사람 확인을 주문과 이을 때 보는 워커의 자리 */
+export interface WorkerPlace {
+  orderId: string;
+  startedAt: string;
+  /** 주문의 `owner/name` */
+  repo?: string;
+  /** 설정에 적힌 그 레포의 체크아웃 */
+  repoPath?: string;
+  worktreePath?: string;
+  branch?: string;
+}
+
+/** 저장소에 남은 워커마다 작업 폴더와 레포, 브랜치를 모은다 */
+export function workerPlaces(
+  store: ConductorStore,
+  repoPaths: Readonly<Record<string, string>>,
+): WorkerPlace[] {
+  return store.workers().map((w) => {
+    const repo = store.snapshot.orders[w.orderId]?.repo;
+    const repoPath = repo === undefined ? undefined : repoPaths[repo];
+    const worktreePath = worktreeOf(w, readWorkerInfo(store.dir, w.id));
     return {
-      decisions: [],
-      warning: `승인을 기다리는 명령 목록을 못 읽었어요: ${errorMessage(e)}${hint}`,
+      orderId: w.orderId,
+      startedAt: w.startedAt,
+      ...(repo !== undefined ? { repo } : {}),
+      ...(repoPath !== undefined ? { repoPath } : {}),
+      ...(worktreePath !== undefined ? { worktreePath } : {}),
+      ...(w.branch !== undefined ? { branch: w.branch } : {}),
     };
+  });
+}
+
+function realPath(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    // 정리된 워크트리는 폴더가 없다. 적힌 경로끼리는 그대로 맞춰 볼 수 있다
+    return resolve(path);
   }
+}
+
+function sameBranch(item: HumanEyeCheck, workers: readonly WorkerPlace[]): WorkerPlace[] {
+  const named = workers.filter((w) => w.branch !== undefined && w.branch === item.branch);
+  if (named.length === 0) return [];
+  const root = realPath(item.repoRoot);
+  const origin = tryGit(root, ['remote', 'get-url', 'origin'], { config: GIT_READ_CONFIG })?.trim();
+  return named.filter(
+    ({ repo, repoPath }) =>
+      (repoPath !== undefined && realPath(repoPath) === root) ||
+      (repo !== undefined && Boolean(origin) && remoteMatches(origin!, repo)),
+  );
+}
+
+/**
+ * 사람 확인이 어느 주문의 것인지 찾는다. 작업 폴더로 먼저 찾고 없으면 레포와 브랜치로 찾는다.
+ * 한 폴더를 여러 주문이 이어 썼으면 나중에 띄운 워커의 주문이다. 못 찾으면 null이다
+ */
+export function orderOfHumanEyeCheck(
+  item: HumanEyeCheck,
+  workers: readonly WorkerPlace[],
+): string | null {
+  const folder = realPath(item.worktreePath);
+  const inFolder = workers.filter(
+    (w) => w.worktreePath !== undefined && realPath(w.worktreePath) === folder,
+  );
+  const found = inFolder.length > 0 ? inFolder : sameBranch(item, workers);
+  const [first, ...rest] = found;
+  if (!first) return null;
+  return rest.reduce((a, b) => (Date.parse(b.startedAt) > Date.parse(a.startedAt) ? b : a), first)
+    .orderId;
+}
+
+export interface BlockingHumanEyeChecks {
+  checks: HumanEyeCheck[];
+  /** 목록을 못 읽은 이유. 있으면 막는 확인이 없다고 볼 수 없다 */
+  unreadable?: string;
+}
+
+/** 이 주문의 머지를 막는 사람 확인. 답이 없거나 사람이 거절한 항목이다 */
+export function blockingHumanEyeChecksForOrder(
+  orderId: string,
+  workers: readonly WorkerPlace[],
+): BlockingHumanEyeChecks {
+  try {
+    const checks = listHumanEyeChecks().filter(
+      (item) => item.answer !== 'approved' && orderOfHumanEyeCheck(item, workers) === orderId,
+    );
+    return { checks };
+  } catch (e) {
+    return { checks: [], unreadable: withHint(e) };
+  }
+}
+
+function withHint(e: unknown): string {
+  const hint = e instanceof GestaltError && e.recoveryHint ? `. ${e.recoveryHint}` : '';
+  return `${errorMessage(e)}${hint}`;
+}
+
+/**
+ * 지금 답을 기다리는 결정. 한쪽 목록을 못 읽어도 다른 쪽은 돌려준다. tick은 끝나야 해서 이유를
+ * warning으로 돌려준다
+ */
+export function readOpenDecisions(workers: readonly WorkerPlace[] = []): {
+  decisions: OpenDecision[];
+  warning?: string;
+} {
+  const warnings: string[] = [];
+  const read = (what: string, list: () => OpenDecision[]): OpenDecision[] => {
+    try {
+      return list();
+    } catch (e) {
+      warnings.push(`${what} 목록을 못 읽었어요: ${withHint(e)}`);
+      return [];
+    }
+  };
+  const decisions = [
+    ...read('승인을 기다리는 명령', () =>
+      listPendingCommands().map((item) => ({
+        decision: pendingCommandDecision(item),
+        createdAt: item.createdAt,
+      })),
+    ),
+    ...read('답을 기다리는 사람 확인', () =>
+      listHumanEyeChecks({ unansweredOnly: true }).map((item) => ({
+        decision: { ...humanEyeDecision(item), owner: orderOfHumanEyeCheck(item, workers) },
+        // 다시 평가하면 앞 답이 무효라 새 결정으로 깨워야 한다
+        createdAt: item.requestedAt,
+      })),
+    ),
+  ];
+  return { decisions, ...(warnings.length > 0 ? { warning: warnings.join(' / ') } : {}) };
 }
 
 const SEEN_KEY_PREFIX = 'decision:';
@@ -49,6 +176,11 @@ export function isDecisionSeenKey(line: string): boolean {
   return line.startsWith(SEEN_KEY_PREFIX);
 }
 
+function decisionLabel({ id, kind, owner }: Decision): string {
+  if (kind !== 'human-eye-check') return id;
+  return owner === null ? `${id} [사람 확인]` : `${id} [사람 확인, 주문 ${owner}]`;
+}
+
 /** 결정을 사람이 읽을 줄로 편다. seen에 있는 결정은 질문 없이 id만 한 줄에 모은다 */
 export function decisionLines(
   decisions: readonly OpenDecision[],
@@ -61,7 +193,7 @@ export function decisionLines(
     if (seen.has(decisionSeenKey(d))) waiting.push(id);
     else
       lines.push(
-        `결정: ${id} ${question} (gestalt conductor decision resolve ${id} --approve 또는 --reject)`,
+        `결정: ${decisionLabel(d.decision)} ${question} (gestalt conductor decision resolve ${id} --approve 또는 --reject)`,
       );
   }
   if (waiting.length > 0) lines.push(`답을 기다리는 결정: ${waiting.join(', ')}`);

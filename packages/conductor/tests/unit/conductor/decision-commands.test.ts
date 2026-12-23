@@ -1,11 +1,20 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { gestaltHome } from '#core/core/home.js';
 import { commandRecordsPath } from '#engine/execute/command-trust/approvals.js';
-import { listPendingCommands, syncPendingCommands } from '#engine/execute/command-trust/pending.js';
+import {
+  listPendingCommands,
+  pendingCommandsPath,
+  syncPendingCommands,
+} from '#engine/execute/command-trust/pending.js';
+import {
+  humanEyeChecksPath,
+  listHumanEyeChecks,
+  upsertHumanEyeCheck,
+} from '#engine/execute/human-eye-pending.js';
 import { changeBotOwner } from '#conductor/conductor/bot-owner.js';
 import { decisionResolve } from '#conductor/conductor/decision-commands.js';
 import { openOrReuse } from '#conductor/conductor/gates.js';
@@ -104,7 +113,7 @@ describe('명령 승인을 받을 수 없는 자리', () => {
     await expect(decisionResolve(ctx, id, { approve: true, json: true })).rejects.toThrow(/EISDIR/);
   });
 
-  it('봇 채팅이면 거절하고 운영자 터미널로 안내한다', async () => {
+  function botCtx(): Ctx {
     const chatId = randomUUID();
     const orca = fakeOrca(ctx.store.dir, 'orca', {
       'bot chats': {
@@ -116,10 +125,86 @@ describe('명령 승인을 받을 수 없는 자리', () => {
         result: { bots: [{ id: 'ops-bot', name: 'Conductor', paused: false }] },
       },
     });
-    const bot = { ...ctx, env: { ORCA_AGENT_SESSION_ID: chatId, ORCA_CLI_COMMAND: orca.path } };
-    await expect(decisionResolve(bot, id, { approve: true })).rejects.toThrow(
+    return { ...ctx, env: { ORCA_AGENT_SESSION_ID: chatId, ORCA_CLI_COMMAND: orca.path } };
+  }
+
+  it('봇 채팅이면 거절하고 운영자 터미널로 안내한다', async () => {
+    await expect(decisionResolve(botCtx(), id, { approve: true })).rejects.toThrow(
       '운영자 터미널에서 gestalt commands pending',
     );
+  });
+
+  describe('사람 확인', () => {
+    let eyeId: string;
+    let commandsBefore: string;
+
+    beforeEach(() => {
+      eyeId = upsertHumanEyeCheck({
+        sessionId: 's1',
+        repoRoot: root,
+        worktreePath: root,
+        acIds: ['AC-2', 'AC-3'],
+        criteria: ['버튼 색이 시안과 같다', '모달이 부드럽게 열린다'],
+        requestedAt: '2026-11-01T00:00:00.000Z',
+      }).id;
+      commandsBefore = readFileSync(pendingCommandsPath(), 'utf-8');
+    });
+
+    afterEach(() => {
+      expect(readFileSync(pendingCommandsPath(), 'utf-8')).toBe(commandsBefore);
+    });
+
+    it.each([
+      ['approve', 'approved'],
+      ['reject', 'rejected'],
+    ] as const)('--%s는 답과 시각을 남긴다', async (flag, outcome) => {
+      const out = await decisionResolve(ctx, eyeId, { [flag]: true, json: true });
+      expect(out).toEqual({
+        json: { id: eyeId, outcome, sessionId: 's1', acIds: ['AC-2', 'AC-3'] },
+      });
+      const [item] = listHumanEyeChecks();
+      expect(item).toMatchObject({ id: eyeId, answer: outcome });
+      expect(Date.parse(item!.answeredAt!)).not.toBeNaN();
+      // git 레포가 아닌 폴더라 커밋은 못 읽는다
+      expect(item).not.toHaveProperty('confirmedCommit');
+    });
+
+    it('답한 뒤에는 세션에 반영하는 방법을 알린다', async () => {
+      const { lines } = (await decisionResolve(ctx, eyeId, { approve: true })) as {
+        lines: string[];
+      };
+      expect(lines.join('\n')).toContain('AC-2');
+      expect(lines.join('\n')).toContain('evaluate');
+      expect(lines.join('\n')).toContain('s1');
+    });
+
+    it('이미 답했거나 없는 id면 답을 안 바꾸고 대기 목록에 없다고 알린다', async () => {
+      await decisionResolve(ctx, eyeId, { reject: true });
+      for (const late of [eyeId, 'eye-000000000000'])
+        expect(await decisionResolve(ctx, late, { approve: true, json: true })).toEqual({
+          json: { id: late, outcome: 'not-pending' },
+        });
+      expect(listHumanEyeChecks().map((i) => i.answer)).toEqual(['rejected']);
+    });
+
+    it('워커 세션이 답하면 거절하고 항목에 답을 안 남긴다', async () => {
+      const inWorker = { ...ctx, env: { ...ctx.env, GESTALT_CONDUCTOR_WORKER_ID: 'wrk-9' } };
+      for (const answer of [{ approve: true }, { reject: true }])
+        await expect(decisionResolve(inWorker, eyeId, answer)).rejects.toThrow('wrk-9');
+      expect(listHumanEyeChecks()[0]).not.toHaveProperty('answer');
+    });
+
+    it('봇 채팅이 답하면 거절하고 항목에 답을 안 남긴다', async () => {
+      for (const answer of [{ approve: true }, { reject: true }])
+        await expect(decisionResolve(botCtx(), eyeId, answer)).rejects.toThrow('운영자 터미널');
+      expect(listHumanEyeChecks()[0]).not.toHaveProperty('answer');
+    });
+
+    it('목록이 깨졌으면 파일을 그대로 두고 그 오류로 끝낸다', async () => {
+      writeFileSync(humanEyeChecksPath(), '{ 깨짐');
+      await expect(decisionResolve(ctx, eyeId, { approve: true })).rejects.toThrow('읽지 못했어요');
+      expect(readFileSync(humanEyeChecksPath(), 'utf-8')).toBe('{ 깨짐');
+    });
   });
 
   it('게이트 id면 gate resolve로 안내한다', async () => {

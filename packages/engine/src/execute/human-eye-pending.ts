@@ -18,6 +18,7 @@ const STORE_DIR = 'human-eye';
 const PENDING_FILE = 'pending.json';
 const LOCK_DIR = 'pending.lock';
 const PENDING_VERSION = 1;
+const ID_PREFIX = 'eye-';
 const ID_HASH_LENGTH = 12;
 
 export type HumanEyeAnswer = 'approved' | 'rejected';
@@ -78,7 +79,12 @@ export function humanEyeChecksPath(opts: HumanEyeStoreOptions = {}): string {
 /** 세션 id로 만든 항목 id */
 export function humanEyeCheckId(sessionId: string): string {
   const hash = createHash('sha256').update(sessionId).digest('hex');
-  return `eye-${hash.slice(0, ID_HASH_LENGTH)}`;
+  return `${ID_PREFIX}${hash.slice(0, ID_HASH_LENGTH)}`;
+}
+
+/** 결정 id가 사람 확인의 것인지. 명령 승인과 게이트 id는 앞 글자가 다르다 */
+export function isHumanEyeCheckId(id: string): boolean {
+  return id.startsWith(ID_PREFIX);
 }
 
 const REQUIRED_TEXT = ['id', 'sessionId', 'repoRoot', 'worktreePath', 'createdAt', 'requestedAt'];
