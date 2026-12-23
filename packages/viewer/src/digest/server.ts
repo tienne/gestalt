@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { createReadStream, existsSync, realpathSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
-import { extname, join, sep } from 'node:path';
+import { dirname, extname, join, sep } from 'node:path';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import {
@@ -35,6 +35,9 @@ import { isValidSlug, readRaw } from './store.js';
 import { templateFitsKind, templateKindOf, type DigestTemplate } from './templates.js';
 import { THEME_BOOT_JS } from '#design-system/theme/theme-color.js';
 import { buildCsp, cspHash } from '#design-system/ui/csp.js';
+import { UI_MOUNT_JS } from './ui-doc/mount-js.js';
+import { UI_MARK } from './ui-doc/render-ui.js';
+import { RUNNER_CSP, RUNNER_HTML, RUNNER_PATH } from './ui-doc/runner.js';
 import { VIEWER_JS } from './viewer-js.js';
 
 export const DEFAULT_DIGEST_PORT = 7893;
@@ -95,7 +98,7 @@ export function parseByteRange(header: string | undefined, size: number): ByteRa
 // 뷰어와 슬라이드 원문 창의 실행 스크립트는 해시로 고정한다. JSON 데이터 블록은 실행되지 않는다.
 // 다이어리 테마(theme-diary.ts)의 손글씨 제목 글꼴은 영상 요약과 렌즈 모두 구글 폰트에서 받아서 스타일시트와 글꼴 파일 주소를 연다
 // GESTALT_DIGEST_EXTERNAL_FONTS로 끄면 렌더가 링크를 빼고 CSP는 그대로 둔다. 이미 렌더한 HTML의 링크가 막히지 않게 하려는 것이다
-export const DIGEST_CSP = buildCsp({
+const DIGEST_POLICY = {
   'default-src': ["'self'"],
   'script-src': [
     "'self'",
@@ -115,6 +118,14 @@ export const DIGEST_CSP = buildCsp({
   'form-action': ["'none'"],
   'object-src': ["'none'"],
   'frame-ancestors': ["'none'"],
+} as const;
+export const DIGEST_CSP = buildCsp(DIGEST_POLICY);
+
+/** 모델이 쓴 화면이 든 리포트에만 쓰는 정책. 마운트 스크립트 해시와 runner iframe만 더 연다 */
+export const DIGEST_UI_CSP = buildCsp({
+  ...DIGEST_POLICY,
+  'script-src': [...DIGEST_POLICY['script-src'], cspHash(UI_MOUNT_JS)],
+  'frame-src': ["'self'", ...DIGEST_POLICY['frame-src']],
 });
 
 const BASE_HEADERS: Record<string, string> = {
@@ -260,6 +271,14 @@ export class DigestServer {
       });
       return void res.end(req.method === 'HEAD' ? undefined : body);
     }
+    if (path === RUNNER_PATH) {
+      return sendLocal(res, 200, MIME['.html']!, req.method === 'HEAD' ? '' : RUNNER_HTML, {
+        ...BASE_HEADERS,
+        'X-Frame-Options': 'SAMEORIGIN',
+        'Referrer-Policy': 'no-referrer',
+        'Content-Security-Policy': RUNNER_CSP,
+      });
+    }
     const decoded = safeDecode(path!);
     if (decoded === null || decoded.includes('\0')) return this.deny(res, 400, 'Bad Request');
     const rel = decoded.endsWith('/') ? `${decoded}digest.html` : decoded;
@@ -280,6 +299,8 @@ export class DigestServer {
     }
 
     if (ext === '.html') {
+      const hasUi =
+        existsSync(join(dirname(real), 'ui')) && readFileSync(real, 'utf8').includes(UI_MARK);
       // 토큰은 디스크의 HTML에 쓰지 않고 내줄 때만 끼운다. HEAD도 같은 길이를 알린다.
       // 요청을 넣은 뷰어가 HEAD로 ETag가 바뀌는지 보고 다시 그려진 페이지를 연다
       return sendRewrittenHtmlFile(
@@ -287,7 +308,11 @@ export class DigestServer {
         res,
         real,
         (html) => injectHeadMeta(html, TOKEN_META_NAME, this.token),
-        { ...BASE_HEADERS, 'Content-Type': MIME[ext]!, 'Content-Security-Policy': DIGEST_CSP },
+        {
+          ...BASE_HEADERS,
+          'Content-Type': MIME[ext]!,
+          'Content-Security-Policy': hasUi ? DIGEST_UI_CSP : DIGEST_CSP,
+        },
         this.htmlLengths,
       );
     }

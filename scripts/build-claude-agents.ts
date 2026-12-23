@@ -68,6 +68,7 @@ const SHORT_DESCRIPTIONS: Record<string, string> = {
   'lens-reader': '논문과 글을 출처와 의심 표시로 읽는 리포트 작성',
   'lens-context': '읽기 렌즈와 영상 요약의 맥락 카드 작성',
   'lens-link': '읽기 렌즈의 내 노트 연결 카드 작성',
+  'formula-checker': '화면 문서의 계산식을 원문과 대조해 판정',
 };
 
 const READ_TOOLS = ['Read', 'Grep', 'Glob'];
@@ -115,6 +116,8 @@ const TOOL_OVERRIDES: Record<string, string[]> = {
   // 지시문이 있어도 노트 폴더나 knowledge.json을 읽을 길이 도구 단에서 없다. 연결 카드는 lens-link가 쓴다.
   'lens-context': ['WebSearch', 'WebFetch', 'Write'],
   'lens-link': [...READ_TOOLS, 'Write'],
+  // 산출물이 판정 JSON 하나다. 식을 돌려 보는 일은 CLI가 하므로 셸이 없다.
+  'formula-checker': [...READ_TOOLS, 'Write'],
 };
 
 /**
@@ -136,6 +139,7 @@ const OMIT_CLAUDE_MD = new Set([
   'lens-reader',
   'lens-context',
   'lens-link',
+  'formula-checker',
 ]);
 
 export const GENERATED_NOTICE = (source: string) =>

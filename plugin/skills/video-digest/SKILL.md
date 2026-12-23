@@ -1,6 +1,6 @@
 ---
 name: video-digest
-version: '1.4.0'
+version: '1.5.0'
 description: '유튜브 주소나 영상 파일을 받아 문장마다 출처가 달린 요약 뷰어를 만든다. 목차와 플레이어, 스크립트 따라가기가 붙은 HTML과 마크다운까지 낸다("이 영상 요약해줘", "유튜브 영상 정리해줘"). 회의록이나 퀴즈, 마인드맵, 댓글 분석 같은 확장 리포트도 템플릿으로 붙인다. 경쟁 서비스 조사 중에 영상을 분석하는 일이면 research를 쓴다.'
 triggers:
   - '이 영상 요약해줘'
@@ -11,7 +11,7 @@ triggers:
   - '이 영상으로 퀴즈 만들어줘'
   - '영상 회의록 정리해줘'
 routing:
-  note: 'ingest → video-summarizer가 보통 리포트와 그걸 풀어 쓴 쉬운 리포트 작성 → merge로 digest.json에 합치기 → lens-context가 웹 검색으로 사실 확인과 반론, 배경 맥락 카드를 써서 lens attach로 붙이기(context=false면 건너뛴다) → frames → 윤문 → render → serve 또는 export --md. 이미 요약한 영상에 난이도나 구간, 요청이 다른 리포트를 더할 때는 ingest를 건너뛴다. templates를 받으면 merge 뒤에 템플릿마다 확장 리포트를 써서 merge --extension으로 합친다. 확장만 더할 때는 수집과 요약을 건너뛴다. 이미 있는 slug를 다시 보여주기만 하려면 serve만 부른다. 경쟁사 조사 안에서 영상을 다루면 `research`, 영상 화면만 모으려면 `screen-ref`'
+  note: 'ingest → video-summarizer가 보통 리포트와 그걸 풀어 쓴 쉬운 리포트 작성 → merge로 digest.json에 합치기 → lens-context가 웹 검색으로 사실 확인과 반론, 배경 맥락 카드를 써서 lens attach로 붙이기(context=false면 건너뛴다) → frames → 윤문 → render → serve 또는 export --md. 이미 요약한 영상에 난이도나 구간, 요청이 다른 리포트를 더할 때는 ingest를 건너뛴다. templates를 받으면 merge 뒤에 템플릿마다 확장 리포트를 써서 merge --extension으로 합친다. 움직여 봐야 이해되는 소섹션이 있으면 lens-reader가 화면 문서를 쓰고 formula-checker가 계산식을 원문과 맞춰 본 뒤 lens ui로 최대 2개 붙인다(ui=false면 건너뛴다). 확장만 더할 때는 수집과 요약을 건너뛴다. 이미 있는 slug를 다시 보여주기만 하려면 serve만 부른다. 경쟁사 조사 안에서 영상을 다루면 `research`, 영상 화면만 모으려면 `screen-ref`'
 inputs:
   source:
     type: string
@@ -65,6 +65,10 @@ inputs:
     type: boolean
     required: false
     description: '웹 검색으로 맥락 카드(발언 사실 확인, 기준에 따라 달라지는 숫자, 반론, 알면 좋은 배경)를 붙일지. 기본 true. false면 카드 없이 요약만 만든다'
+  ui:
+    type: boolean
+    required: false
+    description: '값을 바꾸거나 단계를 넘겨 봐야 이해되는 소섹션에 직접 움직여 보는 화면을 붙일지. 기본 true이고 리포트마다 최대 2개다. 맞는 소섹션이 없으면 안 붙인다'
 outputs:
   - digestJsonPath
   - htmlPath
@@ -79,7 +83,7 @@ outputs:
 영상 하나를 문장 단위 스크립트로 받아 출처가 달린 계층 요약을 쓰고 뷰어로 띄운다. 일은 수집, 요약, 표현 순서로 나뉜다. 그중 요약 층과 표현 층을 갈라 두어서 요약을 다시 쓰지 않고 뷰어만 다시 뽑을 수 있다.
 
 - **수집**: `gestalt digest ingest`가 자막을 받아 문장으로 합친다. 프레임은 요약이 끝난 뒤 `gestalt digest frames`가 뽑는다.
-- **요약**: `video-summarizer`가 `transcript.json`을 읽고 보통 리포트를 파일로 쓴다. 이어서 그 리포트를 풀어 쓴 쉬운 리포트를 한 벌 더 쓴다. 이 단계와 맥락 카드 단계에서만 LLM이 돈다. `gestalt digest merge`가 그 리포트를 `digest.json`의 `reports[]`에 합친다. 옵션이 같은 리포트가 이미 있으면 바꿔 끼운다. 새로 쓰는 리포트의 분량은 늘 `long`이다.
+- **요약**: `video-summarizer`가 `transcript.json`을 읽고 보통 리포트를 파일로 쓴다. 이어서 그 리포트를 풀어 쓴 쉬운 리포트를 한 벌 더 쓴다. LLM은 이 단계와 맥락 카드, 확장 리포트, 화면 문서, 번역과 윤문 단계에서만 돈다. `gestalt digest merge`가 그 리포트를 `digest.json`의 `reports[]`에 합친다. 옵션이 같은 리포트가 이미 있으면 바꿔 끼운다. 새로 쓰는 리포트의 분량은 늘 `long`이다.
 - **표현**: `ges_digest render`가 `digest.json`에서 HTML과 마크다운을 코드로 만든다. LLM을 부르지 않는다. 뷰어 툴바가 리포트 사이를 오간다. 처음 열면 보통 리포트가 보이고 쉽게 보기 토글이 쉬운 리포트와 오간다. 옛 digest에 남은 짧게와 기본 리포트는 다른 리포트 목록에서 고른다.
 
 요약 본문의 모든 불릿에는 문장 번호 출처가 붙는다. 출처가 엉뚱한 문장을 가리키면 뷰어의 `[n]`이 다른 장면으로 이동한다. 그래서 lint 오류가 하나라도 남으면 렌더가 막힌다.
@@ -107,6 +111,9 @@ outputs:
 | `gestalt digest scenes <slug>`                             | 소섹션 `shots`가 고를 후보 장면을 `scenes.json`에 쓰기. `ocr.json`이 있으면 화면 글자로, 없으면 ffmpeg 장면 전환으로 고른다. 스킬은 `ocr.json`이 있을 때만 부른다 |
 | `gestalt digest frames <slug>`                             | 소섹션 `frameSec`마다 프레임 한 장 뽑기. `shots` 장면은 720p로 따로 뽑는다                                                                                        |
 | `gestalt lens attach <slug> --cards <파일> --report <key>` | 맥락 카드와 카드에서 나온 한계 줄을 리포트에 붙이며 merge 검사를 다시 돌린다                                                                                      |
+| `gestalt lens ui-guide`                                    | 화면 문서 작성 지침 출력. `lens-reader`에 파일로 넘긴다                                                                                                |
+| `gestalt lens ui-formulas <slug> --section <id> --file <mdx> --out <파일>` | 화면 문서의 계산과 조건을 원문 문단과 묶어 낸다. `formula-checker`에 넘긴다                                                                            |
+| `gestalt lens ui <slug> --section <id> --file <mdx> --check <판정 파일>` | 화면 문서와 식 판정을 검사해 붙인다. 틀린 식이 있으면 저장하지 않는다                                                                                                 |
 | `gestalt digest templates`                                 | 확장 리포트 템플릿 목록. 기본 템플릿과 `.gestalt/digest/templates/`의 사용자 템플릿을 함께 준다                                                                   |
 | `gestalt digest template <id>`                             | 템플릿의 요약 지시 본문 출력. `video-summarizer`에 그대로 넘긴다                                                                                                  |
 | `gestalt digest comments <slug>`                           | 유튜브 댓글을 인기순으로 받아 `comments.json`에 쓰기. 작성자 정보는 저장하지 않는다                                                                               |
@@ -121,7 +128,7 @@ outputs:
 
 ```
 Step 1 ingest → Step 2 요약 작성 → Step 3 merge → Step 3.4 맥락 카드 → Step 3.5 확장 리포트
-→ Step 4 frames와 번역 → Step 5 윤문 → Step 6 render → Step 7 serve 또는 export, 보고
+→ Step 3.6 화면 문서 → Step 4 frames와 번역 → Step 5 윤문 → Step 6 render → Step 7 serve 또는 export, 보고
 ```
 
 **`<repoRoot>`는 Step 1 전에 한 번 정한다.** 작업 디렉토리의 절대 경로(`pwd`)다. 모든 `gestalt digest` 명령에 `--repo-root '<repoRoot>'`를, 모든 `ges_digest` 호출에 `repoRoot`를 같은 값으로 넘긴다. 셸과 MCP 서버와 서브에이전트는 작업 디렉토리가 서로 다를 수 있어서 안 넘기면 서로 다른 폴더를 본다.
@@ -536,6 +543,10 @@ gestalt digest merge '<slug>' '<extPath>' --extension --json --repo-root '<repoR
 
 `BLOCK_NOT_IN_TEMPLATE`은 경고지만 오류처럼 다시 맡겨 템플릿이 정한 블록으로 고치게 한다. 렌더는 되지만 템플릿이 약속한 모양과 달라진다. `COMMENT_NOT_FOUND`는 `comments.json`에 없는 댓글 id를 썼다는 뜻이다. 고칠 때 `<commentsPath>`를 다시 읽게 한다. `COMMENT_TEXT_MISMATCH`는 예시 글자가 원문과 다르다는 뜻이고 merge에서는 오류, validate와 render에서는 경고다. 고칠 때 `<commentsPath>`를 다시 읽어 원문을 통째로, 또는 글자와 숫자 4자 이상 이어진 부분을 그대로 옮기게 한다. 영상 대사의 `QUOTE_NOT_IN_SOURCE`와 `COMMENT_COUNT_EXCEEDS`는 경고다. PDF 인용이 가리킨 문단에서 확인되지 않으면 오류다. 오류를 고치러 다시 맡길 때 경고 자리도 함께 넘겨 원문대로 옮기게 한다.
 
+## Step 3.6 — 화면 문서
+
+값을 바꾸거나 단계를 넘겨 봐야 이해되는 소섹션에만 직접 움직여 보는 화면을 붙인다. `ui`가 false이거나 `output`이 `md`면 건너뛴다. 어떤 소섹션을 고를지와 쓰고 식을 확인해 붙이는 순서는 [`../_shared/ui-doc.md`](../_shared/ui-doc.md)를 따른다. 보통 리포트의 키는 `<normalKey>`, 쉬운 리포트의 키는 `<easyKey>`다. 지난 실행에서 만든 리포트의 키는 `validate` 출력에서 찾는다. 영상에는 `source.json`이 없어서 원문 숫자를 자막 문장에서 가져온다.
+
 ## Step 4 — 프레임과 번역
 
 ```bash
@@ -644,6 +655,7 @@ gestalt digest export '<slug>' --md --repo-root '<repoRoot>' [--report '<key>'] 
 - 이번에 만든 리포트마다 키와 새로 붙였는지 바꿔 끼웠는지(Step 3에서 리포트마다 처음 받아 둔 `replaced`). 이미 있어 건너뛴 난이도는 그 키
 - 맥락 카드. 리포트 키마다 카드 수와 종류, 사실 확인 배지 수(맞음, 기준 따라 다름, 다름, 확인 못함). 다시 검색하지 않고 붙였으면 그 사실. 건너뛰었으면 이유(`context=false`, 웹 검색 도구 없음, 오류가 남아 비움). 폴백 런타임으로 띄웠으면 격리가 지침뿐이었다는 것
 - 이미 만든 digest에 `background`나 `counterpoints` 확장이 있어 `UNKNOWN_TEMPLATE` 경고가 떴으면 그 두 템플릿은 맥락 카드로 합쳐져 다시 만들 수 없다는 것
+- 화면 문서를 붙인 소섹션과 못 붙인 이유. 담을 내용은 [`../_shared/ui-doc.md`](../_shared/ui-doc.md)의 보고 절에 있다
 - 확장 키와 새로 붙였는지 바꿔 끼웠는지(Step 3.5에서 처음 받아 둔 `replaced`). 건너뛴 템플릿과 이유(없는 템플릿, 댓글을 못 받음, 오류가 남음)
 - 댓글을 받았으면 받은 개수
 - 대섹션과 소섹션, 키워드 개수. `skipped` 구간과 이유
@@ -663,7 +675,8 @@ gestalt digest export '<slug>' --md --repo-root '<repoRoot>' [--report '<key>'] 
 - 화면 글자는 `ocr`이 true일 때만 읽는다. 화면에만 있는 내용을 출처 없이 요약에 넣지 않는다.
 - 확장 리포트에 템플릿이 정한 블록 밖의 타입을 쓰게 하지 않는다.
 - 맥락 카드를 손으로 쓰거나 쉬운 리포트용으로 다시 검색하지 않는다. 카드는 `lens-context`가 쓰고 쉬운 리포트는 보통 리포트 카드를 붙인다.
-- 모델이 쓴 SVG나 HTML 원문을 받지 않는다. 도식과 마인드맵, 그림 해설은 렌더러가 구조로 그린다.
+- 모델이 쓴 SVG나 HTML 원문을 받지 않는다. 도식과 마인드맵, 그림 해설은 렌더러가 구조로 그린다. Step 3.6의 화면 문서만 예외이고 그것도 검사를 통과한 문서를 격리된 자리에서만 돌린다.
+- 화면 문서의 식은 쓴 에이전트가 스스로 맞다고 하지 않는다. 늘 새 `formula-checker`가 본다.
 - 사람만 나오는 장면을 `shots`로 싣지 않는다. 장면은 글이나 그림이 보이는 화면만 고른다.
 - 댓글 작성자 이름이나 아이디, 프로필을 어디에도 옮기지 않는다.
 - 카툰이나 애니메이션, 팟캐스트는 만들지 않는다. 발표 자료를 원하면 `presentation` 스킬을 안내한다.
