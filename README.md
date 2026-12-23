@@ -608,7 +608,7 @@ Execution triggers a two-stage evaluation automatically:
 | 1 | **Structural** — runs lint → build → test | Short-circuits; Stage 2 is skipped |
 | 2 | **Contextual** — LLM validates each AC and goal alignment | Enters the Evolution Loop |
 
-**Success condition:** `score ≥ 0.85` AND `goalAlignment ≥ 0.80`
+**Success condition:** `score ≥ 0.85` AND `goalAlignment ≥ 0.80` AND no failed command check
 
 ---
 
@@ -647,7 +647,7 @@ When all four personas are exhausted, the session doesn't end. It pauses at a **
 
 | Condition | Trigger |
 |-----------|---------|
-| `success` | score ≥ 0.85 AND goalAlignment ≥ 0.80 |
+| `success` | score ≥ 0.85 AND goalAlignment ≥ 0.80 AND no failed command check |
 | `stagnation` | 2 consecutive rounds with delta < 0.05 |
 | `oscillation` | 2 consecutive score reversals |
 | `hard_cap` | 3 structural + 3 contextual failures |
@@ -849,7 +849,7 @@ npx @tienne/gestalt setup
 
 **Config priority** (highest → lowest): code overrides → shell env vars → `.env` → `gestalt.json` → built-in defaults
 
-`GESTALT_HOME` and variables starting with `GIT_` are ignored when set in `.env`, so a repository cannot move the command approval records or change how git behaves. Values set in your shell still apply.
+`GESTALT_HOME`, `GESTALT_CONDUCTOR_STATE_DIR`, and variables starting with `GIT_` are ignored when set in `.env`, so a repository cannot move the command approval records or the conductor state, or change how git behaves. Values set in your shell still apply.
 
 ### Client Setting
 

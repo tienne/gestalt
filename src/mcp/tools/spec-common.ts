@@ -5,6 +5,7 @@ import type { InterviewSession } from '#core/core/types.js';
 import type { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
 import { formatError } from './tool-failure.js';
+import type { PendingDecisionFields } from './pending-decisions.js';
 
 // normal과 passthrough 스펙 핸들러가 같이 쓰는 응답. 두 모드의 응답 꼴이 갈라지지 않게 한 곳에 둔다.
 
@@ -37,6 +38,7 @@ export function generatedSpecReply(
   { spec, warnings }: StoredSpec,
   session: InterviewSession | null,
   memoryStore?: ProjectMemoryStore,
+  extra: PendingDecisionFields = {},
 ): string {
   rememberSpec(spec, session, memoryStore);
   gestaltNotify({
@@ -44,7 +46,7 @@ export function generatedSpecReply(
     message: `Spec 생성 완료 — ${spec.goal.slice(0, 50)}`,
   });
   return JSON.stringify(
-    { status: 'generated', spec, ...(warnings.length > 0 && { warnings }) },
+    { status: 'generated', spec, ...(warnings.length > 0 && { warnings }), ...extra },
     null,
     2,
   );

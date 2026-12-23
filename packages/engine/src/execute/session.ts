@@ -5,6 +5,7 @@ import { githubRepositoryName } from '../harness-review/related-repos.js';
 import { claimPlanDestination } from './plan-destination.js';
 import { randomUUID } from 'node:crypto';
 import type {
+  AcCheckRun,
   ExecuteSession,
   ExecutionPlan,
   PlanningStepResult,
@@ -64,18 +65,24 @@ function toEventStructuralResult(
   if (!result) return undefined;
   return {
     ...result,
-    commands: result.commands.map((c) => {
-      const output = redactSecrets(c.output);
-      return {
-        ...c,
-        command: redactSecrets(c.command),
-        output:
-          output.length <= EVENT_OUTPUT_TAIL
-            ? output
-            : `…(앞 ${output.length - EVENT_OUTPUT_TAIL}자 생략)\n${output.slice(-EVENT_OUTPUT_TAIL)}`,
-      };
-    }),
+    commands: result.commands.map((c) => ({
+      ...c,
+      command: redactSecrets(c.command),
+      output: toEventOutput(c.output),
+    })),
   };
+}
+
+function toEventOutput(raw: string): string {
+  const output = redactSecrets(raw);
+  return output.length <= EVENT_OUTPUT_TAIL
+    ? output
+    : `…(앞 ${output.length - EVENT_OUTPUT_TAIL}자 생략)\n${output.slice(-EVENT_OUTPUT_TAIL)}`;
+}
+
+/** run은 그대로 싣는다. 스펙에 이미 원문이 있고 재구성한 세션이 보고된 명령과 대조할 때 쓴다 */
+function toEventAcCheckRuns(runs: readonly AcCheckRun[]): AcCheckRun[] {
+  return runs.map((r) => (r.output === undefined ? r : { ...r, output: toEventOutput(r.output) }));
 }
 
 /**
@@ -391,21 +398,32 @@ export class ExecuteSessionManager {
     });
   }
 
-  startStructuralEvaluation(sessionId: string, commands: StructuralCommand[]): void {
+  startStructuralEvaluation(
+    sessionId: string,
+    commands: StructuralCommand[],
+    acCheckRuns: AcCheckRun[] = [],
+  ): void {
     const session = this.get(sessionId);
     session.evaluateStage = 'structural';
     session.structuralCommands = commands;
+    session.acCheckRuns = acCheckRuns;
     session.updatedAt = new Date().toISOString();
 
     this.record(sessionId, EventType.EVALUATE_STRUCTURAL_STARTED, {
       taskResultCount: session.taskResults.length,
       commands,
+      acCheckRuns,
     });
   }
 
-  completeStructuralStage(sessionId: string, structuralResult: StructuralResult): void {
+  completeStructuralStage(
+    sessionId: string,
+    structuralResult: StructuralResult,
+    acCheckRuns: AcCheckRun[] = [],
+  ): void {
     const session = this.get(sessionId);
     session.structuralResult = structuralResult;
+    session.acCheckRuns = acCheckRuns;
     session.updatedAt = new Date().toISOString();
 
     this.record(sessionId, EventType.EVALUATE_STRUCTURAL_COMPLETED, {
@@ -413,6 +431,7 @@ export class ExecuteSessionManager {
       // 축약 commands는 structuralResult를 모르는 이전 버전이 이 원장을 읽을 때 쓴다
       commands: structuralResult.commands.map((c) => ({ name: c.name, exitCode: c.exitCode })),
       structuralResult: toEventStructuralResult(structuralResult),
+      acCheckRuns: toEventAcCheckRuns(acCheckRuns),
     });
   }
 
@@ -446,9 +465,14 @@ export class ExecuteSessionManager {
     });
   }
 
-  completeEvaluation(sessionId: string, evaluationResult: EvaluationResult): void {
+  completeEvaluation(
+    sessionId: string,
+    evaluationResult: EvaluationResult,
+    acCheckRuns: AcCheckRun[] = [],
+  ): void {
     const session = this.get(sessionId);
     session.evaluationResult = evaluationResult;
+    session.acCheckRuns = acCheckRuns;
     session.evaluateStage = 'complete';
     session.status = 'completed';
     // 재평가가 끝나면 재실행 단계도 끝난다. 성공 응답에는 다음 action이 없어 evolve가 닫아 주지 않는다
@@ -461,6 +485,7 @@ export class ExecuteSessionManager {
       satisfiedCount: evaluationResult.verifications.filter((v) => v.satisfied).length,
       totalCount: evaluationResult.verifications.length,
       evaluationResult,
+      acCheckRuns: toEventAcCheckRuns(acCheckRuns),
     });
 
     this.record(sessionId, EventType.EXECUTE_SESSION_COMPLETED, {
@@ -510,6 +535,7 @@ export class ExecuteSessionManager {
     // Reset evaluation state so the session re-enters structural/contextual re-evaluation
     session.evaluateStage = undefined;
     session.structuralResult = undefined;
+    session.acCheckRuns = undefined;
     session.evaluationResult = undefined;
     session.status = 'executing';
     addFixArtifacts(session, fixTasks);

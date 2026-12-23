@@ -72,7 +72,7 @@ After all tasks complete, run a 2-stage evaluation:
 - **Stage 1 (Structural)**: run lint → build → test — short-circuits if any fail
 - **Stage 2 (Contextual)**: LLM validates each AC + goal alignment
 
-Success condition: `score ≥ 0.85` AND `goalAlignment ≥ 0.80`
+Success condition: `score ≥ 0.85` AND `goalAlignment ≥ 0.80` AND no `failed` entry in `acCheckRuns`
 
 PR 여러 개로 나눈 계획은 PR이 다 머지된 뒤에 평가한다. 절차는 [미룬 evaluate 이어 받기](#미룬-evaluate-이어-받기)에 있다.
 
@@ -571,20 +571,26 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
 | "lint는 오래 걸리니 빼고 test만 돌린다" | `structuralContext.commands`는 고치지 않고 그대로 실행한다. 명령이 빠지거나 다르면 서버가 제출을 거부한다. scripts에 없는 명령은 서버가 이미 뺐다. |
 | "거부됐으니 이전 결과에 명령 문자열만 맞춰 다시 낸다" | `Submitted commands do not match`면 그 명령을 다시 실행해 새 종료 코드와 출력으로 제출한다. 문자열만 바꾼 제출은 돌리지 않은 결과를 돌린 것처럼 싣는 셈이다. |
 | "실패한 테스트는 이번 변경과 상관없으니 `allPassed`를 true로 보낸다" | 종료 코드가 0이 아닌 명령이 있으면 `allPassed`를 true로 보내도 실패로 처리된다. 실패는 Flow A에서 다룬다. |
-| "AC를 대부분 채웠으니 통과로 본다" | 완료 조건은 score ≥ 0.85와 goalAlignment ≥ 0.80 둘 다다. 하나라도 모자라면 Flow B로 간다. |
+| "AC를 대부분 채웠으니 통과로 본다" | 완료 조건은 score ≥ 0.85와 goalAlignment ≥ 0.80 둘 다다. 하나라도 모자라거나 `acCheckRuns`에 `failed`가 있으면 Flow B로 간다. |
 | "시간이 없으니 Evolve 없이 여기서 끝낸다" | Phase 3이 미달이면 서버는 `evolveContext`를 돌려준다. 여기서 멈추려면 `evolve`에 `terminateReason: "caller"`를 실어 직접 끝냈다는 걸 남긴다. |
 
 ## Phase 3 — Evaluate
 
 모든 태스크 완료 후 3-Call 평가 진행.
 
+`start`와 `prepare_conductor`, 성공으로 끝난 evaluate, `evolve` 계열과 `gate_resolve`의 `terminated` 응답에 `decisions`나 `decisionsError`가 실리면 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 처리한다.
+
 **Call 1 — Structural 단계 시작**
 
 ```json
-{ "action": "evaluate", "sessionId": "..." }
+{ "action": "evaluate", "sessionId": "...", "humanPresent": true }
 ```
 
-→ `{ stage: "structural", structuralContext }` — lint/build/test 실행 지시
+`humanPresent`는 지금 사람이 결과를 보고 답할 수 있을 때만 `true`로 보낸다. 무인이면 뺀다. 미룬 evaluate와 Phase 4의 재평가에서도 같다. 앞 평가에 실었어도 다시 실어야 한다.
+
+→ `{ stage: "structural", structuralContext }` — lint/build/test와 AC 검사 실행 지시
+
+`structuralContext.acChecks[]`의 `run`은 `acCheckCwd`에서 전부 실행한다. `downgradedAcs`의 명령은 실행하지 않는다. 그 AC는 Call 3에서 코드로 확인한다. `warnings`가 있으면 항목마다 사람에게 알린다.
 
 `structuralContext.commands`의 `command` 문자열을 고치지 말고 그대로 실행한다. 패키지 매니저는 서버가 package.json의 `packageManager` 필드나 lockfile로 골라뒀다. scripts에 없는 lint, build는 목록에서 빠지고 test는 항상 남는다. 제출할 때도 같은 문자열을 그대로 싣는다 — 명령이 다르거나 빠지면 서버가 거부한다. 종료 코드가 0이 아닌 명령이 있으면 `allPassed`를 `true`로 보내도 실패로 처리된다.
 
@@ -602,10 +608,13 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
       { "name": "build", "command": "pnpm run build", "exitCode": 0, "output": "" },
       { "name": "test", "command": "pnpm run test", "exitCode": 0, "output": "360 tests passed" }
     ],
-    "allPassed": true
+    "allPassed": true,
+    "acChecks": [{ "acId": "AC-2", "run": "pnpm build", "exitCode": 0, "output": "" }]
   }
 }
 ```
+
+`acChecks`는 요청받은 항목을 `acId`와 `run` 그대로 전부 싣는다. 빠지거나 다르면 거절된다. 검사가 실패해도 종료 코드를 그대로 보고하고 다음 단계로 간다.
 
 → structural 실패 시 `{ stage: "complete", shortCircuited: true, nextAction: "evolve_fix" }` → Evolve Flow A 진입
 → structural 통과 시 `{ stage: "contextual", contextualContext }` — AC별 LLM 검증 지시
@@ -621,11 +630,14 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
     "overallScore": 0.92,
     "goalAlignment": 0.88,
     "recommendations": []
-  }
+  },
+  "humanVerdicts": [{ "acId": "AC-3", "passed": true }]
 }
 ```
 
-→ `{ status: "completed" }` (score ≥ 0.85, goalAlignment ≥ 0.80)
+`humanVerdicts`는 `contextualContext.humanChecks`가 있을 때만 싣는다. 항목마다 `criterion`, `run`, `exitCode`, `output`을 사람에게 보여 주고 받은 답을 넣는다. 대신 답하지 않는다. 답을 받을 수 없으면 `humanPresent` 없이 Call 1부터 다시 한다. 실패한 검사의 AC는 서버가 `satisfied`를 `false`로 내리고 `overallScore`를 낮춘다.
+
+→ `{ status: "completed" }` (score ≥ 0.85, goalAlignment ≥ 0.80, `acCheckRuns`에 `failed` 없음)
 → 미달 시 `{ evolveContext }` → Evolve Flow B 진입
 
 ### 미룬 evaluate 이어 받기
@@ -687,6 +699,8 @@ Call 1~3을 위와 같이 하되 `sessionId`는 UUID로 싣고 `cwd`는 이 절�
 { "action": "evaluate", "sessionId": "<UUID>", "cwd": "<평가할 체크아웃>" }
 ```
 
+사람이 결과를 보고 답할 수 있으면 Phase 3 Call 1처럼 `"humanPresent": true`도 싣는다.
+
 contextual 단계의 태스크 결과에는 파일 목록 대신 `(noCodeChange)` 표시와 PR 주소가 있다. AC마다 근거는 받아 온 코드에서 찾는다. PR이 바꾼 파일은 `gh pr diff <PR URL> --name-only`로 보고 지금 코드에서 연다. 태스크 결과의 문장만 보고 충족으로 적지 않는다.
 
 Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리킬 때만 지워진다. 그 사이 같은 자리에서 다른 실행을 시작했으면 그 기록은 남는다.
@@ -721,6 +735,7 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 }
 
 // 3. Re-evaluate (Phase 3 반복)
+// 사람이 결과를 보고 답할 수 있으면 Phase 3 Call 1처럼 "humanPresent": true도 싣는다
 { "action": "evaluate", "sessionId": "..." }
 ```
 
@@ -747,6 +762,7 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
   }
 }
 → { impactedTaskIds, reExecuteContext }
+// impactedTaskIds가 비고 nextAction이 evaluate면 3을 건너뛰고 4로 간다
 
 // 3. 영향받은 태스크 재실행 (allTasksCompleted까지 반복)
 {
@@ -756,6 +772,7 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 }
 
 // 4. Re-evaluate
+// 사람이 결과를 보고 답할 수 있으면 Phase 3 Call 1처럼 "humanPresent": true도 싣는다
 { "action": "evaluate", "sessionId": "..." }
 ```
 
@@ -784,7 +801,8 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
   }
 }
 
-// Re-execute + Re-evaluate (Flow B와 동일)
+// status가 lateral_patch_applied면 다시 돌릴 태스크가 없다. 재실행 없이 evaluate로 간다
+// 그 밖에는 Re-execute + Re-evaluate (Flow B와 동일)
 
 // 다음 persona 요청 (점수 미달 시)
 { "action": "evolve_lateral", "sessionId": "..." }
@@ -842,7 +860,7 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 
 | 조건               | 트리거                                                        |
 | ------------------ | ------------------------------------------------------------- |
-| `success`          | score ≥ 0.85 AND goalAlignment ≥ 0.80                         |
+| `success`          | score ≥ 0.85 AND goalAlignment ≥ 0.80, 실패한 명령 검사 없음  |
 | `stagnation`       | 2회 연속 delta < 0.05                                         |
 | `oscillation`      | 2회 연속 점수 역전                                            |
 | `hard_cap`         | structural 3회 + contextual 3회 실패                          |

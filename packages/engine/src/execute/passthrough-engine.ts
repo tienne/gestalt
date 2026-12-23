@@ -3,6 +3,7 @@ import type {
   ExecuteSession,
   PlanningStepResult,
   TaskExecutionResult,
+  AcHumanVerdict,
   EvaluationResult,
   StructuralResult,
   FixTask,
@@ -19,13 +20,15 @@ import { ExecuteError } from '#core/core/errors.js';
 import { type Result } from '#core/core/result.js';
 import { EVOLVE_SUCCESS_THRESHOLD, EVOLVE_GOAL_ALIGNMENT_THRESHOLD } from '#core/core/constants.js';
 import { EventStore } from '#core/events/store.js';
+import { hasFailedAcCheck } from './ac-checks.js';
 import { ExecuteSessionManager } from './session.js';
+import { meetsSuccessCondition } from './termination-detector.js';
 import type { AgentRegistry } from '../agent/registry.js';
 import type { RoleAgentRegistry } from '../agent/role-agent-registry.js';
 import type { LateralResult } from '#core/resilience/types.js';
 import { PlanningOrchestrator } from './orchestrators/planning.js';
 import { ExecutionOrchestrator } from './orchestrators/execution.js';
-import { EvaluationOrchestrator } from './orchestrators/evaluation.js';
+import { EvaluationOrchestrator, type StartEvaluationOptions } from './orchestrators/evaluation.js';
 import { EvolutionOrchestrator } from './orchestrators/evolution.js';
 import type { ExecuteConfig } from '#core/core/config.js';
 import type {
@@ -134,6 +137,20 @@ export class PassthroughExecuteEngine {
     return this.evaluateThresholds;
   }
 
+  /** 마지막 평가가 성공 조건을 채웠는지. evolve가 종료를 정할 때와 같은 조건을 쓴다 */
+  meetsSuccessCondition(
+    session: Pick<ExecuteSession, 'evaluationResult' | 'acCheckRuns'>,
+  ): boolean {
+    if (!session.evaluationResult) return false;
+    return meetsSuccessCondition({
+      currentScore: session.evaluationResult.overallScore,
+      currentGoalAlignment: session.evaluationResult.goalAlignment,
+      hasFailedAcCheck: hasFailedAcCheck(session),
+      successThreshold: this.evaluateThresholds.success,
+      goalAlignmentThreshold: this.evaluateThresholds.goalAlignment,
+    });
+  }
+
   resumePlanning(session: ExecuteSession): ExecuteContext | undefined {
     return this.planningOrch.resumePlanning(session);
   }
@@ -206,8 +223,9 @@ export class PassthroughExecuteEngine {
   startEvaluation(
     sessionId: string,
     cwd?: string,
+    opts: StartEvaluationOptions = {},
   ): Result<PassthroughEvaluateResult, ExecuteError> {
-    return this.evaluationOrch.startEvaluation(sessionId, cwd);
+    return this.evaluationOrch.startEvaluation(sessionId, cwd, opts);
   }
 
   judgePlannedStructure(sessionId: string, cwd?: string): Promise<StructureVerdict | undefined> {
@@ -225,8 +243,9 @@ export class PassthroughExecuteEngine {
   submitEvaluation(
     sessionId: string,
     evaluationResult: EvaluationResult,
+    humanVerdicts: AcHumanVerdict[] = [],
   ): Result<PassthroughEvaluateResult, ExecuteError> {
-    return this.evaluationOrch.submitEvaluation(sessionId, evaluationResult);
+    return this.evaluationOrch.submitEvaluation(sessionId, evaluationResult, humanVerdicts);
   }
 
   // ─── Session accessors ───────────────────────────────────────

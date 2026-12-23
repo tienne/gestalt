@@ -14,6 +14,7 @@ import {
   memoryStartFields,
   rememberCompression,
 } from './interview-common.js';
+import { pendingDecisionFields } from './pending-decisions.js';
 import { formatError } from './tool-failure.js';
 
 export async function handleInterviewPassthrough(
@@ -43,6 +44,7 @@ export async function handleInterviewPassthrough(
           gestaltContext: sanitizeSurfaceContext(gestaltContext),
           roundNumber: 1,
           ...memoryStartFields(memory),
+          ...pendingDecisionFields(input.cwd),
           message: `Interview started for "${topic}" (${projectType}). Use the returned questionPrompt with the systemPrompt to generate the first question.`,
         },
         null,

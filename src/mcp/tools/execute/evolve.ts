@@ -12,6 +12,8 @@ import { logger } from '#core/core/logger.js';
 import { asMemoryNote, releaseActiveSession } from './utils.js';
 import { formatError } from '../tool-failure.js';
 import { errorMessage } from '#core/core/errors.js';
+import { sessionRepoRoot } from '#engine/execute/orchestrators/evaluation.js';
+import { pendingDecisionFields } from '../pending-decisions.js';
 
 export function handleEvolveFix(
   engine: PassthroughExecuteEngine,
@@ -119,6 +121,7 @@ export function handleEvolve(
           goalAlignment: g.goalAlignment,
           fieldsChanged: g.delta.fieldsChanged,
         })),
+        ...pendingDecisionFields(sessionRepoRoot(evolveResult.value.session, input.cwd)),
         message: `Evolution terminated: ${evolveResult.value.terminationReason}.`,
       },
       null,
@@ -172,10 +175,23 @@ export function handleEvolvePatch(
   }
 
   if (impactedTaskIds.length === 0) {
+    // evaluate가 거절할 세션에 evaluate를 부르라고 안내하지 않는다
+    if (patchResult.value.session.status !== 'executing') {
+      return JSON.stringify(
+        {
+          status: 'patch_applied',
+          sessionId: patchResult.value.session.sessionId,
+          impactedTaskIds: [],
+          message: `Spec patched. No tasks need re-execution. This session is "${patchResult.value.session.status}" and cannot be re-evaluated.`,
+        },
+        null,
+        2,
+      );
+    }
     const evolvePatchNoTasksGuide: NextActionGuide = {
       nextAction: 'evaluate',
       nextActionParams: { sessionId: patchResult.value.session.sessionId },
-      hint: 'impactedTaskIds의 태스크를 재실행하세요.',
+      hint: '재실행할 태스크가 없습니다. evaluate로 다시 평가하세요.',
     };
     return JSON.stringify(
       {
@@ -286,6 +302,7 @@ export function handleEvolveLateral(
         status: 'terminated',
         sessionId: lateralResult.value.session.sessionId,
         terminationReason: lateralResult.value.terminationReason,
+        ...pendingDecisionFields(sessionRepoRoot(lateralResult.value.session, input.cwd)),
         message: `Evolution terminated: ${lateralResult.value.terminationReason}.`,
       },
       null,
@@ -445,7 +462,12 @@ export function handleGateResolve(
       gateId: gate.gateId,
       resolution,
       sessionStatus: session.status,
-      ...(resumes ? {} : { terminationReason: session.terminationReason }),
+      ...(resumes
+        ? {}
+        : {
+            terminationReason: session.terminationReason,
+            ...pendingDecisionFields(sessionRepoRoot(session, input.cwd)),
+          }),
       memoryRecorded,
       nextAction,
       ...(nextAction && nextAction !== 'start'

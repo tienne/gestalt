@@ -27,7 +27,7 @@ outputs:
 > `ges_*` 도구가 없거나 호출이 실패하면 직접 흉내내 진행하지 않고 무엇이 왜 안 되는지 말하고 멈춥니다.
 
 - **인터뷰**: 사람이 직접 답변 (큰 관점 정리 포함, 자동화하지 않음)
-- **스펙 생성 이후**: AI가 자율로 드라이빙 — 사람 개입 없이 루프를 돌린다. lateral persona를 다 써서 `awaiting_human`으로 멈췄을 때만 사람에게 묻는다
+- **스펙 생성 이후**: AI가 자율로 드라이빙 — 사람 개입 없이 루프를 돌린다. lateral persona를 다 써서 `awaiting_human`으로 멈췄을 때만 사람에게 묻는다. 승인을 기다리는 명령은 루프가 끝난 뒤에 한 번 묻는다([무인 구간](#무인-구간))
 
 ---
 
@@ -119,9 +119,20 @@ description: "Phase 1/3 — 인터뷰 완료 | 해상도: {finalScore}"
 
 ---
 
+## 무인 구간
+
+Phase 2부터 루프가 끝날 때까지는 무인으로 본다. 사용자가 채팅을 보고 있어도 같다.
+
+- evaluate Call 1에서 `humanPresent`를 뺀다. 재평가도 같다.
+- `ges_generate_spec`, `start`, evaluate, evolve 계열 응답에 `decisions`나 `decisionsError`가 실려도 멈추거나 묻지 않고 넘어간다.
+- 루프가 끝나면 [완료 보고](#완료-보고)에서 마지막 응답의 `decisions`를 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 한 번만 묻는다. `decisionsError`가 있으면 대기 목록을 못 읽었다고 한 번만 알린다.
+- `awaiting_human`은 예외다. 이때는 [사람에게 묻고 기다린다](#사람-판단-대기-awaiting_human).
+
+---
+
 ## Phase 2 — Spec 생성 (자율)
 
-인터뷰 완료 직후 자동으로 스펙을 생성한다. 사람에게 묻지 않는다.
+인터뷰 완료 직후 자동으로 스펙을 생성한다. 사람에게 묻지 않는다. 응답에 `decisions`나 `decisionsError`가 실려도 [무인 구간](#무인-구간) 규칙대로 넘어간다.
 
 ```json
 { "sessionId": "...", "cwd": "{현재 작업 디렉토리}" }
@@ -147,7 +158,7 @@ description: "Phase 2/3 — 스펙 완료 | AC {N}개"
 
 ## Phase 3 — Execute 루프 (자율)
 
-스펙을 받아 실행 → 평가 → 개선 루프를 자율로 드라이빙한다. **사람 개입 없이 루프를 돈다.** 예외는 lateral persona를 다 써서 세션이 사람 판단을 기다릴 때 하나다 (→ [사람 판단 대기](#사람-판단-대기-awaiting_human)).
+스펙을 받아 실행 → 평가 → 개선 루프를 자율로 드라이빙한다. **사람 개입 없이 루프를 돈다.** 예외는 lateral persona를 다 써서 세션이 사람 판단을 기다릴 때 하나다 (→ [사람 판단 대기](#사람-판단-대기-awaiting_human)). `humanPresent`와 `decisions`는 execute 스킬의 규칙 대신 [무인 구간](#무인-구간)을 따른다.
 
 execute 스킬의 전체 파이프라인(Planning → Execution → Evaluate → Evolve)을 그대로 따른다. 단, 각 단계 사이에서 사람에게 확인을 구하지 않는다.
 
@@ -171,7 +182,7 @@ activeForm: "{현재 단계: 실행 중 / 평가 중 / 개선 중}"
 
 | 조건 | 대응 |
 |------|------|
-| `success` (score ≥ 0.85, goalAlignment ≥ 0.80) | 루프 종료 → 완료 보고 |
+| `success` (score ≥ 0.85, goalAlignment ≥ 0.80, 실패한 명령 검사 없음) | 루프 종료 → 완료 보고 |
 | `awaiting_human` (lateral 4개 소진) | 루프를 멈추고 사람에게 묻는다 → `gate_resolve` → `nextAction`대로 이어간다 (아래 참고) |
 | `human_escalation` (사람이 `restart`나 `abort`를 고름) | 루프 종료 → 막힌 지점과 시도한 접근법 보고 |
 | `caller` (사용자가 명시적으로 중단) | 즉시 종료 |
@@ -195,12 +206,16 @@ lateral persona 4개를 다 써도 점수가 안 오르면 세션은 끝나지 �
 - 달성한 AC 목록
 - 최종 점수 (overallScore, goalAlignment)
 - 생성된 아티팩트 목록
+- 승인을 기다리는 명령(마지막 응답의 `decisions`). 있으면 보고 끝에 묻는다
+- 대기 목록을 못 읽은 이유(마지막 응답의 `decisionsError`). 있을 때만
 
 **에스컬레이션 시:**
 - 막힌 지점
 - 시도한 Lateral Persona 목록
 - 현재까지의 최고 점수
 - 사람이 힌트를 줄 수 있는 포인트 제시
+- 승인을 기다리는 명령(마지막 응답의 `decisions`). 있으면 보고 끝에 묻는다
+- 대기 목록을 못 읽은 이유(마지막 응답의 `decisionsError`). 있을 때만
 
 ### 진행 패널 최종 업데이트
 

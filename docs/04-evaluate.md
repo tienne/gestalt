@@ -35,8 +35,74 @@ interface StructuralResult {
     output: string;
   }[];
   allPassed: boolean;
+  acChecks?: { acId: string; run: string; exitCode: number; output: string }[];
 }
 ```
+
+#### command AC 검사
+
+Spec에 `verifyBy: 'command'`로 적은 AC는 `check: { run, judge }`의 명령 결과로 판정해요. 서버는 명령을 직접 돌리지 않아요. 요청을 받은 호스트가 돌리고 결과를 보고해요.
+
+Call 1의 `structuralContext`에는 다음 칸이 실려요.
+
+| 칸              | 내용                                                                                                |
+| :-------------- | :-------------------------------------------------------------------------------------------------- |
+| `acChecks`      | 돌릴 검사 `[{ acId, run, judge }]`. 없으면 빈 배열이에요                                            |
+| `acCheckCwd`    | 검사를 돌릴 레포 루트. 돌릴 검사가 있을 때만 실려요                                                 |
+| `downgradedAcs` | 이번 평가에서 `manual`로 낮춘 AC. 낮춘 게 있을 때만 실려요. 여기 적힌 명령은 호스트도 돌리지 않아요 |
+| `warnings`      | 믿는 명령 출처나 승인 대기 목록을 못 읽은 이유, 시작 커밋이 없어 레포에 적힌 명령을 못 본 사실. 있을 때만 실리고 사람에게 알려요 |
+
+Call 2에서는 `acChecks`로 받은 항목을 `acId`와 `run`을 바꾸지 않고 전부 보고해요. 빠지거나 바뀐 항목, 요청에 없는 항목, 두 번 보고한 항목이 있으면 `Submitted acChecks do not match the requested ones`로 거절해요. command AC가 실패해도 Short-Circuit은 일어나지 않아요. 나머지 AC까지 평가해야 Evolve가 한 번에 고칠 수 있어서예요.
+
+**`judge: "exit-code"`** 는 종료 코드 0이면 `passed`, 아니면 `failed`예요. `failed`면 서버가 Call 3에서 다음처럼 고쳐요.
+
+- 그 AC의 `satisfied`를 `false`로 내려요.
+- `overallScore`가 충족한 AC 비율을 넘지 못하게 막아요.
+- `evaluationResult.scoreAdjustment`에 `{ reportedScore, appliedScore, overriddenAcIds }`를 실어요.
+
+실패한 AC가 하나라도 있으면 점수가 기준을 넘어도 [성공이 아니에요](#성공-판정-기준).
+
+`passed`라고 해서 `satisfied`를 올려 주지는 않아요. 명령이 못 보는 빈틈을 호스트가 찾았을 수 있어서예요.
+
+**`judge: "human"`** 은 Call 1에 `humanPresent: true`를 넘겼을 때만 요청해요. 값이 없으면 무인이에요. 컨덕터가 배정한 워크트리에서 도는 세션은 `true`를 넘겨도 무인이에요. Call 2 응답의 `contextualContext.humanChecks`(`acId`, `criterion`, `run`, `exitCode`, `output`)를 사람에게 보여 주고 받은 답을 Call 3에 `humanVerdicts`로 `evaluationResult`와 함께 내요. 에이전트가 대신 답하면 안 돼요. 답이 빠진 제출은 서버가 거절해요. 종료 코드가 0이어도 사람의 답이 없으면 그 AC는 통과하지 않아요. 답할 사람이 없어졌으면 `humanPresent` 없이 Call 1부터 다시 해요.
+
+##### 명령을 돌리지 않는 경우
+
+서버는 [믿는 명령](./configuration.md#믿는-명령-trustedcommands)만 요청해요. 그 밖의 명령을 쓰는 AC는 그 평가에서만 `manual`로 낮추고 저장한 Spec은 그대로 둬요. Evolve나 Lateral 패치 뒤의 평가에서는 다시 판정해요.
+
+| `downgradeReason`        | 언제                                                                                     | 승인 대기 목록                                                         |
+| :----------------------- | :--------------------------------------------------------------------------------------- | :--------------------------------------------------------------------- |
+| `unknown-command`        | 믿는 출처에 없는 명령이에요                                                              | 올라요                                                                 |
+| `risky-command`          | 위험 패턴이 든 명령이에요                                                                | 올라요                                                                 |
+| `masked-exit-code`       | 믿는 명령이지만 앞 명령이 실패해도 종료 코드가 0일 수 있어서 `exit-code`로 판정 못 해요 | 올라요                                                                 |
+| `rejected-command`       | 거절 기록에 막힌 명령이에요                                                              | 같은 명령을 거절했으면 안 올라요. 거절한 명령과 이름만 겹쳤으면 올라요 |
+| `human-judge-unattended` | 믿는 명령이지만 `judge: "human"`인데 사람이 없어요                                       | 안 올라요                                                              |
+
+`masked-exit-code`는 `pnpm test || true`나 `pnpm test | cat`, `pnpm test; true`처럼 `&&` 말고 다른 것으로 이어 붙인 명령에서 나와요. `&&`로만 이으면 하나라도 실패했을 때 종료 코드가 0이 아니라서 그대로 돌려요. 사람이 같은 문자열을 승인하면 그 종료 코드로 판정해요.
+
+실행 시작 커밋을 못 잡은 세션은 로컬 승인 기록만 믿어요. git 레포가 아니거나 커밋이 없거나 기준 트리를 못 남긴 경우예요. 실행을 시작할 때 커밋 안 한 파일이 2,000개를 넘어도 그래요. 이 때문에 모르는 명령으로 남은 AC가 있으면 `warnings`에 그 사실이 실려요.
+
+믿는 명령인지는 명령 문자열과 실행 시작 커밋에 적힌 내용으로 판정해요. 실행하는 동안 그 명령이 부르는 스크립트 본문이 바뀌었는지는 확인하지 않아요. 그래서 `scripts/check.sh`를 믿는 상태에서 에이전트가 그 파일을 고치면 고친 내용이 그대로 돌아요. 이런 변경은 diff 리뷰에서 봐야 해요.
+
+완료 응답과 Short-Circuit 응답에는 AC별 판정 기록 `acCheckRuns`가 실려요. 명령 출력은 빼고 실어요.
+
+##### 승인 대기 목록
+
+대기 목록은 `~/.gestalt/command-trust/pending.json`이에요. 같은 레포의 같은 명령은 항목 하나로 모이고 30일 동안 어느 평가에도 안 나온 항목은 다음 평가 때 지워져요.
+
+```bash
+gestalt commands pending          # 기다리는 명령 보기 (--json)
+gestalt commands approve <id>     # 다음 평가부터 명령을 돌림 (human은 사람이 판정)
+gestalt commands reject <id>      # 계속 manual, 다시 안 올라옴
+```
+
+컨덕터 워커 세션에서 `approve`나 `reject`를 부르면 종료 코드 1로 거절하고 아무것도 바꾸지 않아요. 답은 사람이 쓰는 터미널이나 컨덕터 세션에서 해요. `pending`은 워커에서도 돼요. 무엇을 워커로 보고 어떤 경우를 못 막는지는 [설정 문서](./configuration.md#워커-세션에서는-답하지-못한다)를 보세요.
+
+없는 id를 주면 아무것도 바꾸지 않고 종료 코드 1로 끝나요. 승인은 기본으로 똑같은 명령에만 통해요. 이어 붙인 명령을 승인하면 조각 하나씩도 따로 믿고 `eslint src`처럼 파일이나 필터를 받는 명령은 뒤에 레포 안 파일이 붙어도 믿어요. 위험 패턴이 들었거나 조각으로 못 나누는 명령은 글자까지 같을 때만 믿어요. 항목마다 어디까지 믿게 되는지는 `gestalt commands pending`의 `범위`에 나와요. 자세한 규칙은 [설정 문서](./configuration.md#승인과-거절)에 적어 뒀어요.
+
+대기 목록 파일이 깨졌으면 `gestalt commands`는 비었다고 하지 않고 종료 코드 1로 끝나요. 다음 평가가 깨진 파일을 옆에 옮겨 두고 목록을 새로 만들어요.
+
+기다리는 명령이 있으면 성공으로 끝난 평가의 완료 응답에 `decisions`가 실려요. 점수 미달이나 Short-Circuit처럼 Evolve로 이어지는 응답에서는 묻지 않아요. 최근 평가에 나온 명령부터 다섯 개까지 싣고 남은 수는 `decisionsOmitted`에 적어요. 대기 목록을 못 읽었으면 `decisions` 대신 `decisionsError`에 이유가 실려요. 형태와 실리는 자리는 [MCP 레퍼런스의 결정 칸](./mcp-reference.md#결정-칸-decisions)을 보세요.
 
 #### 계획한 구조와 만든 구조 대조
 
@@ -112,9 +178,9 @@ interface EvaluationResult {
 ## 처리 흐름 (Passthrough 모드) — 3-Call 패턴
 
 ```
-// Call 1: Evaluate 시작
-ges_execute({ action: "evaluate", sessionId: "<id>" })
-→ structuralContext 반환 (실행할 명령어 목록)
+// Call 1: Evaluate 시작. humanPresent는 결과를 볼 사람이 있을 때만 true
+ges_execute({ action: "evaluate", sessionId: "<id>", humanPresent: true })
+→ structuralContext 반환 (실행할 명령어 목록, acChecks)
   패키지 매니저는 package.json의 packageManager 필드나 lockfile로 고른다.
   scripts에 없는 lint, build는 빠지고 test는 항상 남는다.
   영향받는 테스트를 못 찾으면 test는 전체 스위트로 돌린다.
@@ -129,10 +195,13 @@ ges_execute({
       { name: "build", command: "pnpm run build", exitCode: 0, output: "..." },
       { name: "test", command: "pnpm run test", exitCode: 0, output: "..." }
     ],
-    allPassed: true
+    allPassed: true,
+    acChecks: [
+      { acId: "AC-2", run: "pnpm build", exitCode: 0, output: "..." }
+    ]
   }
 })
-→ contextualContext 반환 (scoringPrompt, AC 목록)
+→ contextualContext 반환 (evaluatePrompt, AC 목록, humanChecks)
   allPassed === false 시 → shortCircuited: true, nextAction: evolve_fix 반환 (Short-Circuit)
   요청한 명령과 제출한 명령이 다르거나 빠지면 거부된다.
   그때는 요청한 명령을 그대로 다시 돌려 그 결과로 제출한다. 명령 문자열만 바꿔 다시 내지 않는다.
@@ -148,9 +217,10 @@ ges_execute({
     overallScore: 0.87,
     goalAlignment: 0.82,
     recommendations: [...]
-  }
+  },
+  humanVerdicts: [{ acId: "AC-3", passed: true }]   // humanChecks가 있을 때만
 })
-→ 최종 평가 결과 반환
+→ 최종 평가 결과 반환 (acCheckRuns, 기다리는 명령이 있으면 decisions)
 ```
 
 ---
@@ -158,7 +228,7 @@ ges_execute({
 ## 성공 판정 기준
 
 ```
-성공 조건: overallScore ≥ 0.85 AND goalAlignment ≥ 0.80
+성공 조건: overallScore ≥ 0.85 AND goalAlignment ≥ 0.80 AND 실패한 명령 검사 없음
 ```
 
 | 조건                          |   값   | 환경변수                                  |
@@ -166,7 +236,9 @@ ges_execute({
 | `overallScore` (AC 충족 비율) | ≥ 0.85 | `GESTALT_EVOLVE_SUCCESS_THRESHOLD`        |
 | `goalAlignment` (목표 정렬도) | ≥ 0.80 | `GESTALT_EVOLVE_GOAL_ALIGNMENT_THRESHOLD` |
 
-두 조건을 모두 충족하면 `status: 'success'` — Code Review 단계로 진행해요. 하나라도 미달이면 Evolve 단계로 전달해요.
+조건을 모두 충족하면 `status: 'success'` — Code Review 단계로 진행해요. 하나라도 미달이면 Evolve 단계로 전달해요.
+
+가장 최근 평가의 `acCheckRuns`에 `result: 'failed'`가 하나라도 있으면 점수와 상관없이 성공이 아니에요. AC 10개 중 하나가 실패하면 점수가 0.9까지 나와서 점수만 보면 통과하거든요. `judge: "human"`에서 사람이 실패로 판정한 AC도 똑같이 막아요. `manual`로 남은 AC와 호스트가 검사 없이 `satisfied: false`로 적은 AC는 막지 않고 점수에만 반영해요. 어떤 명령이 실패했는지는 응답의 `hint`와 `acCheckRuns`에서 볼 수 있어요.
 
 소스: `packages/core/src/core/constants.ts`
 
@@ -179,6 +251,8 @@ ges_execute({
 | `evaluate` (Call 1)                      | Evaluate 시작 → structuralContext 반환                      |
 | `evaluate` + `structuralResult` (Call 2) | Structural 결과 제출 → contextualContext 또는 Short-Circuit |
 | `evaluate` + `evaluationResult` (Call 3) | Contextual 결과 제출 → 최종 판정                            |
+
+Call 1의 `humanPresent`, Call 2의 `structuralResult.acChecks`, Call 3의 `humanVerdicts`는 [command AC 검사](#command-ac-검사)에 쓰는 입력이에요.
 
 ---
 
@@ -207,5 +281,7 @@ Structural 실패 원인은 명확해요 — 코드 오류, 누락된 의존성,
 | `packages/engine/src/execute/evaluate-context-builder.ts` | structuralContext, contextualContext 생성                     |
 | `packages/engine/src/execute/session-manager.ts`          | EvaluateStage 상태 관리                                       |
 | `packages/engine/src/execute/structure-verdict.ts`        | 계획한 구조와 만든 구조 대조                                  |
+| `packages/engine/src/execute/ac-checks.ts`                | command AC 판정, 보고 대조, 점수 반영                         |
+| `packages/engine/src/execute/command-trust/`              | 믿는 명령 판정과 승인 대기 목록                               |
 | `packages/core/src/core/constants.ts`                     | `EVOLVE_SUCCESS_THRESHOLD`, `EVOLVE_GOAL_ALIGNMENT_THRESHOLD` |
 | `src/mcp/tools/execute-passthrough.ts`                    | MCP 핸들러                                                    |

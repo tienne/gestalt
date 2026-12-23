@@ -151,6 +151,16 @@ export function splitCommand(command: string): SplitResult {
   return { fragments };
 }
 
+/**
+ * 앞 조각이 실패해도 종료 코드가 0일 수 있는가. `&&`로만 이은 명령은 하나라도 실패하면 0이 아니다.
+ * 단순한 명령이 아니면 알 수 없어서 false다
+ */
+export function canHideFailure(command: string): boolean {
+  const { fragments, unsplittable } = splitCommand(command);
+  if (unsplittable) return false;
+  return fragments.slice(0, -1).some((f) => f.separator !== '&&');
+}
+
 /** 토큰열 a가 b로 시작하는가 */
 export function startsWithTokens(a: readonly string[], b: readonly string[]): boolean {
   if (b.length === 0 || b.length > a.length) return false;

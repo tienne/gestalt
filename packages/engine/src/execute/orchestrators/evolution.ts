@@ -35,6 +35,7 @@ import { applySpecPatch } from '../spec-patch-applier.js';
 import { computeAcIdFloor } from '../../spec/acceptance-criteria.js';
 import { identifyImpactedTasks } from '../impact-identifier.js';
 import { findNextReadyTask, findPlanTask, taskIdsWithStatus } from '../parallel-groups.js';
+import { hasFailedAcCheck } from '../ac-checks.js';
 import { checkTermination } from '../termination-detector.js';
 import type { AgentRegistry } from '../../agent/registry.js';
 import { mergeSystemPrompt } from '../../agent/prompt-resolver.js';
@@ -188,6 +189,7 @@ export class EvolutionOrchestrator {
       const checked = this.precheckPatch(session, patch);
       if (!checked.ok) return checked;
       const plan = checked.value;
+      const canReEvaluate = this.canReEvaluate(session);
 
       // Apply patch
       const generation = session.currentGeneration + 1;
@@ -220,7 +222,8 @@ export class EvolutionOrchestrator {
       );
 
       if (impactedTaskIds.length === 0) {
-        // No tasks need re-execution, just re-evaluate
+        // evaluate는 executing 세션만 받는다. 돌릴 태스크가 없어도 재실행 단계를 열어야 재평가가 된다
+        if (canReEvaluate) this.sessionManager.startReExecution(sessionId, []);
         return ok({
           session: this.sessionManager.get(sessionId),
           impactedTaskIds: [],
@@ -340,6 +343,13 @@ export class EvolutionOrchestrator {
       if (e instanceof ExecuteSessionNotFoundError) return err(e);
       return err(new ExecuteError(`Failed to submit lateral result: ${errorMessage(e)}`));
     }
+  }
+
+  /** 기준에 못 미친 채 평가만 끝난 세션인지 본다. 성공했거나 종료된 세션은 다시 열지 않는다 */
+  private canReEvaluate(session: ExecuteSession): boolean {
+    if (session.status !== 'completed' || session.terminationReason) return false;
+    const checked = this.evaluateTermination(session);
+    return checked.ok && checked.value.termination?.reason !== 'success';
   }
 
   private precheckPatch(
@@ -482,6 +492,7 @@ export class EvolutionOrchestrator {
       evolutionHistory: session.evolutionHistory,
       currentScore: evaluationResult.overallScore,
       currentGoalAlignment: evaluationResult.goalAlignment,
+      hasFailedAcCheck: hasFailedAcCheck(session),
       structuralFixCount: this.countStructuralFixes(session),
       contextualCount: session.evolutionHistory.length,
       successThreshold: this.executeConfig?.successThreshold,

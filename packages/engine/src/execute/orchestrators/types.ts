@@ -1,4 +1,6 @@
 import type {
+  AcCheckCommand,
+  AcCheckRun,
   Spec,
   ExecuteSession,
   ExecutionPlan,
@@ -107,7 +109,24 @@ export interface StructuralEvaluateContext {
   phase: 'evaluating';
   stage: 'structural';
   commands: StructuralCommand[];
+  /** 돌려서 structuralResult.acChecks로 보고할 AC 검사. 믿는 명령만 있다 */
+  acChecks: AcCheckCommand[];
+  /** acChecks를 돌릴 디렉토리. acChecks가 비면 없다 */
+  acCheckCwd?: string;
+  /** 이번 평가에서 manual로 낮춘 command AC. 명령을 돌리면 안 된다 */
+  downgradedAcs?: AcCheckRun[];
+  /** 믿는 명령 출처나 승인 대기 목록을 못 읽은 이유. 사람에게 알린다. 없으면 칸이 없다 */
+  warnings?: string[];
   message: string;
+}
+
+/** 호스트가 돌린 결과를 보고 사람이 통과와 실패를 정할 검사 */
+export interface HumanAcCheck {
+  acId: string;
+  criterion: string;
+  run: string;
+  exitCode: number | null;
+  output: string;
 }
 
 export interface ContextualEvaluateContext {
@@ -119,6 +138,8 @@ export interface ContextualEvaluateContext {
   taskResults: TaskExecutionResult[];
   classifiedACs: ClassifiedAC[];
   structuralResult: StructuralResult;
+  /** 사람 판정을 기다리는 검사. 있으면 다음 제출에 humanVerdicts가 필요하다 */
+  humanChecks?: HumanAcCheck[];
 }
 
 export interface PassthroughEvaluateResult {

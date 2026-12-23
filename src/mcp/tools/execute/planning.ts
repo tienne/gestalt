@@ -12,6 +12,7 @@ import { sanitizeSurfaceContext, getStageLabel } from '#core/gestalt/surface-lab
 import { specSchema, storedSpecSchema } from '#engine/spec/schema.js';
 import { validateFinalizedSession } from '#conductor/conductor/prepared-plan.js';
 import { PlanningRewoundError } from '#engine/execute/orchestrators/planning.js';
+import { pendingDecisionFields } from '../pending-decisions.js';
 import type { DependencyWarning } from '#engine/execute/dependency-check.js';
 
 export function handleStart(
@@ -45,6 +46,7 @@ export function handleStart(
       sessionId: session.sessionId,
       specId: session.specId,
       executeContext: verbose ? sanitizedStartContext : stripContextPrompts(sanitizedStartContext),
+      ...pendingDecisionFields(input.codeGraphRepoRoot ?? input.cwd),
       message: `Execute session started. Use the executeContext.planningPrompt with executeContext.systemPrompt to generate the first planning step (${getStageLabel(executeContext.currentPrinciple, 'en')}).`,
       ...startGuide,
     },
@@ -131,6 +133,7 @@ export function handlePrepareConductor(
       specId: session.specId,
       stepsCompleted: session.planningSteps.length,
       executeContext: input.verbose === false ? stripContextPrompts(context) : context,
+      ...pendingDecisionFields(root),
       nextAction: context ? 'plan_step' : 'plan_complete',
       nextActionParams: { sessionId: session.sessionId },
     });

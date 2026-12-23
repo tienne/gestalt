@@ -1,6 +1,12 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { ExecuteSession, EvaluationResult, StructuralResult } from '#core/core/types.js';
+import type {
+  AcCheckReport,
+  AcHumanVerdict,
+  ExecuteSession,
+  EvaluationResult,
+  StructuralResult,
+} from '#core/core/types.js';
 import {
   ExecuteError,
   ExecuteSessionNotFoundError,
@@ -16,7 +22,19 @@ import type { AgentRegistry } from '../../agent/registry.js';
 import { mergeSystemPrompt } from '../../agent/prompt-resolver.js';
 import type { ExecuteCodeGraph } from '../code-graph-port.js';
 import type { RoleAgentRegistry } from '../../agent/role-agent-registry.js';
+import { BASELINE_EVENT_DIRTY_LIMIT } from '#core/core/constants.js';
 import { log } from '#core/core/log.js';
+import { GIT_READ_CONFIG, tryGit } from '#core/utils/git.js';
+import {
+  applyAcCheckReports,
+  applyHumanVerdicts,
+  awaitingHumanVerdict,
+  enforceAcCheckResults,
+  findAcCheckMismatches,
+  findHumanVerdictMismatches,
+  planAcChecks,
+  requestedAcChecks,
+} from '../ac-checks.js';
 import {
   buildStructuralCommands,
   collectChangedFiles,
@@ -94,6 +112,41 @@ function resolveProjectRoot(session: ExecuteSession, cwd?: string): Result<strin
   return ok(cwd);
 }
 
+/**
+ * AC 검사 명령을 돌릴 자리. 믿는 명령은 레포 루트를 기준으로 읽으므로 루트에서 돌려야 판정한 스크립트가 돈다.
+ * git 레포가 아니면 프로젝트 루트를 그대로 쓴다
+ */
+function acCheckRoot(projectRoot: string): string {
+  const top = tryGit(projectRoot, ['rev-parse', '--show-toplevel'], { config: GIT_READ_CONFIG });
+  return top?.trim() || projectRoot;
+}
+
+/**
+ * 레포에서 믿는 명령을 읽을 커밋. 기준 트리를 온전히 못 남긴 세션은 null이다.
+ * 메모리에만 남은 기준 트리도 안 쓴다. 쓰면 프로세스가 바뀌기 전과 뒤의 판정이 달라진다
+ */
+function trustBaseCommit(session: ExecuteSession): string | null {
+  const baseline = session.workingTreeBaseline;
+  if (session.workingTreeBaselineSkipped || !baseline) return null;
+  if (Object.keys(baseline.dirty).length > BASELINE_EVENT_DIRTY_LIMIT) return null;
+  return baseline.head;
+}
+
+/**
+ * 세션의 레포 자리. 계획을 세운 체크아웃이 지워졌으면 호출한 cwd를 쓴다.
+ * 대기 목록을 레포로 거를 때 쓰고 명령을 돌릴 자리는 resolveProjectRoot가 정한다
+ */
+export function sessionRepoRoot(session: ExecuteSession, cwd?: string): string {
+  const recorded = session.assignedWorktree ?? session.codeGraphRepoRoot;
+  if (recorded && existsSync(recorded)) return recorded;
+  return cwd ?? process.cwd();
+}
+
+export interface StartEvaluationOptions {
+  /** 검사 결과를 보고 판정할 사람이 지금 있는지. 없으면 무인으로 본다 */
+  humanPresent?: boolean;
+}
+
 export class EvaluationOrchestrator {
   constructor(
     private sessionManager: ExecuteSessionManager,
@@ -109,6 +162,7 @@ export class EvaluationOrchestrator {
   startEvaluation(
     sessionId: string,
     cwd?: string,
+    opts: StartEvaluationOptions = {},
   ): Result<PassthroughEvaluateResult, ExecuteError> {
     try {
       const session = this.sessionManager.get(sessionId);
@@ -129,7 +183,17 @@ export class EvaluationOrchestrator {
       const projectRoot = resolveProjectRoot(session, cwd);
       if (!projectRoot.ok) return projectRoot;
       const commands = buildStructuralCommands(projectRoot.value, this.findAffectedTests(session));
-      this.sessionManager.startStructuralEvaluation(sessionId, commands);
+      const checkRoot = acCheckRoot(projectRoot.value);
+      const { runs: acCheckRuns, warnings } = planAcChecks(session.spec, {
+        sessionId,
+        repoRoot: checkRoot,
+        baseCommit: trustBaseCommit(session),
+        // 컨덕터가 배정한 워크트리에서 도는 워커 앞에는 사람이 없다
+        humanPresent: opts.humanPresent === true && !session.assignedWorktree,
+      });
+      const acChecks = requestedAcChecks(acCheckRuns);
+      const downgradedAcs = acCheckRuns.filter((r) => r.effectiveVerifyBy === 'manual');
+      this.sessionManager.startStructuralEvaluation(sessionId, commands, acCheckRuns);
 
       return ok({
         session: this.sessionManager.get(sessionId),
@@ -138,8 +202,24 @@ export class EvaluationOrchestrator {
           phase: 'evaluating',
           stage: 'structural',
           commands,
-          message:
+          acChecks,
+          ...(acChecks.length > 0 ? { acCheckCwd: checkRoot } : {}),
+          ...(downgradedAcs.length > 0 ? { downgradedAcs } : {}),
+          ...(warnings.length > 0 ? { warnings } : {}),
+          message: [
             'Run these structural checks exactly as given and submit each command string unchanged. Submissions with different commands are rejected. All must pass to proceed to contextual evaluation.',
+            ...(acChecks.length > 0
+              ? [
+                  'Also run every acChecks[].run in acCheckCwd and submit them all as structuralResult.acChecks with the same acId and run. A failing AC check does not stop the evaluation.',
+                ]
+              : []),
+            ...(downgradedAcs.length > 0
+              ? [
+                  'Do not run the commands in downgradedAcs. Those ACs are verified manually in this evaluation.',
+                ]
+              : []),
+            ...(warnings.length > 0 ? ['Tell the person every item in warnings.'] : []),
+          ].join(' '),
         },
       });
     } catch (e) {
@@ -290,6 +370,17 @@ export class EvaluationOrchestrator {
         );
       }
 
+      const acCheckRuns = session.acCheckRuns ?? [];
+      const reports: AcCheckReport[] = structuralResult.acChecks ?? [];
+      const acMismatches = findAcCheckMismatches(requestedAcChecks(acCheckRuns), reports);
+      if (acMismatches.length > 0) {
+        return err(
+          new EvaluationError(
+            `Submitted acChecks do not match the requested ones: ${acMismatches.join('; ')}`,
+          ),
+        );
+      }
+
       const verdict = opts.structureVerdict;
       const commands = verdict
         ? [...structuralResult.commands, structureVerdictCommand(verdict)]
@@ -298,7 +389,12 @@ export class EvaluationOrchestrator {
       const allPassed = structuralResult.allPassed && commands.every((c) => c.exitCode === 0);
       const verifiedResult: StructuralResult = { commands, allPassed };
 
-      this.sessionManager.completeStructuralStage(sessionId, verifiedResult);
+      // AC 검사 실패는 단계를 끊지 않는다. 나머지 AC도 평가해야 evolve가 한 번에 고칠 수 있다
+      this.sessionManager.completeStructuralStage(
+        sessionId,
+        verifiedResult,
+        applyAcCheckReports(acCheckRuns, reports),
+      );
 
       if (!allPassed) {
         const failedCommands = verifiedResult.commands
@@ -345,6 +441,7 @@ export class EvaluationOrchestrator {
   submitEvaluation(
     sessionId: string,
     evaluationResult: EvaluationResult,
+    humanVerdicts: AcHumanVerdict[] = [],
   ): Result<PassthroughEvaluateResult, ExecuteError> {
     try {
       const session = this.sessionManager.get(sessionId);
@@ -382,12 +479,26 @@ export class EvaluationOrchestrator {
         );
       }
 
-      this.sessionManager.completeEvaluation(sessionId, evaluationResult);
+      const verdictMismatches = findHumanVerdictMismatches(
+        session.acCheckRuns ?? [],
+        humanVerdicts,
+      );
+      if (verdictMismatches.length > 0) {
+        return err(
+          new EvaluationError(
+            `humanVerdicts do not match the AC checks waiting for a person: ${verdictMismatches.join('; ')}. Show contextualContext.humanChecks to the person and submit their answers. If nobody can answer, call evaluate (Call 1) again without humanPresent`,
+          ),
+        );
+      }
+
+      const acCheckRuns = applyHumanVerdicts(session.acCheckRuns ?? [], humanVerdicts);
+      const enforced = enforceAcCheckResults(session.spec, evaluationResult, acCheckRuns);
+      this.sessionManager.completeEvaluation(sessionId, enforced, acCheckRuns);
 
       return ok({
         session: this.sessionManager.get(sessionId),
         stage: 'complete',
-        evaluationResult,
+        evaluationResult: enforced,
       });
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError) return err(e);
@@ -428,7 +539,16 @@ export class EvaluationOrchestrator {
       plan.classifiedACs,
       session.taskResults,
       session.structuralResult!,
+      session.acCheckRuns,
     );
+    const criteria = new Map(session.spec.acceptanceCriteria.map((ac) => [ac.id, ac.criterion]));
+    const humanChecks = awaitingHumanVerdict(session.acCheckRuns ?? []).map((r) => ({
+      acId: r.acId,
+      criterion: criteria.get(r.acId) ?? '',
+      run: r.run,
+      exitCode: r.exitCode ?? null,
+      output: r.output ?? '',
+    }));
 
     return {
       systemPrompt: mergeSystemPrompt(
@@ -443,6 +563,7 @@ export class EvaluationOrchestrator {
       taskResults: session.taskResults,
       classifiedACs: plan.classifiedACs,
       structuralResult: session.structuralResult!,
+      ...(humanChecks.length > 0 ? { humanChecks } : {}),
     };
   }
 }

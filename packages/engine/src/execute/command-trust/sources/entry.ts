@@ -385,6 +385,11 @@ function trustsWord(word: string, allowed: TrailingWords): boolean {
   return allowed === 'inputs' || /[/.]/.test(word);
 }
 
+/** 이 항목 뒤에 붙은 단어를 어디까지 믿는가 */
+export function allowedTrailingWords(entry: TrustedEntry): TrailingWords {
+  return entry.trailingWords ?? (takesOnlyInputs(entry.tokens) ? 'inputs' : 'none');
+}
+
 /**
  * 이 항목으로 믿을 토큰열인가. 항목과 똑같거나, 항목 뒤에 옵션이 아닌 단어만 붙었고 그 단어가 전부 믿을 것일 때 믿는다.
  * `--prefix /tmp/other`처럼 옵션 하나로 도는 코드가 통째로 바뀔 수 있어 덧붙은 옵션은 뜻을 안 가리고 막는다
@@ -393,7 +398,7 @@ export function matchesEntry(tokens: readonly string[], entry: TrustedEntry): bo
   if (!startsWithTokens(tokens, entry.tokens)) return false;
   const words = tokens.slice(entry.tokens.length);
   if (words.length === 0) return true;
-  const allowed = entry.trailingWords ?? (takesOnlyInputs(entry.tokens) ? 'inputs' : 'none');
+  const allowed = allowedTrailingWords(entry);
   return words.every((w) => trustsWord(w, allowed));
 }
 

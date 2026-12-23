@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canHideFailure,
   splitCommand,
   startsWithTokens,
   trimCommand,
@@ -76,6 +77,24 @@ describe('splitCommand', () => {
 
   it('셸이 공백으로 안 보는 문자는 단어에 남긴다', () => {
     expect(tokensOf(`a${NBSP}b\tc`)).toEqual([[`a${NBSP}b`, 'c']]);
+  });
+});
+
+describe('canHideFailure', () => {
+  it.each([
+    ['pnpm test', false],
+    ['pnpm a && pnpm b', false],
+    ['pnpm test || true', true],
+    ['pnpm test | cat', true],
+    ['pnpm test; true', true],
+    ['pnpm a || true && pnpm b', true],
+    // 끝에 붙은 구분자는 뒤 명령이 없어서 종료 코드를 안 바꾼다
+    ['pnpm test;', false],
+    // 단순한 명령이 아니면 글자까지 같은 승인으로만 믿는다
+    ['echo $(pnpm test)', false],
+    ['pnpm test\ntrue', false],
+  ])('%j → %s', (command, expected) => {
+    expect(canHideFailure(command)).toBe(expected);
   });
 });
 

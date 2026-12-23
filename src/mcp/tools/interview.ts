@@ -11,6 +11,7 @@ import {
   memoryStartFields,
   rememberCompression,
 } from './interview-common.js';
+import { pendingDecisionFields } from './pending-decisions.js';
 import { formatError } from './tool-failure.js';
 
 export async function handleInterview(
@@ -39,6 +40,7 @@ export async function handleInterview(
           question: firstQuestion,
           roundNumber: 1,
           ...memoryStartFields(memory),
+          ...pendingDecisionFields(input.cwd),
           message: `Interview started for "${topic}" (${projectType}). Please answer the question below.`,
         },
         null,

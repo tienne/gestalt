@@ -513,7 +513,7 @@ ges_execute({
 | 1 | **Structural** — lint → build → test 실행 | 조기 종료(short-circuit); 2단계 건너뜀 |
 | 2 | **Contextual** — LLM이 각 AC + goal alignment 검증 | Evolution Loop 진입 |
 
-**성공 조건:** `score ≥ 0.85` AND `goalAlignment ≥ 0.80`
+**성공 조건:** `score ≥ 0.85` AND `goalAlignment ≥ 0.80` AND 실패한 명령 검사 없음
 
 ---
 
@@ -550,7 +550,7 @@ Spec 패치 범위: AC와 constraints는 자유롭게 수정할 수 있어요. o
 
 | 조건 | 트리거 |
 |-----------|---------|
-| `success` | score ≥ 0.85 AND goalAlignment ≥ 0.80 |
+| `success` | score ≥ 0.85 AND goalAlignment ≥ 0.80 AND 실패한 명령 검사 없음 |
 | `stagnation` | 2회 연속 delta < 0.05 |
 | `oscillation` | 2회 연속 점수 역전 |
 | `hard_cap` | structural 3회 + contextual 3회 실패 |
@@ -739,7 +739,7 @@ npx @tienne/gestalt setup
 
 **설정 우선순위** (높음 → 낮음): 코드 override → 쉘 환경변수 → `.env` → `gestalt.json` → 기본값
 
-`.env`에 적은 `GESTALT_HOME`과 `GIT_`로 시작하는 변수는 무시해요. 레포가 명령 승인 기록 위치나 git 동작을 바꾸지 못하게 하려는 거예요. 셸에서 준 값은 그대로 써요.
+`.env`에 적은 `GESTALT_HOME`과 `GESTALT_CONDUCTOR_STATE_DIR`, `GIT_`로 시작하는 변수는 무시해요. 레포가 명령 승인 기록이나 컨덕터 상태 저장소 위치, git 동작을 바꾸지 못하게 하려는 거예요. 셸에서 준 값은 그대로 써요.
 
 잘못된 값은 경고를 출력하고 기본값을 사용해요.
 

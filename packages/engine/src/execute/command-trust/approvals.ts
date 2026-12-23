@@ -73,6 +73,14 @@ export interface CommandStoreOptions {
   home?: string;
 }
 
+export interface CommandDecisionOptions extends CommandStoreOptions {
+  /**
+   * 기록을 묶을 레포 열쇠. 없으면 repoRoot로 구한다.
+   * 대기 목록에 오른 뒤 워크트리가 지워지면 repoRoot로는 같은 열쇠를 못 구해서 올릴 때 구한 값을 넘긴다
+   */
+  repoKey?: string;
+}
+
 /** 승인 기록 파일 경로 */
 export function commandRecordsPath(opts: CommandStoreOptions = {}): string {
   return join(opts.home ?? gestaltHome(), STORE_DIR, RECORDS_FILE);
@@ -176,13 +184,13 @@ export function readCommandRecords(
 
 function update(
   repoRoot: string,
-  opts: CommandStoreOptions,
+  opts: CommandDecisionOptions,
   change: (repo: RepoCommandRecords) => void,
 ): void {
   const path = commandRecordsPath(opts);
   const dir = dirname(path);
   const lock = join(dir, LOCK_DIR);
-  const key = commandRepoKey(repoRoot);
+  const key = opts.repoKey ?? commandRepoKey(repoRoot);
   // 잠금이 폴더를 먼저 만들면 권한이 umask대로 정해져 다른 사용자도 읽는다
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   withFileLock(lock, () => {
@@ -202,6 +210,13 @@ function normalize(command: string): string {
   return text;
 }
 
+/** 승인해도 글자까지 같은 명령에만 통하는가. 위험 패턴이 들었거나 단순한 명령이 아니면 그렇다 */
+export function isExactOnly(command: string, repoRoot: string): boolean {
+  return (
+    detectDangers(command, repoRoot).length > 0 || splitCommand(command).unsplittable !== undefined
+  );
+}
+
 /**
  * 명령을 승인 기록에 넣는다. 표기만 다른 같은 명령의 거절 기록은 지운다.
  * 위험 패턴이 들었거나 단순한 명령이 아니면 같은 문자열에만 통하게 exact로 남긴다.
@@ -210,13 +225,13 @@ function normalize(command: string): string {
 export function approveCommand(
   repoRoot: string,
   command: string,
-  opts: CommandStoreOptions = {},
+  opts: CommandDecisionOptions = {},
 ): CommandApproval {
   const text = normalize(command);
   const dangers = detectDangers(text, repoRoot).map((d) => d.pattern);
   const approval: CommandApproval = {
     command: text,
-    exact: dangers.length > 0 || splitCommand(text).unsplittable !== undefined,
+    exact: isExactOnly(text, repoRoot),
     dangers: [...new Set(dangers)],
     decidedAt: new Date().toISOString(),
   };
@@ -234,7 +249,7 @@ export function approveCommand(
 export function rejectCommand(
   repoRoot: string,
   command: string,
-  opts: CommandStoreOptions = {},
+  opts: CommandDecisionOptions = {},
 ): CommandRejection {
   const text = normalize(command);
   const rejection: CommandRejection = { command: text, decidedAt: new Date().toISOString() };

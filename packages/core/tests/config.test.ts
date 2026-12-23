@@ -14,18 +14,23 @@ describe('loadConfig', () => {
   // Use skipDotEnv + skipGestaltJson to isolate from local config files
   const opts = { skipDotEnv: true, skipGestaltJson: true };
 
-  it('.env가 게슈탈트 홈과 git이 볼 레포를 바꾸지 못한다', () => {
+  it('.env가 게슈탈트 홈과 컨덕터 상태 저장소, git이 볼 레포를 바꾸지 못한다', () => {
     const dir = mkdtempSync(join(tmpdir(), 'gestalt-dotenv-'));
     writeFileSync(
       join(dir, '.env'),
-      `GESTALT_HOME=${dir}/fake\nGIT_DIR=${dir}/fake.git\nGESTALT_MODEL=from-dotenv\n`,
+      [
+        `GESTALT_HOME=${dir}/fake`,
+        `GESTALT_CONDUCTOR_STATE_DIR=${dir}/fake-state`,
+        `GIT_DIR=${dir}/fake.git`,
+        'GESTALT_MODEL=from-dotenv',
+      ].join('\n'),
     );
     const cwd = vi.spyOn(process, 'cwd').mockReturnValue(dir);
     try {
-      for (const name of ['GESTALT_HOME', 'GIT_DIR', 'GESTALT_MODEL']) delete process.env[name];
+      const ignored = ['GESTALT_HOME', 'GESTALT_CONDUCTOR_STATE_DIR', 'GIT_DIR'];
+      for (const name of [...ignored, 'GESTALT_MODEL']) delete process.env[name];
       expect(loadConfig({}, { skipGestaltJson: true }).llm.model).toBe('from-dotenv');
-      expect(process.env['GESTALT_HOME']).toBeUndefined();
-      expect(process.env['GIT_DIR']).toBeUndefined();
+      for (const name of ignored) expect(process.env[name], name).toBeUndefined();
 
       process.env['GESTALT_HOME'] = join(dir, 'from-shell');
       loadConfig({}, { skipGestaltJson: true });

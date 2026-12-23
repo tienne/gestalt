@@ -8,6 +8,7 @@ import type { SpecInput } from '../schemas.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
 import { errorMessage } from '#core/core/errors.js';
 import { generatedSpecReply, reusedSpecReply, storedSpecReply } from './spec-common.js';
+import { pendingDecisionFields } from './pending-decisions.js';
 import { formatError } from './tool-failure.js';
 
 export async function handleSpec(
@@ -35,7 +36,7 @@ export async function handleSpec(
       );
       const result = await generator.generateFromText(context, input.cwd);
       if (!result.ok) return formatError(result.error.message);
-      return generatedSpecReply(result.value, null, memoryStore);
+      return generatedSpecReply(result.value, null, memoryStore, pendingDecisionFields(input.cwd));
     }
 
     if (!input.sessionId) return formatError('sessionId or text is required');
@@ -45,7 +46,7 @@ export async function handleSpec(
 
     const result = await generator.generate(session, input.force, input.cwd);
     if (!result.ok) return formatError(result.error.message);
-    return generatedSpecReply(result.value, session, memoryStore);
+    return generatedSpecReply(result.value, session, memoryStore, pendingDecisionFields(input.cwd));
   } catch (e) {
     return formatError(errorMessage(e));
   }
