@@ -124,15 +124,15 @@ description: "Phase 1/3 — 인터뷰 완료 | 해상도: {finalScore}"
 Phase 2부터 루프가 끝날 때까지는 무인으로 본다. 사용자가 채팅을 보고 있어도 같다.
 
 - evaluate Call 1에서 `humanPresent`를 뺀다. 재평가도 같다.
-- `ges_generate_spec`, `start`, evaluate, evolve 계열 응답에 `decisions`가 실려도 멈추거나 묻지 않고 넘어간다.
-- 루프가 끝나면 [완료 보고](#완료-보고)에서 마지막 응답의 `decisions`를 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 한 번만 묻는다.
+- `ges_generate_spec`, `start`, evaluate, evolve 계열 응답에 `decisions`나 `decisionsError`가 실려도 멈추거나 묻지 않고 넘어간다.
+- 루프가 끝나면 [완료 보고](#완료-보고)에서 마지막 응답의 `decisions`를 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 한 번만 묻는다. `decisionsError`가 있으면 대기 목록을 못 읽었다고 한 번만 알린다.
 - `awaiting_human`은 예외다. 이때는 [사람에게 묻고 기다린다](#사람-판단-대기-awaiting_human).
 
 ---
 
 ## Phase 2 — Spec 생성 (자율)
 
-인터뷰 완료 직후 자동으로 스펙을 생성한다. 사람에게 묻지 않는다. 응답에 `decisions`가 실려도 [무인 구간](#무인-구간) 규칙대로 넘어간다.
+인터뷰 완료 직후 자동으로 스펙을 생성한다. 사람에게 묻지 않는다. 응답에 `decisions`나 `decisionsError`가 실려도 [무인 구간](#무인-구간) 규칙대로 넘어간다.
 
 ```json
 { "sessionId": "...", "cwd": "{현재 작업 디렉토리}" }
@@ -207,6 +207,7 @@ lateral persona 4개를 다 써도 점수가 안 오르면 세션은 끝나지 �
 - 최종 점수 (overallScore, goalAlignment)
 - 생성된 아티팩트 목록
 - 승인을 기다리는 명령(마지막 응답의 `decisions`). 있으면 보고 끝에 묻는다
+- 대기 목록을 못 읽은 이유(마지막 응답의 `decisionsError`). 있을 때만
 
 **에스컬레이션 시:**
 - 막힌 지점
@@ -214,6 +215,7 @@ lateral persona 4개를 다 써도 점수가 안 오르면 세션은 끝나지 �
 - 현재까지의 최고 점수
 - 사람이 힌트를 줄 수 있는 포인트 제시
 - 승인을 기다리는 명령(마지막 응답의 `decisions`). 있으면 보고 끝에 묻는다
+- 대기 목록을 못 읽은 이유(마지막 응답의 `decisionsError`). 있을 때만
 
 ### 진행 패널 최종 업데이트
 

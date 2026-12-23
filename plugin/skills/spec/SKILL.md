@@ -141,7 +141,7 @@ API 키 없이 MCP 서버 실행 시 자동 활성화. Spec 생성을 caller가 
 ```
 ges_generate_spec({ sessionId: "<id>" })
 ```
-→ `{ status: "prompt", specContext, message }` 반환. `decisions`가 실리면 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 처리한다
+→ `{ status: "prompt", specContext, message }` 반환. `decisions`나 `decisionsError`가 실리면 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 처리한다
 
 SpecContext 필드:
 - `systemPrompt`: Spec 생성용 시스템 프롬프트

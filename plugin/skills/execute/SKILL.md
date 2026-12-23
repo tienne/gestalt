@@ -578,7 +578,7 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
 
 모든 태스크 완료 후 3-Call 평가 진행.
 
-`start`와 `prepare_conductor`, 성공으로 끝난 evaluate, `evolve` 계열과 `gate_resolve`의 `terminated` 응답에 `decisions`가 실리면 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 처리한다.
+`start`와 `prepare_conductor`, 성공으로 끝난 evaluate, `evolve` 계열과 `gate_resolve`의 `terminated` 응답에 `decisions`나 `decisionsError`가 실리면 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 처리한다.
 
 **Call 1 — Structural 단계 시작**
 
@@ -801,7 +801,8 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
   }
 }
 
-// Re-execute + Re-evaluate (Flow B와 동일)
+// status가 lateral_patch_applied면 다시 돌릴 태스크가 없다. 재실행 없이 evaluate로 간다
+// 그 밖에는 Re-execute + Re-evaluate (Flow B와 동일)
 
 // 다음 persona 요청 (점수 미달 시)
 { "action": "evolve_lateral", "sessionId": "..." }
