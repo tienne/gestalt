@@ -87,10 +87,25 @@ export function toAcVerification(verifyBy: unknown, check: unknown): AcVerificat
   return command ?? { verifyBy: 'manual' };
 }
 
-function toRecordFields(item: unknown): ({ criterion: string } & AcVerification) | null {
+/** 저장할 humanEye 칸. manual AC의 true만 남기고 나머지는 키째로 버린다. 던지지 않는다 */
+export function toHumanEyeField(
+  verifyBy: AcVerification['verifyBy'],
+  humanEye: unknown,
+): { humanEye?: true } {
+  return verifyBy === 'manual' && humanEye === true ? { humanEye } : {};
+}
+
+function toRecordFields(
+  item: unknown,
+): ({ criterion: string; humanEye?: true } & AcVerification) | null {
   if (typeof item === 'string') return { criterion: item, verifyBy: 'manual' };
   if (!isRecord(item) || typeof item.criterion !== 'string') return null;
-  return { criterion: item.criterion, ...toAcVerification(item.verifyBy, item.check) };
+  const verification = toAcVerification(item.verifyBy, item.check);
+  return {
+    criterion: item.criterion,
+    ...verification,
+    ...toHumanEyeField(verification.verifyBy, item.humanEye),
+  };
 }
 
 /**
@@ -100,7 +115,7 @@ function toRecordFields(item: unknown): ({ criterion: string } & AcVerification)
  * - 꼴이 맞는 id를 단 객체는 그 id를 쓴다. 겹치면 뒤의 것은 id가 없는 것으로 본다.
  * - 나머지 i번째 항목은 AC-<i+1>을 받는다. 옛 세션의 순번과 id가 같은 AC를 가리키게 하려는 것이다.
  * - 그 번호를 다른 항목이 이미 썼으면 배열에서 쓴 가장 큰 번호 다음부터 차례로 받는다.
- * - verifyBy와 check는 toAcVerification을 따른다.
+ * - verifyBy와 check는 toAcVerification을, humanEye는 toHumanEyeField를 따른다.
  */
 export function normalizeAcceptanceCriteria(raw: unknown): AcceptanceCriterion[] {
   if (!Array.isArray(raw)) return [];
@@ -169,10 +184,11 @@ function escapeLineBreaks(text: string): string {
  * // → '[0] AC-1 (manual) 만료 토큰은 401'
  *
  * check의 줄바꿈은 이스케이프하고 criterion의 이어지는 줄은 들여쓴다. 그대로 찍으면 값 안의
- * "[1] AC-2 (manual) …"이 다른 AC 줄로 읽힌다.
+ * "[1] AC-2 (manual) …"이 다른 AC 줄로 읽힌다. humanEye AC는 끝에 "[사람 확인]"이 붙는다.
  */
 export function formatAcLine(ac: AcceptanceCriterion, index: number): string {
   const check = formatAcCheck(ac);
   const method = check === null ? ac.verifyBy : `${ac.verifyBy}: ${escapeLineBreaks(check)}`;
-  return `[${index}] ${ac.id} (${method}) ${ac.criterion.replace(LINE_BREAK, '\n      ')}`;
+  const humanEye = ac.humanEye ? ' [사람 확인]' : '';
+  return `[${index}] ${ac.id} (${method}) ${ac.criterion.replace(LINE_BREAK, '\n      ')}${humanEye}`;
 }

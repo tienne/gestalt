@@ -172,6 +172,13 @@ describe('ExecuteSessionRepository', () => {
     ]);
   });
 
+  it('humanEye가 없던 옛 시작 이벤트를 다시 읽으면 AC에 humanEye 키가 안 생긴다', () => {
+    const { sessionId } = manager.create(createTestSpec());
+    for (const ac of repo.reconstruct(sessionId)!.spec.acceptanceCriteria) {
+      expect(ac).not.toHaveProperty('humanEye');
+    }
+  });
+
   it('reconstructs planning steps', () => {
     const spec = createTestSpec();
     const session = manager.create(spec);

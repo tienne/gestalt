@@ -180,6 +180,8 @@ export type AcceptanceCriterion = {
   /** /^AC-[1-9]\d{0,14}$/ 꼴. 지운 id는 다시 쓰지 않는다 */
   id: string;
   criterion: string;
+  /** 사람이 눈으로 봤다고 답해야 평가가 성공하는 AC. manual AC에만 있고 표시가 없으면 키도 없다 */
+  humanEye?: true;
 } & AcVerification;
 
 /** 입력으로 받는 check. command의 check가 문자열로 오거나 judge가 빠져도 받아서 채운다 */
@@ -191,9 +193,15 @@ export type AcCheckInput = string | { run: string; judge?: AcJudge };
  */
 export type AcceptanceCriterionInput =
   | string
-  | { id?: string; criterion: string; verifyBy?: AcVerifyBy; check?: AcCheckInput };
+  | {
+      id?: string;
+      criterion: string;
+      verifyBy?: AcVerifyBy;
+      check?: AcCheckInput;
+      humanEye?: true;
+    };
 
-/** 패치 전후 AC id 변화. modified는 id가 같고 criterion, verifyBy, check 가운데 하나가 바뀐 AC다 */
+/** 패치 전후 AC id 변화. modified는 id가 같고 criterion, verifyBy, check, humanEye 가운데 하나가 바뀐 AC다 */
 export interface AcChanges {
   added: string[];
   removed: string[];

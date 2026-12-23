@@ -209,3 +209,41 @@ describe('formatAcLine', () => {
     expect(line).toBe('[0] AC-1 (manual) 첫 줄\n      [1] AC-2 (manual) 둘째 줄');
   });
 });
+
+describe('humanEye 표시', () => {
+  const eye = { id: 'AC-1', criterion: '배너가 안 겹친다', verifyBy: 'manual', humanEye: true };
+
+  it('manual AC에 단 표시는 normalizeAcceptanceCriteria와 normalizeSpec을 지나도 남는다', () => {
+    expect(normalizeAcceptanceCriteria([eye])).toEqual([eye]);
+    expect(normalizeSpec({ goal: 'g', acceptanceCriteria: [eye] }).acceptanceCriteria).toEqual([
+      eye,
+    ]);
+    // verifyBy가 없으면 manual이라 표시도 남는다
+    expect(normalizeAcceptanceCriteria([{ criterion: '가', humanEye: true }])).toEqual([
+      { id: 'AC-1', criterion: '가', verifyBy: 'manual', humanEye: true },
+    ]);
+  });
+
+  it('표시가 없는 AC에는 키 자체를 만들지 않는다', () => {
+    for (const ac of normalizeAcceptanceCriteria(['가', { criterion: '나' }])) {
+      expect(Object.keys(ac)).toEqual(['id', 'criterion', 'verifyBy']);
+    }
+  });
+
+  it('잘못 붙은 표시는 던지지 않고 버린다', () => {
+    const wrong = normalizeAcceptanceCriteria([
+      { criterion: '가', verifyBy: 'test', check: 'a.test.ts', humanEye: true },
+      { criterion: '나', verifyBy: 'command', check: { run: 'pnpm build' }, humanEye: true },
+      { criterion: '다', verifyBy: 'manual', humanEye: 'yes' },
+      { criterion: '라', verifyBy: 'manual', humanEye: false },
+    ]);
+    expect(wrong).toHaveLength(4);
+    for (const ac of wrong) expect(ac).not.toHaveProperty('humanEye');
+  });
+
+  it('formatAcLine은 표시한 AC에만 사람 확인을 붙인다', () => {
+    const [marked, plain] = normalizeAcceptanceCriteria([eye, '표시 없음']);
+    expect(formatAcLine(marked!, 0)).toBe('[0] AC-1 (manual) 배너가 안 겹친다 [사람 확인]');
+    expect(formatAcLine(plain!, 1)).toBe('[1] AC-2 (manual) 표시 없음');
+  });
+});

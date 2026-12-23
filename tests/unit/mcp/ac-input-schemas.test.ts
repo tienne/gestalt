@@ -141,6 +141,51 @@ describe('AC 입력 칸의 verifyBy와 check', () => {
   });
 });
 
+describe('AC 입력 칸의 humanEye', () => {
+  const eyeAc = { criterion: '배너가 안 겹친다', verifyBy: 'manual', humanEye: true };
+
+  it('스펙 생성과 start, 두 패치 칸이 표시를 지우지 않는다', () => {
+    expect(
+      specInputSchema.parse({ spec: { ...specBody, acceptanceCriteria: [eyeAc] } }).spec!
+        .acceptanceCriteria,
+    ).toEqual([eyeAc]);
+    expect(
+      executeInputSchema.parse({
+        action: 'start',
+        spec: { ...makeSpec(), acceptanceCriteria: [eyeAc] },
+      }).spec!.acceptanceCriteria,
+    ).toEqual([{ id: 'AC-1', ...eyeAc }]);
+    expect(
+      executeInputSchema.parse({
+        action: 'evolve_patch',
+        sessionId: 's',
+        specPatch: { acceptanceCriteria: [eyeAc] },
+      }).specPatch!.acceptanceCriteria,
+    ).toEqual([eyeAc]);
+    expect(
+      executeInputSchema.parse({
+        action: 'evolve_lateral_result',
+        sessionId: 's',
+        lateralResult: {
+          persona: 'multistability',
+          specPatch: { acceptanceCriteria: [eyeAc] },
+          description: 'd',
+        },
+      }).lateralResult!.specPatch.acceptanceCriteria,
+    ).toEqual([eyeAc]);
+  });
+
+  it.each([commandAc, testAc])('start는 $verifyBy AC에 단 표시를 이유를 말하며 거절한다', (ac) => {
+    const result = executeInputSchema.safeParse({
+      action: 'start',
+      spec: { ...makeSpec(), acceptanceCriteria: [{ ...ac, humanEye: true }] },
+    });
+    expect(result.error!.issues.map((i) => i.message).join()).toContain(
+      'humanEye는 manual AC에만 쓴다',
+    );
+  });
+});
+
 describe('AC를 가리키는 acIndex와 acId, sourceACIds 칸', () => {
   const verification = { satisfied: true, evidence: 'ok', gaps: [] };
   const evaluate = (verifications: unknown[]) => ({

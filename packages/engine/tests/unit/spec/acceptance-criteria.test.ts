@@ -484,6 +484,93 @@ describe('mergeCriteriaPatch', () => {
   });
 });
 
+describe('humanEye 표시', () => {
+  const REASON = 'humanEye는 manual AC에만 쓴다';
+  const eyeAcs = (): AcceptanceCriterion[] =>
+    normalizeAcceptanceCriteria([
+      { criterion: '배너가 안 겹친다', humanEye: true },
+      { criterion: '빌드', verifyBy: 'command', check: buildCheck },
+    ]);
+
+  it('manual AC와 verifyBy를 안 적은 AC의 표시를 받는다', () => {
+    const parsed = acceptanceCriteriaSchema.parse([
+      { criterion: '가', verifyBy: 'manual', humanEye: true },
+      { criterion: '나', humanEye: true },
+    ]);
+    expect(parsed.map((ac) => ac.humanEye)).toEqual([true, true]);
+  });
+
+  it.each([
+    ['test', withTest('a.test.ts > 가')],
+    ['command', withRun('pnpm build')],
+  ])('%s AC에 단 표시는 이유를 말하며 거절한다', (_, method) => {
+    expect(issueOf([{ criterion: '가', ...method, humanEye: true }])).toEqual({
+      path: [0, 'humanEye'],
+      message: expect.stringContaining(REASON),
+    });
+  });
+
+  it('저장된 스펙에 잘못 붙은 표시는 거절하지 않고 버린다', () => {
+    const [ac] = storedAcceptanceCriteriaSchema.parse([
+      { id: 'AC-1', criterion: '가', ...withRun('pnpm build'), humanEye: true },
+    ]);
+    expect(ac).not.toHaveProperty('humanEye');
+  });
+
+  it('패치가 안 건드린 AC와 문장만 바꾼 AC의 표시가 남는다', () => {
+    const kept = mergeCriteriaPatch(
+      eyeAcs(),
+      ['배너가 안 겹친다', { id: 'AC-2', criterion: '빌드' }],
+      2,
+    );
+    expect(kept.next[0]).toHaveProperty('humanEye', true);
+    expect(kept.changes.modified).toEqual([]);
+
+    const reworded = mergeCriteriaPatch(
+      eyeAcs(),
+      [{ id: 'AC-1', criterion: '배너가 안 잘린다' }],
+      2,
+    );
+    expect(reworded.next).toEqual([
+      { id: 'AC-1', criterion: '배너가 안 잘린다', verifyBy: 'manual', humanEye: true },
+    ]);
+  });
+
+  it('manual AC에 표시를 새로 달면 modified에 오르고 새 AC에도 달 수 있다', () => {
+    const { next, changes } = mergeCriteriaPatch(
+      normalizeAcceptanceCriteria(['가']),
+      [
+        { id: 'AC-1', criterion: '가', humanEye: true },
+        { criterion: '나', humanEye: true },
+      ],
+      1,
+    );
+    expect(next.map((ac) => ac.humanEye)).toEqual([true, true]);
+    expect(changes).toEqual({ added: ['AC-2'], removed: [], modified: ['AC-1'] });
+  });
+
+  it('표시한 AC를 test로 바꾸는 패치는 표시를 물려받지 않는다', () => {
+    const { next } = mergeCriteriaPatch(
+      eyeAcs(),
+      [{ id: 'AC-1', criterion: '배너가 안 겹친다', verifyBy: 'test', check: 'a.test.ts > 가' }],
+      2,
+    );
+    expect(next[0]).not.toHaveProperty('humanEye');
+  });
+
+  it('test나 command AC에 표시를 다는 패치는 물려받은 verifyBy까지 보고 거절한다', () => {
+    expect(
+      findCriteriaPatchErrors(eyeAcs(), [
+        { id: 'AC-2', criterion: '빌드', humanEye: true },
+        { criterion: '새 AC', verifyBy: 'test', check: 'a.test.ts > 가', humanEye: true },
+      ]),
+    ).toEqual([
+      expect.stringMatching(`acceptanceCriteria\\[0\\].humanEye: ${REASON}`),
+      expect.stringMatching(`acceptanceCriteria\\[1\\].humanEye: ${REASON}`),
+    ]);
+  });
+});
+
 describe('computeAcIdFloor', () => {
   it('현재 스펙과 진화 이력 스펙에서 쓴 가장 큰 번호를 고른다', () => {
     const history = [{ spec: makeSpec(threeAcs()) }];
