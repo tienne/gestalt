@@ -238,9 +238,9 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
   });
 
   describe('검사 결과로 고르는 재실행 대상', () => {
-    const patch = (sessionId: string) => {
+    const patch = (sessionId: string, specPatch: object = {}) => {
       fx.engine.getSession(sessionId).driftHistory = [];
-      return call({ action: 'evolve_patch', sessionId, specPatch: {} });
+      return call({ action: 'evolve_patch', sessionId, specPatch });
     };
     const unmetVerdict = (count: number, acIndex: number): Partial<EvaluationResult> => ({
       overallScore: 0.5,
@@ -282,6 +282,21 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       if (!rerun.ok) throw rerun.error;
       await finish(sessionId, await evaluate(sessionId));
       expect((await call({ action: 'evolve', sessionId })).terminationReason).toBe('success');
+    });
+
+    it.each<[string, AcceptanceCriterionInput]>([
+      ['다른 명령으로 바꾸면', { id: 'AC-1', ...commandAc('pnpm test') }],
+      ['수동 확인으로 바꾸면', { id: 'AC-1', criterion: '직접 본다', verifyBy: 'manual' }],
+    ])('실패한 명령을 패치로 %s 옛 명령을 프롬프트에 싣지 않는다', async (_, changed) => {
+      const { sessionId } = await executing([commandAc(TRUSTED)]);
+      const first = await evaluate(sessionId);
+      await finish(sessionId, first, { 'AC-1': 1 }, 0.5, unmetVerdict(1, 0));
+      const res = await patch(sessionId, { acceptanceCriteria: [changed] });
+      expect(res.impactedTaskIds).toEqual(['task-0']);
+      const { taskPrompt } = res.reExecuteContext!;
+      expect(taskPrompt).toContain('status: changed, not met in the last evaluation');
+      expect(taskPrompt).toContain('확인 못 함');
+      expect(taskPrompt).not.toContain('\n    failed check:');
     });
 
     it('구조 검사에서 끊긴 평가면 명령이 실패한 AC만 고른다', async () => {

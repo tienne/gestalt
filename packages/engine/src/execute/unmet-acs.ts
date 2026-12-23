@@ -5,7 +5,7 @@ import { waitsForPerson } from './ac-checks.js';
 export interface UnmetAc {
   acId: string;
   gaps: string[];
-  /** 실패로 판정된 명령 검사. 호스트만 미충족으로 봤으면 없다 */
+  /** 현재 AC의 명령이 실패한 기록. 호스트만 미충족으로 봤거나 그 뒤 패치로 명령이 바뀌었으면 없다 */
   failedCheck?: AcCheckRun;
 }
 
@@ -37,16 +37,21 @@ export function findUnmetAcs(
     }),
   );
 
-  const unmetIds = session.spec.acceptanceCriteria
-    .map((ac) => ac.id)
-    .filter((id) => gapsById.has(id) || failedById.has(id));
+  const unmet = session.spec.acceptanceCriteria.filter(
+    (ac) => gapsById.has(ac.id) || failedById.has(ac.id),
+  );
   return {
-    toFix: unmetIds
-      .filter((id) => !waiting.has(id))
-      .map((acId) => {
-        const failedCheck = failedById.get(acId);
-        return { acId, gaps: gapsById.get(acId) ?? [], ...(failedCheck ? { failedCheck } : {}) };
+    toFix: unmet
+      .filter((ac) => !waiting.has(ac.id))
+      .map((ac) => {
+        const failed = failedById.get(ac.id);
+        const isCurrent = ac.verifyBy === 'command' && ac.check.run === failed?.run;
+        return {
+          acId: ac.id,
+          gaps: gapsById.get(ac.id) ?? [],
+          ...(failed && isCurrent ? { failedCheck: failed } : {}),
+        };
       }),
-    waitingAcIds: unmetIds.filter((id) => waiting.has(id)),
+    waitingAcIds: unmet.map((ac) => ac.id).filter((id) => waiting.has(id)),
   };
 }
