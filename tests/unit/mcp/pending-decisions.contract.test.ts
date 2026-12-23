@@ -29,6 +29,7 @@ interface Reply {
   status?: string;
   error?: string;
   decisions?: Decision[];
+  decisionsError?: string;
   decisionsOmitted?: number;
   sessionId?: string;
 }
@@ -227,20 +228,25 @@ describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
     }
   });
 
-  it.each<[string, () => void]>([
-    ['내용이 깨져', () => writeFileSync(pendingCommandsPath(), '{ 깨짐')],
+  it.each<[string, () => void, string]>([
+    ['내용이 깨져', () => writeFileSync(pendingCommandsPath(), '{ 깨짐'), '읽지 못했어요'],
     [
       '읽을 수 없는 폴더로 바뀌어',
       () => {
         rmSync(pendingCommandsPath());
         mkdirSync(pendingCommandsPath());
       },
+      'EISDIR',
     ],
-  ])('대기 목록 파일이 %s 있어도 시작 응답은 나간다', async (_name, breakFile) => {
-    addPending(repo.root);
-    breakFile();
-    const res = JSON.parse(await starts[0]![1]()) as Reply;
-    expect(res.error).toBeUndefined();
-    expect(res).not.toHaveProperty('decisions');
-  });
+  ])(
+    '대기 목록 파일이 %s 있어도 시작 응답은 나가고 못 읽은 이유를 싣는다',
+    async (_name, breakFile, reason) => {
+      addPending(repo.root);
+      breakFile();
+      const res = JSON.parse(await starts[0]![1]()) as Reply;
+      expect(res.error).toBeUndefined();
+      expect(res).not.toHaveProperty('decisions');
+      expect(res.decisionsError).toContain(reason);
+    },
+  );
 });

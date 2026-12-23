@@ -14,11 +14,13 @@ export interface PendingDecisionFields {
   decisions?: Decision[];
   /** 상한에 걸려 안 실은 결정 수 */
   decisionsOmitted?: number;
+  /** 대기 목록을 못 읽은 이유. 이 칸이 있으면 기다리는 명령이 있는지 모른다 */
+  decisionsError?: string;
 }
 
 /**
  * 그 레포에서 승인을 기다리는 명령을 응답에 실을 결정 칸으로 만든다. 최근 평가에 나온 것부터 싣는다.
- * 기다리는 게 없으면 칸을 안 만든다. 목록을 못 읽어도 하던 응답은 그대로 나가게 로그만 남긴다
+ * 기다리는 게 없으면 칸을 안 만든다. 목록을 못 읽으면 던지지 않고 이유만 싣는다
  */
 export function pendingDecisionFields(repoRoot: string = process.cwd()): PendingDecisionFields {
   try {
@@ -32,8 +34,9 @@ export function pendingDecisionFields(repoRoot: string = process.cwd()): Pending
       ...(omitted > 0 ? { decisionsOmitted: omitted } : {}),
     };
   } catch (e) {
-    log(`[decisions] could not read the pending command list: ${errorMessage(e)}`);
-    return {};
+    const decisionsError = errorMessage(e);
+    log(`[decisions] could not read the pending command list: ${decisionsError}`);
+    return { decisionsError };
   }
 }
 
