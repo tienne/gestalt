@@ -721,6 +721,8 @@ export interface ExecuteSession {
   // Evolution Loop
   evolutionHistory: EvolutionGeneration[];
   currentGeneration: number;
+  /** 마지막으로 평가를 끝낸 세대. 이 뒤에 낸 패치는 아직 평가받지 않았다 */
+  evaluatedGeneration?: number;
   evolveStage?: EvolveStage;
   terminationReason?: TerminationReason;
   // Lateral Thinking

@@ -1,4 +1,5 @@
-import type { AtomicTask, DriftScore, SpecDelta } from '#core/core/types.js';
+import type { AtomicTask, DriftScore } from '#core/core/types.js';
+import type { SpecChanges } from './spec-patch-applier.js';
 
 /**
  * Drift-based Impact Task Identifier
@@ -13,7 +14,7 @@ import type { AtomicTask, DriftScore, SpecDelta } from '#core/core/types.js';
 export function identifyImpactedTasks(
   atomicTasks: AtomicTask[],
   driftHistory: DriftScore[],
-  delta: SpecDelta,
+  delta: SpecChanges,
   driftThreshold: number,
   unmetAcIds: readonly string[] = [],
 ): string[] {
@@ -63,7 +64,7 @@ export function findUnclaimedAcIds(
  */
 function selectByAcs(
   tasks: AtomicTask[],
-  delta: SpecDelta,
+  delta: SpecChanges,
   unmetAcIds: readonly string[],
 ): AtomicTask[] {
   const acsPatched = delta.fieldsChanged.includes('acceptanceCriteria');

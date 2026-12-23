@@ -331,6 +331,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
         session.evaluationResult = shortCircuited
           ? restoreEvaluationAcIds(session.spec, shortCircuited)
           : buildShortCircuitEvaluation(session.spec, (payload.reason as string | undefined) ?? '');
+        session.evaluatedGeneration = session.currentGeneration;
         break;
       }
 
@@ -343,6 +344,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
         if (Array.isArray(payload.acCheckRuns)) {
           session.acCheckRuns = payload.acCheckRuns as AcCheckRun[];
         }
+        session.evaluatedGeneration = session.currentGeneration;
         session.evolveStage = undefined;
         break;
       }

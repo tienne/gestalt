@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi, beforeAll } from 'vite
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
 import { validateSpecPatch } from '#engine/execute/spec-patch-validator.js';
-import { applySpecPatch } from '#engine/execute/spec-patch-applier.js';
+import { applySpecPatch, foldSpecChanges } from '#engine/execute/spec-patch-applier.js';
 import { identifyImpactedTasks } from '#engine/execute/impact-identifier.js';
 import { checkTermination } from '#engine/execute/termination-detector.js';
 import { isOk, isErr } from '#core/core/result.js';
@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type {
+  AcChanges,
   AcChanges,
   Spec,
   FigureGroundResult,
@@ -361,6 +362,50 @@ describe('Spec Patch Applier', () => {
     );
 
     expect(newSpec.ontologySchema.entities).toEqual([{ name: 'Session' }]);
+  });
+});
+
+describe('이어서 낸 패치의 변경 합치기', () => {
+  const none: AcChanges = { added: [], removed: [], modified: [] };
+  const delta = (acChanges?: Partial<AcChanges>, ...fields: string[]) => ({
+    fieldsChanged: [...(acChanges ? ['acceptanceCriteria'] : []), ...fields],
+    similarity: 1,
+    generation: 1,
+    ...(acChanges ? { acChanges: { ...none, ...acChanges } } : {}),
+  });
+
+  it('바뀐 필드를 겹치지 않게 모으고 AC를 안 바꿨으면 acChanges가 없다', () => {
+    expect(
+      foldSpecChanges([
+        delta(undefined, 'constraints'),
+        delta(undefined, 'constraints', 'ontologySchema.entities'),
+      ]),
+    ).toEqual({ fieldsChanged: ['constraints', 'ontologySchema.entities'] });
+  });
+
+  it.each([
+    [
+      '더한 뒤 고친 AC는 더한 것',
+      [{ added: ['AC-4'] }, { modified: ['AC-4'] }],
+      { added: ['AC-4'] },
+    ],
+    ['더했다가 지운 AC는 없던 일', [{ added: ['AC-4'] }, { removed: ['AC-4'] }], {}],
+    [
+      '고친 뒤 지운 AC는 지운 것',
+      [{ modified: ['AC-2'] }, { removed: ['AC-2'] }],
+      { removed: ['AC-2'] },
+    ],
+  ])('%s으로 본다', (_label, changes, expected) => {
+    expect(foldSpecChanges(changes.map((c) => delta(c))).acChanges).toEqual({
+      ...none,
+      ...expected,
+    });
+  });
+
+  it('무엇이 바뀌었는지 모르는 옛 패치가 섞이면 acChanges를 비운다', () => {
+    expect(
+      foldSpecChanges([delta({ modified: ['AC-1'] }), delta(undefined, 'acceptanceCriteria')]),
+    ).toEqual({ fieldsChanged: ['acceptanceCriteria'] });
   });
 });
 

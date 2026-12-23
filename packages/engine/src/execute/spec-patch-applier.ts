@@ -1,6 +1,9 @@
 import type { AcChanges, Spec, SpecPatch, SpecDelta } from '#core/core/types.js';
 import { maxAcIdNumber, mergeCriteriaPatch } from '../spec/acceptance-criteria.js';
 
+/** 재실행 대상과 프롬프트가 보는 스펙 변경 */
+export type SpecChanges = Pick<SpecDelta, 'fieldsChanged' | 'acChanges'>;
+
 /**
  * Spec Patch Applier — 검증 완료된 패치를 현재 Spec에 머지한다.
  *
@@ -79,6 +82,34 @@ export function applySpecPatch(
       generation,
       ...(acChanges ? { acChanges } : {}),
     },
+  };
+}
+
+/**
+ * 이어서 낸 패치들의 변경을 하나로 합친다. 구간 안에서 더했다가 지운 AC는 없던 일로 본다.
+ * AC를 바꿨는데 acChanges가 없는 옛 delta가 섞이면 무엇이 바뀌었는지 몰라 결과의 acChanges도 비운다.
+ */
+export function foldSpecChanges(deltas: readonly SpecDelta[]): SpecChanges {
+  const fieldsChanged = [...new Set(deltas.flatMap((d) => d.fieldsChanged))];
+  const added = new Set<string>();
+  const removed = new Set<string>();
+  const modified = new Set<string>();
+  for (const { fieldsChanged: fields, acChanges } of deltas) {
+    if (!acChanges) {
+      if (fields.includes('acceptanceCriteria')) return { fieldsChanged };
+      continue;
+    }
+    for (const id of acChanges.removed) {
+      modified.delete(id);
+      if (!added.delete(id)) removed.add(id);
+    }
+    for (const id of acChanges.added) added.add(id);
+    for (const id of acChanges.modified) if (!added.has(id)) modified.add(id);
+  }
+  if (!fieldsChanged.includes('acceptanceCriteria')) return { fieldsChanged };
+  return {
+    fieldsChanged,
+    acChanges: { added: [...added], removed: [...removed], modified: [...modified] },
   };
 }
 

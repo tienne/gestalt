@@ -3,7 +3,6 @@ import type {
   ExecutionPlan,
   TaskExecutionResult,
   FixTask,
-  SpecDelta,
   SpecPatch,
   HumanGateOptionId,
   EvaluationResult,
@@ -33,7 +32,7 @@ import { DRIFT_THRESHOLD } from '#core/core/constants.js';
 import type { ExecuteConfig } from '#core/core/config.js';
 import { logger } from '#core/core/logger.js';
 import { validateSpecPatch } from '../spec-patch-validator.js';
-import { applySpecPatch } from '../spec-patch-applier.js';
+import { applySpecPatch, foldSpecChanges, type SpecChanges } from '../spec-patch-applier.js';
 import { computeAcIdFloor } from '../../spec/acceptance-criteria.js';
 import { findUnclaimedAcIds, identifyImpactedTasks } from '../impact-identifier.js';
 import { findUnmetAcs, type UnmetAcs } from '../unmet-acs.js';
@@ -217,19 +216,20 @@ export class EvolutionOrchestrator {
 
       // Identify impacted tasks
       const patched = this.sessionManager.get(sessionId);
+      const changes = this.changesSinceEvaluation(patched);
       const unmet = this.unmetAcs(patched);
       const driftThreshold = this.executeConfig?.driftThreshold ?? DRIFT_THRESHOLD;
       const impactedTaskIds = identifyImpactedTasks(
         plan.atomicTasks,
         patched.driftHistory,
-        delta,
+        changes,
         driftThreshold,
         unmet.toFix.map((ac) => ac.acId),
       );
       const acFields = {
-        unclaimedAcIds: this.reExecutionAcs(patched, delta).unclaimedIds,
-        // 이번 패치로 고친 AC는 승인을 기다리던 검사와 상관없이 재실행 대상에 든다
-        waitingAcIds: unmet.waitingAcIds.filter((id) => !delta.acChanges?.modified.includes(id)),
+        unclaimedAcIds: this.reExecutionAcs(patched).unclaimedIds,
+        // 패치로 고친 AC는 승인을 기다리던 검사와 상관없이 재실행 대상에 든다
+        waitingAcIds: unmet.waitingAcIds.filter((id) => !changes.acChanges?.modified.includes(id)),
       };
 
       if (impactedTaskIds.length === 0) {
@@ -246,7 +246,7 @@ export class EvolutionOrchestrator {
       this.sessionManager.startReExecution(sessionId, impactedTaskIds);
 
       const updatedSession = this.sessionManager.get(sessionId);
-      const reExecuteContext = this.buildReExecuteContext(updatedSession, delta, impactedTaskIds);
+      const reExecuteContext = this.buildReExecuteContext(updatedSession, impactedTaskIds);
 
       return ok({
         session: updatedSession,
@@ -280,10 +280,7 @@ export class EvolutionOrchestrator {
       this.sessionManager.addEvolveTaskResult(sessionId, taskResult);
 
       const updatedSession = this.sessionManager.get(sessionId);
-      const nextContext = this.buildReExecuteContext(
-        updatedSession,
-        updatedSession.evolutionHistory.at(-1)?.delta,
-      );
+      const nextContext = this.buildReExecuteContext(updatedSession);
 
       return ok({
         session: updatedSession,
@@ -380,9 +377,21 @@ export class EvolutionOrchestrator {
     return findUnmetAcs(session);
   }
 
+  /** 직전 평가 뒤에 낸 패치를 전부 본다. 다시 평가하기 전에 또 패치하면 앞 패치의 변경도 아직 구현 전이다 */
+  private changesSinceEvaluation(session: ExecuteSession): SpecChanges {
+    const from = session.evaluatedGeneration ?? 0;
+    return foldSpecChanges(
+      session.evolutionHistory.filter((g) => g.generation >= from).map((g) => g.delta),
+    );
+  }
+
   /** 재실행 프롬프트에 실을 AC 상태. 결과를 낼 때마다 세션에서 다시 계산해 이어 받은 세션도 같은 값을 쓴다 */
-  private reExecutionAcs(session: ExecuteSession, delta: SpecDelta | undefined): ReExecutionAcs {
-    const changes = delta?.acChanges ?? { added: [], removed: [], modified: [] };
+  private reExecutionAcs(session: ExecuteSession): ReExecutionAcs {
+    const changes = this.changesSinceEvaluation(session).acChanges ?? {
+      added: [],
+      removed: [],
+      modified: [],
+    };
     const unmet = this.unmetAcs(session).toFix;
     return {
       changes,
@@ -580,7 +589,6 @@ export class EvolutionOrchestrator {
    */
   private buildReExecuteContext(
     session: ExecuteSession,
-    delta: SpecDelta | undefined,
     impactedTaskIds?: string[],
   ): ReExecutionContext | null {
     if (!session.executionPlan) return null;
@@ -593,7 +601,7 @@ export class EvolutionOrchestrator {
     );
     if (!task) return null;
 
-    const patchSummary = `Fields changed: ${delta?.fieldsChanged.join(', ') || '(none)'}`;
+    const patchSummary = `Fields changed: ${this.changesSinceEvaluation(session).fieldsChanged.join(', ') || '(none)'}`;
     return {
       systemPrompt: mergeSystemPrompt(
         EXECUTE_EXECUTION_SYSTEM_PROMPT,
@@ -605,7 +613,7 @@ export class EvolutionOrchestrator {
         session.spec,
         session.taskResults,
         patchSummary,
-        this.reExecutionAcs(session, delta),
+        this.reExecutionAcs(session),
       ),
       phase: 'evolving',
       stage: 're_execute',

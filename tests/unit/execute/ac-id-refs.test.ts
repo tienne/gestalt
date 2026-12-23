@@ -539,6 +539,73 @@ describe('충족되지 않은 AC의 자동 재실행', () => {
     expect(prompt).toContain('노출\n      **Other**\n      끝; 둘째');
   });
 
+  describe('다시 평가하기 전에 패치를 여러 번 내면', () => {
+    it('앞 패치로 고친 AC의 태스크도 고르고 이어 받은 세션도 고쳤다고 싣는다', async () => {
+      const sessionId = await unmet(['AC-1']);
+      await patch(sessionId, {
+        acceptanceCriteria: [KEEP_1, KEEP_2, { id: 'AC-3', criterion: 'AC2 고침' }],
+      });
+      const res = await patch(sessionId);
+      expect(res.impactedTaskIds!.sort()).toEqual(['task-0', 'task-2']);
+      expect(res.reExecuteContext!.patchSummary).toBe('Fields changed: acceptanceCriteria');
+
+      const next = new PassthroughExecuteEngine(fx.store).submitReExecuteTaskResult(sessionId, {
+        taskId: 'task-0',
+        status: 'completed',
+        output: 'ok',
+        artifacts: [],
+      });
+      if (!next.ok) throw next.error;
+      expect(next.value.reExecuteContext!.taskPrompt).toContain(
+        '[2] AC-3 (manual) AC2 고침\n    status: changed',
+      );
+    });
+
+    it('앞 패치로 더한 AC를 맡은 태스크가 없다고 계속 알린다', async () => {
+      const sessionId = await unmet(['AC-1']);
+      await patch(sessionId, { acceptanceCriteria: WITH_NEW });
+      const res = await patch(sessionId);
+      expect(res.unclaimedAcIds).toEqual(['AC-4']);
+      expect(res.impactedTaskIds!.sort()).toEqual(['task-0', 'task-1', 'task-2']);
+    });
+
+    it('더했다가 지운 AC는 없던 일로 보고 재실행을 넓히지 않는다', async () => {
+      const sessionId = await unmet(['AC-1']);
+      await patch(sessionId, { acceptanceCriteria: WITH_NEW });
+      const res = await patch(sessionId, { acceptanceCriteria: [KEEP_1, KEEP_2, KEEP_3] });
+      expect(res).not.toHaveProperty('unclaimedAcIds');
+      expect(res.impactedTaskIds).toEqual(['task-0']);
+      expect(res.reExecuteContext!.taskPrompt).not.toContain('AC-4');
+    });
+
+    it('다시 평가하고 나면 그 전 패치는 더 보지 않는다', async () => {
+      const sessionId = await unmet(['AC-1']);
+      await patchAndRerun(sessionId, [KEEP_1, KEEP_2, { id: 'AC-3', criterion: 'AC2 고침' }]);
+      session(sessionId).driftHistory = [];
+      await toContextual(sessionId);
+      await submitVerifications(
+        sessionId,
+        ['AC-1', 'AC-2', 'AC-3'].map((acId) => verified({ acId }, acId !== 'AC-1')),
+      );
+      expect(session(sessionId).evaluatedGeneration).toBe(1);
+      expect(replayed(sessionId).evaluatedGeneration).toBe(1);
+      expect((await patch(sessionId)).impactedTaskIds).toEqual(['task-0']);
+    });
+
+    it('구조 검사에서 끊긴 평가도 평가로 센다', async () => {
+      const sessionId = await unmet(['AC-1']);
+      await patchAndRerun(sessionId, [KEEP_1, KEEP_2, { id: 'AC-3', criterion: 'AC2 고침' }]);
+      const { structuralContext } = await call({ action: 'evaluate', sessionId });
+      const commands = structuralContext!.commands.map((c) => ({ ...c, exitCode: 1, output: '' }));
+      const structuralResult = { commands, allPassed: false };
+      expect(await call({ action: 'evaluate', sessionId, structuralResult })).toMatchObject({
+        stage: 'complete',
+      });
+      expect(session(sessionId).evaluatedGeneration).toBe(1);
+      expect(replayed(sessionId).evaluatedGeneration).toBe(1);
+    });
+  });
+
   it('AC에 연결된 태스크가 하나도 없으면 직접 구현한 뒤 평가하라고 안내한다', async () => {
     const setup = { ...makeTask('task-0', [], 0), sourceAC: [], isImplicit: true };
     const sessionId = await unmet(['AC-2'], [setup]);

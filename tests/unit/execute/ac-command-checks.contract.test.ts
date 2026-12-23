@@ -332,6 +332,10 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       });
       expect(res.impactedTaskIds).toEqual(['task-1']);
       expect(res).not.toHaveProperty('waitingAcIds');
+
+      const again = await patch(sessionId);
+      expect(again.impactedTaskIds).toEqual(['task-1']);
+      expect(again).not.toHaveProperty('waitingAcIds');
     });
 
     it('사람이 거절한 명령은 답이 나온 것이라 미충족이면 재실행한다', async () => {
