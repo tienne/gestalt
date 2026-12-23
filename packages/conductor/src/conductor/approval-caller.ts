@@ -15,8 +15,9 @@ export interface ApprovalScope extends Pick<Ctx, 'env' | 'cwd'> {
  * 명령 승인과 거절은 사람만 한다. 워커 세션이나 봇 채팅에서 부르면 던진다.
  * `gestalt commands approve`, `reject`와 `gestalt conductor decision resolve`가 같이 쓴다.
  *
- * 워커와 운영 봇은 저장소에 적힌 기록으로 알아본다. 고른 저장소만 보면 빈 폴더를 `--state-dir`로 준
- * 워커가 통과해서 플래그 없이 정해지는 저장소도 함께 본다. 어느 하나라도 못 읽으면 통과시키지 않는다.
+ * 고른 저장소와 플래그 없이 정해지는 저장소를 함께 보는 건 워커 기록 때문이다. 고른 저장소만 보면
+ * 빈 폴더를 `--state-dir`로 준 워커가 통과한다. 봇 채팅인지는 Orca에 묻는다. 그 확인이 실패하면
+ * 두 저장소의 운영 봇 기록도 본다. 어느 하나라도 못 읽으면 통과시키지 않는다.
  *
  * @param retry 사람이 다시 부를 명령
  */
