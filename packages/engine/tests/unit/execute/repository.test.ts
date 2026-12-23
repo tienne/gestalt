@@ -321,6 +321,42 @@ describe('ExecuteSessionRepository', () => {
     expect(reconstructed!.evaluationResult!.recommendations).toEqual(['Add more polish']);
   });
 
+  it('사람 확인 대기와 거절을 이벤트로 되살리고 새 평가를 시작하면 지운다', () => {
+    const { sessionId } = manager.create(createTestSpec());
+    expect(repo.reconstruct(sessionId)).not.toHaveProperty('humanEyeCheck');
+
+    const request = { acIds: ['AC-1', 'AC-2'], requestedAt: 't1' };
+    manager.requestHumanEye(sessionId, request);
+    expect(repo.reconstruct(sessionId)!.humanEyeCheck).toEqual({ ...request, status: 'waiting' });
+
+    const evaluationResult: EvaluationResult = {
+      verifications: [{ acIndex: 0, acId: 'AC-1', satisfied: false, evidence: '', gaps: ['g'] }],
+      overallScore: 1,
+      goalAlignment: 1,
+      recommendations: [],
+    };
+    manager.resolveHumanEye(sessionId, {
+      ...request,
+      status: 'rejected',
+      failedAcIds: ['AC-1'],
+      answeredAt: 't2',
+      evaluationResult,
+    });
+    const rejected = repo.reconstruct(sessionId)!;
+    expect(rejected.humanEyeCheck).toEqual({
+      ...request,
+      status: 'rejected',
+      failedAcIds: ['AC-1'],
+      answeredAt: 't2',
+    });
+    expect(rejected.evaluationResult).toEqual(evaluationResult);
+    expect(manager.get(sessionId).humanEyeCheck).toEqual(rejected.humanEyeCheck);
+
+    manager.startStructuralEvaluation(sessionId, []);
+    expect(repo.reconstruct(sessionId)!.humanEyeCheck).toBeUndefined();
+    expect(manager.get(sessionId).humanEyeCheck).toBeUndefined();
+  });
+
   it('lists all session IDs', () => {
     manager.create(createTestSpec());
     manager.create(createTestSpec());

@@ -656,6 +656,18 @@ describe('Termination Detector', () => {
     expect(result).not.toBeNull();
   });
 
+  it('사람 확인에 막혀 있으면 점수가 높아도 성공이 아니다', () => {
+    const input = {
+      evolutionHistory: [],
+      currentScore: 0.95,
+      currentGoalAlignment: 1,
+      structuralFixCount: 0,
+      contextualCount: 0,
+    };
+    expect(checkTermination({ ...input, blockedByHumanEye: true })).toBeNull();
+    expect(checkTermination({ ...input, blockedByHumanEye: false })!.reason).toBe('success');
+  });
+
   describe('명령 검사에 실패한 AC가 있으면 점수가 높아도 성공이 아니다', () => {
     const generations = (...scores: number[]): EvolutionGeneration[] =>
       scores.map((evaluationScore, generation) => ({

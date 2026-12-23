@@ -699,6 +699,19 @@ export interface SubTask {
   createdAt: string;
 }
 
+/** 사람이 눈으로 볼 AC의 확인 상태. 평가를 새로 시작하면 지운다 */
+export interface HumanEyeCheckState {
+  acIds: string[];
+  status: 'waiting' | 'confirmed' | 'rejected';
+  /** 평가 회차 표식. 대기 목록의 항목과 이 값으로 맞춘다 */
+  requestedAt: string;
+  answeredAt?: string;
+  /** 답한 때의 작업 폴더 HEAD. 그 뒤 커밋이 늘어도 안 바뀐다 */
+  confirmedCommit?: string;
+  /** 거절된 AC. rejected일 때만 있다 */
+  failedAcIds?: string[];
+}
+
 export interface ExecuteSession {
   sessionId: string;
   specId: string;
@@ -726,6 +739,7 @@ export interface ExecuteSession {
   /** 마지막 평가의 AC 검사 기록. 평가를 시작할 때마다 현재 스펙으로 새로 만든다 */
   acCheckRuns?: AcCheckRun[];
   evaluationResult?: EvaluationResult;
+  humanEyeCheck?: HumanEyeCheckState;
   driftHistory: DriftScore[];
   // Evolution Loop
   evolutionHistory: EvolutionGeneration[];

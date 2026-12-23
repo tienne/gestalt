@@ -25,6 +25,7 @@ import type {
   HumanGateResolution,
   SessionOrigin,
   FixTask,
+  HumanEyeCheckState,
 } from '#core/core/types.js';
 import { EventType } from '#core/events/types.js';
 import { EventSourcedSessionRepository } from '#core/events/event-sourced-session.js';
@@ -70,6 +71,23 @@ function restoreEvaluationAcIds(spec: Spec, result: EvaluationResult): Evaluatio
     ...result,
     verifications: result.verifications.map((v) => (v.acId === undefined ? withAcId(spec, v) : v)),
   };
+}
+
+export interface HumanEyeResolution extends HumanEyeCheckState {
+  status: 'confirmed' | 'rejected';
+  /** 거절된 AC를 미충족으로 바꾼 평가 결과. 바뀐 게 없으면 없다 */
+  evaluationResult?: EvaluationResult;
+}
+
+/** 사람 답을 세션에 적용한다. 라이브와 replay가 같이 쓴다 */
+export function applyHumanEyeResolved(
+  session: ExecuteSession,
+  { evaluationResult, ...check }: HumanEyeResolution,
+): void {
+  session.humanEyeCheck = check;
+  if (evaluationResult) {
+    session.evaluationResult = restoreEvaluationAcIds(session.spec, evaluationResult);
+  }
 }
 
 /** 같은 taskId의 결과가 있으면 바꾸고(재시도) 없으면 뒤에 붙인다 */
@@ -283,6 +301,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
         const { commands } = payload as { commands?: StructuralCommand[] };
         session.structuralCommands = commands;
         session.acCheckRuns = payload.acCheckRuns as AcCheckRun[] | undefined;
+        session.humanEyeCheck = undefined;
         break;
       }
 
@@ -314,6 +333,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
 
       case EventType.EVALUATE_CONTEXTUAL_STARTED:
         session.evaluateStage = 'contextual';
+        session.humanEyeCheck = undefined;
         break;
 
       case EventType.EVALUATE_CONTEXTUAL_COMPLETED:
@@ -348,6 +368,18 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
         session.evolveStage = undefined;
         break;
       }
+
+      case EventType.EXECUTE_HUMAN_EYE_REQUESTED:
+        session.humanEyeCheck = {
+          acIds: payload.acIds as string[],
+          requestedAt: payload.requestedAt as string,
+          status: 'waiting',
+        };
+        break;
+
+      case EventType.EXECUTE_HUMAN_EYE_RESOLVED:
+        applyHumanEyeResolved(session, payload as unknown as HumanEyeResolution);
+        break;
 
       case EventType.EXECUTE_SESSION_COMPLETED:
         session.status = 'completed';
@@ -410,6 +442,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
           session.structuralResult = resetState.structuralResult ?? undefined;
           session.acCheckRuns = undefined;
           session.evaluationResult = resetState.evaluationResult ?? undefined;
+          session.humanEyeCheck = undefined;
           session.status = resetState.status;
         }
         const fixTasks = payload.fixTasks;

@@ -149,6 +149,10 @@ export interface PassthroughEvaluateResult {
   contextualContext?: ContextualEvaluateContext;
   evaluationResult?: EvaluationResult;
   shortCircuited?: boolean;
+  /** 사람이 눈으로 보고 답해야 평가가 끝나는 AC. 기다리는 게 없으면 없다 */
+  humanEyeChecks?: { acId: string; criterion: string }[];
+  /** 평가 결과는 저장했지만 사람에게 전해야 할 말 */
+  warnings?: string[];
 }
 
 // ─── Evolution Loop Types ────────────────────────────────────────

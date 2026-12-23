@@ -43,10 +43,12 @@ import {
   EXECUTE_AGGREGATE_TYPE,
   ExecuteSessionRepository,
   addFixArtifacts,
+  applyHumanEyeResolved,
   applyTaskResult,
   createInitialExecuteSession,
   buildShortCircuitEvaluation,
   upsertTaskResult,
+  type HumanEyeResolution,
 } from './repository.js';
 import { redactSecrets } from '#core/utils/redact-secrets.js';
 import { normalizeSpec } from '#core/core/acceptance-criteria.js';
@@ -407,6 +409,7 @@ export class ExecuteSessionManager {
     session.evaluateStage = 'structural';
     session.structuralCommands = commands;
     session.acCheckRuns = acCheckRuns;
+    session.humanEyeCheck = undefined;
     session.updatedAt = new Date().toISOString();
 
     this.record(sessionId, EventType.EVALUATE_STRUCTURAL_STARTED, {
@@ -438,6 +441,7 @@ export class ExecuteSessionManager {
   startContextualEvaluation(sessionId: string): void {
     const session = this.get(sessionId);
     session.evaluateStage = 'contextual';
+    session.humanEyeCheck = undefined;
     session.updatedAt = new Date().toISOString();
 
     this.record(sessionId, EventType.EVALUATE_CONTEXTUAL_STARTED, {
@@ -502,6 +506,24 @@ export class ExecuteSessionManager {
     });
   }
 
+  /** 사람이 눈으로 볼 AC의 답을 기다린다고 남긴다 */
+  requestHumanEye(sessionId: string, request: { acIds: string[]; requestedAt: string }): void {
+    const session = this.get(sessionId);
+    session.humanEyeCheck = { ...request, status: 'waiting' };
+    session.updatedAt = new Date().toISOString();
+
+    this.record(sessionId, EventType.EXECUTE_HUMAN_EYE_REQUESTED, { ...request });
+  }
+
+  /** 사람 답을 남긴다. 거절이면 묶인 AC를 미충족으로 바꾼 평가 결과를 함께 받는다 */
+  resolveHumanEye(sessionId: string, resolution: HumanEyeResolution): void {
+    const session = this.get(sessionId);
+    applyHumanEyeResolved(session, resolution);
+    session.updatedAt = new Date().toISOString();
+
+    this.record(sessionId, EventType.EXECUTE_HUMAN_EYE_RESOLVED, { ...resolution });
+  }
+
   addDriftScore(sessionId: string, driftScore: DriftScore): void {
     const session = this.get(sessionId);
     session.driftHistory.push(driftScore);
@@ -539,6 +561,7 @@ export class ExecuteSessionManager {
     session.structuralResult = undefined;
     session.acCheckRuns = undefined;
     session.evaluationResult = undefined;
+    session.humanEyeCheck = undefined;
     session.status = 'executing';
     addFixArtifacts(session, fixTasks);
     session.updatedAt = new Date().toISOString();

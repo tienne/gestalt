@@ -38,6 +38,7 @@ import { findUnclaimedAcIds, identifyImpactedTasks } from '../impact-identifier.
 import { findUnmetAcs, type UnmetAcs } from '../unmet-acs.js';
 import { findNextReadyTask, findPlanTask, taskIdsWithStatus } from '../parallel-groups.js';
 import { hasFailedAcCheck } from '../ac-checks.js';
+import { blockedByHumanEye, waitingHumanEye } from '../human-eye-checks.js';
 import { checkTermination } from '../termination-detector.js';
 import type { AgentRegistry } from '../../agent/registry.js';
 import { mergeSystemPrompt } from '../../agent/prompt-resolver.js';
@@ -141,7 +142,8 @@ export class EvolutionOrchestrator {
       if (!checked.ok) return checked;
       const { evaluationResult, termination } = checked.value;
 
-      if (termination) {
+      // 사람 답만 남은 세션이다. 점수가 안 오른다고 관점 전환이나 사람 게이트를 열면 답을 반영할 길이 막힌다
+      if (termination && !waitingHumanEye(session)) {
         if (termination.reason === 'success') return ok(this.terminate(sessionId, 'success'));
 
         // Non-success → lateral thinking
@@ -545,6 +547,7 @@ export class EvolutionOrchestrator {
       currentScore: evaluationResult.overallScore,
       currentGoalAlignment: evaluationResult.goalAlignment,
       hasFailedAcCheck: hasFailedAcCheck(session),
+      blockedByHumanEye: blockedByHumanEye(session),
       structuralFixCount: this.countStructuralFixes(session),
       contextualCount: session.evolutionHistory.length,
       successThreshold: this.executeConfig?.successThreshold,

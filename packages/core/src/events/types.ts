@@ -25,6 +25,8 @@ export enum EventType {
   EXECUTE_TASK_VERIFICATION_FAILED = 'execute.task.verification_failed',
   EXECUTE_EVALUATION_COMPLETED = 'execute.evaluation.completed',
   EXECUTE_SESSION_COMPLETED = 'execute.session.completed',
+  EXECUTE_HUMAN_EYE_REQUESTED = 'execute.human.eye.requested',
+  EXECUTE_HUMAN_EYE_RESOLVED = 'execute.human.eye.resolved',
   EVALUATE_STRUCTURAL_STARTED = 'evaluate.structural.started',
   EVALUATE_STRUCTURAL_COMPLETED = 'evaluate.structural.completed',
   EVALUATE_CONTEXTUAL_STARTED = 'evaluate.contextual.started',
