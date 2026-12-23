@@ -471,6 +471,16 @@ For MANUAL, judge the AC from the code and task results. Do not run its command:
 `;
 }
 
+/** humanEye AC가 없으면 빈 문자열 */
+function humanEyeNote(spec: Spec): string {
+  if (!spec.acceptanceCriteria.some((ac) => ac.humanEye)) return '';
+  return `
+ACs marked [사람 확인] are confirmed on screen by a person after this evaluation. Judge only what the code shows:
+- satisfied=true when the implementation is complete and you find nothing in the code that contradicts the AC. Say in evidence that a person will confirm the screen.
+- satisfied=false only when you find something missing or wrong in the code. Not having seen the screen is not a reason.
+`;
+}
+
 export function buildContextualEvaluationPrompt(
   spec: Spec,
   classifiedACs: ClassifiedAC[],
@@ -516,7 +526,7 @@ ${structuralSummary}
 
 **Acceptance Criteria**:
 ${acList}
-${formatAcCheckRuns(acCheckRuns)}
+${formatAcCheckRuns(acCheckRuns)}${humanEyeNote(spec)}
 **Completed Task Results**:
 ${resultSummary}
 ${noCodeChangeNote}

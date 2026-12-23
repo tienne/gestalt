@@ -115,4 +115,18 @@ describe('AC 레코드를 싣는 프롬프트', () => {
     expect(prompt).toContain('(figure/high)');
     expect(prompt).not.toContain('(unclassified)');
   });
+
+  it.each([true, false])('사람 확인 AC(%s)가 있을 때만 그 채점 기준을 싣는다', (humanEye) => {
+    const look = { criterion: '색이 맞다', verifyBy: 'manual' as const };
+    const prompt = buildContextualEvaluationPrompt(
+      {
+        ...spec,
+        acceptanceCriteria: normalizeAcceptanceCriteria([humanEye ? { ...look, humanEye } : look]),
+      },
+      [],
+      [],
+      { commands: [], allPassed: true },
+    );
+    expect(prompt.includes('confirmed on screen by a person')).toBe(humanEye);
+  });
 });

@@ -432,7 +432,7 @@ export class EvolutionOrchestrator {
     return ok(session.executionPlan);
   }
 
-  /** 사람이 거절했거나 아직 승인하지 않았는데 이 패치로 빠지거나 표시를 잃는 AC. 빠지면 확인 없이 성공한다 */
+  /** 사람이 승인하지 않았는데 이 패치로 빠지거나 표시를 잃는 AC. 빠지면 확인 없이 성공한다 */
   private droppedHumanEyeAcIds(
     session: ExecuteSession,
     patch: SpecPatch,
@@ -440,17 +440,16 @@ export class EvolutionOrchestrator {
   ): string[] {
     if (!patch.acceptanceCriteria) return [];
     const { humanEyeCheck, spec } = session;
-    // 못 읽었다는 경고는 평가가 싣는다. 여기서는 세션에 남은 것만으로 본다
-    const stored = readStoredCheck(session, []);
-    const guarded = new Set([
-      ...(humanEyeCheck && humanEyeCheck.status !== 'confirmed' ? humanEyeCheck.acIds : []),
-      ...pendingRejections(session, stored),
-      ...(stored && stored.answer !== 'approved' ? stored.acIds : []),
-    ]);
-    if (guarded.size === 0) return [];
+    // 못 읽었다는 경고는 평가가 싣는다. 목록을 못 읽으면 여기서는 세션에 남은 것만으로 본다
+    const rejected = pendingRejections(session, readStoredCheck(session, []));
+    const approved = humanEyeCheck?.status === 'confirmed' ? humanEyeCheck.acIds : [];
+    const guarded = humanEyeAcIds(spec).filter(
+      (id) => rejected.includes(id) || !approved.includes(id),
+    );
+    if (guarded.length === 0) return [];
     const { next } = mergeCriteriaPatch(spec.acceptanceCriteria, patch.acceptanceCriteria, idFloor);
     const kept = humanEyeAcIds({ ...spec, acceptanceCriteria: next });
-    return humanEyeAcIds(spec).filter((id) => guarded.has(id) && !kept.includes(id));
+    return guarded.filter((id) => !kept.includes(id));
   }
 
   /**
