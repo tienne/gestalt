@@ -228,7 +228,7 @@ wait 결과의 `decisionsWaiting`은 앞선 wait가 이미 보여 준 결정의 
 이미 물은 id는 승인 기록이 지워져 새로 올라왔을 때만 다시 묻는다. 아래 셋 중 하나면 그렇다.
 
 - 이 대화에서 답을 넘겨 끝난 id가 다시 실렸다
-- 앞선 wait 결과에 실렸던 id가 나중 wait의 `tick.decisions`에 질문과 함께 다시 실렸다. 새로 올라온 게 아니면 `decisionsWaiting`에 온다. `reportFile`과 `tick --force`는 이미 보여 준 결정까지 `decisions`에 실으니 근거로 쓰지 않는다
+- 앞선 wait 결과에 실렸던 id가 나중 wait 결과의 `decisions`에 있고 `decisionsWaiting`에는 없다. `tick`이 빠진 긴 결과면 `reportFile`에서 두 칸을 본다. `tick --force`는 이미 보여 준 결정을 나누지 않으니 근거로 쓰지 않는다
 - 대기 목록을 읽은 결과의 `decisions`와 `decisionsWaiting` 어디에도 없던 id가 그 뒤에 다시 실렸다
 
 `timeout`이나 `superseded`로 끝난 wait, `ticks`가 0인 wait, 승인을 기다리는 명령 목록을 못 읽었다는 `warnings`가 실린 결과는 목록을 읽은 결과가 아니다. 여기에 id가 없다고 빠졌다고 보지 않는다. 물은 뒤에 목록을 못 읽었다는 `warnings`가 한 번이라도 있었으면 뒤의 두 조건은 쓰지 않는다. 깨진 목록을 평가가 새로 만들면 답을 기다리던 결정도 새로 올라온 것처럼 실린다. 다시 물을지 분명하지 않으면 묻지 않는다. 같은 id는 같은 명령이라 앞서 보여 준 질문에 온 답을 그대로 넘기면 된다.

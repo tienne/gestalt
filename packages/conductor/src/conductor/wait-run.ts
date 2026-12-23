@@ -134,10 +134,12 @@ function writeWaitReport(
 ): WaitReport {
   const latestFile = join(ctx.store.dir, WAIT_REPORT_FILE);
   // superseded로 끝난 앞선 wait가 이어받은 wait의 보고서를 덮지 않게 한다.
-  const full = result.reason === 'attention' && result.last ? tickJson(result.last) : undefined;
+  const last = result.reason === 'attention' ? result.last : undefined;
+  const short = last && tickJson(last, seen);
+  // 결과가 길면 호스트는 파일만 읽는다. 이미 보여 준 id를 같이 적어야 새로 올라온 결정을 가려낸다
+  const full = last && { ...short, ...tickJson(last) };
   // 답 없는 결정은 tick마다 다시 실린다. 이미 보여 준 질문까지 세면 할 일 하나만 있어도 상한을 넘는다
-  const inline =
-    full !== undefined && JSON.stringify(tickJson(result.last!, seen)).length <= WAIT_INLINE_MAX;
+  const inline = short !== undefined && JSON.stringify(short).length <= WAIT_INLINE_MAX;
   // 다음 wait가 공용 사본을 갱신해도 알림에 실린 넘김 결과는 그대로 읽을 수 있어야 한다.
   const separateFile = full && carried && !inline;
   const reportFile = separateFile

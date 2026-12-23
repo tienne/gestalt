@@ -194,17 +194,37 @@ describe('주문에 묶이지 않는 결정', () => {
     const { json } = waitOutput({ json: true }, report) as { json: Record<string, unknown> };
     expect(json['tick']).toMatchObject({ decisions: [{ id: fresh }], decisionsWaiting: old });
     expect(json['reportFile']).toBe(report.reportFile);
-    // 파일에는 이미 보여 준 결정의 질문도 그대로 있다
+    // 파일에는 이미 보여 준 결정의 질문도 그대로 있고 어느 것이 이미 보여 준 것인지도 있다
     const file = JSON.parse(readFileSync(report.reportFile, 'utf-8')) as {
       decisions: { id: string; question: string }[];
+      decisionsWaiting: string[];
     };
     expect(file.decisions.map((d) => d.id)).toEqual([...old, fresh]);
-    expect(file).not.toHaveProperty('decisionsWaiting');
+    expect(file.decisionsWaiting).toEqual(old);
 
     const { lines } = waitOutput({}, report) as { lines: string[] };
     expect(lines.filter((l) => l.startsWith('결정: '))).toEqual([
       expect.stringContaining(`결정: ${fresh} `),
     ]);
     expect(lines).toContain(`답을 기다리는 결정: ${old.join(', ')}`);
+  });
+
+  it('긴 결과의 파일에서도 같은 id로 새로 올라온 결정을 이미 보여 준 결정과 가른다', async () => {
+    const kept = addPending('./kept.sh');
+    const again = addAll(smokes(20));
+    await runWait();
+    advance(MINUTE);
+    for (const id of again) approvePendingCommand(id);
+    rmSync(commandRecordsPath());
+    addAll(smokes(20));
+
+    const report = await runWait();
+    expect(report.inline).toBe(false);
+    const file = JSON.parse(readFileSync(report.reportFile, 'utf-8')) as {
+      decisions: { id: string }[];
+      decisionsWaiting: string[];
+    };
+    expect(file.decisions.map((d) => d.id).sort()).toEqual([kept, ...again].sort());
+    expect(file.decisionsWaiting).toEqual([kept]);
   });
 });
