@@ -140,6 +140,9 @@ import {
 import {
   lensAttachCommand,
   lensContextInputCommand,
+  lensUiCommand,
+  lensUiFormulasCommand,
+  lensUiGuideCommand,
   lensIngestCommand,
   lensKnowledgeCommand,
   lensNotesCommand,
@@ -876,6 +879,32 @@ export function createCli(): Command {
     .option('--out <file>', '파일로 쓴다 (기본: stdout)')
     .option('--with-transcript', 'transcript 문단을 { i, text }로 함께 싣는다')
     .action((slug, o, cmd) => lensContextInputCommand(slug, { ...lensInherited(cmd), ...o }));
+
+  lens
+    .command('ui <slug>')
+    .description(
+      '마크다운과 JSX로 쓴 화면 하나를 검사해 소섹션에 붙인다. 오류가 있으면 줄 번호와 함께 돌려주고 저장하지 않는다',
+    )
+    .requiredOption('--section <id>', '붙일 소섹션 id')
+    .option('--file <path>', '화면 문서(.mdx)')
+    .option('--report <key>', '붙일 리포트 키 (기본: 뷰어가 처음 보여 주는 리포트)')
+    .option('--check <path>', '다른 에이전트가 낸 식 판정(JSON). 틀린 식이 있으면 붙이지 않는다')
+    .option('--remove', '이 소섹션의 화면 문서를 지운다')
+    .action((slug, o, cmd) => lensUiCommand(slug, { ...lensInherited(cmd), ...o }));
+
+  lens
+    .command('ui-formulas <slug>')
+    .description('화면 문서의 계산과 조건을 원문과 묶어 낸다. 식을 판정할 에이전트에게 줄 입력이다')
+    .requiredOption('--section <id>', '붙일 소섹션 id')
+    .requiredOption('--file <path>', '화면 문서(.mdx)')
+    .option('--report <key>', '붙일 리포트 키 (기본: 뷰어가 처음 보여 주는 리포트)')
+    .option('--out <path>', '파일로 쓴다 (기본: stdout)')
+    .action((slug, o, cmd) => lensUiFormulasCommand(slug, { ...lensInherited(cmd), ...o }));
+
+  lens
+    .command('ui-guide')
+    .description('lens ui 문서의 작성 지침과 컴포넌트 목록을 찍는다')
+    .action(() => lensUiGuideCommand());
 
   const digest = program
     .command('digest')

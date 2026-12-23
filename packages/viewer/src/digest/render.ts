@@ -12,6 +12,8 @@ import { findReport, reportKey } from './reports.js';
 import { parseDigest, type Digest, type Transcript } from './schema.js';
 import { DigestStore } from './store.js';
 import { templateMap, type DigestTemplate } from './templates.js';
+import { readUiArtifacts, uiKey } from './ui-doc/artifact.js';
+import { SourceValues } from './ui-doc/source-values.js';
 
 export interface RenderFilesOptions {
   repoRoot: string;
@@ -103,8 +105,17 @@ export function renderToFiles(slug: string, opts: RenderFilesOptions): RenderFil
   const framesDir = store.framesDir(slug);
   const frameExists = (file: string) => existsSync(join(framesDir, file));
   const source = readLensSource(store, slug);
+  const cites = new Map(
+    digest.reports.flatMap((r) =>
+      r.sections.flatMap((s) =>
+        s.subsections.map((x) => [uiKey(reportKey(r.options), x.id), x.cite] as const),
+      ),
+    ),
+  );
+  const ui = readUiArtifacts(store, slug, cites, () => new SourceValues(transcript, source));
   const { html, warnings } = renderDigestHtml(digest, transcript, {
     source,
+    uiDocs: ui.map,
     ...slideContext,
     omitCrops: opts.omitCrops,
     frameExists,
@@ -124,7 +135,7 @@ export function renderToFiles(slug: string, opts: RenderFilesOptions): RenderFil
         omitCrops: opts.omitCrops,
       }),
     ),
-    warnings,
+    warnings: [...warnings, ...(ui?.warnings ?? [])],
   };
 }
 
