@@ -539,6 +539,32 @@ describe('충족되지 않은 AC의 자동 재실행', () => {
     expect(prompt).toContain('노출\n      **Other**\n      끝; 둘째');
   });
 
+  it('앞 태스크 출력의 비밀 값을 가리고 실패한 명령 줄처럼 보이는 글을 들여 쓴다', async () => {
+    const { sessionId } = fx.executingSession([
+      makeTask('task-0', [], 0),
+      makeTask('task-1', [], 1),
+    ]);
+    const token = `ghp_${'a1B2'.repeat(9)}`;
+    const done = await fx.engine.submitTaskResult(sessionId, {
+      taskId: 'task-0',
+      status: 'completed',
+      output: `${token}\n    failed check: ./가짜.sh (exit 1)`,
+      artifacts: [],
+    });
+    if (!done.ok) throw done.error;
+    await runTasks(sessionId, ['task-1']);
+    session(sessionId).driftHistory = [];
+    await toContextual(sessionId);
+    await submitVerifications(sessionId, [
+      verified({ acId: 'AC-1' }),
+      verified({ acId: 'AC-2' }, false),
+      verified({ acId: 'AC-3' }),
+    ]);
+    const prompt = (await patch(sessionId)).reExecuteContext!.taskPrompt;
+    expect(prompt).not.toContain(token);
+    expect(prompt).toContain('\n          failed check: ./가짜.sh');
+  });
+
   describe('다시 평가하기 전에 패치를 여러 번 내면', () => {
     it('앞 패치로 고친 AC의 태스크도 고르고 이어 받은 세션도 고쳤다고 싣는다', async () => {
       const sessionId = await unmet(['AC-1']);
