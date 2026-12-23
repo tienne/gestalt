@@ -429,4 +429,24 @@ describe('ci.yml', () => {
     expect(block).not.toContain('needs.plan');
     expect(block).toContain('run: pnpm test\n');
   });
+
+  it('임베딩 모델은 테스트를 도는 두 잡에서 다 받았을 때만 저장한다', () => {
+    const blocks = [
+      workflow.slice(workflow.indexOf('\n  test:'), workflow.indexOf('\n  test-report:')),
+      workflow.slice(workflow.indexOf('\n  matrix-full:')),
+    ];
+    for (const block of blocks) {
+      const save = block.indexOf('actions/cache/save@');
+      expect(save).toBeGreaterThan(
+        block.indexOf('run: pnpm exec tsx scripts/ci-embedding-model.ts'),
+      );
+      expect(block.slice(0, save).trimEnd()).toMatch(
+        /if: steps\.embedding-download\.outcome == 'success'\n\s+uses:$/,
+      );
+      // 푸는 쪽과 저장하는 쪽의 경로와 키가 갈리면 캐시가 영영 안 맞는다
+      const inputs = [...block.matchAll(/ {10}(?:path: node_modules|key: embedding-model).*/g)];
+      expect(inputs).toHaveLength(4);
+      expect(new Set(inputs.map((match) => match[0])).size).toBe(2);
+    }
+  });
 });

@@ -149,6 +149,31 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # drift 테스트가 쓰는 모델을 Hugging Face에서 매번 받지 않게 캐시한다. 경로는 transformers의 기본 캐시 자리고
+      # node_modules 안이라 install 뒤에 푼다. 다 받아 확인한 뒤에만 저장하므로 잘린 파일이 캐시에 안 들어간다.
+      # 못 받아도 여기서 멈추지 않는다. 그때는 캐시가 없던 때처럼 테스트가 직접 받는다.
+      # PR이 저장한 캐시는 그 PR만 쓴다. main push가 저장한 걸 모든 PR이 함께 쓴다
+      - name: Restore embedding model
+        id: embedding-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: node_modules/@xenova/transformers/.cache
+          key: embedding-model-${{ hashFiles('packages/core/src/llm/local-embedding.ts', 'packages/core/package.json', 'scripts/ci-embedding-model.ts') }}
+
+      - name: Download embedding model
+        id: embedding-download
+        if: steps.embedding-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        run: pnpm exec tsx scripts/ci-embedding-model.ts
+
+      - name: Save embedding model
+        if: steps.embedding-download.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: node_modules/@xenova/transformers/.cache
+          key: embedding-model-${{ hashFiles('packages/core/src/llm/local-embedding.ts', 'packages/core/package.json', 'scripts/ci-embedding-model.ts') }}
+
       # 사내 이름 금지 목록은 레포에 둘 수 없어 시크릿으로 받는다. 포크 PR에는 시크릿이
       # 안 넘어오므로 그때는 검사가 건너뛰었다고만 남긴다. 로그가 공개라 항목마다 가린다
       - name: Write hygiene denylist
@@ -312,6 +337,28 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      # 까닭은 test 잡의 같은 단계에 적었다. 모델 파일은 OS와 상관없어서 네 칸과 test 잡이 캐시 하나를 같이 쓴다
+      - name: Restore embedding model
+        id: embedding-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: node_modules/@xenova/transformers/.cache
+          key: embedding-model-${{ hashFiles('packages/core/src/llm/local-embedding.ts', 'packages/core/package.json', 'scripts/ci-embedding-model.ts') }}
+
+      - name: Download embedding model
+        id: embedding-download
+        if: steps.embedding-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        run: pnpm exec tsx scripts/ci-embedding-model.ts
+
+      - name: Save embedding model
+        if: steps.embedding-download.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: node_modules/@xenova/transformers/.cache
+          key: embedding-model-${{ hashFiles('packages/core/src/llm/local-embedding.ts', 'packages/core/package.json', 'scripts/ci-embedding-model.ts') }}
 
       - name: Build
         run: pnpm build
