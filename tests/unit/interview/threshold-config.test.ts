@@ -12,6 +12,7 @@ import { loadConfig } from '#core/core/config.js';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import { RESOLUTION_THRESHOLD } from '#core/core/constants.js';
+import { makeSpec } from '../../helpers/execute-fixture.js';
 
 const SCORE_075 = {
   goalClarity: 0.75,
@@ -184,8 +185,9 @@ describe('평가 기준값 설정 연결', () => {
         verifications: [],
         recommendations: [],
       };
-      expect(configured.meetsSuccessCondition({ evaluationResult })).toBe(true);
-      expect(defaults.meetsSuccessCondition({ evaluationResult })).toBe(false);
+      const session = { spec: makeSpec(), evaluationResult };
+      expect(configured.meetsSuccessCondition(session)).toBe(true);
+      expect(defaults.meetsSuccessCondition(session)).toBe(false);
     } finally {
       store.close();
       for (const suffix of ['', '-wal', '-shm']) {

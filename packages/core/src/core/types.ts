@@ -740,6 +740,8 @@ export interface ExecuteSession {
   acCheckRuns?: AcCheckRun[];
   evaluationResult?: EvaluationResult;
   humanEyeCheck?: HumanEyeCheckState;
+  /** 사람이 거절했고 아직 승인받지 못한 AC. 평가를 새로 시작해도 남는다 */
+  rejectedHumanEyeAcIds?: string[];
   driftHistory: DriftScore[];
   // Evolution Loop
   evolutionHistory: EvolutionGeneration[];

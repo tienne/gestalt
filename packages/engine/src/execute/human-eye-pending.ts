@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import type { Decision } from '#core/core/decision.js';
 import { GestaltError } from '#core/core/errors.js';
 import { withFileLock } from '#core/core/file-lock.js';
@@ -45,6 +45,8 @@ export interface HumanEyeCheck {
   confirmedCommit?: string;
   /** 새 평가가 시작돼 더는 답할 수 없다. 새 평가가 다시 묻거나 성공할 때까지 머지만 막는다 */
   expired?: true;
+  /** 거절한 뒤 아직 승인받지 못한 AC. 다시 물어서 answer가 지워져도 남는다 */
+  rejectedAcIds?: string[];
 }
 
 export type HumanEyeCheckInput = Pick<
@@ -97,13 +99,14 @@ function isTextArray(value: unknown): value is string[] {
 
 function isHumanEyeCheck(value: unknown): value is HumanEyeCheck {
   if (!isPlainObject(value)) return false;
-  const { answer, expired } = value;
+  const { answer, expired, rejectedAcIds } = value;
   return (
     REQUIRED_TEXT.every((key) => typeof value[key] === 'string') &&
     isTextArray(value['acIds']) &&
     isTextArray(value['criteria']) &&
     (answer === undefined || answer === 'approved' || answer === 'rejected') &&
-    (expired === undefined || expired === true)
+    (expired === undefined || expired === true) &&
+    (rejectedAcIds === undefined || isTextArray(rejectedAcIds))
   );
 }
 
@@ -121,27 +124,64 @@ function emptyFile(): PendingFile {
   return { version: PENDING_VERSION, items: [] };
 }
 
-/** 읽기만 한다. 깨진 파일을 빈 목록으로 읽으면 기다리는 확인이 없다고 잘못 알리게 돼서 던진다 */
-function readFile(path: string): PendingFile {
-  if (!existsSync(path)) return emptyFile();
-  const raw = readJsonOrQuarantine(path, isPendingFile, { quarantine: false });
-  if (isPendingFile(raw)) return raw;
-  throw new GestaltError(
+function unreadable(raw: unknown): GestaltError {
+  const otherVersion =
+    isPlainObject(raw) && raw['version'] !== undefined && raw['version'] !== PENDING_VERSION;
+  return new GestaltError(
     `사람 확인 대기 목록(${STORE_DIR}/${PENDING_FILE})을 읽지 못했어요`,
     'HUMAN_EYE_CHECKS_UNREADABLE',
-    '다음 평가가 이 파일을 옆에 옮겨 두고 목록을 새로 만들어요',
+    otherVersion
+      ? '다른 버전의 gestalt가 쓴 파일이라 건드리지 않았어요. gestalt 버전을 맞춰 주세요'
+      : '사람 확인을 새로 올리는 평가가 읽히는 항목만 남기고 이 파일을 옆에 옮겨 둬요. 직접 고쳐도 돼요',
   );
 }
 
-function update<T>(opts: HumanEyeStoreOptions, change: (file: PendingFile) => T): T {
+/** 읽기만 한다. 깨진 파일을 빈 목록으로 읽으면 기다리는 확인이 없다고 잘못 알리게 돼서 던진다 */
+function readFile(path: string): PendingFile {
+  if (!existsSync(path)) return emptyFile();
+  const raw = readJsonOrQuarantine(path, undefined, { quarantine: false });
+  if (isPendingFile(raw)) return raw;
+  throw unreadable(raw);
+}
+
+/**
+ * 새 항목을 올려야 할 때만 깨진 파일을 옆으로 옮기고 읽히는 항목을 이어 쓴다.
+ * 버린 항목이 있었을 수 있어서 옮긴 파일이 남아 있는 동안은 컨덕터가 머지를 사람에게 묻는다
+ */
+function readOrRepair(path: string): PendingFile {
+  if (!existsSync(path)) return emptyFile();
+  const raw = readJsonOrQuarantine(path);
+  if (raw === undefined) return emptyFile();
+  if (isPendingFile(raw)) return raw;
+  const items = isPlainObject(raw) && raw['version'] === PENDING_VERSION ? raw['items'] : undefined;
+  if (!Array.isArray(items)) throw unreadable(raw);
+  readJsonOrQuarantine(path, isPendingFile);
+  return { version: PENDING_VERSION, items: items.filter(isHumanEyeCheck) };
+}
+
+/** 깨져서 옆에 옮겨 둔 대기 파일들. 사람이 내용을 보고 지울 때까지 남는다 */
+export function humanEyeBackups(opts: HumanEyeStoreOptions = {}): string[] {
+  const path = humanEyeChecksPath(opts);
+  const dir = dirname(path);
+  if (!existsSync(dir)) return [];
+  const prefix = `${basename(path)}.corrupt-`;
+  return readdirSync(dir)
+    .filter((name) => name.startsWith(prefix))
+    .map((name) => join(dir, name));
+}
+
+function update<T>(
+  opts: HumanEyeStoreOptions,
+  change: (file: PendingFile) => T,
+  read: (path: string) => PendingFile = readFile,
+): T {
   const path = humanEyeChecksPath(opts);
   const dir = dirname(path);
   // 잠금이 폴더를 먼저 만들면 권한이 umask대로 정해져 다른 사용자도 읽는다
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   return withFileLock(join(dir, LOCK_DIR), () => {
-    const raw = readJsonOrQuarantine(path, isPendingFile);
-    const file = isPendingFile(raw) ? raw : emptyFile();
-    const before = JSON.stringify(file);
+    const file = read(path);
+    const before = existsSync(path) ? JSON.stringify(file) : JSON.stringify(emptyFile());
     const result = change(file);
     if (JSON.stringify(file) !== before) {
       writeJsonAtomic(path, file, { mode: 0o600, dirMode: 0o700, trailingNewline: true });
@@ -155,11 +195,12 @@ export function upsertHumanEyeCheck(
   input: HumanEyeCheckInput,
   opts: HumanEyeStoreOptions = {},
 ): HumanEyeCheck {
-  return update(opts, (file) => {
+  const change = (file: PendingFile): HumanEyeCheck => {
     const id = humanEyeCheckId(input.sessionId);
     const found = file.items.find((i) => i.id === id);
     const kept = found?.requestedAt === input.requestedAt ? found : undefined;
     const { sessionId, repoRoot, worktreePath, branch, acIds, criteria, requestedAt } = input;
+    const rejected = found ? rejectedAcIdsOf(found) : [];
     const item: HumanEyeCheck = {
       id,
       sessionId,
@@ -173,10 +214,17 @@ export function upsertHumanEyeCheck(
       ...(kept?.answer !== undefined ? { answer: kept.answer } : {}),
       ...(kept?.answeredAt !== undefined ? { answeredAt: kept.answeredAt } : {}),
       ...(kept?.confirmedCommit !== undefined ? { confirmedCommit: kept.confirmedCommit } : {}),
+      ...(rejected.length > 0 ? { rejectedAcIds: rejected } : {}),
     };
     file.items = found ? file.items.map((i) => (i.id === id ? item : i)) : [...file.items, item];
     return item;
-  });
+  };
+  return update(opts, change, readOrRepair);
+}
+
+/** 사람이 거절했고 아직 승인받지 못한 AC */
+export function rejectedAcIdsOf(item: HumanEyeCheck): string[] {
+  return item.rejectedAcIds ?? (item.answer === 'rejected' ? item.acIds : []);
 }
 
 function isAnswerable(item: HumanEyeCheck): boolean {
@@ -202,6 +250,25 @@ export function getHumanEyeCheckBySession(
   return listHumanEyeChecks(opts).find((i) => i.sessionId === sessionId);
 }
 
+type ApprovedCheck = Pick<
+  HumanEyeCheck,
+  'sessionId' | 'repoRoot' | 'worktreePath' | 'criteria' | 'requestedAt'
+>;
+
+/**
+ * 같은 작업 폴더에서 먼저 올라온 다른 세션의 항목을 이번 승인이 대신하는지. 스펙을 다시 만들면 앞 세션은
+ * 다시 평가되지 않아 항목이 영영 남는다. AC 문장이 모두 이번 승인에 들어 있을 때만 대신한다
+ */
+function supersededBy(approved: ApprovedCheck): (item: HumanEyeCheck) => boolean {
+  return (item) =>
+    item.sessionId !== approved.sessionId &&
+    item.answer !== 'approved' &&
+    item.repoRoot === approved.repoRoot &&
+    item.worktreePath === approved.worktreePath &&
+    item.requestedAt < approved.requestedAt &&
+    item.criteria.every((criterion) => approved.criteria.includes(criterion));
+}
+
 /** 사람 답을 적는다. 없는 id거나 이미 답했거나 만료된 항목이면 HumanEyeCheckNotFoundError를 던진다 */
 export function answerHumanEyeCheck(
   id: string,
@@ -212,25 +279,53 @@ export function answerHumanEyeCheck(
   return update(opts, (file) => {
     const found = file.items.find((i) => i.id === id);
     if (!found || !isAnswerable(found)) throw new HumanEyeCheckNotFoundError(id);
+    const { rejectedAcIds: _rejected, ...asked } = found;
     const item: HumanEyeCheck = {
-      ...found,
+      ...asked,
       answer,
       answeredAt: at.answeredAt,
       ...(at.confirmedCommit !== undefined ? { confirmedCommit: at.confirmedCommit } : {}),
+      ...(answer === 'rejected' ? { rejectedAcIds: found.acIds } : {}),
     };
     file.items = file.items.map((i) => (i.id === id ? item : i));
+    if (answer === 'approved') {
+      const superseded = supersededBy(item);
+      file.items = file.items.filter((i) => !superseded(i));
+    }
     return item;
   });
 }
 
 /**
- * 이 세션의 항목을 지운다. 승인을 세션에 반영했거나 평가가 사람 확인 없이 성공했을 때 부른다.
+ * 이 세션의 항목을 지운다. 대기 목록에 적힌 승인을 세션에 반영했거나 평가가 사람 확인 없이 성공했을 때 부른다.
  * 거절된 항목은 다음 평가가 다시 올릴 때까지 남겨 머지를 막는다
  */
 export function closeHumanEyeCheck(sessionId: string, opts: HumanEyeStoreOptions = {}): void {
   if (!existsSync(humanEyeChecksPath(opts))) return;
   update(opts, (file) => {
     file.items = file.items.filter((i) => i.sessionId !== sessionId);
+  });
+}
+
+/** 세션에서 바로 받은 승인을 반영한다. 이 세션의 항목과 이번 승인이 대신하는 앞 세션의 항목을 지운다 */
+export function closeApprovedHumanEyeCheck(
+  approved: ApprovedCheck,
+  opts: HumanEyeStoreOptions = {},
+): void {
+  if (!existsSync(humanEyeChecksPath(opts))) return;
+  const superseded = supersededBy(approved);
+  update(opts, (file) => {
+    file.items = file.items.filter((i) => i.sessionId !== approved.sessionId && !superseded(i));
+  });
+}
+
+/** 다시 평가할 일이 없는 세션의 항목을 사람이 버린다. 없는 id면 HumanEyeCheckNotFoundError를 던진다 */
+export function discardHumanEyeCheck(id: string, opts: HumanEyeStoreOptions = {}): HumanEyeCheck {
+  return update(opts, (file) => {
+    const found = file.items.find((i) => i.id === id);
+    if (!found) throw new HumanEyeCheckNotFoundError(id);
+    file.items = file.items.filter((i) => i.id !== id);
+    return found;
   });
 }
 

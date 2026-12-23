@@ -49,15 +49,18 @@ import {
 import {
   applyHumanEyeRejection,
   describeHumanEyeAcs,
-  satisfiedHumanEyeAcIds,
+  humanEyeAcIds,
   stillRejectedAcIds,
+  unmetHumanEyeAcIds,
   waitingHumanEye,
 } from '../human-eye-checks.js';
 import {
   expireStoredCheck,
   headCommit,
+  pendingRejections,
   readStoredCheck,
   removeStoredCheck,
+  storeApprovedCheck,
   storeRejectedCheck,
   storeWaitingCheck,
 } from '../human-eye-sync.js';
@@ -265,7 +268,7 @@ export class EvaluationOrchestrator {
       const acChecks = requestedAcChecks(acCheckRuns);
       const downgradedAcs = acCheckRuns.filter((r) => r.effectiveVerifyBy === 'manual');
       this.sessionManager.startStructuralEvaluation(sessionId, commands, acCheckRuns);
-      expireStoredCheck(sessionId, warnings);
+      expireStoredCheck(session, warnings);
 
       return ok({
         session: this.sessionManager.get(sessionId),
@@ -573,7 +576,7 @@ export class EvaluationOrchestrator {
       const warnings: string[] = [];
       const eye = this.requestHumanEye(session, enforced, acCheckRuns, cwd, warnings);
       this.sessionManager.completeEvaluation(sessionId, enforced, acCheckRuns);
-      if (eye === 'not-needed') removeStoredCheck(sessionId, warnings);
+      if (eye === 'not-needed') removeStoredCheck(session, warnings);
 
       return ok(this.completedResult(sessionId, warnings));
     } catch (e) {
@@ -602,25 +605,30 @@ export class EvaluationOrchestrator {
       goalAlignmentThreshold: this.thresholds.goalAlignment,
     });
     if (!passed) return 'missed';
-    if (!spec.acceptanceCriteria.some((ac) => ac.humanEye)) return 'not-needed';
 
     // 거절한 AC가 미충족인 채로 나머지만 물으면 거절한 기록이 지워지고 점수만으로 성공한다
-    const stored = readStoredCheck(sessionId, warnings);
-    const rejected =
-      stored?.answer === 'rejected' ? stillRejectedAcIds(spec, evaluationResult, stored.acIds) : [];
-    if (stored && rejected.length > 0) {
+    const stored = readStoredCheck(session, warnings);
+    const rejected = stillRejectedAcIds(spec, evaluationResult, pendingRejections(session, stored));
+    if (rejected.length > 0) {
+      const now = new Date().toISOString();
+      const check = { acIds: rejected, requestedAt: stored?.requestedAt ?? now };
+      const answeredAt = stored ? stored.answeredAt : now;
       this.sessionManager.resolveHumanEye(sessionId, {
+        ...check,
         status: 'rejected',
-        acIds: rejected,
         failedAcIds: rejected,
-        requestedAt: stored.requestedAt,
-        ...(stored.answeredAt !== undefined ? { answeredAt: stored.answeredAt } : {}),
+        ...(answeredAt !== undefined ? { answeredAt } : {}),
       });
+      if (!stored) {
+        const root = evaluatedRoot(session, cwd);
+        storeRejectedCheck(session, check, { answeredAt: now }, root, warnings);
+      }
       return 'still-rejected';
     }
 
-    const acIds = satisfiedHumanEyeAcIds(spec, evaluationResult);
+    const acIds = humanEyeAcIds(spec);
     if (acIds.length === 0) return 'not-needed';
+    if (unmetHumanEyeAcIds(spec, evaluationResult).length > 0) return 'missed';
     const request = { acIds, requestedAt: new Date().toISOString() };
     storeWaitingCheck(session, request, evaluatedRoot(session, cwd), warnings);
     this.sessionManager.requestHumanEye(sessionId, request);
@@ -651,7 +659,7 @@ export class EvaluationOrchestrator {
 
       const warnings: string[] = [];
       const root = evaluatedRoot(session, opts.cwd);
-      const found = readStoredCheck(sessionId, warnings);
+      const found = readStoredCheck(session, warnings);
       // 회차가 다르면 지금 결과를 보고 한 답이 아니다
       const stored = found?.requestedAt === check.requestedAt ? found : undefined;
       if (stored?.answer) {
@@ -667,7 +675,7 @@ export class EvaluationOrchestrator {
           stored.answer === 'rejected' ? check.acIds : [],
           at,
         );
-        if (stored.answer === 'approved') removeStoredCheck(sessionId, warnings);
+        if (stored.answer === 'approved') removeStoredCheck(session, warnings);
         return ok(this.completedResult(sessionId, warnings));
       }
 
@@ -696,7 +704,7 @@ export class EvaluationOrchestrator {
         ...(commit !== undefined ? { confirmedCommit: commit } : {}),
       };
       this.applyHumanEyeAnswer(session, check, failedAcIds, at);
-      if (failedAcIds.length === 0) removeStoredCheck(sessionId, warnings);
+      if (failedAcIds.length === 0) storeApprovedCheck(session, check, root, warnings);
       else {
         const rejected = { acIds: failedAcIds, requestedAt: check.requestedAt };
         storeRejectedCheck(session, rejected, at, root, warnings);

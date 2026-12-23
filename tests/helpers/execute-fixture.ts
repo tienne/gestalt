@@ -137,10 +137,11 @@ export interface ExecuteFixture {
 export function createExecuteFixture(
   name: string,
   roleAgentRegistry?: RoleAgentRegistry,
+  executeConfig?: ConstructorParameters<typeof PassthroughExecuteEngine>[3],
 ): ExecuteFixture {
   const dbPath = `.gestalt-test/${name}-${randomUUID()}.db`;
   const store = new EventStore(dbPath);
-  const engine = new PassthroughExecuteEngine(store, undefined, roleAgentRegistry);
+  const engine = new PassthroughExecuteEngine(store, undefined, roleAgentRegistry, executeConfig);
 
   const fixture: ExecuteFixture = {
     store,

@@ -85,6 +85,12 @@ export function applyHumanEyeResolved(
   { evaluationResult, ...check }: HumanEyeResolution,
 ): void {
   session.humanEyeCheck = check;
+  // 이번에 물은 AC는 이번 답으로 바꾸고 나머지 거절은 그대로 둔다
+  const rejected = [
+    ...(session.rejectedHumanEyeAcIds ?? []).filter((id) => !check.acIds.includes(id)),
+    ...(check.failedAcIds ?? []),
+  ];
+  session.rejectedHumanEyeAcIds = rejected.length > 0 ? rejected : undefined;
   if (evaluationResult) {
     session.evaluationResult = restoreEvaluationAcIds(session.spec, evaluationResult);
   }

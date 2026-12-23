@@ -145,7 +145,7 @@ export class PassthroughExecuteEngine {
 
   /** 마지막 평가가 성공 조건을 채웠는지. evolve가 종료를 정할 때와 같은 조건을 쓴다 */
   meetsSuccessCondition(
-    session: Pick<ExecuteSession, 'evaluationResult' | 'acCheckRuns' | 'humanEyeCheck'>,
+    session: Pick<ExecuteSession, 'spec' | 'evaluationResult' | 'acCheckRuns' | 'humanEyeCheck'>,
   ): boolean {
     if (!session.evaluationResult) return false;
     return meetsSuccessCondition({

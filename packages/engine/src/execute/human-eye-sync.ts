@@ -4,13 +4,15 @@ import { errorMessage } from '#core/core/errors.js';
 import { log } from '#core/core/log.js';
 import { GIT_READ_CONFIG, tryGit } from '#core/utils/git.js';
 import { resolveSessionOrigin } from '#core/utils/session-origin.js';
-import { describeHumanEyeAcs } from './human-eye-checks.js';
+import { describeHumanEyeAcs, humanEyeAcIds } from './human-eye-checks.js';
 import {
   answerHumanEyeCheck,
+  closeApprovedHumanEyeCheck,
   closeHumanEyeCheck,
   expireHumanEyeCheck,
   getHumanEyeCheckBySession,
   humanEyeChecksPath,
+  rejectedAcIdsOf,
   upsertHumanEyeCheck,
   type HumanEyeCheck,
   type HumanEyeCheckInput,
@@ -27,7 +29,7 @@ function attempt(warnings: string[], what: string, run: () => void): void {
   } catch (e) {
     const reason = errorMessage(e);
     log(`[human-eye] ${what}: ${reason}`);
-    warnings.push(`사람 확인 대기 목록에 ${what}: ${reason} (${dirname(humanEyeChecksPath())})`);
+    warnings.push(`사람 확인 대기 목록: ${what} (${reason}, ${dirname(humanEyeChecksPath())})`);
   }
 }
 
@@ -49,11 +51,23 @@ function toInput(
   };
 }
 
+/** 사람 확인과 상관없는 세션의 평가에는 목록이 깨졌다는 경고를 싣지 않는다. 로그에는 남는다 */
+function warningsFor(session: ExecuteSession, warnings: string[]): string[] {
+  const concerned =
+    humanEyeAcIds(session.spec).length > 0 ||
+    session.humanEyeCheck !== undefined ||
+    session.rejectedHumanEyeAcIds !== undefined;
+  return concerned ? warnings : [];
+}
+
 /** 이 세션이 올린 항목. 못 읽으면 없는 것으로 보고 경고를 남긴다 */
-export function readStoredCheck(sessionId: string, warnings: string[]): HumanEyeCheck | undefined {
+export function readStoredCheck(
+  session: ExecuteSession,
+  warnings: string[],
+): HumanEyeCheck | undefined {
   let found: HumanEyeCheck | undefined;
-  attempt(warnings, '적힌 답을 읽지 못했어요', () => {
-    found = getHumanEyeCheckBySession(sessionId);
+  attempt(warningsFor(session, warnings), '적힌 답을 읽지 못했어요', () => {
+    found = getHumanEyeCheckBySession(session.sessionId);
   });
   return found;
 }
@@ -83,20 +97,45 @@ export function storeRejectedCheck(
   });
 }
 
-export function expireStoredCheck(sessionId: string, warnings: string[]): void {
+/** 세션에서 바로 받은 승인을 목록에 반영한다 */
+export function storeApprovedCheck(
+  session: ExecuteSession,
+  check: Pick<HumanEyeCheckState, 'acIds' | 'requestedAt'>,
+  root: string,
+  warnings: string[],
+): void {
+  attempt(warnings, '승인을 반영하지 못했어요. 끝난 확인이 머지를 막을 수 있어요', () => {
+    closeApprovedHumanEyeCheck(toInput(session, check, root));
+  });
+}
+
+/** 거절한 뒤 아직 승인받지 못한 AC. 목록을 못 읽어도 세션에 남은 거절은 돌려준다 */
+export function pendingRejections(
+  session: ExecuteSession,
+  stored: HumanEyeCheck | undefined,
+): string[] {
+  const inSession = session.rejectedHumanEyeAcIds ?? [];
+  return [...new Set([...inSession, ...(stored ? rejectedAcIdsOf(stored) : [])])];
+}
+
+export function expireStoredCheck(session: ExecuteSession, warnings: string[]): void {
   attempt(
-    warnings,
-    '앞 평가의 질문을 닫지 못했어요. 옛 질문에 승인하면 머지가 풀릴 수 있어요',
+    warningsFor(session, warnings),
+    '앞 평가의 질문을 무효로 하지 못했어요. 옛 질문에 승인하면 머지가 풀릴 수 있어요',
     () => {
-      expireHumanEyeCheck(sessionId);
+      expireHumanEyeCheck(session.sessionId);
     },
   );
 }
 
-export function removeStoredCheck(sessionId: string, warnings: string[]): void {
-  attempt(warnings, '남은 항목을 지우지 못했어요. 끝난 확인이 머지를 막을 수 있어요', () => {
-    closeHumanEyeCheck(sessionId);
-  });
+export function removeStoredCheck(session: ExecuteSession, warnings: string[]): void {
+  attempt(
+    warningsFor(session, warnings),
+    '남은 항목을 지우지 못했어요. 끝난 확인이 머지를 막을 수 있어요',
+    () => {
+      closeHumanEyeCheck(session.sessionId);
+    },
+  );
 }
 
 /** 답한 때의 커밋. git 레포가 아니거나 못 읽으면 없다 */

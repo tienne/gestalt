@@ -1,19 +1,15 @@
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   answerHumanEyeCheck,
+  closeApprovedHumanEyeCheck,
   closeHumanEyeCheck,
+  discardHumanEyeCheck,
+  expireHumanEyeCheck,
   getHumanEyeCheckBySession,
+  humanEyeBackups,
   HumanEyeCheckNotFoundError,
   humanEyeChecksPath,
   humanEyeDecision,
@@ -58,7 +54,6 @@ describe('사람 확인 대기 목록', () => {
 
   const upsert = (over: Partial<HumanEyeCheckInput> = {}) =>
     upsertHumanEyeCheck(input(over), { home });
-  const quarantined = () => readdirSync(dirname(path)).filter((f) => f.includes('.corrupt-'));
 
   it('같은 세션이 두 번 올려도 항목은 하나고 본인만 읽는 파일에 남는다', () => {
     const first = upsert();
@@ -136,25 +131,111 @@ describe('사람 확인 대기 목록', () => {
     expect(() => listHumanEyeChecks({ home })).toThrow('사람 확인 대기 목록');
     expect(() => getHumanEyeCheckBySession('s1', { home })).toThrow('사람 확인 대기 목록');
     expect(readFileSync(path, 'utf-8')).toBe(broken);
-    expect(quarantined()).toEqual([]);
+    expect(humanEyeBackups({ home })).toEqual([]);
   });
 
-  it.each<[string, () => void]>([
-    ['upsert', () => void upsert()],
-    [
-      'answer',
-      () =>
-        expect(() => answerHumanEyeCheck('eye-1', 'approved', ANSWERED, { home })).toThrow(
-          HumanEyeCheckNotFoundError,
-        ),
-    ],
-    ['close', () => closeHumanEyeCheck('s1', { home })],
-  ])('%s은 깨진 파일을 옆으로 옮긴다', (_name, write) => {
+  const write = (raw: string): void => {
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, '{ 깨짐');
-    write();
-    expect(quarantined()).toHaveLength(1);
-    expect(() => listHumanEyeChecks({ home })).not.toThrow();
+    writeFileSync(path, raw);
+  };
+
+  it.each<[string, () => void]>([
+    ['answer', () => answerHumanEyeCheck('eye-1', 'approved', ANSWERED, { home })],
+    ['close', () => closeHumanEyeCheck('s1', { home })],
+    ['expire', () => expireHumanEyeCheck('s1', { home })],
+    ['discard', () => discardHumanEyeCheck('eye-1', { home })],
+  ])('%s은 깨진 파일을 그대로 두고 던진다', (_name, change) => {
+    write('{ 깨짐');
+    expect(change).toThrow('읽지 못했어요');
+    expect(readFileSync(path, 'utf-8')).toBe('{ 깨짐');
+    expect(humanEyeBackups({ home })).toEqual([]);
+  });
+
+  it('새 항목을 올리면 깨진 파일을 옆으로 옮기고 옮긴 자리를 알려준다', () => {
+    write('{ 깨짐');
+    const item = upsert();
+    expect(listHumanEyeChecks({ home })).toEqual([item]);
+    const [backup, ...rest] = humanEyeBackups({ home });
+    expect(rest).toEqual([]);
+    expect(readFileSync(backup!, 'utf-8')).toBe('{ 깨짐');
+  });
+
+  it('항목 하나만 깨졌으면 읽히는 항목은 이어 쓴다', () => {
+    const kept = upsert({ sessionId: 's0' });
+    write(JSON.stringify({ version: 1, items: [kept, { id: 'eye-x' }] }));
+    const added = upsert();
+    expect(listHumanEyeChecks({ home })).toEqual([kept, added]);
+    expect(humanEyeBackups({ home })).toHaveLength(1);
+  });
+
+  it('다른 버전이 쓴 파일은 새 항목을 올릴 때도 안 건드린다', () => {
+    const newer = JSON.stringify({ version: 99, items: [] });
+    write(newer);
+    expect(() => upsert()).toThrow('읽지 못했어요');
+    expect(readFileSync(path, 'utf-8')).toBe(newer);
+    expect(humanEyeBackups({ home })).toEqual([]);
+  });
+
+  describe('스펙을 다시 만들어 앞 세션을 버렸을 때', () => {
+    const next = { sessionId: 's2', requestedAt: ROUND_2 };
+    const ids = () => listHumanEyeChecks({ home }).map((i) => i.sessionId);
+
+    it.each<[string, () => void]>([
+      ['거절한', () => void answerHumanEyeCheck(upsert().id, 'rejected', ANSWERED, { home })],
+      ['만료된', () => expireHumanEyeCheck(upsert().sessionId, { home })],
+      ['답이 없는', () => void upsert()],
+    ])('같은 폴더와 AC 문장을 새 세션에서 승인하면 %s 앞 항목이 지워진다', (_name, before) => {
+      before();
+      answerHumanEyeCheck(upsert(next).id, 'approved', ANSWERED, { home });
+      expect(ids()).toEqual(['s2']);
+    });
+
+    it('세션에서 바로 받은 승인도 앞 항목을 지운다', () => {
+      upsert();
+      closeApprovedHumanEyeCheck(upsert(next), { home });
+      expect(ids()).toEqual([]);
+    });
+
+    it.each<[string, Partial<HumanEyeCheckInput>]>([
+      ['폴더가 다르면', { worktreePath: '/repo/other' }],
+      ['승인한 문장에 없는 AC가 있으면', { criteria: ['색이 맞다'] }],
+    ])('%s 앞 항목이 남는다', (_name, over) => {
+      upsert();
+      answerHumanEyeCheck(upsert({ ...next, ...over }).id, 'approved', ANSWERED, { home });
+      expect(ids()).toEqual(['s1', 's2']);
+    });
+
+    it('새 세션이 거절되거나 확인 없이 닫히면 앞 항목이 남는다', () => {
+      upsert();
+      answerHumanEyeCheck(upsert(next).id, 'rejected', ANSWERED, { home });
+      closeHumanEyeCheck('s2', { home });
+      expect(ids()).toEqual(['s1']);
+    });
+
+    it('버린 세션의 항목은 사람이 지울 수 있다', () => {
+      const { id } = upsert();
+      answerHumanEyeCheck(id, 'rejected', ANSWERED, { home });
+      expect(discardHumanEyeCheck(id, { home }).sessionId).toBe('s1');
+      expect(ids()).toEqual([]);
+      expect(() => discardHumanEyeCheck(id, { home })).toThrow(HumanEyeCheckNotFoundError);
+    });
+  });
+
+  it('거절한 AC는 다시 물어도 남고 승인하면 지워진다', () => {
+    const { id } = upsert();
+    answerHumanEyeCheck(id, 'rejected', ANSWERED, { home });
+    const asked = upsert({ requestedAt: ROUND_2, acIds: ['AC-2', 'AC-3'], criteria: ['가', '나'] });
+    expect(asked).toMatchObject({ rejectedAcIds: ['AC-2'] });
+    expect(asked).not.toHaveProperty('answer');
+    expireHumanEyeCheck('s1', { home });
+    expect(listHumanEyeChecks({ home })[0]).toMatchObject({
+      expired: true,
+      rejectedAcIds: ['AC-2'],
+    });
+    upsert({ requestedAt: '2026-01-03T00:00:00.000Z' });
+    expect(answerHumanEyeCheck(id, 'approved', ANSWERED, { home })).not.toHaveProperty(
+      'rejectedAcIds',
+    );
   });
 
   it('목록이 없을 때 닫으면 폴더를 안 만든다', () => {
