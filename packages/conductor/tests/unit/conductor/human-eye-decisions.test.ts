@@ -145,6 +145,18 @@ describe('사람 확인 결정', () => {
       expect(owners()).toEqual([null]);
     });
 
+    it('폴더가 맞는 주문이 있으면 브랜치가 맞는 나중 주문보다 먼저다', () => {
+      addCheck({ branch: 'feat/a' });
+      addOrder('ord-folder', { handle: folder('wt'), startedAt: '2026-11-01T00:00:00.000Z' });
+      addOrder('ord-branch', {
+        handle: folder('moved'),
+        branch: 'feat/a',
+        startedAt: '2026-11-02T00:00:00.000Z',
+      });
+      expect(owners()).toEqual(['ord-folder']);
+      expect(blocking('ord-branch')).toEqual([]);
+    });
+
     it('같은 폴더를 이어 쓴 주문이 여럿이면 나중에 띄운 워커의 주문이다', () => {
       addCheck();
       const handle = folder('wt');
@@ -181,6 +193,18 @@ describe('사람 확인 결정', () => {
       expect(blockingHumanEyeChecksForOrder('ord-1', places())).toEqual({
         checks: [],
         unreadable: expect.stringContaining('읽지 못했어요'),
+      });
+    });
+
+    it('깨진 파일을 옮기고 새 목록을 만든 뒤에도 빠진 확인이 있을 수 있다고 알린다', () => {
+      addOrder('ord-1', { handle: folder('wt') });
+      addCheck();
+      breakFile(humanEyeChecksPath());
+      // 이 주문과 상관없는 세션이 새 확인을 올리면서 목록을 새로 만든다
+      addCheck({ worktreePath: folder('other') });
+      expect(blockingHumanEyeChecksForOrder('ord-1', places())).toEqual({
+        checks: [],
+        unreadable: expect.stringContaining('.corrupt-'),
       });
     });
 

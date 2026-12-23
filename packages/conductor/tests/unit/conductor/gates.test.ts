@@ -29,7 +29,14 @@ describe('humanEyeHold', () => {
     const hold = humanEyeHold([{ id: 'eye-1', expired: true }])!;
     expect(hold.worker).toContain('평가를 끝내고 새 질문에 답을 받은 뒤');
     expect(hold.gate).toContain('다시 평가하는 중');
-    expect(hold.gate).not.toContain('decision resolve');
+    expect(hold.gate).not.toMatch(/--approve|--reject/);
+    expect(hold.gate).toContain('decision resolve <id> --discard');
+  });
+
+  it('거절한 뒤 다시 평가하는 중이면 아직 거절로 본다', () => {
+    const hold = humanEyeHold([{ id: 'eye-1', expired: true, rejectedAcIds: ['AC-2'] }])!;
+    expect(hold.worker).toContain('거절');
+    expect(hold.gate).toContain('사람이 거절했어요');
   });
 
   it('하나라도 거절했으면 고치고 다시 평가하라고 한다', () => {

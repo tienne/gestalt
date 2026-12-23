@@ -10,6 +10,7 @@ import {
 } from '#engine/execute/command-trust/pending.js';
 import {
   type HumanEyeCheck,
+  humanEyeBackups,
   humanEyeDecision,
   listHumanEyeChecks,
 } from '#engine/execute/human-eye-pending.js';
@@ -107,7 +108,7 @@ export function orderOfHumanEyeCheck(
 
 export interface BlockingHumanEyeChecks {
   checks: HumanEyeCheck[];
-  /** 목록을 못 읽은 이유. 있으면 막는 확인이 없다고 볼 수 없다 */
+  /** 목록을 못 읽었거나 깨진 목록을 옮겨 둔 이유. 있으면 막는 확인이 더 없다고 볼 수 없다 */
   unreadable?: string;
 }
 
@@ -120,7 +121,12 @@ export function blockingHumanEyeChecksForOrder(
     const checks = listHumanEyeChecks().filter(
       (item) => item.answer !== 'approved' && orderOfHumanEyeCheck(item, workers) === orderId,
     );
-    return { checks };
+    const backups = humanEyeBackups();
+    if (backups.length === 0) return { checks };
+    return {
+      checks,
+      unreadable: `깨진 사람 확인 목록을 옮겨 둔 파일이 있어 빠진 확인이 있을 수 있어요: ${backups.join(', ')}. 내용을 보고 남은 확인이 없으면 파일을 지우거나 다른 폴더로 옮겨 주세요`,
+    };
   } catch (e) {
     return { checks: [], unreadable: withHint(e) };
   }
@@ -140,7 +146,7 @@ export function assertHumanEyeClear(
     gate.orderId,
     workerPlaces(ctx.store, ctx.config.repoPaths),
   );
-  if (unreadable) ctx.warn(`사람 확인이 남았는지 못 보고 승인했어요: ${unreadable}`);
+  if (unreadable) ctx.warn(`사람 확인이 남았는지 확인하지 못한 채 승인했어요: ${unreadable}`);
   const hold = humanEyeHold(checks);
   if (hold) throw new InputError(hold.gate);
 }

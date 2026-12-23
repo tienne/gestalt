@@ -177,7 +177,7 @@ describe('컨덕터의 명령 승인 결정', { timeout: 30_000 }, () => {
       const id = addPending(SMOKE);
       const r = await conductor(env, ['decision', 'resolve', id, ...flags]);
       expect(r.status).toBe(1);
-      expect(r.stderr).toContain('--approve, --reject 중 하나만');
+      expect(r.stderr).toContain('--approve, --reject, --discard 중 하나만');
       expect(listPendingCommands()).toHaveLength(1);
     },
   );
