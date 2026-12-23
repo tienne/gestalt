@@ -13,6 +13,7 @@ import { logger } from '#core/core/logger.js';
 import { asMemoryNote, releaseActiveSession } from './utils.js';
 import { formatError } from '../tool-failure.js';
 import { errorMessage } from '#core/core/errors.js';
+import { waitingHumanEye } from '#engine/execute/human-eye-checks.js';
 import { sessionRepoRoot } from '#engine/execute/orchestrators/evaluation.js';
 import { pendingDecisionFields } from '../pending-decisions.js';
 
@@ -320,6 +321,26 @@ export function handleEvolveLateral(
 
   const lateralResult = engine.startLateralEvolve(input.sessionId);
   if (!lateralResult.ok) return formatError(lateralResult.error.message);
+
+  const { session } = lateralResult.value;
+  const waiting = waitingHumanEye(session);
+  if (waiting) {
+    const waitingAcIds = waiting.acIds;
+    return JSON.stringify(
+      {
+        status: 'awaiting_human_check',
+        sessionId: session.sessionId,
+        waitingAcIds,
+        ...pendingDecisionFields(sessionRepoRoot(session, input.cwd)),
+        message:
+          'Only a person can move this session forward, so lateral thinking did not start. A person must look at every waitingAcIds item and answer. Never answer for them.',
+        nextAction: 'evaluate',
+        nextActionParams: { sessionId: session.sessionId, humanVerdicts: [] },
+      },
+      null,
+      2,
+    );
+  }
 
   if (lateralResult.value.gate) {
     return formatHumanGate(lateralResult.value, false);
