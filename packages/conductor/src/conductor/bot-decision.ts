@@ -25,6 +25,7 @@ import {
 } from './bot-approval.js';
 import { assertBotOwner, currentBotOwner, type BotOwner } from './bot-owner.js';
 import { assertConductorSession } from './conductor-session.js';
+import { assertHumanEyeClear } from './decisions.js';
 import { acquireLock, deliverGateDecision, recordGateDelivery } from './engine.js';
 import { resolveGate } from './gates.js';
 import { InputError } from './input-error.js';
@@ -575,7 +576,7 @@ export function verifyBotDecision(
  * 잠금 안에서 게이트와 승인 근거를 확인한다. 머지 결정은 GitHub HEAD까지 다시 읽어 승인 대상과 맞춘다.
  */
 export async function applyBotDecision(
-  ctx: Pick<Ctx, 'store' | 'config'>,
+  ctx: Pick<Ctx, 'store' | 'config' | 'warn'>,
   { caller, request }: DecisionCall,
   gateId: string,
   beforeTarget: string | undefined,
@@ -615,6 +616,7 @@ export async function applyBotDecision(
       throw new InputError('게이트나 PR이 바뀌었어요. 다시 확인해 주세요');
     const head = evidence?.head;
     const { decision } = request;
+    assertHumanEyeClear(ctx, current.gate, decision);
     const approval = verifyBotDecision(
       loadBotPolicy(ctx.store.dir),
       current,

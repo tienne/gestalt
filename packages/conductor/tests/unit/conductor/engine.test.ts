@@ -10,7 +10,7 @@ import {
 } from 'node:fs';
 import { hostname } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   acquireLock,
   deliverGateDecision,
@@ -26,6 +26,7 @@ import {
   type EngineDeps,
 } from '#conductor/conductor/engine.js';
 import { readWorkerInfo } from '#conductor/conductor/activity.js';
+import { humanEyeHome } from './human-eye-fixtures.js';
 import { GhAccounts } from '#conductor/conductor/adapters.js';
 import { decisionReceipt, matchBotGate } from '#conductor/conductor/bot-approval.js';
 import {
@@ -4177,5 +4178,148 @@ describe('열린 게이트를 두고 온 끝남 보고', () => {
     expect(store.snapshot.gates[gate.id]!.decision).toBe('superseded');
     expect(store.order('ord-old')!.status).toBe('done');
     expect(r.counts.openGates).toBe(0);
+  });
+});
+
+describe('사람 확인이 열린 주문의 머지', () => {
+  let eye: ReturnType<typeof humanEyeHome>;
+  beforeEach(() => {
+    eye = humanEyeHome();
+  });
+  afterEach(() => eye.cleanup());
+
+  async function launched(scope: 'merge-through' | 'approval' = 'merge-through') {
+    const { store } = clockedStore();
+    store.addOrder(order({ id: 'ord-0', scope }));
+    const { deps: d, git } = deps();
+    await tick(store, d, { force: true });
+    const w = store.worker(store.order('ord-0')!.workerId!)!;
+    return { store, d, git, workerId: w.id, folder: w.handle! };
+  }
+
+  async function askMerge(store: ConductorStore, d: EngineDeps, workerId: string) {
+    report(store, d, {
+      workerId,
+      status: 'needs',
+      need: { kind: 'merge-approval', detail: '머지해도 될까요' },
+      refs: ['acme/app#3'],
+    });
+    return tick(store, d, { force: true });
+  }
+
+  const reportMerged = (store: ConductorStore, d: EngineDeps, workerId: string) => {
+    report(store, d, { workerId, status: 'done', merged: true });
+    return tick(store, d, { force: true });
+  };
+
+  it.each(['merge-through', 'approval'] as const)(
+    '%s 주문의 머지 승인 요청을 넘기지도 게이트로 올리지도 않고 워커에 돌려보낸다',
+    async (scope) => {
+      const { store, d, git, workerId, folder } = await launched(scope);
+      const id = eye.add(folder);
+      const before = store.order('ord-0')!.status;
+
+      await askMerge(store, d, workerId);
+
+      expect(git.sent).toEqual([
+        { workerId, message: expect.stringContaining(`사람 확인 ${id}가 답을 기다려`) },
+      ]);
+      expect(git.sent[0]!.message).toContain('evaluate로 답을 반영한 뒤 다시');
+      expect(store.openGates('ord-0')).toEqual([]);
+      expect(store.order('ord-0')!.status).toBe(before);
+    },
+  );
+
+  it('사람이 거절한 확인도 다시 평가해 승인받을 때까지 막는다', async () => {
+    const { store, d, git, workerId, folder } = await launched();
+    const id = eye.add(folder, 'rejected');
+    await askMerge(store, d, workerId);
+    expect(git.sent[0]!.message).toContain(id);
+    expect(git.sent[0]!.message).toContain('사람이 거절');
+    expect(git.sent[0]!.message).toContain('다시 평가');
+    expect(store.openGates('ord-0')).toEqual([]);
+  });
+
+  it('승인한 뒤에는 지금처럼 넘어간다', async () => {
+    const { store, d, git, workerId, folder } = await launched();
+    eye.add(folder, 'approved');
+    await askMerge(store, d, workerId);
+    expect(git.sent[0]!.message).toContain('이어서 진행하세요');
+  });
+
+  it('다른 작업 폴더의 확인은 이 주문을 안 막는다', async () => {
+    const { store, d, git, workerId } = await launched();
+    eye.add('/다른/폴더');
+    await askMerge(store, d, workerId);
+    expect(git.sent[0]!.message).toContain('이어서 진행하세요');
+  });
+
+  it('목록을 못 읽으면 merge-through여도 merge 게이트로 사람에게 묻는다', async () => {
+    const { store, d, git, workerId } = await launched();
+    eye.breakFile();
+    const r = await askMerge(store, d, workerId);
+    expect(git.sent).toEqual([]);
+    const [gate, ...rest] = store.openGates('ord-0');
+    expect(rest).toEqual([]);
+    expect(gate).toMatchObject({ type: 'merge', refs: ['acme/app#3'] });
+    expect(gate!.reason).toContain('머지해도 될까요');
+    expect(r.warnings).toContainEqual(expect.stringContaining('읽지 못했어요'));
+  });
+
+  it('작업 폴더를 아직 모르는 오르카 워커는 런처에 물어 확인을 찾는다', async () => {
+    const { store } = clockedStore();
+    store.addOrder(
+      order({ id: 'ord-0', scope: 'merge-through', status: 'running', workerId: 'w' }),
+    );
+    store.startWorker(worker('ord-0', { id: 'w', kind: 'orca-worktree', handle: 'ctx_1' }));
+    const orca = fakeLauncher('orca-worktree');
+    orca.launcher.worktreePath = async () => '/wt/orca';
+    const { deps: d } = deps({ launchers: { 'orca-worktree': orca.launcher } });
+    const id = eye.add('/wt/orca');
+    await askMerge(store, d, 'w');
+    expect(orca.sent[0]!.message).toContain(id);
+  });
+
+  it.each([undefined, 'rejected'] as const)(
+    '확인이 막는데(답: %s) 머지했다고 보고하면 escalated로 올리고 경고한다',
+    async (answer) => {
+      const { store, d, workerId, folder } = await launched();
+      const id = eye.add(folder, answer);
+      const r = await reportMerged(store, d, workerId);
+      expect(store.order('ord-0')).toMatchObject({
+        status: 'escalated',
+        mergedAt: expect.any(String),
+      });
+      expect(r.escalated).toContain(id);
+      expect(r.warnings).toContainEqual(
+        expect.stringMatching(new RegExp(`사람 확인 없이 머지됐어요.*${id}`)),
+      );
+    },
+  );
+
+  it('열린 게이트와 확인이 함께 남은 머지 보고는 둘 다 알린다', async () => {
+    const { store, d, workerId, folder } = await launched();
+    const { gate } = openOrReuse(store, { orderId: 'ord-0', type: 'no-procedure', reason: '확인' });
+    const id = eye.add(folder);
+    const r = await reportMerged(store, d, workerId);
+    expect(r.escalated).toEqual([gate.id, id]);
+    expect(r.warnings).toContainEqual(expect.stringContaining(gate.id));
+    expect(r.warnings).toContainEqual(expect.stringContaining('사람 확인 없이 머지됐어요'));
+  });
+
+  it('확인을 승인했거나 없으면 머지 보고를 지금처럼 정산한다', async () => {
+    const { store, d, workerId, folder } = await launched();
+    eye.add(folder, 'approved');
+    const r = await reportMerged(store, d, workerId);
+    expect(store.order('ord-0')!.status).toBe('done');
+    expect(r.warnings).toEqual([]);
+  });
+
+  it('목록을 못 읽은 머지 보고는 정산하고 확인을 못 봤다고 경고한다', async () => {
+    const { store, d, workerId } = await launched();
+    eye.breakFile();
+    const r = await reportMerged(store, d, workerId);
+    expect(store.order('ord-0')!.status).toBe('done');
+    expect(r.warnings).toContainEqual(expect.stringContaining('읽지 못했어요'));
   });
 });

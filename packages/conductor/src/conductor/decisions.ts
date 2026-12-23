@@ -14,7 +14,11 @@ import {
   listHumanEyeChecks,
 } from '#engine/execute/human-eye-pending.js';
 import { readWorkerInfo, worktreeOf } from './activity.js';
+import { humanEyeHold } from './gates.js';
+import { InputError } from './input-error.js';
+import type { Ctx } from './run-context.js';
 import type { ConductorStore } from './store.js';
+import type { Gate, GateDecision } from './types.js';
 
 /**
  * 게이트가 아닌 결정. 평가가 믿지 못해 안 돌린 명령의 승인과 사람이 눈으로 볼 AC의 확인이다.
@@ -120,6 +124,25 @@ export function blockingHumanEyeChecksForOrder(
   } catch (e) {
     return { checks: [], unreadable: withHint(e) };
   }
+}
+
+/**
+ * merge 게이트를 승인하기 전에 그 주문의 사람 확인을 본다. 막는 확인이 있으면 던져서 게이트를 열어 둔다.
+ * 목록을 못 읽었으면 사람이 직접 승인하는 자리라 막지 않고 경고만 한다
+ */
+export function assertHumanEyeClear(
+  ctx: Pick<Ctx, 'store' | 'config' | 'warn'>,
+  gate: Gate,
+  decision: GateDecision,
+): void {
+  if (gate.type !== 'merge' || decision !== 'approved' || !gate.orderId) return;
+  const { checks, unreadable } = blockingHumanEyeChecksForOrder(
+    gate.orderId,
+    workerPlaces(ctx.store, ctx.config.repoPaths),
+  );
+  if (unreadable) ctx.warn(`사람 확인이 남았는지 못 보고 승인했어요: ${unreadable}`);
+  const hold = humanEyeHold(checks);
+  if (hold) throw new InputError(hold.gate);
 }
 
 function withHint(e: unknown): string {

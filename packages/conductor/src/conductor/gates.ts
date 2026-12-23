@@ -34,6 +34,31 @@ export function approvedFollowUpRef(g: Gate): string {
   return `${g.payload?.sourceRef ?? g.id}:approved`;
 }
 
+export interface HumanEyeHold {
+  /** 머지 승인을 올린 워커에 돌려보낼 말 */
+  worker: string;
+  /** merge 게이트를 승인하려는 사람에게 보일 이유 */
+  gate: string;
+}
+
+/** 주문을 막는 사람 확인으로 머지를 못 넘기는 이유를 만든다. 막는 확인이 없으면 undefined다 */
+export function humanEyeHold(
+  checks: readonly { id: string; answer?: string }[],
+): HumanEyeHold | undefined {
+  if (checks.length === 0) return undefined;
+  const rejected = checks.filter((c) => c.answer === 'rejected');
+  const ids = (rejected.length > 0 ? rejected : checks).map((c) => c.id).join(', ');
+  if (rejected.length > 0)
+    return {
+      worker: `사람이 거절한 사람 확인 ${ids}가 있어 머지 승인을 접수하지 않았어요. 고치고 다시 평가해서 승인을 받은 뒤 다시 올리세요`,
+      gate: `이 주문의 사람 확인 ${ids}는 사람이 거절했어요. 워커가 고치고 다시 평가해서 승인받아야 머지를 승인할 수 있어요`,
+    };
+  return {
+    worker: `사람 확인 ${ids}가 답을 기다려 머지 승인을 접수하지 않았어요. 답이 나면 evaluate로 답을 반영한 뒤 다시 올리세요`,
+    gate: `이 주문의 사람 확인 ${ids}가 아직 열려 있어 머지를 승인할 수 없어요. gestalt conductor decision resolve로 먼저 답해 주세요`,
+  };
+}
+
 export type NeedDecision = { kind: 'gate'; type: GateType } | { kind: 'bypass' };
 
 export function classifyNeed(

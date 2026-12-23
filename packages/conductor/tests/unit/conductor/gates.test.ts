@@ -1,10 +1,39 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { classifyNeed, handleNeed, openOrReuse, resolveGate } from '#conductor/conductor/gates.js';
+import {
+  classifyNeed,
+  handleNeed,
+  humanEyeHold,
+  openOrReuse,
+  resolveGate,
+} from '#conductor/conductor/gates.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import { NEED_KINDS, type OrderScope } from '#conductor/conductor/types.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
 
 afterEach(cleanupStateDirs);
+
+describe('humanEyeHold', () => {
+  const check = (id: string, answer?: 'rejected') => ({ id, ...(answer ? { answer } : {}) });
+
+  it('막는 확인이 없으면 이유도 없다', () => {
+    expect(humanEyeHold([])).toBeUndefined();
+  });
+
+  it('답을 기다리면 답부터 받으라고 한다', () => {
+    const hold = humanEyeHold([check('eye-1'), check('eye-2')])!;
+    expect(hold.worker).toContain('사람 확인 eye-1, eye-2가 답을 기다려');
+    expect(hold.gate).toContain('사람 확인 eye-1, eye-2가 아직 열려 있');
+  });
+
+  it('하나라도 거절했으면 고치고 다시 평가하라고 한다', () => {
+    const hold = humanEyeHold([check('eye-1'), check('eye-2', 'rejected')])!;
+    for (const text of [hold.worker, hold.gate]) {
+      expect(text).toContain('eye-2');
+      expect(text).not.toContain('eye-1');
+      expect(text).toContain('고치고 다시 평가');
+    }
+  });
+});
 
 describe('classifyNeed', () => {
   it('사람에게 올리는 자리는 넷이고 나머지는 bypass다', () => {

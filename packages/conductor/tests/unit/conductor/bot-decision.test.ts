@@ -24,8 +24,9 @@ import { openOrReuse, resolveGate } from '#conductor/conductor/gates.js';
 import { InputError } from '#conductor/conductor/input-error.js';
 import { NestedSpawnRefused } from '#conductor/conductor/launcher.js';
 import type { ChatApprovalOffer, Gate, OrcaItemSource } from '#conductor/conductor/types.js';
-import { overlapFixture, owner, repo } from './bot-fixtures.js';
-import { cleanupStateDirs, tempStateDir, worker } from './fixtures.js';
+import { overlapFixture, owner, repo, runCtx } from './bot-fixtures.js';
+import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
+import { humanEyeHome } from './human-eye-fixtures.js';
 
 afterEach(() => {
   cleanupStateDirs();
@@ -180,6 +181,34 @@ describe('applyBotDecision', () => {
       status: 'resolved',
       decisionBy: 'alice',
     });
+  });
+
+  it('사람 확인이 열린 주문의 merge 게이트 승인은 이유와 함께 거절하고 게이트를 열어 둔다', async () => {
+    const eye = humanEyeHome();
+    try {
+      const { store } = overlapFixture();
+      store.addOrder(
+        order({ id: 'ord-m', repo, status: 'running', workerId: 'wrk-m', prRef: `${repo}#3` }),
+      );
+      store.startWorker(
+        worker('ord-m', { id: 'wrk-m', kind: 'git-worktree', handle: '/wt/merge' }),
+      );
+      const { gate } = openOrReuse(store, { type: 'merge', orderId: 'ord-m', reason: '머지' });
+      const id = eye.add('/wt/merge');
+      const target = decisionTarget(store, matchBotGate(store, gate.id));
+      const decide = applyBotDecision(
+        runCtx(store),
+        { caller: owner, request: signed },
+        gate.id,
+        target,
+        undefined,
+      );
+      await expect(decide).rejects.toThrow(InputError);
+      await expect(decide).rejects.toThrow(`사람 확인 ${id}가 아직 열려 있`);
+      expect(store.snapshot.gates[gate.id]!.status).toBe('open');
+    } finally {
+      eye.cleanup();
+    }
   });
 
   it('승인 ID에 걸리는 게이트가 둘이 되면 결정을 받지 않는다', async () => {
