@@ -244,7 +244,7 @@ wait 결과의 `decisionsWaiting`은 앞선 wait가 이미 보여 준 결정의 
    gestalt conductor decision resolve <id> --reject --json
    ```
 
-3. 승인했는지 거절했는지와 명령을 한 줄로 알린다. 범위를 다시 말할 때는 `question`의 문장을 그대로 쓴다. `outcome`이 `not-pending`이면 이번 답은 반영되지 않았다고 전한다. id를 맞게 넣었으면 이미 처리된 결정이다. 사람 확인에 답하면 워커에 답을 반영하라는 메시지가 간다. `delivered`가 `false`이고 `hostActions`가 있으면 그 동작을 실행해 전한다. 거절하면 워커가 고쳐서 다시 평가하고 그 평가를 승인할 때까지 머지가 막힌다.
+3. 승인했는지 거절했는지와 명령을 한 줄로 알린다. 범위를 다시 말할 때는 `question`의 문장을 그대로 쓴다. `outcome`이 `not-pending`이면 이번 답은 반영되지 않았다고 전한다. id를 맞게 넣었으면 이미 처리된 결정이다. 사람 확인에 답하면 워커에 답을 반영하라는 메시지가 간다. `delivered`가 `false`이고 `hostActions`가 있으면 그 동작을 실행해 전한다. `hostActions`가 없으면 `errors`가 있든 없든 답은 적혔지만 워커가 모르는 상태다. 사용자에게 `errors`와 함께 알리고 그 세션에서 `humanVerdicts: []`로 `evaluate`를 불러야 답이 반영된다고 전한다. 거절하면 워커가 고쳐서 다시 평가하고 그 평가를 승인할 때까지 머지가 막힌다.
 
 평가한 세션을 버려서 다시 평가할 일이 없는데 그 확인이 머지를 막고 있으면 지울지 사람에게 묻는다. 지우라는 답을 받았을 때만 `gestalt conductor decision resolve <id> --discard`를 돌린다. 거절한 확인도 지워져 머지가 풀리니 스스로 돌리지 않는다.
 

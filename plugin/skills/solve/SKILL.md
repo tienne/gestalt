@@ -126,7 +126,7 @@ Phase 2부터 루프가 끝날 때까지는 무인으로 본다. 사용자가 �
 - evaluate Call 1에서 `humanPresent`를 뺀다. 재평가도 같다.
 - `ges_generate_spec`, `start`, evaluate, evolve 계열 응답에 `decisions`나 `decisionsError`가 실려도 멈추거나 묻지 않고 넘어간다.
 - 루프가 끝나면 [완료 보고](#완료-보고)에서 마지막 응답의 `decisions`를 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 한 번만 묻는다. `decisionsError`가 있으면 대기 목록을 못 읽었다고 한 번만 알린다.
-- evaluate가 `awaiting_human_check`을 돌려주면 스펙의 `humanEye` AC를 사람이 봐야 끝난다. `evolve`를 부르지 않고 루프를 끝낸 뒤 [완료 보고](#완료-보고)에서 묻는다. 답을 받기 전에는 성공으로 보고하거나 머지하지 않는다.
+- evaluate가 `awaiting_human_check`를 돌려주면 스펙의 `humanEye` AC를 사람이 봐야 끝난다. `evolve`를 부르지 않고 루프를 끝낸 뒤 [완료 보고](#완료-보고)에서 묻는다. 답을 받기 전에는 성공으로 보고하거나 머지하지 않는다.
 - `awaiting_human`은 예외다. 이때는 [사람에게 묻고 기다린다](#사람-판단-대기-awaiting_human).
 
 ---
@@ -183,7 +183,7 @@ activeForm: "{현재 단계: 실행 중 / 평가 중 / 개선 중}"
 
 | 조건 | 대응 |
 |------|------|
-| `success` (score ≥ 0.85, goalAlignment ≥ 0.80, 실패한 명령 검사 없음, 남은 사람 확인 없음) | 루프 종료 → 완료 보고 |
+| `success` (score ≥ 0.85, goalAlignment ≥ 0.80, 실패한 명령 검사 없음, `humanEye` AC에 미충족 없음, 남은 사람 확인 없음) | 루프 종료 → 완료 보고 |
 | `awaiting_human_check` (`humanEye` AC의 사람 확인만 남음) | 루프 종료 → 완료 보고에서 묻고 답을 반영한다. 거절이면 `evolve`로 루프를 이어간다 |
 | `awaiting_human` (lateral 4개 소진) | 루프를 멈추고 사람에게 묻는다 → `gate_resolve` → `nextAction`대로 이어간다 (아래 참고) |
 | `human_escalation` (사람이 `restart`나 `abort`를 고름) | 루프 종료 → 막힌 지점과 시도한 접근법 보고 |
