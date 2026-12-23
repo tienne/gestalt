@@ -716,7 +716,7 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 | 흐름 | 할 일 |
 |---|---|
 | Flow A | `evolve_fix`로 `fixContext`를 받고 실패한 명령과 출력을 지시서에 담아 고칠 PR 하나를 [`handoff`](../handoff/SKILL.md)로 띄운다. 고칠 PR의 URL과 브랜치를 미룬 기록에 덧붙인다. PR이 머지되면 이 절의 3단계대로 기본 브랜치를 받고 `fixTasks`를 낸 뒤 이 절의 4단계로 간다. `fixDescription`에 PR URL을 적고 `artifacts`는 `gh pr diff --name-only` 결과로 채운다. 그 사이 세션이 끝났으면 이 절의 1단계 표에서 `evolveStage`가 `fix`인 두 행 가운데 `hasEvaluation`이 맞는 쪽으로 이어 받는다 |
-| Flow B, C | 받은 `impactedTaskIds`를 새 PR 묶음으로 나눠 dispatch 2단계 소절대로 handoff의 PR 여러 개 경로로 보낸다. `worker_done`마다 그 PR 묶음의 태스크를 `evolve_re_execute`로 대신 낸다. `output`에 PR URL과 브랜치를 적고 `artifacts`는 `gh pr diff --name-only` 결과로 채운다. 새 PR을 미룬 기록에 덧붙이고 PR이 다 머지되면 이 절의 1단계부터 다시 한다 |
+| Flow B, C | 스펙은 맞고 코드만 덜 됐으면 `specPatch`를 `{}`로 낸다. 받은 `impactedTaskIds`를 새 PR 묶음으로 나눠 dispatch 2단계 소절대로 handoff의 PR 여러 개 경로로 보낸다. `worker_done`마다 그 PR 묶음의 태스크를 `evolve_re_execute`로 대신 낸다. `output`에 PR URL과 브랜치를 적고 `artifacts`는 `gh pr diff --name-only` 결과로 채운다. 새 PR을 미룬 기록에 덧붙이고 PR이 다 머지되면 이 절의 1단계부터 다시 한다. `unclaimedAcIds`가 오면 그 AC를 구현할 PR 묶음을 지시서에 적는다. `impactedTaskIds`가 비었으면 그 AC를 구현할 PR 하나를 handoff로 띄우고 머지된 뒤 평가한다 |
 
 ---
 
@@ -754,6 +754,7 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 //    acceptanceCriteria는 패치 뒤의 목록 전체다. 남기거나 고친 AC에는 id를 싣고 새 AC에는 id를 뺀다. 빠진 AC는 지워진다
 //    문자열은 문장이 그대로인 AC에만 쓴다. 문장을 고쳐 문자열로 보내면 새 manual AC가 되고 원래 AC는 지워진다
 //    verifyBy와 check를 새로 쓰거나 바꿀 때는 evolveContext.evolvePrompt의 규칙을 따른다
+//    스펙은 맞고 코드만 덜 됐으면 specPatch를 {}로 낸다. 직전 평가에서 충족되지 않은 AC의 태스크가 재실행 대상으로 잡힌다
 {
   "action": "evolve_patch",
   "sessionId": "...",
@@ -765,8 +766,10 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
     "constraints": ["추가 제약조건..."]
   }
 }
-→ { impactedTaskIds, reExecuteContext }
-// impactedTaskIds가 비고 nextAction이 evaluate면 3을 건너뛰고 4로 간다
+→ { impactedTaskIds, reExecuteContext, unclaimedAcIds?, waitingAcIds?, nextAction, hint }
+// unclaimedAcIds: 맡은 태스크가 계획에 없는 AC. 재실행하는 태스크 중 맞는 곳에서 구현하고 없으면 직접 구현한 뒤 평가한다
+// waitingAcIds: 사람의 명령 승인이나 판정을 기다려 재실행에서 뺀 AC. 답을 받은 뒤 평가한다
+// impactedTaskIds가 비고 nextAction이 evaluate면 위 두 필드를 먼저 처리하고 3을 건너뛰어 4로 간다
 
 // 3. 영향받은 태스크 재실행 (allTasksCompleted까지 반복)
 {
@@ -805,8 +808,8 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
   }
 }
 
-// status가 lateral_patch_applied면 다시 돌릴 태스크가 없다. 재실행 없이 evaluate로 간다
-// 그 밖에는 Re-execute + Re-evaluate (Flow B와 동일)
+// 응답은 evolve_patch와 같다. 다시 돌릴 태스크가 없을 때의 status만 lateral_patch_applied다
+// nextAction을 따라 Re-execute + Re-evaluate (Flow B와 동일)
 
 // 다음 persona 요청 (점수 미달 시)
 { "action": "evolve_lateral", "sessionId": "..." }

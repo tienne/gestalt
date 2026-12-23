@@ -734,6 +734,8 @@ ges_execute({
 | 현재 AC의 `criterion`과 글자까지 같은 문자열 | 그 AC를 id, `verifyBy`, `check`째로 남긴다. 문자열만 보내던 옛 스킬과 맞추려는 호환이다 |
 | 그 밖의 문자열 | 새 `manual` AC다 |
 
+스펙은 맞고 코드만 덜 됐으면 `specPatch`를 `{}`로 낸다. 직전 평가에서 충족되지 않은 AC의 태스크가 `impactedTaskIds`로 온다. 두 액션의 응답은 같고 `nextAction`과 `hint`가 함께 온다. 고르는 기준과 `unclaimedAcIds`, `waitingAcIds`의 뜻은 [Evolve 문서의 재실행 대상 고르기](./05-evolve.md#재실행-대상-고르기)에 있다.
+
 패치에 안 나온 현재 AC는 지운다. 현재 스펙에 없는 id나 패치 안에서 겹치는 id가 있으면 패치를 거절하고 오류 문구에 그 id를 싣는다. 번호는 15자리까지라 새로 붙일 번호가 그보다 길어지는 패치도 거절한다. `check`도 스펙을 만들 때와 같은 규칙으로 보고 어긋나면 몇 번째 항목인지 적어 거절한다. 물려받을 값을 채운 뒤에 보므로 `manual` AC를 `command`로 바꾸는 패치는 `check`를 함께 실어야 한다. 새 AC나 `manual` AC에 `verifyBy` 없이 `check`만 실은 패치도 거절한다. 받으면 `check`가 버려지고 `manual`로 남기 때문이다.
 
 ```javascript
