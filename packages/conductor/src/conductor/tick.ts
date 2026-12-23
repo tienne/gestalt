@@ -16,7 +16,7 @@ import { readMergeEvidence } from './bot-approval.js';
 import { assertBotOwner, botCaller, type BotOwner } from './bot-owner.js';
 import { readAutoCompactWindow } from './claude-settings.js';
 import { assertConductorSession } from './conductor-session.js';
-import { readOpenDecisions } from './decisions.js';
+import { decisionSeenKey, readOpenDecisions, type OpenDecision } from './decisions.js';
 import { readDeploymentEvidence } from './deployment-evidence.js';
 import { tick, type EngineDeps } from './engine.js';
 import {
@@ -231,11 +231,18 @@ export async function conductorTick(
   return runConductorTick(ctx, deps, opts, sessionId, caller, onClose);
 }
 
-/** tick 결과를 --json과 wait 보고서에 싣는 꼴로 펼친다 */
-export function tickJson(o: WaitTickOutcome): Record<string, unknown> {
+/** tick 결과를 --json과 wait 보고서에 싣는 꼴로 펼친다. seen에 있는 결정은 질문을 빼고 id만 싣는다 */
+export function tickJson(
+  o: WaitTickOutcome,
+  seen: ReadonlySet<string> = new Set(),
+): Record<string, unknown> {
+  const isSeen = (d: OpenDecision) => seen.has(decisionSeenKey(d));
+  const fresh = (o.decisions ?? []).filter((d) => !isSeen(d));
+  const waiting = (o.decisions ?? []).filter(isSeen);
   return {
     ...o.report,
-    ...(o.decisions ? { decisions: o.decisions.map(({ decision }) => decision) } : {}),
+    ...(fresh.length > 0 ? { decisions: fresh.map(({ decision }) => decision) } : {}),
+    ...(waiting.length > 0 ? { decisionsWaiting: waiting.map(({ decision }) => decision.id) } : {}),
     ...(o.handoff ? { handoff: o.handoff } : {}),
     ...(o.carriedHandoffs ? { carriedHandoffs: o.carriedHandoffs } : {}),
     ...(o.handoffClose.length > 0 ? { handoffClose: o.handoffClose } : {}),

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { decisionSeenKey, type OpenDecision } from './decisions.js';
+import { decisionSeenKey, isDecisionSeenKey, type OpenDecision } from './decisions.js';
 import type { TickReport } from './engine.js';
 import { withFileLock } from '#core/core/file-lock.js';
 import { writeJsonAtomic } from '#core/core/json-file.js';
@@ -37,7 +37,8 @@ export interface WaitResult {
   /** 마지막으로 돈 tick. attention이면 끝나게 한 tick이다 */
   last?: WaitTickOutcome;
   /**
-   * 건너뛰지 않은 tick에 실린 경고와 오류, 이전 탭을 닫은 결과를 적은 문장. 본 목록에서 이미 풀린 문장을 빼는 데 쓴다.
+   * 건너뛰지 않은 tick에 실린 경고와 오류, 이전 탭을 닫은 결과를 적은 문장과 결정 열쇠.
+   * 본 목록에서 이미 풀린 문장과 답한 결정을 빼는 데 쓴다.
    * 건너뛰지 않은 tick이 하나도 없으면 비워 둔다
    */
   observed?: string[];
@@ -50,7 +51,7 @@ export interface WaitLoopDeps {
   /** 다른 wait가 이어받았으면 false. 표식을 뺏긴 쪽은 tick을 더 돌리지 않고 끝난다 */
   stillOwner: () => boolean;
   hasCarry?: () => boolean;
-  /** 앞서 wait가 이미 호스트에 보여 준 경고와 오류, 닫기 결과. 같은 문장만으로는 다시 끝나지 않는다 */
+  /** 앞서 wait가 이미 호스트에 보여 준 경고와 오류, 닫기 결과, 결정 열쇠. 같은 값만으로는 다시 끝나지 않는다 */
   seen?: ReadonlySet<string>;
   /**
    * wait를 띄울 때 열려 있던 확인 자리 수. 지라, 큐, PR 감시가 접수하다 연 게이트는 escalated에 안 실려서
@@ -319,10 +320,12 @@ export function readSeen(stateDir: string): Set<string> {
 }
 
 /**
- * 호스트에 보여 준 문장을 남긴다. 고쳐지지 않는 오류 하나로 wait가 매번 바로 끝나지 않게 한다.
+ * 호스트에 보여 준 문장과 결정 열쇠를 남긴다. 고쳐지지 않는 오류 하나로 wait가 매번 바로 끝나지 않게 한다.
  * 이번 wait의 tick에서 한 번도 안 나온 문장은 뺀다. 고쳐졌다가 같은 문장으로 다시 나면 다음 wait가 호스트를 깨운다.
  * 한 wait 안에서 풀렸다가 다시 난 문장은 못 알아본다. 띄엄띄엄 실리는 오류로 매번 깨우지 않으려는 것이다.
- * 그 오류는 실리는 간격보다 오래 돈 wait에서만 남는다. 일찍 끝난 wait 뒤에는 다시 깨울 수 있다
+ * 그 오류는 실리는 간격보다 오래 돈 wait에서만 남는다. 일찍 끝난 wait 뒤에는 다시 깨울 수 있다.
+ * 결정 열쇠에는 상한을 안 건다. 답할 때까지 tick마다 실려서 하나라도 잘리면 다음 wait가 띄우자마자 끝난다.
+ * 답한 결정은 이번 wait에서 안 나온 것이라 빠지므로 대기 목록보다 길어지지 않는다
  */
 export function writeSeen(
   stateDir: string,
@@ -332,6 +335,7 @@ export function writeSeen(
 ): void {
   const still = observed ? new Set(observed) : undefined;
   const kept = still ? [...prev].filter((s) => still.has(s)) : [...prev];
-  const merged = [...kept, ...shown.filter((s) => !kept.includes(s))].slice(-SEEN_MAX);
-  writeJsonAtomic(join(stateDir, SEEN_FILE), merged);
+  const merged = [...new Set([...kept, ...shown])];
+  const lines = merged.filter((s) => !isDecisionSeenKey(s)).slice(-SEEN_MAX);
+  writeJsonAtomic(join(stateDir, SEEN_FILE), [...merged.filter(isDecisionSeenKey), ...lines]);
 }

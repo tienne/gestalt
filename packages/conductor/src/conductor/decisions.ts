@@ -34,14 +34,35 @@ export function readOpenDecisions(): { decisions: OpenDecision[]; warning?: stri
   }
 }
 
+const SEEN_KEY_PREFIX = 'decision:';
+
 /**
  * wait가 이미 보여 준 결정인지 가르는 값. 승인 기록을 지운 뒤 같은 명령이 다시 올라오면 id가 같아서
  * 올라온 시각을 함께 쓴다. updatedAt은 같은 항목을 평가할 때마다 바뀌어서 쓰지 않는다
  */
 export function decisionSeenKey({ decision, createdAt }: OpenDecision): string {
-  return `decision:${decision.id}@${createdAt}`;
+  return `${SEEN_KEY_PREFIX}${decision.id}@${createdAt}`;
 }
 
-export function decisionLine({ decision }: OpenDecision): string {
-  return `결정: ${decision.id} ${decision.question} (gestalt conductor decision resolve ${decision.id} --approve 또는 --reject)`;
+export function isDecisionSeenKey(line: string): boolean {
+  return line.startsWith(SEEN_KEY_PREFIX);
+}
+
+/** 결정을 사람이 읽을 줄로 편다. seen에 있는 결정은 질문 없이 id만 한 줄에 모은다 */
+export function decisionLines(
+  decisions: readonly OpenDecision[],
+  seen: ReadonlySet<string> = new Set(),
+): string[] {
+  const lines: string[] = [];
+  const waiting: string[] = [];
+  for (const d of decisions) {
+    const { id, question } = d.decision;
+    if (seen.has(decisionSeenKey(d))) waiting.push(id);
+    else
+      lines.push(
+        `결정: ${id} ${question} (gestalt conductor decision resolve ${id} --approve 또는 --reject)`,
+      );
+  }
+  if (waiting.length > 0) lines.push(`답을 기다리는 결정: ${waiting.join(', ')}`);
+  return lines;
 }
