@@ -5,6 +5,55 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.200.0] - 2026-12-23
+
+### Added
+
+- **command AC를 평가 때 명령 결과로 판정해요.** `evaluate` Call 1이 돌릴 검사를 `structuralContext.acChecks`로 요청하고 호스트가 `structuralResult.acChecks`로 보고해요. 서버는 명령을 직접 돌리지 않아요.
+  - `judge: "exit-code"`인 검사가 실패하면 그 AC의 `satisfied`를 `false`로 내리고 `overallScore`를 낮춘 뒤 `scoreAdjustment`에 남겨요. `judge: "human"`은 `humanPresent: true`일 때만 요청하고 `humanVerdicts`로 사람의 답을 받아요.
+  - 검사에 실패한 AC가 하나라도 있으면 점수가 기준을 넘어도 성공으로 끝내지 않아요. 응답의 `hint`에 실패한 AC와 명령이 실려요.
+  - 제약만 바꾼 `evolve_patch`처럼 다시 돌릴 태스크가 없는 패치 뒤에도 `evaluate`를 새로 받아요. 전에는 `nextAction: evaluate`를 주고도 거절했어요. 성공했거나 종료된 세션은 그대로 거절해요.
+  - 믿지 못한 명령의 AC는 그 평가에서만 `manual`로 낮추고 저장한 스펙은 그대로 둬요. `pnpm test || true`처럼 앞 명령의 실패를 가릴 수 있는 명령도 같은 문자열을 승인하기 전에는 `manual`이에요.
+- **승인 대기 목록과 `gestalt commands pending|approve|reject`를 더했어요.** 승인이 필요한 명령이 `~/.gestalt/command-trust/pending.json`에 쌓여요. 기다리는 명령이 있으면 인터뷰, 스펙, 실행의 시작 응답과 실행이 끝난 응답에 `decisions`가 다섯 개까지 실려요. 목록을 못 읽었으면 `decisionsError`에 이유가 실려요.
+  - 컨덕터 워커 세션에서는 `approve`와 `reject`를 거절해요. `pending`은 그대로 돼요. 서브에이전트 워커처럼 컨덕터와 구분할 수 없는 워커는 막지 못해요.
+- **AC 검사 명령을 믿을지 가르는 판정 모듈을 더했어요.** 명령 문자열과 레포 루트, 실행 시작 커밋을 받아 믿는 명령, 모르는 명령, 위험 패턴이 든 명령 가운데 하나로 판정해요(`packages/engine/src/execute/command-trust/`).
+  - 믿는 명령은 로컬 승인 기록, `gestalt.json`, 패키지 스크립트, CI 워크플로우 `run` 줄, 레포 코드에서 모아요. 레포 출처는 작업 트리가 아니라 실행 시작 커밋에서 읽어요.
+  - 자동으로 믿는 건 단어와 따옴표, `&&`, `||`, `;`, `|`만 쓴 단순한 명령이에요. 리다이렉트나 `$`, 글롭 같은 셸 문법이 들면 같은 문자열을 승인했을 때만 믿어요.
+  - 믿는 명령 뒤에 단어가 더 붙으면 옵션이 하나도 없을 때만 믿어요. `"test": "vitest run"`이면 `pnpm test src/a.test.ts`는 통과하고 `pnpm test --run foo`는 승인을 받아요. 옵션까지 똑같이 레포에 적혀 있으면 통과해요. 뒤 단어까지 믿는 건 `eslint`, `jest`, `vitest run`처럼 파일이나 필터만 받는다고 확인한 명령과 본문이 그런 명령으로 끝나는 `package.json` 스크립트예요. 본문이 `node --test`나 `run` 없는 `vitest`로 끝나면 스크립트 이름이 `test`일 때만 뒤 단어를 믿어요. `run` 없는 `vitest`는 그중에서도 `/`나 `.`이 든 단어만 믿어요. Makefile 타깃과 justfile 레시피, `scripts/` 셸 파일을 비롯한 나머지는 똑같은 명령일 때만 믿어요. `make run PORT=1`처럼 자주 쓰는 명령은 `trustedCommands`에 끝까지 적으면 승인 없이 돌아요. `eslint --fix`처럼 옵션이 든 명령은 뒤 단어를 안 믿어요. 이름이 `test`인 스크립트는 예외라 본문이 `jest --coverage`처럼 앞에서 말한 명령에 옵션을 붙인 것이어도 뒤 단어를 믿어요. 레포 밖 경로나 `..`이 든 단어, `@`로 시작하는 단어, 글롭 문자, 중괄호, 괄호, 역슬래시가 든 단어가 붙으면 승인을 받아요.
+  - curl, wget, ssh, 셸로 파이프, sudo, 레포 밖 `rm -rf`, `git push`, 홈 아래 쓰기는 목록에 올라 있더라도 승인 대상이고 승인은 같은 문자열에만 통해요.
+  - 명령을 거절하면 거기 든 이름이 하나라도 있는 명령을 모두 막아요. 도구나 순서, 옵션, 패키지를 바꿔 불러도 막아요. `pnpm test e2e`를 거절하면 `pnpm e2e`도 막히는 것처럼 상관없는 명령까지 걸릴 수 있고 그 명령을 그대로 승인하면 풀려요. `make deploy`를 거절하면 타깃 없는 `make`와 타깃 앞에 옵션이 온 `make -C web lint`도 막히고 `bash scripts/x.sh "$ENV"`처럼 셸과 변수가 같이 든 명령을 거절하면 모든 명령에 사람 승인이 필요해요.
+  - 승인과 거절은 `~/.gestalt/command-trust/records.json`에 레포 단위로 남아요. 이 파일이 깨졌거나 못 읽으면 아무 명령도 안 믿고 새 기록도 쓰지 않아요.
+- **`gestalt.json`에 `trustedCommands`를 더했어요.** 사람 승인 없이 돌려도 되는 명령을 적는 자리예요.
+- **컨덕터 tick이 승인을 기다리는 AC 검사 명령을 `decisions`로 알려요.** 주문이 없거나 컨덕터 없이 execute를 돌렸어도 실려요. `gestalt conductor wait`는 처음 보는 결정이 있을 때만 `decisions` 이유로 깨워요. 이미 보여 준 결정은 `decisionsWaiting`에 id만 실어요.
+- **`gestalt conductor decision resolve <id> --approve|--reject`를 더했어요.** 결과는 `gestalt commands approve`, `reject`와 같아요. 이미 처리된 결정이면 아무것도 바꾸지 않고 종료 코드 0으로 알려요.
+- **명령 승인은 사람만 해요.** 워커 세션과 봇 채팅에서 부른 `decision resolve`와 `gestalt commands approve`, `reject`는 거절해요. `--state-dir`로 다른 저장소를 골라도 기본 저장소의 워커 기록을 함께 봐요.
+- **거절하면 어디까지 막히는지 알려요.** 결정 질문과 거절 결과에 이름이 겹치는 다른 명령도 승인을 받아야 한다는 문장이 나와요.
+
+### Changed
+
+- **(Breaking) 스펙의 수용 기준(AC)이 문자열 배열에서 `{ id, criterion, verifyBy, check? }` 레코드 배열로 바뀌었어요.** `ges_generate_spec` 응답과 `ges_execute` 세션의 `spec.acceptanceCriteria`를 문자열로 읽던 쪽은 `criterion`을 읽도록 고쳐야 해요.
+  - 입력은 지금처럼 문자열도 받아요. i번째 문자열은 `AC-<i+1>`, `verifyBy: 'manual'`이 되고 옛 세션의 이벤트도 다시 읽을 때 같은 규칙으로 바뀌어요.
+  - id는 서버가 붙여요. evolve 패치에서 그대로 둔 AC는 id를 지키고 새 AC는 지금까지 쓴 가장 큰 번호 다음을 받아요. 지운 id는 다시 쓰지 않아요. 현재 스펙에 없는 id를 담은 패치는 그 id를 오류 문구에 싣고 거부해요.
+  - 패치 항목이 현재 AC 문장과 글자까지 같은 문자열이면 그 AC를 id, `verifyBy`, `check`째로 남겨요. 문자열만 보내도 문장을 그대로 둔 AC는 id가 유지되고 고친 문자열은 새 AC가 돼요.
+  - 스펙의 AC를 직접 싣는 프롬프트는 `[0] AC-1 (manual) 문장` 꼴로 적어요.
+- **스펙의 수용 기준(AC)에 검증 방법이 실려요.** 스펙 생성 프롬프트가 AC마다 `test`, `command`, `manual` 가운데 하나를 고르게 하고 `command` AC의 `check`는 `{ run, judge }`로 저장해요. `judge`는 `exit-code`나 `human`이에요.
+  - **(Breaking)** `check` 없는 `test`와 `command` AC, 비었거나 500자를 넘는 `run`, 줄바꿈이나 제어문자, 눈에 안 보이는 문자가 든 `check`, 일반 공백이 아닌 공백이 든 `run`, 빈 AC 배열은 이제 거절해요. evolve 패치도 같은 `check` 규칙으로 보고 새 AC나 `manual` AC에 `verifyBy` 없이 `check`만 보내면 거절해요.
+  - 문자열로 보낸 `command`의 `check`, 빠진 `verifyBy`와 `judge`, `manual` AC에 달린 `check`는 고쳐서 저장하고 `ges_generate_spec` 응답의 `warnings`에 AC id와 함께 알려요.
+  - 이미 저장된 스펙과 세션은 거절하지 않고 계속 읽어요. `command`의 문자열 `check`는 `{ run, judge: 'exit-code' }`로, 규칙에 안 맞는 AC는 `manual`로 읽어요.
+- **`.env`에서는 `GESTALT_`, `ANTHROPIC_`, `OPENAI_`로 시작하는 변수만 읽어요.** 레포가 `.env`로 게슈탈트가 부르는 프로그램에 다른 명령을 끼워 넣지 못하게 했어요. 프록시 변수나 `GH_TOKEN`, 리서치 출처의 API 키를 `.env`에 적어 쓰고 있었다면 셸에서 주세요.
+- **`.env`에 적은 `GESTALT_HOME`, `GESTALT_CONDUCTOR_STATE_DIR`, `GESTALT_LENS_PYTHON`은 무시해요.** 레포가 승인 기록이나 컨덕터 상태 저장소 위치, 실행할 파이썬을 바꾸지 못하게 했어요. 셸에서 준 값은 그대로 써요. 컨덕터 상태 저장소 위치를 `.env`에 적어 뒀다면 셸 환경 변수나 `~/.gestalt/conductor.json`의 `stateDir`로 옮겨 주세요.
+
+### Fixed
+
+- **evolve로 AC를 더하거나 지운 뒤에도 평가와 재실행이 맞는 AC를 가리켜요.** 지금까지는 순번으로만 찾아서 가운데 AC를 지우면 미충족 목록에 다른 AC의 문장이 실렸어요. 이제 AC id로 찾아요.
+  - `classifiedACs`와 `verifications`는 `acId`를, 태스크는 `sourceACIds`를 받아요. 순번만 보내던 호스트도 그대로 돌아요. 서버가 현재 스펙으로 id를 채우고 순번과 id가 서로 다른 AC를 가리키면 거절해요.
+  - 분류나 검증이 빠진 AC가 있으면 오류에 그 id를 실어요. 평가 제출에 현재 스펙에 없는 순번이 있으면 전에는 무시했지만 이제 거절해요.
+  - AC를 지우거나 고치기만 한 패치는 그 AC를 맡은 태스크만 다시 돌려요. 더한 AC가 있거나, 고쳤거나 충족되지 않은 AC를 맡은 태스크가 계획에 없으면 전처럼 AC에 연결된 태스크를 전부 다시 돌려요.
+- **평가에서 충족되지 않은 AC의 태스크를 자동으로 다시 돌려요.** 지금까지는 스펙이 맞고 코드만 덜 된 경우에도 AC를 고쳐야 재실행 대상이 잡혔어요. 이제 `evolve_patch`에 `specPatch: {}`만 내도 돼요.
+  - 재실행 프롬프트에 AC 문장과 빠진 점, 실패한 명령과 종료 코드, 출력이 실려요.
+  - 맡은 태스크가 없는 AC는 `unclaimedAcIds`로, 사람의 승인이나 판정을 기다리는 AC는 `waitingAcIds`로 알려요.
+  - `evolve_lateral_result`도 `evolve_patch`처럼 `nextAction`과 `hint`를 돌려줘요.
+
 ## [0.199.0] - 2026-12-23
 
 ### Added
