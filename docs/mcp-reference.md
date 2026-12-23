@@ -703,7 +703,7 @@ ges_execute({
     {
       "id": "cmd-1a2b3c4d5e6f708192a3b4c5d6e7f809",
       "kind": "command-approval",
-      "question": "/path/to/repo에서 다음 명령을 앞으로 승인 없이 돌려도 될까요? `./scripts/smoke.sh` (검사 대상: AC-1) 승인하면 이 레포에서 이 명령을 믿어요.",
+      "question": "/path/to/repo에서 다음 명령을 앞으로 승인 없이 돌려도 될까요? `./scripts/smoke.sh` (검사 대상: AC-1) 승인하면 이 레포에서 이 명령을 믿어요. 거절하면 이 레포에서 이 명령은 다시 안 묻고 이름이 겹치는 다른 명령도 승인받기 전에는 안 돌려요.",
       "options": [{ "id": "approve", "label": "승인" }, { "id": "reject", "label": "거절" }],
       "owner": null,
       "onAnswer": {
@@ -721,7 +721,7 @@ ges_execute({
 | `ges_generate_spec` | 생성을 시작하는 `status: "prompt"` 응답. LLM을 직접 부르는 모드는 생성 응답 |
 | `ges_execute` | `start`와 `prepare_conductor`의 플래닝 시작, 성공으로 끝난 `evaluate`, `evolve`와 `evolve_lateral`, `gate_resolve`의 `terminated`. 루프가 이어지는 응답(점수 미달, Short-Circuit)에는 없다 |
 
-사람이 있으면 `question`과 `options`를 보여 주고 고른 답의 `onAnswer`를 CLI로 실행한다. `approve-command`는 `gestalt commands approve <id>`, `reject-command`는 `gestalt commands reject <id>`다. 사람이 없으면 답하지 않고 넘어간다. 에이전트가 스스로 승인하지 않는다. 컨덕터 워커 세션에서 부른 `approve`와 `reject`는 CLI가 [받지 않는다](./configuration.md#워커-세션에서는-답하지-못한다).
+사람이 있으면 `question`과 `options`를 보여 주고 고른 답의 `onAnswer`를 CLI로 실행한다. `approve-command`는 `gestalt commands approve <id>`, `reject-command`는 `gestalt commands reject <id>`다. 사람이 없으면 답하지 않고 넘어간다. 에이전트가 스스로 승인하지 않는다. 컨덕터 워커 세션이나 봇 채팅에서 부른 `approve`와 `reject`는 CLI가 [받지 않는다](./configuration.md#워커-세션에서는-답하지-못한다).
 
 ### `evolve_patch` — AC 패치 규칙
 

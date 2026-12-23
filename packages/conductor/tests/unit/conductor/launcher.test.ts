@@ -156,6 +156,14 @@ describe('워커 지시서', () => {
     expect(outside.match(/^## 규칙$/gm)).toHaveLength(1);
   });
 
+  it.each(['decision resolve', '`gestalt commands approve`와 `reject`를 부르지 않고'])(
+    '사람만 하는 명령 승인을 금지 목록에 적는다: %s',
+    (banned) => {
+      const p = buildWorkerPrompt(order({ id: 'ord-1' }), worker('ord-1', { id: 'wrk-1' }));
+      expect(p.slice(p.lastIndexOf('## 규칙'))).toContain(banned);
+    },
+  );
+
   it('레포 스킬은 워크트리의 스킬 문서를 따르고 밖으로 나가기 전에 사람 승인을 받으라고 적는다', () => {
     const p = buildWorkerPrompt(
       order({ id: 'ord-1', scope: 'merge-through', skillChain: ['repo:release'] }),

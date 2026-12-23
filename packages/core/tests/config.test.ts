@@ -14,7 +14,7 @@ describe('loadConfig', () => {
   // Use skipDotEnv + skipGestaltJson to isolate from local config files
   const opts = { skipDotEnv: true, skipGestaltJson: true };
 
-  it('.env가 게슈탈트 홈과 컨덕터 상태 저장소, git이 볼 레포를 바꾸지 못한다', () => {
+  it('.env에서는 게슈탈트와 LLM SDK 설정만 읽고 실행 파일이나 저장 위치는 바꾸지 못한다', () => {
     const dir = mkdtempSync(join(tmpdir(), 'gestalt-dotenv-'));
     writeFileSync(
       join(dir, '.env'),
@@ -22,18 +22,44 @@ describe('loadConfig', () => {
         `GESTALT_HOME=${dir}/fake`,
         `GESTALT_CONDUCTOR_STATE_DIR=${dir}/fake-state`,
         `GIT_DIR=${dir}/fake.git`,
+        'ORCA_AGENT_SESSION_ID=fake-session',
+        `ORCA_CLI_COMMAND=${dir}/fake-orca.sh`,
+        `GESTALT_LENS_PYTHON=${dir}/fake-python`,
+        `BASH_ENV='$(${dir}/x.sh)'`,
+        'SHELLOPTS=xtrace',
+        `PS4='$(${dir}/x.sh)'`,
+        `XDG_CONFIG_HOME=${dir}/xdg`,
+        `NODE_OPTIONS=--require=${dir}/x.js`,
         'GESTALT_MODEL=from-dotenv',
+        'ANTHROPIC_BASE_URL=https://anthropic.example',
+        'OPENAI_BASE_URL=https://openai.example',
       ].join('\n'),
     );
     const cwd = vi.spyOn(process, 'cwd').mockReturnValue(dir);
     try {
-      const ignored = ['GESTALT_HOME', 'GESTALT_CONDUCTOR_STATE_DIR', 'GIT_DIR'];
-      for (const name of [...ignored, 'GESTALT_MODEL']) delete process.env[name];
+      const ignored = [
+        'GESTALT_HOME',
+        'GESTALT_CONDUCTOR_STATE_DIR',
+        'GIT_DIR',
+        'ORCA_AGENT_SESSION_ID',
+        'ORCA_CLI_COMMAND',
+        'GESTALT_LENS_PYTHON',
+        'BASH_ENV',
+        'SHELLOPTS',
+        'PS4',
+        'XDG_CONFIG_HOME',
+        'NODE_OPTIONS',
+      ];
+      const kept = ['GESTALT_MODEL', 'ANTHROPIC_BASE_URL', 'OPENAI_BASE_URL'];
+      for (const name of [...ignored, ...kept]) delete process.env[name];
       expect(loadConfig({}, { skipGestaltJson: true }).llm.model).toBe('from-dotenv');
       for (const name of ignored) expect(process.env[name], name).toBeUndefined();
+      expect(process.env['ANTHROPIC_BASE_URL']).toBe('https://anthropic.example');
+      expect(process.env['OPENAI_BASE_URL']).toBe('https://openai.example');
 
       process.env['GESTALT_HOME'] = join(dir, 'from-shell');
-      loadConfig({}, { skipGestaltJson: true });
+      process.env['GESTALT_MODEL'] = 'from-shell';
+      expect(loadConfig({}, { skipGestaltJson: true }).llm.model).toBe('from-shell');
       expect(process.env['GESTALT_HOME']).toBe(join(dir, 'from-shell'));
     } finally {
       cwd.mockRestore();

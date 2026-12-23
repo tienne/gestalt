@@ -47,8 +47,10 @@ export interface WaitReport {
   result: WaitResult;
   /** 할 일이 생겨 끝났을 때 보고서 파일에 쓴 tick 결과 */
   full?: Record<string, unknown>;
-  /** full이 출력에 그대로 실을 만큼 짧은지 */
+  /** 이미 보여 준 결정을 id로 줄인 tick 결과가 출력에 실을 만큼 짧은지 */
   inline: boolean;
+  /** 앞선 wait가 보여 준 목록. 출력에서 이미 보여 준 결정을 줄이는 데 쓴다 */
+  seen?: ReadonlySet<string>;
   /** full을 쓴 파일. full이 없으면 공용 사본 자리를 가리킨다 */
   reportFile: string;
 }
@@ -107,7 +109,7 @@ export async function conductorWait(
   return withWaitOwnerLock(ctx.store.dir, () => {
     if (result.reason === 'superseded' || !owner.stillOwner()) {
       if (result.last) saveWaitCarry(ctx.store.dir, result.last, result.reasons, seen);
-      const report = writeWaitReport(ctx, { ...result, reason: 'superseded', reasons: [] });
+      const report = writeWaitReport(ctx, { ...result, reason: 'superseded', reasons: [] }, seen);
       onReport(report);
       return report;
     }
@@ -117,18 +119,27 @@ export async function conductorWait(
       if (merged.observed || shown.length > 0) {
         writeSeen(ctx.store.dir, seen, merged.observed, shown);
       }
-      const report = writeWaitReport(ctx, merged, carried.length > 0);
+      const report = writeWaitReport(ctx, merged, seen, carried.length > 0);
       onReport(report);
       return report;
     });
   });
 }
 
-function writeWaitReport(ctx: Pick<Ctx, 'store'>, result: WaitResult, carried = false): WaitReport {
+function writeWaitReport(
+  ctx: Pick<Ctx, 'store'>,
+  result: WaitResult,
+  seen: ReadonlySet<string>,
+  carried = false,
+): WaitReport {
   const latestFile = join(ctx.store.dir, WAIT_REPORT_FILE);
   // superseded로 끝난 앞선 wait가 이어받은 wait의 보고서를 덮지 않게 한다.
-  const full = result.reason === 'attention' && result.last ? tickJson(result.last) : undefined;
-  const inline = full !== undefined && JSON.stringify(full).length <= WAIT_INLINE_MAX;
+  const last = result.reason === 'attention' ? result.last : undefined;
+  const short = last && tickJson(last, seen);
+  // 결과가 길면 호스트는 파일만 읽는다. 이미 보여 준 id를 같이 적어야 새로 올라온 결정을 가려낸다
+  const full = last && { ...short, ...tickJson(last) };
+  // 답 없는 결정은 tick마다 다시 실린다. 이미 보여 준 질문까지 세면 할 일 하나만 있어도 상한을 넘는다
+  const inline = short !== undefined && JSON.stringify(short).length <= WAIT_INLINE_MAX;
   // 다음 wait가 공용 사본을 갱신해도 알림에 실린 넘김 결과는 그대로 읽을 수 있어야 한다.
   const separateFile = full && carried && !inline;
   const reportFile = separateFile
@@ -138,5 +149,5 @@ function writeWaitReport(ctx: Pick<Ctx, 'store'>, result: WaitResult, carried = 
     if (separateFile) writeJsonAtomic(reportFile, full, { mode: 0o600 });
     writeJsonAtomic(latestFile, full, { mode: 0o600 });
   }
-  return { result, ...(full ? { full } : {}), inline, reportFile };
+  return { result, ...(full ? { full } : {}), inline, seen, reportFile };
 }

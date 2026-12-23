@@ -17,7 +17,7 @@ import {
   type CommandStoreOptions,
 } from './approvals.js';
 import type { DangerPatternName } from './danger.js';
-import { isSameCommand } from './rejections.js';
+import { isSameCommand, rejectionCoversAll } from './rejections.js';
 import { canHideFailure, splitCommand, trimCommand } from './shell-split.js';
 import { allowedTrailingWords, isUsableEntry } from './sources/entry.js';
 
@@ -292,6 +292,13 @@ export function approvalScopeNote(command: string, exact: boolean): string {
   return `이 레포에서 이 명령을 믿어요.${separately}${trailing}${hidesFailure}`;
 }
 
+/** 이 명령을 거절하면 어디까지 막히는지 사람에게 알려 줄 문장 */
+export function rejectionScopeNote(command: string): string {
+  return rejectionCoversAll(command)
+    ? '이 레포에서 다른 명령도 모두 승인받기 전에는 안 돌리고 그동안 승인한 기록도 지워요.'
+    : '이 레포에서 이 명령은 다시 안 묻고 이름이 겹치는 다른 명령도 승인받기 전에는 안 돌려요.';
+}
+
 /** 백틱으로 감싼 명령. 명령에 든 백틱이 감싼 자리를 먼저 닫으면 뒤가 질문 문장처럼 보인다 */
 function inlineCommand(command: string): string {
   return `\`${printableCommand(command).replaceAll('`', '\\u{60}')}\``;
@@ -304,7 +311,7 @@ export function pendingCommandDecision(item: PendingCommand): Decision {
   return {
     id: item.id,
     kind: 'command-approval',
-    question: `${printableCommand(item.repo)}에서 다음 명령을 앞으로 승인 없이 돌려도 될까요? ${inlineCommand(item.command)} (검사 대상: ${item.acIds.join(', ')})${risk} 승인하면 ${scope}`,
+    question: `${printableCommand(item.repo)}에서 다음 명령을 앞으로 승인 없이 돌려도 될까요? ${inlineCommand(item.command)} (검사 대상: ${item.acIds.join(', ')})${risk} 승인하면 ${scope} 거절하면 ${rejectionScopeNote(item.command)}`,
     options: [
       { id: 'approve', label: '승인' },
       { id: 'reject', label: '거절' },

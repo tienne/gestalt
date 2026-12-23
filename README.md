@@ -849,7 +849,7 @@ npx @tienne/gestalt setup
 
 **Config priority** (highest → lowest): code overrides → shell env vars → `.env` → `gestalt.json` → built-in defaults
 
-`GESTALT_HOME`, `GESTALT_CONDUCTOR_STATE_DIR`, and variables starting with `GIT_` are ignored when set in `.env`, so a repository cannot move the command approval records or the conductor state, or change how git behaves. Values set in your shell still apply.
+Gestalt reads only variables starting with `GESTALT_`, `ANTHROPIC_`, or `OPENAI_` from `.env`. `GESTALT_HOME`, `GESTALT_CONDUCTOR_STATE_DIR`, and `GESTALT_LENS_PYTHON` are ignored there too, so a repository cannot move the command approval records or the conductor state, change how git behaves, or choose which programs Gestalt runs. Values set in your shell still apply.
 
 ### Client Setting
 

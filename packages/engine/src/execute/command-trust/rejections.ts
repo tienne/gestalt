@@ -374,6 +374,11 @@ function readRejected(command: string): RejectedNames {
   return { names, shortOptions, tools: new Set([...words].filter(isTool)), coversAll };
 }
 
+/** 이 명령을 거절하면 모든 명령을 덮는가 */
+export function rejectionCoversAll(rejected: string): boolean {
+  return readRejected(rejected).coversAll;
+}
+
 /**
  * 거절한 명령이 이 명령까지 덮는가. 이어 붙인 명령을 거절했으면 거기 든 이름 하나만 있어도 덮는다.
  * `make`나 `make -C web`처럼 타깃 없이 도구만 부른 명령은 거절한 명령에 같은 도구가 있으면 덮는다.

@@ -81,6 +81,7 @@ import {
   conductorContextPathCommand,
   conductorExecPathCommand,
   conductorDeployReportCommand,
+  conductorDecisionResolveCommand,
   conductorGateListCommand,
   conductorGateResolveCommand,
   conductorHandoffCommand,
@@ -1988,6 +1989,19 @@ export function createCli(): Command {
     .action(async (id, o) => {
       await conductorGateResolveCommand(id, o);
     });
+
+  conductor
+    .command('decision')
+    .description('주문에 묶이지 않는 결정')
+    .command('resolve <decisionId>')
+    .description(
+      'tick이 띄운 명령 승인 결정에 답한다. gestalt commands approve, reject와 결과가 같다',
+    )
+    .option('--approve', '승인')
+    .option('--reject', '거절')
+    .addOption(stateDir())
+    .option('--json', '에이전트가 파싱할 JSON으로')
+    .action(conductorDecisionResolveCommand);
 
   conductor
     .command('checkpoint')
