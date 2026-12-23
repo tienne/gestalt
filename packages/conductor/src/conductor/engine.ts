@@ -965,7 +965,7 @@ async function holdMergeForHumanEye(
   openOrReuse(store, {
     orderId: worker.orderId,
     type: 'merge',
-    reason: `사람 확인 목록을 다 읽지 못해 사람에게 올려요: ${detail}`,
+    reason: `사람 확인 목록을 다 읽지 못해 사람에게 올려요: ${unreadable}. ${detail}`,
     refs,
   });
   return true;

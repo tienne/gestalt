@@ -527,7 +527,7 @@ export function buildWorkerPrompt(
     );
   }
   lines.push(
-    '- Evaluate가 awaiting_human_check을 돌려주면 사람 답이 반영될 때까지 머지하지 않고 merge-approval도 올리지 않는다. PR과 리뷰는 그대로 이어 간다. 답은 컨덕터의 결정 목록에서 사람이 한다. 더 할 일이 없으면 waiting 보고를 남기고 기다린다. 답이 적히면 컨덕터가 알려 준다. 그때 ges_execute evaluate를 sessionId와 빈 humanVerdicts로 불러 답을 반영한다.',
+    '- Evaluate가 awaiting_human_check를 돌려주면 사람 답이 반영될 때까지 머지하지 않고 merge-approval도 올리지 않는다. PR과 리뷰는 그대로 이어 간다. 답은 컨덕터의 결정 목록에서 사람이 한다. 더 할 일이 없으면 waiting 보고를 남기고 기다린다. 답이 적히면 컨덕터가 알려 준다. 그때 ges_execute evaluate를 sessionId와 빈 humanVerdicts로 불러 답을 반영한다. humanPresent와 내용이 있는 humanVerdicts는 보내지 않는다.',
   );
   lines.push(
     `- ship의 ⓐ(draft PR 올리기), ⓑ(Copilot 반영 계획), ⓒ(ready 전환)는 머지가 아니라 사람에게 묻지 않고 진행한다. 넘길 때마다 \`${report} --status needs --summary "draft PR 생성 진행" --need simple-approval --need-step ship-draft --need-detail "ship ⓐ draft PR 올리기"\`처럼 남기고 답을 기다리지 않고 이어 간다. --need-step은 ⓐ ship-draft, ⓑ ship-plan, ⓒ ship-ready다. 컨덕터는 이 값이 붙은 요청만 bypass로 기록하고 나머지 simple-approval은 사람에게 올린다. 머지만 위 승인 절차를 탄다.`,

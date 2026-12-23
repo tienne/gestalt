@@ -48,7 +48,7 @@ function notPending(id: string, opts: DecisionResolveOptions): CommandOutput {
 
 /**
  * 답이 적혔다고 그 주문의 워커에 알린다. 워커가 기다리며 멈춰 있어 알리지 않으면 답을 반영할 때를 모른다.
- * 못 알려도 적은 답은 그대로 두고 이유를 돌려준다
+ * 못 알려도 적은 답은 그대로 둔다. 전하다 실패하면 `errors`에 이유를 싣고 전할 워커가 없으면 `delivered: false`만 돌려준다
  */
 async function notifyWorker(
   ctx: Ctx,
@@ -87,7 +87,7 @@ async function resolveHumanEyeCheck(
     const { delivered, hostActions, errors } = await notifyWorker(
       ctx,
       answered,
-      `사람이 사람 확인 ${id}(${acIds.join(', ')})를 ${label}했어요. ges_execute evaluate를 sessionId ${sessionId}와 빈 humanVerdicts로 불러 답을 반영하고 이어서 진행하세요`,
+      `사람이 ${id}(${acIds.join(', ')}) 확인을 ${label}했어요. ges_execute evaluate를 sessionId ${sessionId}와 빈 humanVerdicts로 불러 답을 반영하고 이어서 진행하세요`,
     );
     if (opts.json)
       return { json: { id, outcome, sessionId, acIds, delivered, hostActions, errors } };

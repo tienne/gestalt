@@ -4263,6 +4263,7 @@ describe('사람 확인이 열린 주문의 머지', () => {
     expect(rest).toEqual([]);
     expect(gate).toMatchObject({ type: 'merge', refs: ['acme/app#3'] });
     expect(gate!.reason).toContain('머지해도 될까요');
+    expect(gate!.reason).toContain('읽지 못했어요');
     expect(r.warnings).toContainEqual(expect.stringContaining('읽지 못했어요'));
   });
 
