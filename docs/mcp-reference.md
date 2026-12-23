@@ -669,7 +669,7 @@ ges_execute({
 
 | 호출 | 입력 | 응답 |
 |------|------|------|
-| Call 1 | `humanPresent?: boolean`. 없으면 무인. 컨덕터가 배정한 워크트리의 세션은 `true`여도 무인 | `structuralContext.acChecks: [{ acId, run, judge }]`(늘 배열), 돌릴 게 있으면 `acCheckCwd`, 낮춘 AC가 있으면 `downgradedAcs`, 믿는 명령 출처나 대기 목록을 못 읽었으면 사람에게 알릴 `warnings`(문자열 배열) |
+| Call 1 | `humanPresent?: boolean`. 없으면 무인. 컨덕터가 배정한 워크트리의 세션은 `true`여도 무인 | `structuralContext.acChecks: [{ acId, run, judge }]`(늘 배열), 돌릴 게 있으면 `acCheckCwd`, 낮춘 AC가 있으면 `downgradedAcs`, 믿는 명령 출처나 대기 목록을 못 읽었거나 시작 커밋이 없어 레포에 적힌 명령을 못 봤으면 사람에게 알릴 `warnings`(문자열 배열) |
 | Call 2 | `structuralResult.acChecks: [{ acId, run, exitCode, output }]` | 사람 판정이 필요하면 `contextualContext.humanChecks: [{ acId, criterion, run, exitCode, output }]` |
 | Call 3 | `humanVerdicts: [{ acId, passed }]`. `evaluationResult`와 함께 낸다 | `acCheckRuns`(출력 제외). 점수를 낮췄으면 `evaluationResult.scoreAdjustment` |
 
@@ -679,7 +679,7 @@ ges_execute({
 
 ### 결정 칸 (`decisions`)
 
-평가가 믿지 못한 AC 명령이 그 레포의 승인 대기 목록에 남아 있으면 응답에 `decisions`가 실린다. 없으면 칸 자체가 없다. 최근 평가에 나온 명령부터 다섯 개까지 싣는다. 넘치면 `decisionsOmitted`에 안 실은 수가 오고 나머지는 `gestalt commands pending`으로 본다.
+평가가 믿지 못한 AC 명령이 그 레포의 승인 대기 목록에 남아 있으면 응답에 `decisions`가 실린다. 없으면 칸 자체가 없다. 최근 평가에 나온 명령부터 다섯 개까지 싣는다. 넘치면 `decisionsOmitted`에 안 실은 수가 오고 나머지는 `gestalt commands pending`으로 본다. 대기 목록을 못 읽었으면 `decisions` 대신 `decisionsError`에 이유가 문자열로 온다. 하던 요청은 그대로 처리된다.
 
 ```json
 {
