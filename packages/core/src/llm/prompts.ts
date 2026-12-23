@@ -113,7 +113,8 @@ export function buildRescorePrompt(
 export const AC_JSON_EXAMPLE = `[
     {"criterion": "observable statement", "verifyBy": "test", "check": "tests/auth.test.ts > rejects expired token"},
     {"criterion": "observable statement", "verifyBy": "command", "check": {"run": "pnpm build", "judge": "exit-code"}},
-    {"criterion": "observable statement", "verifyBy": "manual"}
+    {"criterion": "observable statement", "verifyBy": "manual"},
+    {"criterion": "statement a person must see on screen", "verifyBy": "manual", "humanEye": true}
   ]`;
 
 const AC_COMMAND_RUN_RULE = `a single line of at most ${AC_RUN_MAX_LENGTH} characters, only ordinary spaces, no control or invisible characters. No destructive operations, no long-running servers`;
@@ -128,7 +129,8 @@ export const AC_VERIFICATION_RULES = `Acceptance criteria verification rules:
 - "command": one non-interactive shell command shows it. check is {"run", "judge"}.
   - run: ${AC_COMMAND_RUN_RULE}.
   - judge: ${AC_JUDGE_RULE}.
-- "manual": only when human judgment is required (UX, copy, visual quality). Omit check.`;
+- "manual": only when human judgment is required (UX, copy, visual quality). Omit check.
+  - humanEye: add true only when a person must look at the result to tell whether it is right, such as layout or motion. Evaluation does not succeed until a person approves it. Omit it when reading code or documents is enough. It is rejected on "test" and "command".`;
 
 const BROWNFIELD_CHECK_RULE = `
 - This is an existing project: prefer its existing test files, test runner and scripts in check.`;
@@ -137,7 +139,8 @@ const BROWNFIELD_CHECK_RULE = `
 export const AC_PATCH_CHECK_RULE = `- acceptanceCriteria: for a kept criterion, omit verifyBy and check so the current values are preserved. For a modified criterion, omit them only if the current check still verifies the new sentence. Otherwise send the updated verifyBy and check. Never downgrade verifyBy to manual just to make a criterion pass
 - acceptanceCriteria: when you add a check to a new or "manual" criterion, send verifyBy with it. A check without verifyBy is rejected there
 - acceptanceCriteria: "test" requires check as a string "<test file path> > <test name>", "command" requires check as {"run": "<single-line command>", "judge": "exit-code" | "human"}, "manual" takes no check. Both forms are a single line with no control or invisible characters
-- acceptanceCriteria: for "command", run is ${AC_COMMAND_RUN_RULE}. judge is ${AC_JUDGE_RULE}`;
+- acceptanceCriteria: for "command", run is ${AC_COMMAND_RUN_RULE}. judge is ${AC_JUDGE_RULE}
+- acceptanceCriteria: keep the id and "humanEye": true of a criterion that a person rejected or has not approved yet. You may reword it under the same id. A patch that drops it or its mark is rejected`;
 
 export function buildSpecPrompt(
   topic: string,
