@@ -177,6 +177,9 @@ describe('buildEvaluatorPacket', { timeout: 30_000 }, () => {
     }
     expect(instructions).toContain('confirmed on screen by a person');
     expect(instructions).toContain('FAIL means the AC is not satisfied');
+    const waiting = 'do not set satisfied=false only because the answer is missing';
+    expect(instructions).toContain(waiting);
+    expect(prompt).toContain(waiting);
   });
 
   it('바뀐 파일이 상한을 넘으면 상한까지만 싣고 빠진 개수를 알린다', () => {

@@ -44,7 +44,7 @@ export interface EvaluatorPacket {
   changedFiles: string[];
   /** 상한을 넘어 뺀 파일 수. 다 실었으면 없다 */
   omittedCount?: number;
-  /** changedFiles가 비었거나 일부만 담긴 이유. omittedCount로 알리는 상한 초과는 빼고다 */
+  /** changedFiles가 비었거나 일부만 담긴 이유. 상한 초과는 omittedCount로 알리고 여기에는 안 적는다 */
   changedFilesError?: string;
   /** 채점자가 repoRoot에서 돌릴 명령. 서버는 돌리지 않는다 */
   diffCommands: string[];
