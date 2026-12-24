@@ -16,7 +16,7 @@ interface SuccessInput {
   hasFailedAcCheck?: boolean;
   /** 사람이 눈으로 볼 AC의 답을 기다리거나 거절당했는지. 그러면 점수가 높아도 성공이 아니다 */
   blockedByHumanEye?: boolean;
-  /** 사람 답을 기다리는 막힌 태스크가 있는지. 있으면 점수가 높아도 성공이 아니다 */
+  /** 사람 답을 기다리는 막힌 태스크가 있거나 막힘이 풀린 뒤 아직 재평가를 안 했는지. 그러면 점수가 높아도 성공이 아니다 */
   hasBlockedTask?: boolean;
   /** 성공 판정 기준값. 없으면 상수 기본값을 쓴다 */
   successThreshold?: number;

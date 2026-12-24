@@ -515,6 +515,7 @@ export class ExecuteSessionManager {
     session.evolveStage = undefined;
     session.evaluationResult = buildShortCircuitEvaluation(session.spec, reason);
     session.evaluatedGeneration = session.currentGeneration;
+    session.unblockedSinceEvaluation = undefined;
     session.updatedAt = new Date().toISOString();
 
     this.record(sessionId, EventType.EVALUATE_SHORT_CIRCUITED, {
@@ -550,6 +551,7 @@ export class ExecuteSessionManager {
     const session = this.get(sessionId);
     session.evaluationResult = evaluationResult;
     session.evaluatedGeneration = session.currentGeneration;
+    session.unblockedSinceEvaluation = undefined;
     session.acCheckRuns = acCheckRuns;
     session.evaluateStage = 'complete';
     session.status = 'completed';
@@ -635,6 +637,7 @@ export class ExecuteSessionManager {
     session.acCheckRuns = undefined;
     session.evaluationResult = undefined;
     session.humanEyeCheck = undefined;
+    session.unblockedSinceEvaluation = undefined;
     session.status = 'executing';
     addFixArtifacts(session, fixTasks);
     session.updatedAt = new Date().toISOString();

@@ -835,6 +835,8 @@ export interface ExecuteSession {
   taskBlocks?: TaskBlock[];
   /** 세션을 시작할 때의 execute.taskBreakerThreshold. 시작 이벤트에 없는 옛 세션은 읽는 쪽의 설정을 쓴다 */
   taskBreakerThreshold?: number;
+  /** 마지막 평가 뒤에 막힘이 풀렸을 때만 true. 그 평가는 풀린 태스크를 못 봤으니 성공 근거로 안 쓴다 */
+  unblockedSinceEvaluation?: true;
   nextTaskId: string | null;
   /** 지금 동시에 착수 가능한 태스크 집합. nextTaskId는 nextTaskIds[0]에서 파생된다. */
   nextTaskIds: string[];

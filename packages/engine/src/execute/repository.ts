@@ -215,6 +215,7 @@ export function applyTaskUnblocked(session: ExecuteSession, unblock: TaskUnblock
   resetTaskFailures(session, [block.taskId]);
   if (choice !== 'retry') applyTaskResult(session, personResult(session, block.taskId, choice));
   if (reopens) discardEvaluation(session);
+  else if (session.evaluationResult) session.unblockedSinceEvaluation = true;
   refreshReadyTasks(session);
 }
 
@@ -259,6 +260,7 @@ function discardEvaluation(session: ExecuteSession): void {
   session.acCheckRuns = undefined;
   session.evaluationResult = undefined;
   session.humanEyeCheck = undefined;
+  session.unblockedSinceEvaluation = undefined;
 }
 
 export const EXECUTE_AGGREGATE_TYPE = 'execute';
@@ -508,6 +510,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
           ? restoreEvaluation(session.spec, shortCircuited)
           : buildShortCircuitEvaluation(session.spec, (payload.reason as string | undefined) ?? '');
         session.evaluatedGeneration = session.currentGeneration;
+        session.unblockedSinceEvaluation = undefined;
         break;
       }
 
@@ -521,6 +524,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
           session.acCheckRuns = payload.acCheckRuns as AcCheckRun[];
         }
         session.evaluatedGeneration = session.currentGeneration;
+        session.unblockedSinceEvaluation = undefined;
         session.evolveStage = undefined;
         break;
       }
@@ -597,6 +601,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
           session.evaluateStage = resetState.evaluateStage ?? undefined;
           session.structuralResult = resetState.structuralResult ?? undefined;
           session.acCheckRuns = undefined;
+          session.unblockedSinceEvaluation = undefined;
           session.evaluationResult = resetState.evaluationResult
             ? restoreEvaluation(session.spec, resetState.evaluationResult)
             : undefined;

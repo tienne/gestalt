@@ -161,6 +161,7 @@ export class PassthroughExecuteEngine {
       | 'humanEyeCheck'
       | 'taskBlocks'
       | 'taskBreakerThreshold'
+      | 'unblockedSinceEvaluation'
     >,
   ): boolean {
     if (!session.evaluationResult) return false;
@@ -169,7 +170,7 @@ export class PassthroughExecuteEngine {
       currentGoalAlignment: session.evaluationResult.goalAlignment,
       hasFailedAcCheck: hasFailedAcCheck(session),
       blockedByHumanEye: blockedByHumanEye(session),
-      hasBlockedTask: openTaskBlocks(session).length > 0,
+      hasBlockedTask: openTaskBlocks(session).length > 0 || session.unblockedSinceEvaluation,
       successThreshold: this.evaluateThresholds.success,
       goalAlignmentThreshold: this.evaluateThresholds.goalAlignment,
     });

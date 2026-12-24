@@ -596,7 +596,7 @@ export class EvolutionOrchestrator {
       currentGoalAlignment: evaluationResult.goalAlignment,
       hasFailedAcCheck: hasFailedAcCheck(session),
       blockedByHumanEye: blockedByHumanEye(session),
-      hasBlockedTask: openTaskBlocks(session).length > 0,
+      hasBlockedTask: openTaskBlocks(session).length > 0 || session.unblockedSinceEvaluation,
       structuralFixCount: this.countStructuralFixes(session),
       contextualCount: session.evolutionHistory.length,
       successThreshold: this.executeConfig?.successThreshold,
