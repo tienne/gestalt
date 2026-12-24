@@ -4,8 +4,8 @@ import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import { isOk, isErr } from '#core/core/result.js';
 import { normalizeAcceptanceCriteria } from '#core/core/acceptance-criteria.js';
-import { existsSync, rmSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type {
   EvidenceItemInput,
@@ -1205,6 +1205,8 @@ describe('틀린 근거를 낸 맥락 평가', { timeout: 30_000 }, () => {
     evidenceRoot?: string;
     rejected?: { acId: string; itemIndex?: number; reason: string; message: string }[];
     structuralContext?: { commands: { name: string; command: string }[] };
+    contextualContext?: { evidenceRoot?: string; evaluatePrompt: string };
+    hint?: string;
     evaluationResult?: EvaluationResult;
   }
 
@@ -1292,7 +1294,7 @@ describe('틀린 근거를 낸 맥락 평가', { timeout: 30_000 }, () => {
       nextAction: 'evaluate',
       nextActionParams: { sessionId },
     });
-    expect(res.evidenceRoot).toBeTruthy();
+    expect(realpathSync(res.evidenceRoot!)).toBe(realpathSync(root));
     expect(res.rejected).toEqual([
       { acId: 'AC-2', itemIndex: 1, reason: 'excerpt_mismatch', message: expect.any(String) },
     ]);
@@ -1422,6 +1424,97 @@ describe('틀린 근거를 낸 맥락 평가', { timeout: 30_000 }, () => {
     const stored = fx.engine.getSession(sessionId).evaluationResult!;
     expect(stored.verifications[0]!.evidence[1]!.check).toEqual({ status: 'unchecked' });
     expect(stored).not.toHaveProperty('scoreAdjustment');
+  });
+
+  it('구조 평가에서 돌린 명령을 근거로 내면 다른 프로세스에서도 맞다고 본다', async () => {
+    for (const later of [false, true]) {
+      const sessionId = await contextual(1);
+      const command = fx.engine.getSession(sessionId).structuralResult!.commands[0]!.command;
+      const ran: EvidenceItemInput = { kind: 'command', command, exitCode: 0 };
+      const res = await call(
+        {
+          sessionId,
+          evaluationResult: {
+            verifications: [{ acIndex: 0, satisfied: true, evidence: [GOOD, ran], gaps: [] }],
+            overallScore: 1,
+            goalAlignment: 1,
+            recommendations: [],
+          },
+        },
+        later ? new PassthroughExecuteEngine(fx.store) : fx.engine,
+      );
+      expect(res.status).toBe('completed');
+      const [, item] = res.evaluationResult!.verifications[0]!.evidence;
+      expect(item).toMatchObject({ kind: 'command', check: { status: 'supported' } });
+    }
+  });
+
+  it('근거 확인으로 내린 AC가 있으면 완료 안내가 그 AC를 알린다', async () => {
+    const sessionId = await contextual();
+    await submit(sessionId, [[GOOD], [WRONG]]);
+    const res = await submit(sessionId, [[GOOD], [WRONG]]);
+
+    expect(res.message).toContain('근거 확인에 실패한 AC: AC-2');
+    expect(res.hint).toContain('미충족으로 내린 AC가 있어요(AC-2)');
+    expect(res.hint).toContain('evolve');
+  });
+
+  it('하위 폴더를 cwd로 줘도 레포 루트에서 근거를 찾고 그 폴더를 기록한다', async () => {
+    const sessionId = await contextual();
+    const cwd = join(root, 'packages/a');
+    mkdirSync(cwd, { recursive: true });
+    writeFileSync(join(cwd, 'x.ts'), 'export const sibling = 1;\n');
+    const own = { ...GOOD, file: 'packages/a/x.ts', excerpt: 'export const sibling' };
+    const verifications = [GOOD, own].map((item, acIndex) => ({
+      acIndex,
+      satisfied: true,
+      evidence: [item],
+      gaps: [],
+    }));
+    const evaluationResult = {
+      verifications,
+      overallScore: 1,
+      goalAlignment: 1,
+      recommendations: [],
+    };
+    const res = await call({ sessionId, cwd, evaluationResult });
+
+    expect(res.status).toBe('completed');
+    const [completed] = events(sessionId, EventType.EXECUTE_EVALUATION_COMPLETED);
+    const recorded = (completed!.payload as { evidenceRoot: string }).evidenceRoot;
+    expect(realpathSync(recorded)).toBe(realpathSync(root));
+  });
+
+  it('cwd를 빼도 실행을 시작한 체크아웃에서 근거를 찾고 프롬프트에 그 폴더를 알린다', async () => {
+    const { sessionId } = fx.plannedSession([makeTask('task-0', [], 0)], makeSpec(['기준']));
+    await fx.call({ action: 'execute_start', sessionId, cwd: root });
+    const first = await call({ sessionId });
+    const commands = first.structuralContext!.commands.map((c) => ({
+      ...c,
+      exitCode: 0,
+      output: 'ok',
+    }));
+    const second = await call({
+      sessionId,
+      cwd: undefined,
+      structuralResult: { commands, allPassed: true },
+    });
+    const prompted = second.contextualContext!;
+    expect(realpathSync(prompted.evidenceRoot!)).toBe(realpathSync(root));
+    expect(prompted.evaluatePrompt).toContain(prompted.evidenceRoot);
+
+    const res = await call({
+      sessionId,
+      cwd: undefined,
+      evaluationResult: {
+        verifications: [{ acIndex: 0, satisfied: true, evidence: [GOOD], gaps: [] }],
+        overallScore: 1,
+        goalAlignment: 1,
+        recommendations: [],
+      },
+    });
+    expect(res.status).toBe('completed');
+    expect(res.evaluationResult!.verifications[0]!.evidence[0]!.check!.status).toBe('verified');
   });
 
   it('응답과 이벤트에 파일 내용을 싣지 않는다', async () => {

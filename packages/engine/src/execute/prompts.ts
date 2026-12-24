@@ -358,7 +358,7 @@ const EVIDENCE_RULES = `- evidence: an array of items, each with one of these ki
   - test: the test file and the test name exactly as written in it
   - command: a command already run in this evaluation and the exit code it returned. Do not run a new one for this
   - note: explanation only. It does not count as a location
-- satisfied=true needs at least one code or test item. Only a command AC that passed its check and a manual AC marked [사람 확인] may go without one`;
+- satisfied=true needs at least one code or test item. Only a command AC whose check already ran (passed or failed) and a manual AC marked [사람 확인] may go without one`;
 
 export const EXECUTE_EVALUATION_SYSTEM_PROMPT = `You are a Gestalt-trained evaluator. You verify whether all acceptance criteria have been satisfied by the completed task results. Be thorough and evidence-based.
 
@@ -502,6 +502,7 @@ export function buildContextualEvaluationPrompt(
   taskResults: TaskExecutionResult[],
   structuralResult: StructuralResult,
   acCheckRuns: AcCheckRun[] = [],
+  evidenceRoot?: string,
 ): string {
   // 목록은 현재 스펙의 AC로 만든다. submitEvaluation도 현재 스펙의 AC를 전부 검증하라고 요구한다.
   // 계획 시점의 classifiedACs로 만들면 evolve 패치로 늘어난 AC가 프롬프트에서 빠진다.
@@ -564,7 +565,7 @@ Verify each AC against the task results and assess goal alignment. Respond with 
 Rules:
 - Every AC must be verified: ${formatAcIds(spec)} (indices 0 to ${spec.acceptanceCriteria.length - 1})
 ${AC_REF_RULE}
-${EVIDENCE_RULES}
+${EVIDENCE_RULES}${evidenceRoot ? `\n- The server resolves evidence files against this repository root: ${evidenceRoot}` : ''}
 - overallScore: weighted ratio (figure/critical ACs weigh more)
 - goalAlignment: how well the overall implementation aligns with the Spec goal (0.0-1.0)
 - recommendations: actionable items if any gaps exist`;

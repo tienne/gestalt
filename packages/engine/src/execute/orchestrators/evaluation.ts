@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import type {
   ACVerification,
   AcCheckReport,
@@ -200,6 +200,38 @@ export interface ResolveHumanEyeOptions {
 /** 평가한 작업 폴더. 대기 목록에 적고 답한 때의 커밋을 읽는다 */
 function evaluatedRoot(session: ExecuteSession, cwd?: string): string {
   return sessionRepoRoot(session, cwd ?? session.origin?.worktreePath);
+}
+
+/** 근거 확인 중에는 명령을 안 돌리므로 git을 부르지 않고 .git이 있는 폴더까지 올라간다 */
+function enclosingRepoRoot(start: string): string {
+  for (let dir = resolve(start); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, '.git'))) return dir;
+    if (dirname(dir) === dir) return start;
+  }
+}
+
+/**
+ * 근거의 상대 경로를 풀 레포 루트. 하위 폴더에서 불러도 형제 패키지의 파일을 읽을 수 있게 최상위로 올린다.
+ * 세션에 레포가 적혀 있으면 다른 체크아웃으로 바꿔 읽지 않는다. 엉뚱한 폴더에 대조하면 맞는 근거가 틀린 것으로 내려간다
+ */
+function resolveEvidenceRoot(session: ExecuteSession, cwd?: string): Result<string, ExecuteError> {
+  const worktree = session.assignedWorktree;
+  if (worktree && existsSync(worktree)) return ok(enclosingRepoRoot(worktree));
+  if (session.codeGraphRepoRoot) {
+    const root = resolveProjectRoot({ ...session, assignedWorktree: undefined }, cwd);
+    return root.ok ? ok(enclosingRepoRoot(root.value)) : root;
+  }
+  const known = [cwd, session.workingTreeBaseline?.repoRoot, session.origin?.worktreePath];
+  const found = known.find((dir) => dir && existsSync(dir));
+  if (found) return ok(enclosingRepoRoot(found));
+  const gone = worktree ?? known.find(Boolean);
+  if (!gone) return ok(enclosingRepoRoot(process.cwd()));
+  return err(
+    new PlanRepositoryError(
+      `근거를 대조할 폴더 ${gone}이 없어요`,
+      '같은 레포를 체크아웃한 경로를 cwd로 실어 evaluate를 다시 불러 주세요',
+    ),
+  );
 }
 
 /** 대기 중인 AC 전부에 답이 하나씩 있는지 본다 */
@@ -414,7 +446,7 @@ export class EvaluationOrchestrator {
   submitStructuralResult(
     sessionId: string,
     structuralResult: StructuralResult,
-    opts: { structureVerdict?: StructureVerdict } = {},
+    opts: { structureVerdict?: StructureVerdict; cwd?: string } = {},
   ): Result<PassthroughEvaluateResult, ExecuteError> {
     try {
       const session = this.sessionManager.get(sessionId);
@@ -499,7 +531,7 @@ export class EvaluationOrchestrator {
       // Structural passed → advance to contextual stage
       this.sessionManager.startContextualEvaluation(sessionId);
       const updatedSession = this.sessionManager.get(sessionId);
-      const contextualContext = this.buildContextualEvaluateContext(updatedSession);
+      const contextualContext = this.buildContextualEvaluateContext(updatedSession, opts.cwd);
 
       return ok({
         session: updatedSession,
@@ -575,7 +607,9 @@ export class EvaluationOrchestrator {
       }
 
       const acCheckRuns = applyHumanVerdicts(session.acCheckRuns ?? [], humanVerdicts);
-      const repoRoot = evaluatedRoot(session, cwd);
+      const evidenceRoot = resolveEvidenceRoot(session, cwd);
+      if (!evidenceRoot.ok) return evidenceRoot;
+      const repoRoot = evidenceRoot.value;
       const { verifications: checked, failures } = checkEvidence({
         spec: session.spec,
         verifications,
@@ -601,7 +635,7 @@ export class EvaluationOrchestrator {
       );
       const warnings: string[] = [];
       const eye = this.requestHumanEye(session, enforced, acCheckRuns, cwd, warnings);
-      this.sessionManager.completeEvaluation(sessionId, enforced, acCheckRuns);
+      this.sessionManager.completeEvaluation(sessionId, enforced, acCheckRuns, repoRoot);
       if (eye === 'not-needed') removeStoredCheck(session, warnings);
 
       return ok(this.completedResult(sessionId, warnings));
@@ -804,7 +838,13 @@ export class EvaluationOrchestrator {
     }
   }
 
-  private buildContextualEvaluateContext(session: ExecuteSession): ContextualEvaluateContext {
+  private buildContextualEvaluateContext(
+    session: ExecuteSession,
+    cwd?: string,
+  ): ContextualEvaluateContext {
+    // 폴더를 못 정했으면 제출할 때 cwd를 요구한다. 구조 평가는 이미 저장돼 여기서 실패로 돌려주지 않는다
+    const root = resolveEvidenceRoot(session, cwd);
+    const evidenceRoot = root.ok ? root.value : undefined;
     const classifiedACs = currentClassifications(session);
     const evaluatePrompt = buildContextualEvaluationPrompt(
       session.spec,
@@ -812,6 +852,7 @@ export class EvaluationOrchestrator {
       session.taskResults,
       session.structuralResult!,
       session.acCheckRuns,
+      evidenceRoot,
     );
     const criteria = new Map(session.spec.acceptanceCriteria.map((ac) => [ac.id, ac.criterion]));
     const humanChecks = awaitingHumanVerdict(session.acCheckRuns ?? []).map((r) => ({
@@ -835,6 +876,7 @@ export class EvaluationOrchestrator {
       taskResults: session.taskResults,
       classifiedACs,
       structuralResult: session.structuralResult!,
+      ...(evidenceRoot ? { evidenceRoot } : {}),
       ...(humanChecks.length > 0 ? { humanChecks } : {}),
     };
   }

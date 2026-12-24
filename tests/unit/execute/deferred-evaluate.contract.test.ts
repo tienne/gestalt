@@ -253,6 +253,35 @@ describe('deferred evaluate after a multi-PR plan', () => {
       }
     });
 
+    it('근거를 대조할 폴더도 같은 레포의 cwd를 받아 정하고 그 전에는 제출 횟수를 안 쓴다', async () => {
+      const sessionId = await proxySubmittedSession();
+      const engine = laterEngine();
+      const start = engine.startEvaluation(sessionId, repo.root);
+      if (!start.ok) throw start.error;
+      const ran = engine.submitStructuralResult(
+        sessionId,
+        passing(start.value.structuralContext!.commands),
+      );
+      if (!ran.ok) throw ran.error;
+      rmSync(repo.root, { recursive: true, force: true });
+      const files = { 'package.json': PKG, 'pnpm-lock.yaml': '' };
+      const same = createFakeRepo({ files });
+      const stranger = createFakeRepo({ owner: 'someone-else', files });
+      const result = allSatisfied(linearTasks.length);
+
+      for (const cwd of [undefined, stranger.root]) {
+        const refused = engine.submitEvaluation(sessionId, result, [], cwd);
+        expect(refused.ok).toBe(false);
+        if (!refused.ok) expect(refused.error).toBeInstanceOf(PlanRepositoryError);
+      }
+      expect(engine.getSession(sessionId).evidenceRejections).toBeUndefined();
+
+      const accepted = engine.submitEvaluation(sessionId, result, [], same.root);
+      if (!accepted.ok) throw accepted.error;
+      expect(accepted.value.evidenceRejection).toBeUndefined();
+      expect(engine.getSession(sessionId).status).toBe('completed');
+    });
+
     it('uses cwd without an origin check when the plan was made outside GitHub', async () => {
       repo = createFakeRepo({
         remote: 'https://gitlab.com/acme/widget-kit.git',

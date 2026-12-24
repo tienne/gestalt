@@ -488,6 +488,7 @@ export class ExecuteSessionManager {
     sessionId: string,
     evaluationResult: EvaluationResult,
     acCheckRuns: AcCheckRun[] = [],
+    evidenceRoot?: string,
   ): void {
     const session = this.get(sessionId);
     session.evaluationResult = evaluationResult;
@@ -506,6 +507,7 @@ export class ExecuteSessionManager {
       totalCount: evaluationResult.verifications.length,
       evaluationResult,
       acCheckRuns: toEventAcCheckRuns(acCheckRuns),
+      ...(evidenceRoot ? { evidenceRoot } : {}),
     });
 
     this.record(sessionId, EventType.EXECUTE_SESSION_COMPLETED, {

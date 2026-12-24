@@ -95,12 +95,12 @@ function formatCompletedEvaluation(
 
 /** 근거가 틀려 돌려보내는 응답. 제출을 통째로 다시 받아야 해서 고칠 곳만 알린다 */
 function formatEvidenceRejection(
-  { sessionId, humanVerdicts }: ExecuteInput,
+  { sessionId, humanVerdicts, cwd }: ExecuteInput,
   { attempt, maxAttempts, failures, repoRoot }: EvidenceRejection,
 ): string {
   const guide: NextActionGuide = {
     nextAction: 'evaluate',
-    nextActionParams: { sessionId },
+    nextActionParams: { sessionId, ...(cwd ? { cwd } : {}) },
     hint: 'rejected에 적힌 근거를 고쳐 evaluationResult 전체를 같은 sessionId로 다시 내세요. 다음 제출에서도 틀린 AC는 미충족으로 바뀌어요.',
   };
   return JSON.stringify(
@@ -127,8 +127,22 @@ function formatEvidenceRejection(
   );
 }
 
-/** 점수 말고 성공을 막은 이유가 있으면 그걸 먼저 알린다 */
+/** 근거 때문에 내린 AC가 있으면 앞에 붙인다. 점수만 미달로 보이면 구현을 고치러 가게 된다 */
 function describeFailure(session: ExecuteSession): { note: string; hint: string } {
+  const failure = describeBlocker(session);
+  const lowered = Object.entries(session.evaluationResult?.scoreAdjustment?.reasons ?? {})
+    .filter(([, reasons]) => reasons.includes('evidence'))
+    .map(([acId]) => acId)
+    .join(', ');
+  if (!lowered) return failure;
+  return {
+    note: `, 근거 확인에 실패한 AC: ${lowered}${failure.note}`,
+    hint: `근거 확인에 실패해 미충족으로 내린 AC가 있어요(${lowered}). verifications의 gaps를 확인하세요. ${failure.hint}`,
+  };
+}
+
+/** 점수 말고 성공을 막은 이유가 있으면 그걸 먼저 알린다 */
+function describeBlocker(session: ExecuteSession): { note: string; hint: string } {
   const failedChecks = (session.acCheckRuns ?? []).filter((r) => r.result === 'failed');
   if (failedChecks.length > 0) {
     return {
@@ -263,6 +277,7 @@ export async function handleEvaluate(
     const structureVerdict = await engine.judgePlannedStructure(input.sessionId, input.cwd);
     const result = engine.submitStructuralResult(input.sessionId, input.structuralResult, {
       structureVerdict,
+      cwd: input.cwd,
     });
     if (!result.ok) return formatPlanError(result.error, input.sessionId);
 

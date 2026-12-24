@@ -139,6 +139,8 @@ export interface ContextualEvaluateContext {
   taskResults: TaskExecutionResult[];
   classifiedACs: ClassifiedAC[];
   structuralResult: StructuralResult;
+  /** 근거의 상대 경로를 풀 폴더. 지금 정할 수 없으면 없다 */
+  evidenceRoot?: string;
   /** 사람 판정을 기다리는 검사. 있으면 다음 제출에 humanVerdicts가 필요하다 */
   humanChecks?: HumanAcCheck[];
 }
