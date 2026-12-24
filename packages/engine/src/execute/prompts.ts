@@ -354,7 +354,7 @@ const EVIDENCE_EXAMPLE = `[
       ]`;
 
 const EVIDENCE_RULES = `- evidence: an array of items, each with one of these kinds. The server compares the evidence of satisfied ACs with the files and commands, so open the file before you cite it
-  - code: file relative to the repository root, 1-based line, and excerpt copied from that line (at least 8 characters)
+  - code: file relative to the repository root, 1-based line, and excerpt copied from the start of that line (at least 8 characters)
   - test: the test file and the test name exactly as written in it
   - command: a command already run in this evaluation and the exit code it returned. Do not run a new one for this
   - note: explanation only. It does not count as a location
