@@ -465,13 +465,13 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
     });
 
     it.each([
-      [true, '--approve'],
-      [false, '--reject'],
-    ])('봇 채팅에서 보낸 판정(%s)은 안 받고 %s로 답하라고 안내한다', async (passed, flag) => {
-      const sessionId = await executing();
+      ['모두 승인한', true, '--approve'],
+      ['일부만 거절한', false, '--reject'],
+    ])('봇 채팅에서 %s 판정은 안 받고 다시 부를 명령을 안내한다', async (_name, motion, flag) => {
+      const sessionId = await executing([PLAIN, LOOK, MOTION]);
       await evaluate(sessionId);
       for (const [name, value] of Object.entries(botChatEnv(home))) vi.stubEnv(name, value);
-      const res = await answer(sessionId, { 'AC-2': passed });
+      const res = await answer(sessionId, { 'AC-2': true, 'AC-3': motion });
 
       expect(res.status).toBe('awaiting_human_check');
       expect(res.warnings![0]).toContain('봇 채팅');
