@@ -112,7 +112,9 @@ GitHub가 macOS 러너를 제때 못 주면 코드와 상관없이 잡이 실패
 - native 잡이 돌리는 테스트와 그 설정: `tests/native/`, `tests/env-setup.ts`, `vitest.config.ts`
 - CI 설정과 계획 스크립트: `.github/`, `scripts/ci-plan.ts`, `scripts/changed-files.ts`, `scripts/lib/cli-entry.ts`
 
-바뀐 파일을 못 찾았거나 파일 내용을 못 읽었거나 계획 계산이 실패하면 macOS도 돈다. main push와 nightly의 matrix-full은 늘 macOS까지 전체 테스트를 돈다. PR에서 안 돈 macOS 문제는 여기서 드러난다.
+바뀐 파일을 못 찾았거나 파일 내용을 못 읽었거나 계획 계산이 실패하면 macOS도 돈다.
+
+macOS 전체 테스트는 nightly의 matrix-full만 돈다. 예약은 한국 시간 새벽 3시인데 GitHub 사정으로 몇 시간 늦게 시작할 때가 많다. main push의 matrix-full은 ubuntu에서 Node 22와 24만 돈다. 그래서 PR에서 안 돈 macOS 문제는 머지 직후가 아니라 다음 nightly에서 드러난다. release.yml도 ubuntu에서만 돌기 때문에 nightly 전에 배포하면 그 문제가 배포판에 들어갈 수 있다.
 
 ### 임베딩 모델 캐시
 
