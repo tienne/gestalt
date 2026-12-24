@@ -171,7 +171,7 @@ async function resolveBlockedTask(
     const { delivered, hostActions, errors } = await notifyWorker(
       ctx,
       answered,
-      `사람이 막힌 태스크 ${taskId}(${id})에 "${label}"로 답했어요. ges_execute resume을 sessionId ${sessionId}로 불러 답을 반영하고 응답이 안내하는 대로 이어서 진행하세요`,
+      `사람이 막힌 태스크 ${printableCommand(taskId)}(${id})에 "${label}"로 답했어요. ges_execute resume을 sessionId ${sessionId}로 불러 답을 반영하고 응답이 안내하는 대로 이어서 진행하세요`,
     );
     if (opts.json)
       return {

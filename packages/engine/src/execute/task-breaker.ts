@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { acIdsAt } from '#core/core/ac-refs.js';
 import { TASK_BREAKER_THRESHOLD } from '#core/core/constants.js';
+import { redactSecrets } from '#core/utils/redact-secrets.js';
 import type {
   ArtifactCheck,
   AtomicTask,
@@ -48,7 +49,8 @@ export function isTaskBreakerOn(session: BreakerSetting): boolean {
 }
 
 function clipReason(reason: string): string {
-  const oneLine = reason.replace(/\s+/g, ' ').trim();
+  // 자른 뒤에 가리면 잘린 토큰이 패턴에 안 걸린다
+  const oneLine = redactSecrets(reason).replace(/\s+/g, ' ').trim();
   return oneLine.length <= FAILURE_REASON_LIMIT
     ? oneLine
     : `${oneLine.slice(0, FAILURE_REASON_LIMIT)}…`;
