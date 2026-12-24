@@ -1,6 +1,6 @@
 # 4단계: Evaluate
 
-이 단계를 마치면 완료된 태스크 결과를 두 관점에서 검증하고, 성공 여부를 수치로 판정할 수 있어요.
+이 단계를 마치면 구현한 코드를 두 관점에서 검증하고 성공 여부를 수치로 판정할 수 있어요.
 
 Evaluate는 빌드가 깨지지 않았는지(Structural)와 원래 의도에 부합하는지(Contextual)를 순서대로 확인해요. 두 점수를 합산해서 Evolve로 넘길지 Code Review로 진행할지 결정해요.
 
@@ -157,7 +157,7 @@ TS 내보내기 가운데 `export { x as "Planned#y" }`, `export { x as "foo-bar
 
 LLM이 Spec의 AcceptanceCriteria를 하나씩 검증해요.
 
-평가 프롬프트의 AC 목록은 **현재 스펙** 기준이에요. Evolve 패치로 AC가 바뀌었으면 패치된 목록을 그대로 보여줘요. 분류 정보(figure/ground, priority)는 계획 때 분류한 AC에서 id로 찾아 가져와요. 그래서 문장을 고친 AC도 분류가 남아요. 패치로 새로 생겨 분류가 없는 AC는 `(unclassified)`로 표시해요. 프롬프트의 인덱스와 서버의 커버리지 검증이 같은 목록을 봐요.
+평가 프롬프트와 `evaluatorPacket`의 AC 목록은 **현재 스펙** 기준이에요. Evolve 패치로 AC가 바뀌었으면 패치된 목록을 그대로 보여줘요. 분류 정보(figure/ground, priority)는 계획 때 분류한 AC에서 id로 찾아 가져와요. 그래서 문장을 고친 AC도 분류가 남아요. 패치로 새로 생겨 분류가 없는 AC는 프롬프트에 `(unclassified)`로 표시하고 `evaluatorPacket`에서는 `classification`과 `priority`를 빼요. 두 목록의 인덱스와 서버의 커버리지 검증이 같은 목록을 봐요.
 
 검증 결과는 `acIndex`나 `acId`로 AC를 가리켜요. 서버는 제출을 받을 때 현재 스펙으로 나머지 한쪽을 채워 둘 다 저장해요. Evolve로 AC를 지우면 뒤쪽 AC의 순번이 당겨지지만 id는 그대로라 이후 단계는 id로 AC를 찾아요.
 
@@ -181,6 +181,9 @@ interface EvaluationResult {
   overallScore: number; // 0~1 (AC 충족 비율)
   goalAlignment: number; // 0~1 (Spec.goal과의 정렬도)
   recommendations: string[];
+  // 누가 채점했는지 호스트가 적는 선언. 안 내도 돼요
+  grader?: { mode: 'subagent'; reason?: string } | { mode: 'same_session'; reason: string };
+  selfGraded?: boolean; // 서버가 grader를 보고 정해요. 호스트가 보낸 값은 버려요
   // 명령 검사나 근거 확인에 실패한 AC가 있을 때 서버가 채워요
   scoreAdjustment?: {
     reportedScore: number;
@@ -198,6 +201,41 @@ type EvidenceItem =
 ```
 
 서버는 저장할 때 항목마다 대조 결과 `check`를 붙여요. 호스트가 보낸 `check`는 버려요.
+
+### 채점 맡기기 (`evaluatorPacket`)
+
+채점은 구현한 세션이 아닌 서브에이전트에 맡겨요. Call 2 응답의 `evaluatorPacket`에 채점에 필요한 자료가 모여 있어서 이것만 건네면 돼요. 채점자는 `repoRoot`의 파일을 직접 열어 판단해요. 구현한 쪽이 보고한 태스크 결과는 패킷과 `contextualContext`, 평가 프롬프트 어디에도 없어요.
+
+| 칸                    | 담긴 것                                                                                                                    |
+| :-------------------- | :------------------------------------------------------------------------------------------------------------------------- |
+| `instructions`        | 채점 규칙과 돌려줄 JSON 모양                                                                                               |
+| `goal`, `constraints` | 스펙의 목표와 제약                                                                                                         |
+| `acceptanceCriteria`  | AC마다 `acIndex`, `acId`, `criterion`, `verifyBy`. 값이 있으면 `check`, `humanEye`, `classification`, `priority`도 있어요  |
+| `repoRoot`            | 근거를 찾을 폴더. 서버가 [근거를 대조하는 폴더](#근거-확인)와 같아요. 폴더를 정하지 못했으면 없어요                        |
+| `changedFiles`        | 실행을 시작한 커밋부터 HEAD까지, 직전 커밋, 작업 트리에서 바뀐 파일. `repoRoot` 기준 상대 경로로 200개까지 실어요          |
+| `omittedCount`        | 200개를 넘어 뺀 파일 수. 다 실었으면 없어요                                                                                |
+| `changedFilesError`   | 바뀐 파일을 못 뽑은 이유. git을 쓸 수 없거나 시작 커밋과 비교할 수 없을 때 와요. `changedFiles`는 비지만 Call 2는 성공해요 |
+| `diffCommands`        | 채점자가 `repoRoot`에서 돌려 변경을 볼 명령. 서버는 돌리지 않아요                                                          |
+| `structuralChecks`    | 구조 검사마다 `name`, `command`, `exitCode`, `passed`                                                                      |
+| `acCheckRuns`         | command AC 검사마다 `acId`, `run`, `status`. 종료 코드가 있으면 `exitCode`도 있어요                                        |
+
+파일 내용과 diff 본문, 명령 출력은 싣지 않아요. 서브에이전트를 띄울 수 없으면 `contextualContext`의 프롬프트로 직접 채점해요. `humanChecks`의 답은 어느 쪽이든 사람에게 받아요.
+
+#### 누가 채점했는지 남기기
+
+Call 3의 `evaluationResult.grader`에 누가 채점했는지 적어요. 서버는 이 선언으로 `selfGraded`를 정해요.
+
+| `grader`                           | `selfGraded` | 쓰는 때                                                         |
+| :--------------------------------- | :----------- | :-------------------------------------------------------------- |
+| `{ mode: "subagent" }`             | `false`      | 서브에이전트가 패킷으로 채점했을 때                             |
+| `{ mode: "same_session", reason }` | `true`       | 구현한 세션이 직접 채점했을 때. `reason`이 비면 스키마 오류예요 |
+| 안 냄                              | `true`       | 선언이 없으면 직접 채점한 것으로 기록해요                       |
+
+- 서버는 선언을 그대로 기록해요. 정말 따로 채점했는지는 확인하지 않아요.
+- 선언은 점수와 AC별 `satisfied`, 성공 여부, 근거 확인에 영향을 주지 않아요.
+- `selfGraded`는 평가 결과와 이벤트에 남고 평가를 저장한 Call 3 응답과 `ges_status`에 실려요. `true`면 응답의 `hint`에도 한 줄 나와요.
+- 이 칸이 생기기 전의 평가와 구조 검사에서 끝난 평가에는 값이 없어요. `ges_status`에서는 `null`이에요.
+- `evidence_rejected`로 돌아온 제출은 저장되지 않아요. 다시 낼 때 `grader`를 빠뜨리면 서브에이전트가 채점했어도 `selfGraded: true`로 남아요.
 
 ### 근거 확인
 
@@ -247,7 +285,7 @@ Call 3에서 서버는 `evidence`를 실제 파일과 명령 기록에 대조해
 
 `message`, `nextActionParams`, `hint`는 줄였어요. `itemIndex`는 그 AC의 `evidence` 배열에서 0부터 센 순번이고 AC에 위치 근거가 없는 `no_location`에는 없어요. 상대 경로는 `evidenceRoot`를 기준으로 풀어요.
 
-`evidenceRoot`는 세션에 배정된 워크트리, 이번 호출의 `cwd`, 실행을 시작한 체크아웃, 계획을 세운 체크아웃, 세션을 연 체크아웃 순으로 골라요. 계획을 세운 체크아웃이 지워졌고 대상 레포 기록이 없으면 세션을 연 체크아웃에서는 근거를 찾지 않아요. 세션에 적힌 폴더도 `cwd`도 없으면 서버 프로세스의 현재 폴더를 써요. 고른 폴더가 하위 폴더면 레포 루트로 올려요. 계획을 세운 폴더가 git 레포가 아니면 `cwd`를 보지 않고 그 폴더를 써요. Call 2 응답의 `contextualContext.evidenceRoot`와 프롬프트에도 이 폴더가 실려요. Call 2와 Call 3에 같은 `cwd`를 실어야 프롬프트에서 본 폴더와 대조하는 폴더가 같아요. 구조 검사와 AC 명령 검사는 배정된 워크트리, 계획을 세운 체크아웃, 이번 호출의 `cwd` 순으로 돌 자리를 골라서 `evidenceRoot`와 다를 수 있어요.
+`evidenceRoot`는 세션에 배정된 워크트리, 이번 호출의 `cwd`, 실행을 시작한 체크아웃, 계획을 세운 체크아웃, 세션을 연 체크아웃 순으로 골라요. 계획을 세운 체크아웃이 지워졌고 대상 레포 기록이 없으면 세션을 연 체크아웃에서는 근거를 찾지 않아요. 세션에 적힌 폴더도 `cwd`도 없으면 서버 프로세스의 현재 폴더를 써요. 고른 폴더가 하위 폴더면 레포 루트로 올려요. 계획을 세운 폴더가 git 레포가 아니면 `cwd`를 보지 않고 그 폴더를 써요. Call 2 응답의 `contextualContext.evidenceRoot`와 `evaluatorPacket.repoRoot`, 프롬프트에도 이 폴더가 실려요. Call 2와 Call 3에 같은 `cwd`를 실어야 프롬프트에서 본 폴더와 대조하는 폴더가 같아요. 구조 검사와 AC 명령 검사는 배정된 워크트리, 계획을 세운 체크아웃, 이번 호출의 `cwd` 순으로 돌 자리를 골라서 `evidenceRoot`와 다를 수 있어요.
 
 `cwd`가 세션에 적힌 레포와 다른 레포면 건너뛰어요. 공용 `.git`이 같거나 `origin` 주소가 같으면 같은 레포로 봐요. 그래서 워크트리와 따로 클론한 체크아웃도 `cwd`로 줄 수 있어요. 비교할 때 git 명령을 돌리지 않고 `.git/config`를 직접 읽어요. 주소에 든 사용자 정보는 떼고 비교하고 주소는 로그나 응답에 싣지 않아요.
 
@@ -288,7 +326,7 @@ Call 3에서 서버는 `evidence`를 실제 파일과 명령 기록에 대조해
 | `exit_code_mismatch`  | 보고한 종료 코드와 달라요                 |
 | `no_location`         | 확인할 `code`나 `test` 근거가 하나도 없어요 |
 
-이때 평가 결과는 저장하지 않아요. 근거를 고쳐 `evaluationResult` 전체를 다시 내요. `humanVerdicts`를 냈으면 그것도 다시 내요.
+이때 평가 결과는 저장하지 않아요. 근거를 고쳐 `grader`까지 넣은 `evaluationResult` 전체를 다시 내요. `humanVerdicts`를 냈으면 그것도 다시 내요.
 
 돌려보내는 건 한 번뿐이에요. 두 번째 제출에서도 근거가 틀린 AC는 이번에 새로 틀린 AC까지 서버가 `satisfied`를 `false`로 바꿔요. `gaps`에 이유를 적고 `overallScore`를 충족한 AC 비율 이하로 낮춰요. 평가는 거기서 끝나요. 돌려보낸 횟수는 세션 이벤트에 남아서 다른 프로세스가 이어 받아도 유지돼요. 구조 검사부터 새로 평가하면 횟수가 0부터 다시 시작해요.
 
@@ -303,6 +341,7 @@ Call 3에서 서버는 `evidence`를 실제 파일과 명령 기록에 대조해
 - 인용한 줄이 실제로 있는지만 봐요. 그 코드가 AC를 충족하는지는 판단하지 않아요.
 - `test` 근거는 이름이 파일에 있는지만 봐요. 테스트가 통과했는지는 안 봐요.
 - 서버는 명령을 새로 돌리지 않아요.
+- `grader`에 적은 대로 채점했는지는 안 봐요.
 
 ### 사람 확인 (`humanEye`)
 
@@ -312,7 +351,7 @@ Call 3에서 서버는 `evidence`를 실제 파일과 명령 기록에 대조해
 
 Call 3에서 점수와 goalAlignment, 명령 검사가 모두 통과했을 때만 물어요. 어차피 고쳐서 다시 평가할 결과를 사람이 보지 않게 하려는 거예요.
 
-채점할 때 `[사람 확인]`이 붙은 AC는 코드만 보고 판단해요. 구현이 끝났고 어긋난 점이 안 보이면 충족으로 적고 `evidence`에 화면은 사람이 확인한다고 `note`로 적어요. 화면을 못 봤다는 이유로 미충족으로 적으면 사람에게 묻지 못하고 Evolve로 가요. 코드에서 빠졌거나 틀린 점을 찾았을 때만 미충족으로 적어요.
+채점할 때 `[사람 확인]`이 붙은 AC(`evaluatorPacket`에서는 `humanEye: true`)는 코드만 보고 판단해요. 구현이 끝났고 어긋난 점이 안 보이면 충족으로 적고 `evidence`에 화면은 사람이 확인한다고 `note`로 적어요. 화면을 못 봤다는 이유로 미충족으로 적으면 사람에게 묻지 못하고 Evolve로 가요. 코드에서 빠졌거나 틀린 점을 찾았을 때만 미충족으로 적어요.
 
 | Call 3 결과                                                    | 응답                                                                |
 | :------------------------------------------------------------- | :------------------------------------------------------------------ |
@@ -413,14 +452,14 @@ ges_execute({
     ]
   }
 })
-→ contextualContext 반환 (evaluatePrompt, AC 목록, humanChecks)
+→ evaluatorPacket(채점자에게 건넬 자료)과 contextualContext(evaluatePrompt, AC 목록, humanChecks) 반환
   allPassed === false 시 → shortCircuited: true, nextAction: evolve_fix 반환 (Short-Circuit)
   요청한 명령과 제출한 명령이 다르거나 빠지면 거부된다.
   그때는 요청한 명령을 그대로 다시 돌려 그 결과로 제출한다. 명령 문자열만 바꿔 다시 내지 않는다.
   다른 사유로 거부되면 Call 1부터 다시 시작한다.
   종료 코드가 0이 아닌 명령이 있으면 allPassed와 상관없이 실패로 본다.
 
-// Call 3: Contextual 결과 제출
+// Call 3: Contextual 결과 제출. evaluatorPacket을 받은 서브에이전트의 채점 결과에 grader를 붙인다
 ges_execute({
   action: "evaluate",
   sessionId: "<id>",
@@ -428,12 +467,13 @@ ges_execute({
     verifications: [...],
     overallScore: 0.87,
     goalAlignment: 0.82,
-    recommendations: [...]
+    recommendations: [...],
+    grader: { mode: "subagent" }   // 직접 채점했으면 { mode: "same_session", reason: "..." }
   },
   humanVerdicts: [{ acId: "AC-3", passed: true }]   // humanChecks가 있을 때만
 })
-→ 최종 평가 결과 반환 (acCheckRuns, 기다리는 결정이 있으면 decisions)
-  근거가 틀렸으면 첫 번째는 status: evidence_rejected. evaluationResult를 고쳐 Call 3을 다시 낸다
+→ 최종 평가 결과 반환 (selfGraded, acCheckRuns, 기다리는 결정이 있으면 decisions)
+  근거가 틀렸으면 첫 번째는 status: evidence_rejected. evaluationResult를 고쳐 grader까지 넣어 Call 3을 다시 낸다
   humanEye AC만 남았으면 status: awaiting_human_check
 
 // 답 반영: awaiting_human_check를 받았을 때만. 평가는 다시 시작하지 않는다
@@ -471,14 +511,14 @@ ges_execute({
 
 ## MCP 액션 요약
 
-| 액션                                     | 설명                                                        |
-| :--------------------------------------- | :---------------------------------------------------------- |
-| `evaluate` (Call 1)                      | Evaluate 시작 → structuralContext 반환                      |
-| `evaluate` + `structuralResult` (Call 2) | Structural 결과 제출 → contextualContext 또는 Short-Circuit |
-| `evaluate` + `evaluationResult` (Call 3) | Contextual 결과 제출 → 최종 판정, 사람 확인 대기, 근거 거부 |
-| `evaluate` + `humanVerdicts`만           | 기다리던 사람 확인의 답 반영 → 최종 판정                    |
+| 액션                                     | 설명                                                                          |
+| :--------------------------------------- | :---------------------------------------------------------------------------- |
+| `evaluate` (Call 1)                      | Evaluate 시작 → structuralContext 반환                                        |
+| `evaluate` + `structuralResult` (Call 2) | Structural 결과 제출 → contextualContext와 evaluatorPacket 또는 Short-Circuit |
+| `evaluate` + `evaluationResult` (Call 3) | 채점 결과와 grader 제출 → 최종 판정, 사람 확인 대기, 근거 거부                |
+| `evaluate` + `humanVerdicts`만           | 기다리던 사람 확인의 답 반영 → 최종 판정                                      |
 
-Call 1의 `humanPresent`, Call 2의 `structuralResult.acChecks`, Call 3의 `humanVerdicts`는 [command AC 검사](#command-ac-검사)에 쓰는 입력이에요. `humanVerdicts`만 보내는 호출은 [사람 확인](#사람-확인-humaneye)에 써요.
+Call 1의 `humanPresent`, Call 2의 `structuralResult.acChecks`, Call 3의 `humanVerdicts`는 [command AC 검사](#command-ac-검사)에 쓰는 입력이에요. Call 3의 `evaluationResult.grader`는 [채점 맡기기](#채점-맡기기-evaluatorpacket)에서 설명해요. `humanVerdicts`만 보내는 호출은 [사람 확인](#사람-확인-humaneye)에 써요.
 
 ---
 
@@ -507,6 +547,7 @@ Structural 실패 원인은 명확해요 — 코드 오류, 누락된 의존성,
 | `packages/engine/src/execute/evaluate-context-builder.ts` | structuralContext, contextualContext 생성                     |
 | `packages/engine/src/execute/session-manager.ts`          | EvaluateStage 상태 관리                                       |
 | `packages/engine/src/execute/structure-verdict.ts`        | 계획한 구조와 만든 구조 대조                                  |
+| `packages/engine/src/execute/evaluator-packet.ts`         | 채점자에게 건넬 evaluatorPacket 생성                          |
 | `packages/engine/src/execute/ac-checks.ts`                | command AC 판정, 보고 대조, 점수 반영                         |
 | `packages/engine/src/execute/evidence-check.ts`           | 근거를 파일과 명령 기록에 대조                                |
 | `packages/engine/src/execute/evidence.ts`                 | 문자열 근거를 항목 배열로 맞춤                                |
