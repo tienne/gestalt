@@ -260,12 +260,9 @@ const evidenceErrorMap: z.ZodErrorMap = (issue, ctx) => {
     .flatMap((error) => error.issues)
     .filter((i) => i.path.length > issue.path!.length);
   if (itemIssues.length === 0) return verboseErrorMap(issue, ctx);
-  return {
-    message: itemIssues
-      .slice(0, MAX_EVIDENCE_ISSUES)
-      .map((i) => i.message)
-      .join('; '),
-  };
+  const shown = itemIssues.slice(0, MAX_EVIDENCE_ISSUES).map((i) => i.message);
+  const hidden = itemIssues.length - shown.length;
+  return { message: [...shown, ...(hidden > 0 ? [`and ${hidden} more`] : [])].join('; ') };
 };
 
 const evidenceSchema = z

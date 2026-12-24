@@ -71,10 +71,11 @@ describe('MCP schema exports', () => {
       expect(parsed.error!.issues[0]!.message).toContain(path);
     });
 
-    it('틀린 항목이 많으면 앞의 세 개만 알린다', () => {
+    it('틀린 항목이 많으면 앞의 세 개와 나머지 개수를 알린다', () => {
       const message = parse(Array(5).fill({ kind: 'file' })).error!.issues[0]!.message;
       expect(message).toContain('evidence[2].kind');
       expect(message).not.toContain('evidence[3]');
+      expect(message).toMatch(/; and 2 more$/);
     });
 
     it('호스트가 보낸 check 칸은 떨어진다', () => {
