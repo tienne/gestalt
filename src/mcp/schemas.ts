@@ -276,11 +276,15 @@ const graderSchema = z
     z.object({ mode: z.literal('subagent'), reason: z.string().optional() }),
     z.object({
       mode: z.literal('same_session'),
-      reason: z.string().trim().min(1).describe('Why a separate subagent could not grade'),
+      reason: z
+        .string()
+        .trim()
+        .min(1)
+        .describe('Why a separate subagent with a fresh context could not grade'),
     }),
   ])
   .describe(
-    'Who graded. subagent: a separate subagent graded from evaluatorPacket. same_session: the session that implemented the work graded it, with a reason. Omitted: recorded as selfGraded. The server does not verify this, and it never changes the score. Send it again when resubmitting after evidence_rejected',
+    'Who graded. subagent: a separate subagent with a fresh context, not inheriting the implementation conversation, graded from evaluatorPacket. same_session: the session that implemented the work graded it, with a reason. Omitted: recorded as selfGraded. The server does not verify this, and it never changes the score. Send it again when resubmitting after evidence_rejected',
   );
 
 export const executeInputSchema = guardObject(

@@ -339,7 +339,7 @@ export async function handleEvaluate(
     const evalContextualGuide: NextActionGuide = {
       nextAction: 'evaluate',
       nextActionParams: evaluateParams(result.value.session.sessionId, input.cwd),
-      hint: 'evaluatorPacket만 서브에이전트에 건네 채점을 맡기고 돌려받은 결과에 grader: { mode: "subagent" }를 붙여 evaluationResult로 제출하세요. 직접 채점했으면 mode를 same_session으로 하고 reason에 이유를 적으세요.',
+      hint: '이 대화를 물려받지 않는 새 서브에이전트에 evaluatorPacket만 건네 채점을 맡기고 돌려받은 결과에 grader: { mode: "subagent" }를 붙여 evaluationResult로 제출하세요. 직접 채점했으면 mode를 same_session으로 하고 reason에 이유를 적으세요.',
     };
     return JSON.stringify(
       {
@@ -352,8 +352,8 @@ export async function handleEvaluate(
           : stripContextPrompts(contextualContext as unknown as Record<string, unknown>),
         evaluatorPacket,
         message: [
-          'Structural checks passed. Hand evaluatorPacket, and nothing from the implementation work, to a separate subagent and let it grade. Submit its result with grader { mode: "subagent" }.',
-          'Only if you cannot start a subagent, grade it yourself using contextualContext.evaluatePrompt with contextualContext.systemPrompt, and submit grader { mode: "same_session", reason }.',
+          'Structural checks passed. Hand evaluatorPacket, and nothing from the implementation work, to a separate subagent with a fresh context that does not inherit this conversation, and let it grade. Submit its result with grader { mode: "subagent" }.',
+          'Only if you cannot start such a subagent, grade it yourself using contextualContext.evaluatePrompt with contextualContext.systemPrompt, and submit grader { mode: "same_session", reason }.',
           ...(contextualContext?.humanChecks
             ? [
                 'Show each contextualContext.humanChecks item (criterion, run, exitCode, output) to the person and submit their pass/fail answers as humanVerdicts together with evaluationResult. Never answer for them.',
