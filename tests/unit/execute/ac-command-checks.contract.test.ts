@@ -9,9 +9,11 @@ import type {
   AcCheckRun,
   BaselineSkipReason,
   EvaluationResult,
+  EvidenceFailure,
   StructuralCommandResult,
 } from '#core/core/types.js';
 import { BASELINE_EVENT_DIRTY_LIMIT } from '#core/core/constants.js';
+import { enforceAcCheckResults, hasFailedAcCheck } from '#engine/execute/ac-checks.js';
 import {
   approveCommand,
   commandRecordsPath,
@@ -76,6 +78,90 @@ function commandAc(
 ): AcceptanceCriterionInput {
   return { criterion: `${run} 검사`, verifyBy: 'command', check: { run, judge } };
 }
+
+describe('명령 검사 실패와 틀린 근거를 합친 내림', () => {
+  const spec = makeSpec([
+    commandAc(TRUSTED),
+    ...Array.from({ length: 9 }, (_, i) => `수동 AC ${i}`),
+  ]);
+  const failedRun: AcCheckRun = {
+    acId: 'AC-1',
+    run: TRUSTED,
+    effectiveVerifyBy: 'command',
+    judgedBy: 'exit-code',
+    exitCode: 1,
+    result: 'failed',
+  };
+  const passedRun: AcCheckRun = { ...failedRun, exitCode: 0, result: 'passed' };
+  const wrong = (acId: string, itemIndex?: number): EvidenceFailure => ({
+    acId,
+    ...(itemIndex === undefined ? {} : { itemIndex }),
+    reason: itemIndex === undefined ? 'no_location' : 'missing_file',
+    message: '사유',
+  });
+  const submitted = (overallScore = 1): EvaluationResult => ({
+    verifications: spec.acceptanceCriteria.map((ac, acIndex) => ({
+      acIndex,
+      acId: ac.id,
+      satisfied: true,
+      evidence: [],
+      gaps: ['호스트가 적은 빈틈'],
+    })),
+    overallScore,
+    goalAlignment: 1,
+    recommendations: [],
+  });
+
+  it('서로 다른 AC 둘이 각각 걸리면 둘 다 내려가고 점수는 0.8을 넘지 않는다', () => {
+    const result = enforceAcCheckResults(spec, submitted(), [failedRun], [wrong('AC-3', 1)]);
+    expect(result.overallScore).toBe(0.8);
+    expect(result.scoreAdjustment).toEqual({
+      reportedScore: 1,
+      appliedScore: 0.8,
+      overriddenAcIds: ['AC-1', 'AC-3'],
+      reasons: { 'AC-1': ['ac_check'], 'AC-3': ['evidence'] },
+    });
+    expect(result.verifications.filter((v) => !v.satisfied).map((v) => v.acId)).toEqual([
+      'AC-1',
+      'AC-3',
+    ]);
+    expect(result.verifications[2]!.gaps).toEqual([
+      'AC-3: 근거 2번째 항목 확인에 실패했다(사유)',
+      '호스트가 적은 빈틈',
+    ]);
+  });
+
+  it('한 AC가 두 사유에 다 걸리면 한 번만 세고 사유는 둘 다 남긴다', () => {
+    const failures = [wrong('AC-1', 0), wrong('AC-1')];
+    const result = enforceAcCheckResults(spec, submitted(), [failedRun], failures);
+    expect(result.overallScore).toBe(0.9);
+    expect(result.scoreAdjustment).toMatchObject({
+      overriddenAcIds: ['AC-1'],
+      reasons: { 'AC-1': ['ac_check', 'evidence'] },
+    });
+    expect(result.verifications[0]!.gaps).toEqual([
+      expect.stringContaining('exit 1'),
+      expect.stringContaining('1번째 항목'),
+      'AC-1: 근거 확인에 실패했다(사유)',
+      '호스트가 적은 빈틈',
+    ]);
+  });
+
+  it('내려간 AC가 없으면 제출한 점수 그대로다', () => {
+    const result = enforceAcCheckResults(spec, submitted(0.95), [passedRun], []);
+    expect(result).toEqual(submitted(0.95));
+  });
+
+  it('틀린 근거로만 내렸으면 명령 검사 실패로 치지 않는다', () => {
+    const onlyEvidence = enforceAcCheckResults(spec, submitted(), [passedRun], [wrong('AC-3')]);
+    expect(hasFailedAcCheck({ acCheckRuns: [passedRun], evaluationResult: onlyEvidence })).toBe(
+      false,
+    );
+    // 재평가를 시작하면 검사 기록이 비고 앞 평가의 결과만 남는다
+    const both = enforceAcCheckResults(spec, submitted(), [failedRun], [wrong('AC-3')]);
+    expect(hasFailedAcCheck({ acCheckRuns: [], evaluationResult: both })).toBe(true);
+  });
+});
 
 describe('command AC 판정', { timeout: 30_000 }, () => {
   let repo: FixtureRepo;
@@ -232,6 +318,7 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       reportedScore: 1,
       appliedScore: 0.5,
       overriddenAcIds: ['AC-1'],
+      reasons: { 'AC-1': ['ac_check'] },
     });
     expect(done.nextAction).toBe('evolve');
     expect(done).not.toHaveProperty('decisions');
