@@ -57,7 +57,7 @@ describe('buildEvaluatorPacket', { timeout: 30_000 }, () => {
         goal: '인증 시스템',
         constraints: ['JWT만 쓴다'],
         acceptanceCriteria: normalizeAcceptanceCriteria([
-          { criterion: '로그인한다', verifyBy: 'test', check: 'tests/login.test.ts' },
+          { criterion: '로그인한다', verifyBy: 'test', check: `T=${TOKEN} tests/login.test.ts` },
           { criterion: '빌드가 통과한다', verifyBy: 'command', check: `T=${TOKEN} pnpm build` },
           { criterion: '색이 맞다', verifyBy: 'manual', humanEye: true },
         ]),
@@ -124,7 +124,7 @@ describe('buildEvaluatorPacket', { timeout: 30_000 }, () => {
         acId: 'AC-1',
         criterion: '로그인한다',
         verifyBy: 'test',
-        check: 'tests/login.test.ts',
+        check: 'T=ghp_*** tests/login.test.ts',
         classification: 'figure',
         priority: 'critical',
       },
@@ -202,6 +202,26 @@ describe('buildEvaluatorPacket', { timeout: 30_000 }, () => {
     }
   });
 
+  it('시작 커밋 기록이 없으면 뽑힌 파일은 싣고 일부만 담겼다고 알린다', () => {
+    initRepo();
+    commit('work 1', { 'src/a.ts': '1\n' });
+    commit('work 2', { 'src/b.ts': '1\n' });
+    writeFileSync(join(dir, 'new.ts'), '1\n');
+
+    for (const head of [undefined, null]) {
+      const packet = buildEvaluatorPacket(session(head), dir);
+      expect(packet.changedFiles.sort()).toEqual(['new.ts', 'src/b.ts']);
+      expect(packet.changedFilesError).toContain('시작한 커밋 기록이 없어');
+    }
+  });
+
+  it('토큰을 가린 명령은 command 근거로 인용하지 말라고 알린다', () => {
+    const since = initRepo();
+    const packet = buildEvaluatorPacket(session(since), dir);
+    expect(packet.structuralChecks[0]!.command).toContain('***');
+    expect(packet.instructions).toContain('*** in a command is a masked token');
+  });
+
   it('git 레포가 아니면 목록을 비우고 사유를 싣는다', () => {
     const packet = buildEvaluatorPacket(session(), dir);
     expect(packet.changedFiles).toEqual([]);
@@ -210,14 +230,15 @@ describe('buildEvaluatorPacket', { timeout: 30_000 }, () => {
   });
 
   it.each([
-    ['그 폴더에 없는 커밋', 'a'.repeat(40)],
-    ['커밋 해시가 아닌 값', '--output=x; rm'],
-  ])('기준이 %s이면 목록을 비우고 사유를 싣고 그 값을 명령에 넣지 않는다', (_, head) => {
+    ['그 폴더에 없는 커밋', 'a'.repeat(40), 'fatal'],
+    ['커밋 해시가 아닌 값', '--output=x; rm', '커밋 해시가 아니에요'],
+    ['git이 풀 수 있지만 해시가 아닌 값', 'HEAD^{/work}', '커밋 해시가 아니에요'],
+  ])('기준이 %s이면 목록을 비우고 사유를 싣고 그 값을 명령에 넣지 않는다', (_, head, why) => {
     initRepo();
     commit('work', { 'src/a.ts': '1\n' });
     const packet = buildEvaluatorPacket(session(head), dir);
     expect(packet.changedFiles).toEqual([]);
-    expect(packet.changedFilesError).toBeTruthy();
+    expect(packet.changedFilesError).toContain(why);
     expect(packet.diffCommands).toEqual(['git status --short', 'git diff HEAD']);
   });
 

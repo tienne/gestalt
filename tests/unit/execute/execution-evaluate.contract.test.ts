@@ -35,6 +35,7 @@ import type { BlastRadiusResult } from '#code-graph/code-graph/types.js';
 import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
 import { CODE_EVIDENCE } from '../../helpers/evidence.js';
 import type { EvaluatorPacket } from '#engine/execute/evaluator-packet.js';
+import type { AgentRegistry } from '#engine/agent/registry.js';
 
 beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
 
@@ -1208,7 +1209,7 @@ describe('틀린 근거를 낸 맥락 평가', { timeout: 30_000 }, () => {
     evidenceRoot?: string;
     rejected?: { acId: string; itemIndex?: number; reason: string; message: string }[];
     structuralContext?: { commands: { name: string; command: string }[] };
-    contextualContext?: { evidenceRoot?: string; evaluatePrompt: string };
+    contextualContext?: { evidenceRoot?: string; evaluatePrompt: string; systemPrompt: string };
     evaluatorPacket?: EvaluatorPacket;
     hint?: string;
     selfGraded?: boolean;
@@ -1493,6 +1494,7 @@ describe('틀린 근거를 낸 맥락 평가', { timeout: 30_000 }, () => {
 
         expect(res).toMatchObject({ status: 'completed', selfGraded });
         expect(res.hint!.includes('구현한 세션이 직접')).toBe(selfGraded);
+        expect(res.hint!.includes('grader 선언이 없어')).toBe(!('grader' in over));
         const restored = new PassthroughExecuteEngine(fx.store).getSession(sessionId);
         for (const result of [res.evaluationResult!, restored.evaluationResult!]) {
           expect(result.selfGraded).toBe(selfGraded);
@@ -1907,6 +1909,35 @@ describe('틀린 근거를 낸 맥락 평가', { timeout: 30_000 }, () => {
       expect(packet.changedFiles).toContain('src/new.ts');
     },
   );
+
+  it('평가 에이전트가 있으면 합친 시스템 프롬프트를 채점자도 받는다', async () => {
+    const grader = {
+      frontmatter: { name: 'strict-grader', tier: 'frugal', pipeline: 'evaluate', description: '' },
+      systemPrompt: '빠진 기준부터 찾는다',
+      filePath: 'AGENT.md',
+    };
+    const registry = {
+      getByPipeline: (pipeline: string) => (pipeline === 'evaluate' ? [grader] : []),
+    } as unknown as AgentRegistry;
+    const { sessionId } = fx.plannedSession([makeTask('task-0', [], 0)], makeSpec(['기준']), root);
+    fx.engine.startExecution(sessionId);
+    const engine = new PassthroughExecuteEngine(fx.store, registry);
+
+    const first = await call({ sessionId }, engine);
+    const commands = first.structuralContext!.commands.map((c) => ({
+      ...c,
+      exitCode: 0,
+      output: 'ok',
+    }));
+    const second = await call(
+      { sessionId, structuralResult: { commands, allPassed: true } },
+      engine,
+    );
+
+    const { systemPrompt } = second.contextualContext!;
+    expect(systemPrompt).toContain('빠진 기준부터 찾는다');
+    expect(second.evaluatorPacket!.instructions).toContain(systemPrompt);
+  });
 
   it('git을 쓸 수 없는 폴더에서도 Call 2가 성공하고 사유를 알린다', async () => {
     const plain = mkdtempSync(join(tmpdir(), 'gestalt-plain-'));

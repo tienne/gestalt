@@ -417,7 +417,8 @@ export function acCheckStatus(run: AcCheckRun): string {
 }
 
 export const AC_CHECK_NOTE = `FAIL means the AC is not satisfied: set satisfied=false. The server overrides it anyway.
-For MANUAL, judge the AC from the code. Do not run its command: nobody has approved it for this repository, its exit code can hide a failure, or no person is here to judge its output.`;
+For MANUAL, judge the AC from the code. Do not run its command: nobody has approved it for this repository, its exit code can hide a failure, or no person is here to judge its output.
+For WAITING FOR HUMAN VERDICT, a person answers separately. Judge the AC from the code and do not set satisfied=false only because the answer is missing.`;
 
 /** command AC가 없으면 빈 문자열 */
 function formatAcCheckRuns(runs: readonly AcCheckRun[]): string {

@@ -44,7 +44,7 @@ export interface EvaluatorPacket {
   changedFiles: string[];
   /** 상한을 넘어 뺀 파일 수. 다 실었으면 없다 */
   omittedCount?: number;
-  /** changedFiles를 못 뽑은 이유 */
+  /** changedFiles가 비었거나 일부만 담긴 이유. omittedCount로 알리는 상한 초과는 빼고다 */
   changedFilesError?: string;
   /** 채점자가 repoRoot에서 돌릴 명령. 서버는 돌리지 않는다 */
   diffCommands: string[];
@@ -57,7 +57,8 @@ const PACKET_GUIDE = `How to read this packet:
 - Judge from the files under repoRoot, not from any description of the work. Run diffCommands there to see the change
 - changedFiles can include files from the last commit that diffCommands do not show. git diff does not show new untracked files, so open those directly
 - When omittedCount or changedFilesError is present, changedFiles is incomplete. Find the related files yourself
-- structuralChecks and acCheckRuns are the commands already run in this evaluation. Cite command evidence only from them`;
+- structuralChecks and acCheckRuns are the commands already run in this evaluation. Cite command evidence only from them
+- *** in a command is a masked token. The server may not match a masked command, so do not cite it as command evidence. Mention it in a note instead`;
 
 /** 기준부터 HEAD까지 빠짐없이 비교할 수 있는지 본다. 레포가 아니거나 비교할 수 없으면 던진다 */
 function assertComparable(repoRoot: string, since: string | undefined): void {
@@ -73,6 +74,9 @@ function assertComparable(repoRoot: string, since: string | undefined): void {
   if (probe.status === 1) throw new Error(`기준 커밋(${since})이 HEAD의 조상이 아니에요`);
   throw probe.error ?? new Error(gitErrorLine(probe));
 }
+
+const NO_BASELINE =
+  '실행을 시작한 커밋 기록이 없어 직전 커밋과 작업 트리의 변경만 담았어요. 그 전 커밋의 변경은 빠졌을 수 있어요';
 
 function describeChanges(
   repoRoot: string | undefined,
@@ -94,6 +98,7 @@ function describeChanges(
     return {
       changedFiles: files.slice(0, MAX_CHANGED_FILES),
       ...(omittedCount > 0 ? { omittedCount } : {}),
+      ...(since ? {} : { changedFilesError: NO_BASELINE }),
       diffCommands: diffCommands(since ?? 'HEAD'),
     };
   } catch (e) {
