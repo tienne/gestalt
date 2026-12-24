@@ -1,12 +1,23 @@
 import { randomUUID } from 'node:crypto';
-import { rmSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { validateDAG } from '#engine/execute/dag-validator.js';
-import { answerBlockedTask, listBlockedTasks } from '#engine/execute/blocked-task-pending.js';
+import {
+  answerBlockedTask,
+  blockedTasksPath,
+  listBlockedTasks,
+} from '#engine/execute/blocked-task-pending.js';
 import { syncBlockedTasks } from '#engine/execute/blocked-task-sync.js';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
-import { taskAttempts, unfinishedAcs } from '#engine/execute/task-breaker.js';
+import { ExecuteSessionManager } from '#engine/execute/session.js';
+import {
+  failureOfResult,
+  openTaskBlocks,
+  refusedSubmission,
+  taskAttempts,
+  unfinishedAcs,
+} from '#engine/execute/task-breaker.js';
 import { normalizeAcceptanceCriteria } from '#core/core/acceptance-criteria.js';
 import { loadConfig } from '#core/core/config.js';
 import type {
@@ -102,7 +113,8 @@ describe('같은 태스크의 연속 실패 차단', () => {
     else process.env['GESTALT_HOME'] = previousHome;
   });
 
-  function start(): string {
+  function start(tasks: AtomicTask[] = TASKS): string {
+    const groups = [{ ...GROUPS[0]!, taskIds: tasks.map((t) => t.taskId) }];
     const s = spec();
     const started = engine.start(s);
     if (!started.ok) throw started.error;
@@ -118,9 +130,9 @@ describe('같은 태스크의 연속 실패 차단', () => {
           reasoning: 'r',
         })),
       },
-      { principle: 'closure' as const, atomicTasks: TASKS },
-      { principle: 'proximity' as const, taskGroups: GROUPS },
-      { principle: 'continuity' as const, dagValidation: validateDAG(TASKS, GROUPS) },
+      { principle: 'closure' as const, atomicTasks: tasks },
+      { principle: 'proximity' as const, taskGroups: groups },
+      { principle: 'continuity' as const, dagValidation: validateDAG(tasks, groups) },
     ]) {
       const planned = engine.planStep(sessionId, step);
       if (!planned.ok) throw planned.error;
@@ -170,7 +182,7 @@ describe('같은 태스크의 연속 실패 차단', () => {
   function answer(sessionId: string, taskId: string, choice: BlockedTaskChoice): void {
     syncBlockedTasks(engine.getSessionManager(), sessionId, home);
     const item = listBlockedTasks({ unansweredOnly: true }).find((i) => i.taskId === taskId);
-    answerBlockedTask(item!.id, choice, '2026-12-01T01:00:00.000Z');
+    answerBlockedTask(item!.id, choice, { answeredAt: '2026-12-01T01:00:00.000Z' });
     expect(syncBlockedTasks(engine.getSessionManager(), sessionId, home)).toEqual([]);
   }
 
@@ -199,6 +211,46 @@ describe('같은 태스크의 연속 실패 차단', () => {
       recommendations: [],
     });
     if (!evaluated.ok) throw evaluated.error;
+  }
+
+  /** AC 문장만 고치는 패치. 고칠 AC의 순번과 새 문장을 받는다 */
+  function patchAcs(sessionId: string, edits: Record<number, string>, added: string[] = []) {
+    const kept = engine.getSession(sessionId).spec.acceptanceCriteria.map((ac, i) => {
+      const { id, criterion } = ac as { id: string; criterion: string };
+      return { id, criterion: edits[i] ?? criterion };
+    });
+    const patched = engine.submitSpecPatch(sessionId, {
+      acceptanceCriteria: [...kept, ...added.map((criterion) => ({ criterion }))],
+    });
+    if (!patched.ok) throw patched.error;
+    return patched.value;
+  }
+
+  async function reExecute(sessionId: string, taskId: string): Promise<void> {
+    const r = engine.submitReExecuteTaskResult(sessionId, {
+      taskId,
+      status: 'completed',
+      output: '끝',
+      artifacts: [`src/${taskId}.ts`],
+    });
+    if (!r.ok) throw r.error;
+  }
+
+  /** 라이브 세션과 이벤트에서 복원한 세션이 막힘 판정에 쓰는 값까지 같은지 본다 */
+  function expectSameAfterReplay(sessionId: string): void {
+    const pick = (s: ExecuteSession) => ({
+      status: s.status,
+      evaluateStage: s.evaluateStage,
+      evaluationResult: s.evaluationResult,
+      taskResults: s.taskResults,
+      taskFailures: s.taskFailures,
+      taskBlocks: s.taskBlocks,
+      nextTaskIds: s.nextTaskIds,
+      taskBreakerThreshold: s.taskBreakerThreshold,
+      unblockedSinceEvaluation: s.unblockedSinceEvaluation,
+    });
+    const restored = new PassthroughExecuteEngine(store).getSession(sessionId);
+    expect(pick(restored)).toEqual(pick(engine.getSession(sessionId)));
   }
 
   const waitingTasks = () => listBlockedTasks({ unansweredOnly: true }).map((i) => i.taskId);
@@ -385,5 +437,161 @@ describe('같은 태스크의 연속 실패 차단', () => {
     const late = await submit(sessionId, 'd', 'completed');
     expect(late.ok).toBe(false);
     expect(engine.startEvaluation(sessionId).ok).toBe(false);
+  });
+
+  it('건너뛴 태스크는 재실행 대상에 다시 들지 않는다', async () => {
+    const sessionId = start();
+    await complete(sessionId, 'a');
+    await fail(sessionId, 'b', 3);
+    answer(sessionId, 'b', 'skip');
+    await complete(sessionId, 'c');
+    await complete(sessionId, 'd');
+    evaluateAllSatisfied(sessionId);
+
+    const skippedResult = { taskId: 'b', status: 'skipped', personDecision: 'skip' };
+    const first = patchAcs(sessionId, { 0: 'AC a를 고쳤다' });
+    expect(first.impactedTaskIds).toContain('a');
+    expect(first.impactedTaskIds).not.toContain('b');
+    expect(engine.getSession(sessionId).taskResults).toContainEqual(
+      expect.objectContaining(skippedResult),
+    );
+    expectSameAfterReplay(sessionId);
+
+    // 건너뛴 태스크의 AC를 직접 고쳐도, AC를 새로 더해도 사람 결정이 남는다
+    for (const id of first.impactedTaskIds) await reExecute(sessionId, id);
+    evaluateAllSatisfied(sessionId);
+    const second = patchAcs(sessionId, { 1: 'AC b를 고쳤다' }, ['AC e']);
+    expect(second.impactedTaskIds).not.toContain('b');
+    expect(second.waitingAcIds).toContain('AC-2');
+    expect(engine.getSession(sessionId).taskResults).toContainEqual(
+      expect.objectContaining(skippedResult),
+    );
+    expectSameAfterReplay(sessionId);
+  });
+
+  it('기준 횟수는 세션을 시작할 때의 값으로 남는다', async () => {
+    const sessionId = start();
+    await fail(sessionId, 'a', 3);
+    const started = store.replay('execute', sessionId)[0]!;
+    expect(started.payload).toMatchObject({ taskBreakerThreshold: 3 });
+
+    // 도중에 차단을 꺼도 이미 막힌 태스크가 풀리지 않는다
+    const off = new ExecuteSessionManager(store, 0);
+    expect(off.get(sessionId).taskBreakerThreshold).toBe(3);
+    expect(openTaskBlocks(off.get(sessionId))).toHaveLength(1);
+    expect(refusedSubmission(off.get(sessionId), 'a')).toContain('is blocked');
+
+    // 기준을 안 적던 옛 세션만 지금 설정을 따른다
+    const withoutThreshold = { ...started.payload };
+    delete withoutThreshold['taskBreakerThreshold'];
+    const oldId = randomUUID();
+    store.append('execute', oldId, started.eventType, { ...withoutThreshold, sessionId: oldId });
+    expect(new ExecuteSessionManager(store, 7).get(oldId).taskBreakerThreshold).toBe(7);
+  });
+
+  it('목록이 깨져도 던지지 않고 막힌 적 있는 세션에만 경고를 준다', async () => {
+    const blocked = start();
+    await fail(blocked, 'a', 3);
+    const clean = start();
+    mkdirSync(dirname(blockedTasksPath()), { recursive: true });
+    writeFileSync(blockedTasksPath(), '{"version":2,"items":[]}');
+
+    expect(syncBlockedTasks(engine.getSessionManager(), clean, home)).toEqual([]);
+    const warnings = syncBlockedTasks(engine.getSessionManager(), blocked, home);
+    expect(warnings.join()).toContain('적힌 답을 읽지 못했어요');
+    expect(isBlocked(blocked, 'a')).toBe(true);
+  });
+
+  it('기준이 0이면 남은 막힘도 없는 것으로 본다', async () => {
+    const sessionId = start();
+    await fail(sessionId, 'a', 3);
+    const session = engine.getSession(sessionId);
+    expect(openTaskBlocks({ ...session, taskBreakerThreshold: 3 })).toHaveLength(1);
+    expect(openTaskBlocks({ ...session, taskBreakerThreshold: 0 })).toEqual([]);
+
+    vi.stubEnv('GESTALT_TASK_BREAKER_THRESHOLD', '0');
+    engine = new PassthroughExecuteEngine(store, undefined, undefined, loadConfig().execute);
+    const off = start();
+    await fail(off, 'a', 3);
+    expect(refusedSubmission(engine.getSession(off), 'a')).toBeNull();
+  });
+
+  it('실패 사유에 섞인 비밀 값은 자르기 전에 가린다', () => {
+    const token = `ghp_${'a1B2'.repeat(9)}`;
+    const failure = failureOfResult({
+      taskId: 'a',
+      status: 'failed',
+      // 300자에서 자르면 토큰이 중간에 끊기는 자리다
+      output: `${'가'.repeat(285)} ${token}`,
+      artifacts: [],
+    });
+    expect(failure!.reason).not.toContain('ghp_a1B2');
+  });
+
+  it.each(['structural', 'contextual'] as const)(
+    '%s 평가 중에 막힘이 풀리면 돌던 평가를 버린다',
+    async (stage) => {
+      const sessionId = start();
+      await fail(sessionId, 'a', 3);
+      await complete(sessionId, 'd');
+      const evaluation = engine.startEvaluation(sessionId);
+      if (!evaluation.ok) throw evaluation.error;
+      if (stage === 'contextual') {
+        const structural = engine.submitStructuralResult(sessionId, {
+          commands: evaluation.value.structuralContext!.commands.map((c) => ({
+            ...c,
+            exitCode: 0,
+            output: 'ok',
+          })),
+          allPassed: true,
+        });
+        if (!structural.ok) throw structural.error;
+      }
+      expect(engine.getSession(sessionId).evaluateStage).toBe(stage);
+
+      answer(sessionId, 'a', 'retry');
+      const session = engine.getSession(sessionId);
+      expect(session.status).toBe('executing');
+      expect(session.evaluateStage).toBeUndefined();
+      expect(session.structuralResult).toBeUndefined();
+      expect(session.nextTaskIds).toEqual(['a']);
+      const late = engine.submitEvaluation(sessionId, {
+        verifications: [],
+        overallScore: 1,
+        goalAlignment: 1,
+        recommendations: [],
+      });
+      expect(late.ok).toBe(false);
+      expectSameAfterReplay(sessionId);
+    },
+  );
+
+  it('AC가 없는 태스크가 막혀 있어도, 답만 받고 다시 평가하지 않아도 성공으로 끝내지 않는다', async () => {
+    const sessionId = start([...TASKS, { ...task('e', [], 0), sourceAC: [], isImplicit: true }]);
+    for (const id of ['a', 'b', 'c', 'd']) await complete(sessionId, id);
+    await fail(sessionId, 'e', 3);
+    evaluateAllSatisfied(sessionId);
+    const blocked = engine.getSession(sessionId);
+    expect(blocked.evaluationResult!.overallScore).toBe(1);
+    expect(engine.meetsSuccessCondition(blocked)).toBe(false);
+    expect(engine.startContextualEvolve(sessionId).ok).toBe(true);
+    expect(engine.getSession(sessionId).terminationReason).toBeUndefined();
+
+    // 재실행하는 사이에 답이 오면 앞 평가는 e가 막혀 있을 때의 것이다
+    expect(patchAcs(sessionId, { 3: 'AC d를 고쳤다' }).impactedTaskIds).toEqual(['d']);
+    answer(sessionId, 'e', 'retry');
+    const unblocked = engine.getSession(sessionId);
+    expect(openTaskBlocks(unblocked)).toEqual([]);
+    expect(unblocked.unblockedSinceEvaluation).toBe(true);
+    expect(engine.meetsSuccessCondition(unblocked)).toBe(false);
+    expectSameAfterReplay(sessionId);
+
+    await reExecute(sessionId, 'd');
+    await reExecute(sessionId, 'e');
+    evaluateAllSatisfied(sessionId);
+    const again = engine.getSession(sessionId);
+    expect(again.unblockedSinceEvaluation).toBeUndefined();
+    expect(engine.meetsSuccessCondition(again)).toBe(true);
+    expectSameAfterReplay(sessionId);
   });
 });

@@ -901,6 +901,39 @@ describe('ExecuteSessionRepository — ready set(nextTaskIds) replay', () => {
     });
   });
 
+  it('재실행에서 이어진 실패도 복원하면 같은 막힘이 된다', () => {
+    const sessionId = startParallelSession();
+    manager.addTaskResult(sessionId, completed('p-0'));
+    manager.addTaskResult(sessionId, completed('p-1'));
+    manager.startReExecution(sessionId, ['p-1']);
+    const failed: TaskExecutionResult = { ...completed('p-1'), status: 'failed', output: '깨졌다' };
+    const comparable = ({
+      taskBlocks,
+      taskFailures,
+      taskResults,
+      nextTaskIds,
+    }: ExecuteSession) => ({
+      taskBlocks,
+      taskFailures,
+      taskResults,
+      nextTaskIds,
+    });
+    const expectReplayed = () =>
+      expect(comparable(new ExecuteSessionRepository(store).reconstruct(sessionId)!)).toEqual(
+        comparable(manager.get(sessionId)),
+      );
+
+    manager.addEvolveTaskResult(sessionId, failed);
+    manager.addEvolveTaskResult(sessionId, failed);
+    expect(manager.get(sessionId).taskFailures).toMatchObject({ 'p-1': { count: 2 } });
+    expect(manager.get(sessionId).taskBlocks).toBeUndefined();
+    expectReplayed();
+
+    manager.addEvolveTaskResult(sessionId, failed);
+    expect(manager.get(sessionId).taskBlocks).toMatchObject([{ taskId: 'p-1', failures: 3 }]);
+    expectReplayed();
+  });
+
   it('replay 후 nextTaskIds/nextTaskId가 라이브 세션과 일치한다 (재시작 시뮬레이션)', () => {
     const sessionId = startParallelSession();
     manager.addTaskResult(sessionId, completed('p-0'));

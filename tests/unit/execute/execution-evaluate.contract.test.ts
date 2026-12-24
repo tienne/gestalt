@@ -34,7 +34,7 @@ import { codeGraphEngine } from '#code-graph/code-graph/index.js';
 import type { BlastRadiusResult } from '#code-graph/code-graph/types.js';
 import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
 import { CODE_EVIDENCE, FIXTURE_EVIDENCE } from '../../helpers/evidence.js';
-import { answerBlockedTask } from '#engine/execute/blocked-task-pending.js';
+import { answerBlockedTask, listBlockedTasks } from '#engine/execute/blocked-task-pending.js';
 import type { EvaluatorPacket } from '#engine/execute/evaluator-packet.js';
 import type { AgentRegistry } from '#engine/agent/registry.js';
 
@@ -2039,7 +2039,10 @@ describe('막힌 태스크가 있는 세션의 평가', { timeout: 30_000 }, () 
     });
 
   /** 채점자는 늘 전부 충족이라고 낸다. 막힌 태스크의 AC는 서버가 내려야 한다 */
-  async function evaluateAll(sessionId: string): Promise<Reply> {
+  async function evaluateAll(
+    sessionId: string,
+    verdicts: readonly boolean[] = [true, true, true],
+  ): Promise<Reply> {
     const first = await call({ action: 'evaluate', sessionId });
     const commands = first.structuralContext!.commands.map((c) => ({
       ...c,
@@ -2056,11 +2059,11 @@ describe('막힌 태스크가 있는 세션의 평가', { timeout: 30_000 }, () 
       action: 'evaluate',
       sessionId,
       evaluationResult: {
-        verifications: [0, 1, 2].map((acIndex) => ({
+        verifications: verdicts.map((satisfied, acIndex) => ({
           acIndex,
-          satisfied: true,
+          satisfied,
           evidence: FIXTURE_EVIDENCE,
-          gaps: [],
+          gaps: satisfied ? [] : ['덜 됐다'],
         })),
         overallScore: 1,
         goalAlignment: 1,
@@ -2102,11 +2105,73 @@ describe('막힌 태스크가 있는 세션의 평가', { timeout: 30_000 }, () 
     expect(fx.engine.getSession(sessionId).terminationReason).toBeUndefined();
   });
 
+  it('막힌 태스크 말고도 고칠 AC가 있으면 evolve로 보낸다', async () => {
+    const { sessionId } = await blockedSession();
+    const done = await evaluateAll(sessionId, [true, true, false]);
+    expect(satisfied(sessionId)).toEqual([false, false, false]);
+    expect(done.nextAction).toBe('evolve');
+    expect(done.nextActionParams).not.toHaveProperty('terminateReason');
+  });
+
+  /** task-0은 사람이 건너뛰고 나머지는 다 끝난 세션 */
+  async function skippedSession(): Promise<string> {
+    const { sessionId } = await blockedSession();
+    const [item] = listBlockedTasks();
+    answerBlockedTask(item!.id, 'skip', {
+      answeredAt: new Date().toISOString(),
+      answeredFrom: '/repo/wt',
+    });
+    const last = await report(sessionId, 'task-1', 'completed');
+    expect(last.nextAction).toBe('evaluate');
+    return sessionId;
+  }
+
+  it('건너뛴 태스크의 AC만 미충족이면 evolve를 돌리지 않고 끝내게 안내한다', async () => {
+    const sessionId = await skippedSession();
+    // 끝난 태스크 수가 전체보다 적어도 이어 돌릴 태스크는 없다
+    const status = await call({ action: 'status', sessionId });
+    expect(status.session).toMatchObject({ resumeContext: { nextTaskIds: [] } });
+
+    const done = await evaluateAll(sessionId);
+    expect(satisfied(sessionId)).toEqual([false, true, true]);
+    expect(done).toMatchObject({
+      nextAction: 'evolve',
+      nextActionParams: { terminateReason: 'caller' },
+      personDecidedTasks: [{ taskId: 'task-0', choice: 'skip', answeredFrom: '/repo/wt' }],
+    });
+
+    await call({ action: 'evolve', sessionId, terminateReason: 'caller' });
+    expect(fx.engine.getSession(sessionId).terminationReason).toBe('caller');
+  });
+
+  it('건너뛴 태스크 말고도 고칠 AC가 있으면 평소처럼 evolve로 보낸다', async () => {
+    const sessionId = await skippedSession();
+    const done = await evaluateAll(sessionId, [true, true, false]);
+    expect(done.nextAction).toBe('evolve');
+    expect(done.nextActionParams).not.toHaveProperty('terminateReason');
+  });
+
+  it('막힌 태스크의 AC는 재실행에서 빼고 명령 승인이 아니라 막힘 때문이라고 알린다', async () => {
+    const { sessionId } = await blockedSession();
+    await evaluateAll(sessionId);
+
+    await call({ action: 'evolve', sessionId });
+    const patched = await call({ action: 'evolve_patch', sessionId, specPatch: {} });
+
+    expect(patched.error).toBeUndefined();
+    expect(patched.waitingAcIds).toEqual(['AC-1', 'AC-2']);
+    const text = JSON.stringify(patched);
+    expect(text).toContain('막혔거나 사람이 건너뛴 태스크');
+    expect(text).not.toContain('명령 승인');
+  });
+
   it('막힘이 풀려 끝난 태스크는 다시 평가된다', async () => {
     const { sessionId } = await blockedSession();
     const first = await evaluateAll(sessionId);
 
-    answerBlockedTask(first.blockedTasks![0]!.decisionId, 'retry', new Date().toISOString());
+    answerBlockedTask(first.blockedTasks![0]!.decisionId, 'retry', {
+      answeredAt: new Date().toISOString(),
+    });
     await call({ action: 'resume', sessionId });
     expect(fx.engine.getSession(sessionId)).toMatchObject({
       status: 'executing',

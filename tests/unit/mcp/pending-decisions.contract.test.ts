@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Decision } from '#core/core/decision.js';
@@ -25,6 +25,9 @@ import {
   type FixtureRepo,
   git,
 } from '../../../packages/engine/tests/unit/execute/command-trust/fixture-repo.js';
+import { readActiveSession, writeActiveSession } from '#engine/execute/rule-writer.js';
+import { gestaltNotify } from '#core/utils/notifier.js';
+import { guardBlockedTasks } from '../../../src/mcp/tools/execute/blocked-tasks.js';
 import { pendingDecisionFields } from '../../../src/mcp/tools/pending-decisions.js';
 import { handleInterview } from '../../../src/mcp/tools/interview.js';
 import { handleInterviewPassthrough } from '../../../src/mcp/tools/interview-passthrough.js';
@@ -36,7 +39,13 @@ import {
   linearTasks,
   makeSpec,
   makeTask,
+  RecordingAdapter,
 } from '../../helpers/execute-fixture.js';
+
+vi.mock('#core/utils/notifier.js', async (load) => ({
+  ...(await load<typeof import('#core/utils/notifier.js')>()),
+  gestaltNotify: vi.fn(),
+}));
 
 interface Reply {
   status?: string;
@@ -358,8 +367,11 @@ describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
     });
 
     it('막힌 태스크를 또 내면 거절하고 항목은 하나로 둔다', async () => {
+      vi.mocked(gestaltNotify).mockClear();
       const { sessionId, third } = await blockFirstTask();
       const again = await fail(sessionId);
+      const notified = vi.mocked(gestaltNotify).mock.calls.map(([n]) => n);
+      expect(notified.filter((n) => n.event === 'task_blocked')).toHaveLength(1);
       expect(again.error).toContain('is blocked after 3 consecutive failures');
       expect(again.decisions!.map((d) => d.id)).toEqual(third.decisions!.map((d) => d.id));
       expect(listBlockedTasks()).toHaveLength(1);
@@ -367,7 +379,7 @@ describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
 
     it('적힌 답은 다음 호출이 반영하고 목록에서 뺀다', async () => {
       const { sessionId, third } = await blockFirstTask();
-      answerBlockedTask(third.decisions![0]!.id, 'retry', LATER);
+      answerBlockedTask(third.decisions![0]!.id, 'retry', { answeredAt: LATER });
       const resumed = await fx.call<TaskReply>({ action: 'resume', sessionId, cwd: repo.root });
       expect(resumed).not.toHaveProperty('decisions');
       expect(resumed).not.toHaveProperty('blockedTasks');
@@ -377,7 +389,8 @@ describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
 
     it('실행 종료로 답하면 상태 조회만 받고 나머지 호출은 돌려보낸다', async () => {
       const { sessionId, third } = await blockFirstTask();
-      answerBlockedTask(third.decisions![0]!.id, 'abort', LATER);
+      writeActiveSession(repo.root, sessionId, 'spec-1');
+      answerBlockedTask(third.decisions![0]!.id, 'abort', { answeredAt: LATER });
       const evaluated = await fx.call<TaskReply>({
         action: 'evaluate',
         sessionId,
@@ -391,6 +404,69 @@ describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
         status: 'failed',
         terminationReason: 'blocked_task_abort',
       });
+      expect(readActiveSession(repo.root)).toBeNull();
+    });
+
+    it('핸들러가 도는 사이에 실행 종료로 답해도 활성 세션 기록을 비운다', async () => {
+      const { sessionId, third } = await blockFirstTask();
+      writeActiveSession(repo.root, sessionId, 'spec-1');
+      const adapter = new RecordingAdapter();
+      const guard = guardBlockedTasks(
+        fx.engine,
+        { action: 'status', sessionId, cwd: repo.root },
+        adapter,
+      );
+      answerBlockedTask(third.decisions![0]!.id, 'abort', { answeredAt: LATER });
+      guard.finish('{}');
+      expect(readActiveSession(repo.root)).toBeNull();
+      expect(adapter.cleared).toBe(1);
+    });
+
+    it('다른 버전이 쓴 목록이면 경고만 싣고 파일을 그대로 둔다', async () => {
+      const { sessionId } = fx.executingSession();
+      const raw = '{"version":2,"items":[]}';
+      mkdirSync(dirname(blockedTasksPath()), { recursive: true });
+      writeFileSync(blockedTasksPath(), raw);
+      for (let i = 0; i < 2; i += 1) {
+        expect(await fail(sessionId)).not.toHaveProperty('blockedTaskWarnings');
+      }
+      const third = await fail(sessionId);
+      expect(third.taskAttempts).toMatchObject({ blocked: true });
+      expect(third.blockedTaskWarnings!.join()).toContain('읽지 못했어요');
+      expect(readFileSync(blockedTasksPath(), 'utf-8')).toBe(raw);
+    });
+
+    it('안 바뀐 파일을 완료로 세 번 내도 막히고 다음 태스크로 안내한다', async () => {
+      const { sessionId } = fx.plannedSession([
+        makeTask('task-0', [], 0),
+        makeTask('task-2', [], 2),
+      ]);
+      const baseline = await fx.engine.captureBaseline(sessionId, repo.root);
+      expect(fx.engine.startExecution(sessionId, { repoRoot: repo.root, ...baseline }).ok).toBe(
+        true,
+      );
+      const complete = () =>
+        fx.call<TaskReply & { resumeContext?: { nextTaskId?: string } }>({
+          action: 'execute_task',
+          sessionId,
+          cwd: repo.root,
+          taskResult: {
+            taskId: 'task-0',
+            status: 'completed',
+            output: '끝',
+            artifacts: ['a.txt'],
+          },
+        });
+      await complete();
+      await complete();
+      const third = await complete();
+      expect(third).toMatchObject({
+        recorded: false,
+        nextAction: 'execute_task',
+        nextTaskIds: ['task-2'],
+        taskAttempts: { blocked: true },
+      });
+      if (third.resumeContext) expect(third.resumeContext.nextTaskId).toBe('task-2');
     });
 
     it('목록이 깨져 있어도 태스크는 막히고 깨진 파일은 옮긴 뒤 다시 올린다', async () => {
