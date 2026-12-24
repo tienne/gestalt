@@ -383,6 +383,31 @@ describe('lintOnboarding', () => {
     expect(found[0]!.path).toMatch(/^questions\.what\.visual\.data\.nodes\.\d+\.label$/);
   });
 
+  it('이름표가 진행 중 연결의 점을 가리면 경고만 내고 오류는 내지 않는다', () => {
+    const found = lint((ir) => {
+      ir.questions.what.visual = {
+        catalogId: 'iso-scene',
+        data: {
+          flavor: 'wks',
+          groups: ['안'],
+          nodes: [
+            { id: 'a', label: 'A', group: 0, x: 0, y: 100 },
+            { id: 'b', label: 'B', group: 0, x: 480, y: 100 },
+            { id: 'm', label: '가운데', group: 0, x: 240, y: 55, shape: 'ghost' },
+          ],
+          edges: [{ from: 'a', to: 'b', active: true }],
+        },
+      };
+    }).filter((i) => i.code.startsWith('ISO_SCENE_'));
+    expect(found.map(({ code, severity, path }) => ({ code, severity, path }))).toEqual([
+      {
+        code: 'ISO_SCENE_PACKET_OVERLAP',
+        severity: 'warning',
+        path: 'questions.what.visual.data.nodes.2.label',
+      },
+    ]);
+  });
+
   it.each([
     ['가로 60px 차이', { x: 300, y: 0 }, { x: 360, y: 0 }, true],
     ['가로 72px 차이', { x: 300, y: 0 }, { x: 372, y: 0 }, false],

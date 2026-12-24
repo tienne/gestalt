@@ -124,15 +124,18 @@ const ISO_PATH = /^(nodes|links)\[(\d+)\](?:\.(\w+))?$/;
 const ISO_CODE = {
   overlap: 'ISO_SCENE_OVERLAP',
   'label-overlap': 'ISO_SCENE_LABEL_OVERLAP',
+  'badge-overlap': 'ISO_SCENE_BADGE_OVERLAP',
+  'packet-overlap': 'ISO_SCENE_PACKET_OVERLAP',
 } as const;
+const isIsoCode = (c: string): c is keyof typeof ISO_CODE => Object.hasOwn(ISO_CODE, c);
 
 /**
- * 좌표를 입체 칸으로 반올림하면 노드 그래프에서는 떨어져 있던 노드가 바닥에서 겹치거나 라벨이 부딪힐 수 있다.
- * 그 둘만 장면 lint에서 가져온다. 없는 id와 단계 범위는 위의 노드 그래프 검사가 이미 본다
+ * 좌표를 입체 칸으로 반올림하면 노드 그래프에서는 떨어져 있던 노드가 바닥에서 겹치거나 라벨이 다른 라벨이나 배지, 패킷을 가릴 수 있다.
+ * 그 검사만 장면 lint에서 가져온다. 없는 id와 단계 범위는 위의 노드 그래프 검사가 이미 본다
  */
 function isoSceneChecks(d: IsoSceneVisualData, dp: string, issues: OnboardingIssue[]): void {
   for (const i of lintIsoScene(onboardingIsoScene(d))) {
-    if (i.code !== 'overlap' && i.code !== 'label-overlap') continue;
+    if (!isIsoCode(i.code)) continue;
     const m = ISO_PATH.exec(i.path);
     const path = m
       ? `${dp}.${m[1] === 'links' ? 'edges' : 'nodes'}.${m[2]!}${m[3] && m[3] !== 'at' ? `.${m[3]}` : ''}`
