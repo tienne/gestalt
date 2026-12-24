@@ -75,6 +75,10 @@ function findSession(engine: PassthroughExecuteEngine, sessionId: string | undef
   }
 }
 
+function isAborted(session: ExecuteSession): boolean {
+  return session.terminationReason === 'blocked_task_abort';
+}
+
 /**
  * 세션을 다루는 모든 호출의 앞뒤에서 막힌 태스크 목록을 맞춘다. 앞에서는 그사이 적힌 사람 답을 반영하고
  * 뒤에서는 이번 호출로 생기거나 닫힌 막힘을 목록에 적는다
@@ -91,25 +95,29 @@ export function guardBlockedTasks(
   const manager = engine.getSessionManager();
   const cwd =
     session.assignedWorktree ?? input.cwd ?? session.origin?.worktreePath ?? process.cwd();
-  const endedBefore = session.terminationReason !== undefined;
-  const warnings = syncBlockedTasks(manager, sessionId, cwd);
-  const blockedBefore = new Set(
-    waitingTaskBlocks(engine.getSession(sessionId)).map((b) => b.blockId),
-  );
-
-  const synced = engine.getSession(sessionId);
-  const aborted = synced.terminationReason === 'blocked_task_abort';
-  if (aborted && !endedBefore) {
+  let released = session.terminationReason !== undefined;
+  // 답은 핸들러가 도는 사이에도 적힐 수 있어서 앞뒤 동기화 뒤에 모두 본다
+  const releaseWhenAborted = (): void => {
+    if (released || !isAborted(engine.getSession(sessionId))) return;
+    released = true;
     try {
       releaseActiveSession(adapter, cwd, sessionId);
     } catch (e) {
       // 활성 세션 기록이 남아도 실행은 이미 끝났다
       log(`[blocked-task] could not clear the active session: ${errorMessage(e)}`);
     }
-  }
+  };
+  const warnings = syncBlockedTasks(manager, sessionId, cwd);
+  const blockedBefore = new Set(
+    waitingTaskBlocks(engine.getSession(sessionId)).map((b) => b.blockId),
+  );
+
+  const aborted = isAborted(engine.getSession(sessionId));
+  releaseWhenAborted();
 
   const finish = (reply: string): string => {
     const after = new Set([...warnings, ...syncBlockedTasks(manager, sessionId, cwd)]);
+    releaseWhenAborted();
     const now = engine.getSession(sessionId);
     const open = waitingTaskBlocks(now);
     if (open.length === 0 && after.size === 0) return reply;

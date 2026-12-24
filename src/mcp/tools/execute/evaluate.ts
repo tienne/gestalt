@@ -84,12 +84,12 @@ function formatCompletedEvaluation(
 
   const success = engine.meetsSuccessCondition(session);
   const failure = success ? undefined : describeFailure(session);
-  const next = waitsOnlyForBlockedTask(session) ? 'resume' : 'evolve';
+  const next = nextAfterFailure(session);
   gestaltNotify({
     event: success ? 'evaluation_success' : 'evaluation_failed',
     message: success
       ? `평가 성공 ✓ ${scores}`
-      : `평가 미달 ${scores}${failure!.note} — ${next === 'evolve' ? 'Evolve 진입' : '막힌 태스크의 답을 기다립니다'}`,
+      : `평가 미달 ${scores}${failure!.note} — ${next.notice}`,
   });
   const thresholds = engine.getEvaluateThresholds();
   return JSON.stringify(
@@ -99,12 +99,13 @@ function formatCompletedEvaluation(
       message: `Evaluation complete. Overall score: ${score.toFixed(2)}, goal alignment: ${alignment.toFixed(2)}. Session is now completed.`,
       ...(failure
         ? {
-            nextAction: next,
-            nextActionParams: { sessionId },
+            nextAction: next.action,
+            nextActionParams: { sessionId, ...next.params },
             hint: `${graderNote}${failure.hint}${blockedTaskNote(session)}`,
           }
         : {
-            // 미달이면 evolve로 이어지는 중간 응답이라 묻지 않는다. 끝나는 응답에서만 묻는다
+            // 미달이면 evolve나 resume으로 이어지는 중간 응답이라 여기서는 결정을 안 싣는다. 막힌 태스크의 결정은
+            // guardBlockedTasks가 붙인다
             ...decisions(),
             hint: `${graderNote}구현 완료! score ≥ ${thresholds.success}, alignment ≥ ${thresholds.goalAlignment.toFixed(2)} 달성.`,
           }),
@@ -168,14 +169,44 @@ function describeFailure(session: ExecuteSession): { note: string; hint: string 
   };
 }
 
-/** 막힌 태스크 말고는 고칠 AC가 없는지. 그러면 evolve를 돌려도 결과가 안 바뀐다 */
-function waitsOnlyForBlockedTask(session: ExecuteSession): boolean {
-  if (waitingTaskBlocks(session).length === 0) return false;
-  const held = new Set(unfinishedAcs(session).map((u) => u.acId));
-  return (session.evaluationResult?.verifications ?? []).every((v) => {
+interface FailureNext {
+  action: 'evolve' | 'resume';
+  params?: { terminateReason: 'caller' };
+  notice: string;
+}
+
+function nextAfterFailure(session: ExecuteSession): FailureNext {
+  if (waitsOnlyForBlockedTask(session))
+    return { action: 'resume', notice: '막힌 태스크의 답을 기다립니다' };
+  if (onlySkippedUnmet(session))
+    return {
+      action: 'evolve',
+      params: { terminateReason: 'caller' },
+      notice: '건너뛴 태스크만 남아 더 고칠 것이 없습니다',
+    };
+  return { action: 'evolve', notice: 'Evolve 진입' };
+}
+
+/** 미충족 AC. held는 막혔거나 기다리거나 건너뛴 태스크의 AC라 evolve를 돌려도 안 바뀐다 */
+function unmetAcIds(session: ExecuteSession): { held: string[]; toFix: string[] } {
+  const heldIds = new Set(unfinishedAcs(session).map((u) => u.acId));
+  const unmet = (session.evaluationResult?.verifications ?? []).flatMap((v) => {
     const acId = v.satisfied ? undefined : findAc(session.spec, v)?.ac.id;
-    return acId === undefined || held.has(acId);
+    return acId === undefined ? [] : [acId];
   });
+  return {
+    held: unmet.filter((id) => heldIds.has(id)),
+    toFix: unmet.filter((id) => !heldIds.has(id)),
+  };
+}
+
+function waitsOnlyForBlockedTask(session: ExecuteSession): boolean {
+  return waitingTaskBlocks(session).length > 0 && unmetAcIds(session).toFix.length === 0;
+}
+
+function onlySkippedUnmet(session: ExecuteSession): boolean {
+  const { held, toFix } = unmetAcIds(session);
+  return waitingTaskBlocks(session).length === 0 && held.length > 0 && toFix.length === 0;
 }
 
 /** 점수 말고 성공을 막은 이유가 있으면 그걸 먼저 알린다 */
@@ -184,6 +215,13 @@ function describeBlocker(session: ExecuteSession): { note: string; hint: string 
     return {
       note: ', 막힌 태스크 있음',
       hint: '막힌 태스크와 거기에 의존하는 태스크의 AC만 미충족이에요. evolve를 부르지 말고 사람 답이 나면 같은 sessionId로 resume을 불러 이어가세요.',
+    };
+  }
+  if (onlySkippedUnmet(session)) {
+    const acIds = unmetAcIds(session).held.join(', ');
+    return {
+      note: `, 건너뛴 태스크의 AC만 미충족: ${acIds}`,
+      hint: `사람이 건너뛴 태스크의 AC만 미충족이에요(${acIds}). evolve로 더 고칠 게 없으니 무엇을 건너뛰었는지 사람에게 알리고 terminateReason: "caller"로 evolve를 불러 끝내세요.`,
     };
   }
   const failedChecks = (session.acCheckRuns ?? []).filter((r) => r.result === 'failed');
