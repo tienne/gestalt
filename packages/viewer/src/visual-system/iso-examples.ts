@@ -71,7 +71,7 @@ export const ISO_DTS: IsoSceneData = {
       label: '코드 그래프',
       glyph: 'gear',
       tone: 4,
-      at: { col: 3, row: 4.5 },
+      at: { col: 3.5, row: 5 },
       progress: 0.6,
       state: { on: [4, 4], warn: 4 },
       tags: [{ text: '느림 1.2s', tone: 'danger', glyph: 'hourglass', when: 4 }],
@@ -80,7 +80,7 @@ export const ISO_DTS: IsoSceneData = {
   links: [
     { from: 'wt', to: 'mcp', label: 'pr create', tokens: ['envelope'] },
     { from: 'mcp', to: 'db', label: 'INSERT', tokens: ['dot'], tone: 'accent', when: 2 },
-    { from: 'mcp', to: 'graph', label: '영향 범위', dashed: true, when: 4 },
+    { from: 'mcp', to: 'graph', label: '영향 범위', tokens: ['dot'], dashed: true, when: 4 },
   ],
   legend: [
     { label: '요청', token: 'envelope' },
