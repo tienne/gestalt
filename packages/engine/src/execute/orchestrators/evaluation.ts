@@ -704,10 +704,10 @@ export class EvaluationOrchestrator {
         ...(commit !== undefined ? { confirmedCommit: commit } : {}),
       };
       this.applyHumanEyeAnswer(session, check, failedAcIds, at);
-      if (failedAcIds.length === 0) storeApprovedCheck(session, check, root, warnings);
+      if (failedAcIds.length === 0) storeApprovedCheck(session, check, root, warnings, stored);
       else {
         const rejected = { acIds: failedAcIds, requestedAt: check.requestedAt };
-        storeRejectedCheck(session, rejected, at, root, warnings);
+        storeRejectedCheck(session, rejected, at, root, warnings, stored);
       }
       return ok(this.completedResult(sessionId, warnings));
     } catch (e) {

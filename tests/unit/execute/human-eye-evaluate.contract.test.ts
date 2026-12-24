@@ -827,6 +827,53 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
       expect(succeeded(next)).toBe(true);
       expect(listHumanEyeChecks()).toEqual([]);
     });
+
+    describe('물은 뒤 브랜치를 바꾸고 답하면', () => {
+      const checkout = (...args: string[]) => {
+        git(repo.root, 'checkout', ...args);
+        // 폴더별 브랜치 캐시(5초)를 넘긴다
+        vi.setSystemTime(Date.now() + 6_000);
+      };
+
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      async function rejectedThenAskedOnOther(): Promise<{ old: string; next: string }> {
+        checkout('-b', 'work-a');
+        const old = await executing();
+        await evaluate(old);
+        await answer(old, { 'AC-2': false });
+        checkout('-b', 'work-b');
+        const next = await executing();
+        await evaluate(next);
+        checkout('work-a');
+        return { old, next };
+      }
+
+      it('승인해도 바꾼 브랜치의 거절이 남는다', async () => {
+        const { old, next } = await rejectedThenAskedOnOther();
+        await answer(next, { 'AC-2': true });
+
+        expect(succeeded(next)).toBe(true);
+        expect(listHumanEyeChecks()).toMatchObject([
+          { sessionId: old, answer: 'rejected', branch: 'work-a' },
+        ]);
+      });
+
+      it('거절하면 물었던 브랜치로 남는다', async () => {
+        const { next } = await rejectedThenAskedOnOther();
+        await answer(next, { 'AC-2': false });
+
+        expect(getHumanEyeCheckBySession(next)).toMatchObject({
+          answer: 'rejected',
+          branch: 'work-b',
+        });
+      });
+    });
   });
 
   it('확인 뒤 커밋만 늘면 확인과 확인한 커밋이 그대로다', async () => {

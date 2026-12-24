@@ -33,17 +33,28 @@ function attempt(warnings: string[], what: string, run: () => void): void {
   }
 }
 
-function toInput(
-  session: ExecuteSession,
-  check: Pick<HumanEyeCheckState, 'acIds' | 'requestedAt'>,
-  root: string,
-): HumanEyeCheckInput {
+type CheckPlace = Pick<HumanEyeCheckInput, 'repoRoot' | 'worktreePath' | 'branch'>;
+
+function currentPlace(session: ExecuteSession, root: string): CheckPlace {
   const origin = resolveSessionOrigin(root);
   const branch = origin.branch ?? session.origin?.branch;
   return {
-    sessionId: session.sessionId,
     repoRoot: origin.repoRoot ?? session.origin?.repoRoot ?? root,
     worktreePath: origin.worktreePath ?? root,
+    ...(branch !== undefined ? { branch } : {}),
+  };
+}
+
+function toInput(
+  session: ExecuteSession,
+  check: Pick<HumanEyeCheckState, 'acIds' | 'requestedAt'>,
+  place: CheckPlace,
+): HumanEyeCheckInput {
+  const { repoRoot, worktreePath, branch } = place;
+  return {
+    sessionId: session.sessionId,
+    repoRoot,
+    worktreePath,
     ...(branch !== undefined ? { branch } : {}),
     acIds: check.acIds,
     criteria: describeHumanEyeAcs(session.spec, check.acIds).map((c) => c.criterion),
@@ -79,33 +90,40 @@ export function storeWaitingCheck(
   warnings: string[],
 ): void {
   attempt(warnings, '올리지 못했어요. 컨덕터가 이 확인을 모르고 머지할 수 있어요', () => {
-    upsertHumanEyeCheck(toInput(session, check, root));
+    upsertHumanEyeCheck(toInput(session, check, currentPlace(session, root)));
   });
 }
 
-/** 세션에서 받은 거절을 목록에도 적는다. 새 평가에서 승인받을 때까지 컨덕터가 머지를 막는 근거다 */
+/**
+ * 세션에서 받은 거절을 목록에도 적는다. 새 평가에서 승인받을 때까지 컨덕터가 머지를 막는 근거다.
+ * 물은 뒤 브랜치를 바꿨을 수 있어 stored가 있으면 물었던 자리를 그대로 쓴다
+ */
 export function storeRejectedCheck(
   session: ExecuteSession,
   check: Pick<HumanEyeCheckState, 'acIds' | 'requestedAt'>,
   at: { answeredAt: string; confirmedCommit?: string },
   root: string,
   warnings: string[],
+  stored?: HumanEyeCheck,
 ): void {
   attempt(warnings, '거절을 적지 못했어요', () => {
-    const item = upsertHumanEyeCheck(toInput(session, check, root));
+    const place = stored ?? currentPlace(session, root);
+    const item = upsertHumanEyeCheck(toInput(session, check, place));
     answerHumanEyeCheck(item.id, 'rejected', at);
   });
 }
 
-/** 세션에서 바로 받은 승인을 목록에 반영한다 */
+/** 세션에서 바로 받은 승인을 목록에 반영한다. stored를 쓰는 이유는 거절과 같다 */
 export function storeApprovedCheck(
   session: ExecuteSession,
   check: Pick<HumanEyeCheckState, 'acIds' | 'requestedAt'>,
   root: string,
   warnings: string[],
+  stored?: HumanEyeCheck,
 ): void {
   attempt(warnings, '승인을 반영하지 못했어요. 끝난 확인이 머지를 막을 수 있어요', () => {
-    closeApprovedHumanEyeCheck(toInput(session, check, root));
+    const place = stored ?? currentPlace(session, root);
+    closeApprovedHumanEyeCheck(toInput(session, check, place));
   });
 }
 
