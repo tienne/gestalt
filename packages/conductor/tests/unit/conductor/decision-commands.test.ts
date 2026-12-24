@@ -242,8 +242,13 @@ describe('명령 승인을 받을 수 없는 자리', () => {
     });
 
     it('봇 채팅이 답하면 거절하고 항목에 답을 안 남긴다', async () => {
-      for (const answer of [{ approve: true }, { reject: true }, { discard: true }])
-        await expect(decisionResolve(botCtx(), eyeId, answer)).rejects.toThrow('운영자 터미널');
+      for (const flag of ['approve', 'reject', 'discard']) {
+        const refused = decisionResolve(botCtx(), eyeId, { [flag]: true });
+        await expect(refused).rejects.toThrow(
+          `운영자 터미널에서 \`gestalt conductor decision resolve ${eyeId} --${flag}\``,
+        );
+        await expect(refused).rejects.not.toThrow('commands pending');
+      }
       expect(listHumanEyeChecks()[0]).not.toHaveProperty('answer');
     });
 

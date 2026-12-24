@@ -11,8 +11,7 @@ export interface ApprovalScope extends Pick<Ctx, 'env' | 'cwd'> {
   stateDir?: string;
 }
 
-/** 봇 채팅에서 불렀을 때의 거절. 명령 승인이 아닌 답을 받는 쪽은 이걸 잡아 안내를 바꾼다 */
-export class BotApprovalError extends Error {
+class BotApprovalError extends Error {
   constructor() {
     super(
       '봇 채팅에서는 명령 승인을 못 받아요. 운영자 터미널에서 gestalt commands pending으로 확인하고 답해 주세요',
@@ -51,4 +50,17 @@ export async function assertHumanApprover(scope: ApprovalScope, retry: string): 
     );
   }
   if (await botCaller(scope.env, dirs)) throw new BotApprovalError();
+}
+
+/** 사람 확인에 쓰는 assertHumanApprover. 명령 승인 목록에는 사람 확인이 없어 봇 채팅의 안내를 바꾼다 */
+export async function assertHumanEyeApprover(scope: ApprovalScope, retry: string): Promise<void> {
+  try {
+    await assertHumanApprover(scope, retry);
+  } catch (e) {
+    if (!(e instanceof BotApprovalError)) throw e;
+    throw new Error(
+      `봇 채팅에서는 사람 확인에 답할 수 없어요. 운영자 터미널에서 \`${retry}\`를 불러 주세요`,
+      { cause: e },
+    );
+  }
 }

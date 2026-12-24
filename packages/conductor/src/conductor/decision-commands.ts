@@ -16,7 +16,7 @@ import {
   listHumanEyeChecks,
 } from '#engine/execute/human-eye-pending.js';
 import { headCommit } from '#engine/execute/human-eye-sync.js';
-import { assertHumanApprover } from './approval-caller.js';
+import { assertHumanApprover, assertHumanEyeApprover } from './approval-caller.js';
 import { orderOfHumanEyeCheck, workerPlaces } from './decisions.js';
 import { sendToOrderWorker } from './engine.js';
 import type { HostAction } from './launcher.js';
@@ -135,7 +135,8 @@ export async function decisionResolve(
 ): Promise<CommandOutput> {
   assertDecisionChoice(opts);
   const flag = (['approve', 'reject', 'discard'] as const).find((name) => opts[name]);
-  await assertHumanApprover(
+  const assertApprover = isHumanEyeCheckId(id) ? assertHumanEyeApprover : assertHumanApprover;
+  await assertApprover(
     { ...ctx, stateDir: ctx.store.dir },
     `gestalt conductor decision resolve ${id} --${flag}`,
   );
