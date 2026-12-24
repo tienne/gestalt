@@ -704,7 +704,7 @@ ges_execute({
 
 ### `evaluate` — 근거 확인 (`evidence_rejected`)
 
-`evidence`는 `code`, `test`, `command`, `note` 항목의 배열이다. 문자열도 받고 `note` 하나로 읽는다. Call 3에서 서버는 `satisfied: true`인 AC의 근거를 파일과 이미 보고된 명령에 대조한다. 충족 AC에는 확인되는 `code`나 `test`가 하나는 있어야 하고 명령 검사를 통과한 command AC와 `humanEye` AC만 예외다.
+`evidence`는 `code`, `test`, `command`, `note` 항목의 배열이다. 문자열도 받고 `note` 하나로 읽는다. Call 3에서 서버는 `satisfied: true`인 AC의 근거를 파일과 이미 보고된 명령에 대조한다. 충족 AC에는 확인되는 `code`나 `test`가 하나는 있어야 하고 명령 검사의 결과가 나온 command AC와 `humanEye` AC만 예외다. 서버는 인용한 줄과 테스트 이름이 있는지만 본다. AC를 충족하는지와 테스트가 통과했는지는 판단하지 않는다.
 
 첫 제출에 틀린 근거가 있으면 평가를 저장하지 않고 `status: "evidence_rejected"`를 돌려준다. 함께 오는 칸은 `sessionId`, `stage: "contextual"`, `attempt`, `maxAttempts`(2), `rejected: [{ acId, itemIndex?, reason, message }]`, `evidenceRoot`, `message`, `hint`, `nextAction: "evaluate"`, `nextActionParams`다. `evaluationResult` 전체를 고쳐 다시 내고 `humanVerdicts`를 냈으면 그것도 다시 낸다. 두 번째 제출에서도 틀린 AC는 미충족으로 바뀌고 `scoreAdjustment.reasons`에 `evidence`가 남는다. 대조 규칙과 사유 코드는 [Evaluate 문서의 근거 확인](./04-evaluate.md#근거-확인)에 있다.
 

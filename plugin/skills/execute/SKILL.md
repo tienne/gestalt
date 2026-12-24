@@ -585,8 +585,10 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
 **Call 1 — Structural 단계 시작**
 
 ```json
-{ "action": "evaluate", "sessionId": "...", "humanPresent": true }
+{ "action": "evaluate", "sessionId": "...", "cwd": "<작업한 체크아웃의 절대 경로>", "humanPresent": true }
 ```
+
+`cwd`는 Call 1, 2, 3에 같은 값을 싣는다. 서버가 근거를 대조할 레포 폴더를 고를 때 쓴다.
 
 `humanPresent`는 지금 사람이 결과를 보고 답할 수 있을 때만 `true`로 보낸다. 무인이면 뺀다. 미룬 evaluate와 Phase 4의 재평가에서도 같다. 앞 평가에 실었어도 다시 실어야 한다.
 
@@ -604,6 +606,7 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
 {
   "action": "evaluate",
   "sessionId": "...",
+  "cwd": "<Call 1과 같은 경로>",
   "structuralResult": {
     "commands": [
       { "name": "lint", "command": "pnpm run lint", "exitCode": 0, "output": "" },
@@ -627,6 +630,7 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
 {
   "action": "evaluate",
   "sessionId": "...",
+  "cwd": "<Call 1과 같은 경로>",
   "evaluationResult": {
     "verifications": [{ "acIndex": 0, "acId": "AC-1", "satisfied": true, "evidence": [{ "kind": "code", "file": "src/auth/login.ts", "line": 42, "excerpt": "export function login(" }], "gaps": [] }],
     "overallScore": 0.92,
@@ -641,12 +645,14 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
 
 `evidence`는 항목 배열이다. 서버가 충족 AC의 근거를 파일과 대조하니 파일을 직접 열어 확인하고 적는다.
 
-- `code`: `file`(레포 루트 기준 상대 경로), `line`, 그 줄 앞부분을 옮긴 `excerpt`(8자 이상)
+- `code`: `file`(`contextualContext.evidenceRoot` 기준 상대 경로), `line`, 그 줄 앞부분을 옮긴 `excerpt`(8자 이상)
 - `test`: `file`, `name`(파일에 적힌 그대로)
 - `command`: `command`, `exitCode`. 이번 평가에서 보고한 명령만
 - `note`: `text`. 설명일 뿐 위치로 안 친다
 
-`satisfied: true`에는 `code`나 `test`가 하나는 있어야 한다. 명령 검사를 통과한 command AC와 `[사람 확인]` AC만 예외다. 근거를 못 찾으면 억지로 맞추지 말고 `satisfied: false`로 낸다.
+`satisfied: true`에는 `code`나 `test`가 하나는 있어야 한다. 명령 검사의 결과가 나온 command AC와 `[사람 확인]` AC만 예외다. 근거를 못 찾으면 억지로 맞추지 말고 `satisfied: false`로 낸다.
+
+서버는 인용한 줄과 테스트 이름이 있는지만 본다. AC를 충족하는지와 테스트가 통과했는지는 판단하지 않으니 평가하는 쪽이 확인한다. 문자열로 낸 `evidence`는 `note` 하나로만 읽혀서 위 예외가 아닌 충족 AC는 한 번 거부된 뒤 미충족으로 내려간다.
 
 `status: "evidence_rejected"`가 오면 아무것도 저장되지 않은 상태다. `rejected`의 `acId`, `itemIndex`, `reason`을 보고 `evidenceRoot` 아래 파일을 다시 열어 고친 뒤 `evaluationResult` 전체(`humanVerdicts`를 냈으면 함께)를 같은 `sessionId`로 다시 낸다. Call 1부터 다시 하지 않는다. 두 번째에도 틀린 AC는 서버가 미충족으로 바꾸고 평가를 끝낸다.
 
