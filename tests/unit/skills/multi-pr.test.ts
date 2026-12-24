@@ -219,9 +219,22 @@ describe('PR 여러 개로 나뉘는 일', () => {
 
   it('공용 문서가 인계 문서에 적을 것을 정한다', () => {
     const body = section(read(SHARED), '4. 인계 문서');
-    for (const item of ['PR URL', '정한 것', '남은 질문', '다음 PR이 알아야 할 것']) {
+    for (const item of [
+      'PR URL',
+      '정한 것',
+      '남은 질문',
+      '다음 PR이 알아야 할 것',
+      '리뷰 근거: 지시서에서 정한 것',
+      '`worker_done` 본문에는 인계 문서 경로와 리뷰 근거 한 줄을 적는다',
+    ]) {
       expect(body, item).toContain(item);
     }
+  });
+
+  it('워커는 지시서에 적힌 리뷰와 끝나는 자리를 따른다', () => {
+    const body = section(read(SHARED), '3. ');
+    expect(body).toContain('지시서에 적힌 리뷰를 거쳐 정해진 자리(draft나 ready)까지');
+    expect(body).toContain('다음 PR로 이어가지 않는다');
   });
 
   it('handoff와 공용 문서가 같은 인계 문서 자리를 쓴다', () => {
