@@ -60,6 +60,7 @@ interface Reply {
   decisions?: Decision[];
   warnings?: string[];
   terminationReason?: string;
+  selfGraded?: boolean;
   evaluationResult?: EvaluationResult;
   structuralContext?: {
     commands: { name: string; command: string }[];
@@ -136,6 +137,7 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
     exitCode?: number;
     /** 기본 근거 대신 낼 AC별 근거 */
     evidence?: Record<string, EvidenceItemInput[]>;
+    grader?: EvaluationResult['grader'];
   }
 
   /** 평가를 처음부터 끝까지 돌리고 마지막 응답을 돌려준다 */
@@ -175,6 +177,7 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
         overallScore: judged.overallScore ?? 1,
         goalAlignment: judged.goalAlignment ?? 1,
         recommendations: [],
+        ...(judged.grader ? { grader: judged.grader } : {}),
       },
     });
   }
@@ -216,6 +219,25 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
       expect(second).toMatchObject({ status: 'completed', nextAction: 'evolve' });
       expect(listHumanEyeChecks()).toEqual([]);
       expect(succeeded(sessionId)).toBe(false);
+    });
+  });
+
+  describe('채점자 선언', () => {
+    it.each([
+      [{ mode: 'subagent' }, false],
+      [{ mode: 'same_session', reason: '서브에이전트 도구가 없다' }, true],
+    ] as const)('%o 선언이 대기 중에도, 사람이 답한 뒤에도 남는다', async (grader, selfGraded) => {
+      for (const passed of [true, false]) {
+        const sessionId = await executing();
+        const waiting = await evaluate(sessionId, { grader });
+        expect(waiting).toMatchObject({ status: 'awaiting_human_check', selfGraded });
+        expect(waiting.hint!.includes('구현한 세션이 직접')).toBe(selfGraded);
+
+        const answered = await answer(sessionId, { 'AC-2': passed });
+        expect(answered).toMatchObject({ status: 'completed', selfGraded });
+        const restored = new PassthroughExecuteEngine(fx.store).getSession(sessionId);
+        expect(restored.evaluationResult).toMatchObject({ grader, selfGraded });
+      }
     });
   });
 

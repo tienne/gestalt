@@ -90,4 +90,45 @@ describe('MCP schema exports', () => {
       ).toEqual([{ kind: 'note', text: '설명' }]);
     });
   });
+
+  describe('evaluationResult의 grader 칸', () => {
+    const parse = (extra: Record<string, unknown>) =>
+      executeInputSchema.safeParse({
+        action: 'evaluate',
+        sessionId: 's',
+        evaluationResult: {
+          verifications: [],
+          overallScore: 1,
+          goalAlignment: 1,
+          recommendations: [],
+          ...extra,
+        },
+      });
+
+    it.each([
+      ['서브에이전트 채점', { mode: 'subagent' }],
+      ['이유를 붙인 직접 채점', { mode: 'same_session', reason: '서브에이전트 도구가 없다' }],
+    ])('%s 선언을 그대로 받는다', (_name, grader) => {
+      expect(parse({ grader }).data!.evaluationResult!.grader).toEqual(grader);
+    });
+
+    it('선언이 없는 옛 호출도 받고 값을 지어내지 않는다', () => {
+      expect(parse({}).data!.evaluationResult).not.toHaveProperty('grader');
+    });
+
+    it.each([
+      ['이유가 없으면', { mode: 'same_session' }, 'reason'],
+      ['이유가 공백뿐이면', { mode: 'same_session', reason: '  ' }, 'reason'],
+      ['모르는 mode면', { mode: 'other' }, 'mode'],
+    ])('%s 틀린 칸을 알리는 스키마 오류다', (_name, grader, field) => {
+      const parsed = parse({ grader });
+      expect(parsed.success).toBe(false);
+      expect(parsed.error!.issues[0]!.path).toEqual(['evaluationResult', 'grader', field]);
+    });
+
+    it('호스트가 보낸 selfGraded는 떨어진다', () => {
+      const parsed = parse({ grader: { mode: 'same_session', reason: '이유' }, selfGraded: false });
+      expect(parsed.data!.evaluationResult).not.toHaveProperty('selfGraded');
+    });
+  });
 });

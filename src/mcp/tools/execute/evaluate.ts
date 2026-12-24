@@ -4,7 +4,7 @@ import type {
 } from '#engine/execute/passthrough-engine.js';
 import type { EvidenceRejection } from '#engine/execute/orchestrators/types.js';
 import type { ExecuteInput } from '../../schemas.js';
-import type { ExecuteSession, NextActionGuide } from '#core/core/types.js';
+import type { EvaluationResult, ExecuteSession, NextActionGuide } from '#core/core/types.js';
 import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
 import type { IHostAdapter } from '../../host-adapter.js';
@@ -17,6 +17,14 @@ import { unmetHumanEyeAcIds } from '#engine/execute/human-eye-checks.js';
 import { humanEyeCheckId } from '#engine/execute/human-eye-pending.js';
 import { assertPersonPresent } from './person-present.js';
 import { acCheckRunFields, pendingDecisionFields } from '../pending-decisions.js';
+
+/** 직접 채점했으면 안내 앞에 붙일 한 줄. 칸이 없는 옛 평가는 어느 쪽인지 몰라 알리지 않는다 */
+function selfGradedNote({ grader, selfGraded }: EvaluationResult): string {
+  if (!selfGraded) return '';
+  return grader
+    ? '채점은 구현한 세션이 직접 했어요.\n'
+    : 'grader 선언이 없어 구현한 세션이 직접 채점한 것으로 기록했어요.\n';
+}
 
 /** 평가가 끝난 응답. Call 3과 사람 확인의 답 반영이 같이 쓴다 */
 function formatCompletedEvaluation(
@@ -34,9 +42,13 @@ function formatCompletedEvaluation(
     sessionId,
     stage: 'complete',
     evaluationResult,
+    ...(evaluationResult.selfGraded !== undefined
+      ? { selfGraded: evaluationResult.selfGraded }
+      : {}),
     ...acCheckRunFields(session.acCheckRuns),
     ...(warnings ? { warnings } : {}),
   };
+  const graderNote = selfGradedNote(evaluationResult);
   const decisions = () => pendingDecisionFields(sessionRepoRoot(session, input.cwd));
 
   if (humanEyeChecks) {
@@ -59,7 +71,7 @@ function formatCompletedEvaluation(
         ].join(' '),
         nextAction: 'evaluate',
         nextActionParams: { sessionId, humanVerdicts: [] },
-        hint: `${waitingAcIds.join(', ')}은(는) 사람이 눈으로 보고 답해야 평가가 성공해요. 답이 다른 곳에서 적혔으면 sessionId와 빈 humanVerdicts만 보내 반영하세요. 평가는 다시 시작하지 않아요. 답이 나기 전에는 머지하지 마세요.`,
+        hint: `${graderNote}${waitingAcIds.join(', ')}은(는) 사람이 눈으로 보고 답해야 평가가 성공해요. 답이 다른 곳에서 적혔으면 sessionId와 빈 humanVerdicts만 보내 반영하세요. 평가는 다시 시작하지 않아요. 답이 나기 전에는 머지하지 마세요.`,
       },
       null,
       2,
@@ -81,11 +93,15 @@ function formatCompletedEvaluation(
       ...base,
       message: `Evaluation complete. Overall score: ${score.toFixed(2)}, goal alignment: ${alignment.toFixed(2)}. Session is now completed.`,
       ...(failure
-        ? { nextAction: 'evolve', nextActionParams: { sessionId }, hint: failure.hint }
+        ? {
+            nextAction: 'evolve',
+            nextActionParams: { sessionId },
+            hint: `${graderNote}${failure.hint}`,
+          }
         : {
             // 미달이면 evolve로 이어지는 중간 응답이라 묻지 않는다. 끝나는 응답에서만 묻는다
             ...decisions(),
-            hint: `구현 완료! score ≥ ${thresholds.success}, alignment ≥ ${thresholds.goalAlignment.toFixed(2)} 달성.`,
+            hint: `${graderNote}구현 완료! score ≥ ${thresholds.success}, alignment ≥ ${thresholds.goalAlignment.toFixed(2)} 달성.`,
           }),
     },
     null,
@@ -106,7 +122,7 @@ function formatEvidenceRejection(
   const guide: NextActionGuide = {
     nextAction: 'evaluate',
     nextActionParams: evaluateParams(sessionId, cwd),
-    hint: 'rejected에 적힌 근거를 고쳐 evaluationResult 전체를 같은 sessionId로 다시 내세요. 다음 제출에서도 틀린 AC는 미충족으로 바뀌어요.',
+    hint: 'rejected에 적힌 근거를 고쳐 evaluationResult 전체를 grader까지 넣어 같은 sessionId로 다시 내세요. 다음 제출에서도 틀린 AC는 미충족으로 바뀌어요.',
   };
   return JSON.stringify(
     {
@@ -121,6 +137,7 @@ function formatEvidenceRejection(
         'Nothing was saved. The evidence listed in rejected does not match the files under evidenceRoot or the commands already reported.',
         "itemIndex is the 0-based position in that AC's evidence array; an entry without itemIndex means the AC has no code or test location.",
         'Open the files, correct the evidence, and submit the whole evaluationResult again. If an AC turns out not to be met, set satisfied to false. ACs that still have wrong evidence next time are marked unsatisfied.',
+        'Include evaluationResult.grader again. This submission was not saved, and leaving grader out records the evaluation as selfGraded.',
         ...(humanVerdicts?.length
           ? ['Submit the same humanVerdicts again. They were not saved either.']
           : []),
@@ -286,7 +303,8 @@ export async function handleEvaluate(
     });
     if (!result.ok) return formatPlanError(result.error, input.sessionId);
 
-    const { stage, shortCircuited, contextualContext, evaluationResult } = result.value;
+    const { stage, shortCircuited, contextualContext, evaluatorPacket, evaluationResult } =
+      result.value;
 
     if (shortCircuited) {
       gestaltNotify({
@@ -321,7 +339,7 @@ export async function handleEvaluate(
     const evalContextualGuide: NextActionGuide = {
       nextAction: 'evaluate',
       nextActionParams: evaluateParams(result.value.session.sessionId, input.cwd),
-      hint: 'evaluationContext에 따라 각 AC를 검증하고 결과를 제출하세요.',
+      hint: '이 대화를 물려받지 않는 새 서브에이전트에 evaluatorPacket만 건네 채점을 맡기고 돌려받은 결과에 grader: { mode: "subagent" }를 붙여 evaluationResult로 제출하세요. 직접 채점했으면 mode를 same_session으로 하고 reason에 이유를 적으세요.',
     };
     return JSON.stringify(
       {
@@ -332,8 +350,10 @@ export async function handleEvaluate(
         contextualContext: verbose
           ? contextualContext
           : stripContextPrompts(contextualContext as unknown as Record<string, unknown>),
+        evaluatorPacket,
         message: [
-          'Structural checks passed. Use contextualContext.evaluatePrompt with contextualContext.systemPrompt to generate the contextual evaluation.',
+          'Structural checks passed. Hand evaluatorPacket, and nothing from the implementation work, to a separate subagent with a fresh context that does not inherit this conversation, and let it grade. Submit its result with grader { mode: "subagent" }.',
+          'Only if you cannot start such a subagent, grade it yourself using contextualContext.evaluatePrompt with contextualContext.systemPrompt, and submit grader { mode: "same_session", reason }.',
           ...(contextualContext?.humanChecks
             ? [
                 'Show each contextualContext.humanChecks item (criterion, run, exitCode, output) to the person and submit their pass/fail answers as humanVerdicts together with evaluationResult. Never answer for them.',

@@ -372,6 +372,7 @@ function formatExecuteSessionSummary(session: ExecuteSession) {
     taskProgress: total > 0 ? `${completed}/${total}` : null,
     evaluationScore: session.evaluationResult?.overallScore ?? null,
     goalAlignment: session.evaluationResult?.goalAlignment ?? null,
+    selfGraded: session.evaluationResult?.selfGraded ?? null,
     evaluateStage: session.evaluateStage ?? null,
     ...(session.humanEyeCheck ? { humanEyeCheck: session.humanEyeCheck } : {}),
     evolveStage: session.evolveStage ?? null,
@@ -412,6 +413,7 @@ function formatExecuteSession(
     hasEvaluation: !!session.evaluationResult,
     evaluationScore: session.evaluationResult?.overallScore ?? null,
     goalAlignment: session.evaluationResult?.goalAlignment ?? null,
+    selfGraded: session.evaluationResult?.selfGraded ?? null,
     driftAlerts: session.driftHistory.filter((d) => d.thresholdExceeded).length,
     evolution:
       session.evolutionHistory.length > 0

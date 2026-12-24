@@ -34,6 +34,8 @@ import { codeGraphEngine } from '#code-graph/code-graph/index.js';
 import type { BlastRadiusResult } from '#code-graph/code-graph/types.js';
 import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
 import { CODE_EVIDENCE } from '../../helpers/evidence.js';
+import type { EvaluatorPacket } from '#engine/execute/evaluator-packet.js';
+import type { AgentRegistry } from '#engine/agent/registry.js';
 
 beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
 
@@ -528,7 +530,8 @@ describe('Evaluate Phase (2-Stage Pipeline)', () => {
         expect(result.value.contextualContext!.stage).toBe('contextual');
         expect(result.value.contextualContext!.evaluatePrompt).toContain('Contextual Evaluation');
         expect(result.value.contextualContext!.classifiedACs).toHaveLength(4);
-        expect(result.value.contextualContext!.taskResults).toHaveLength(6);
+        expect(result.value.contextualContext).not.toHaveProperty('taskResults');
+        expect(result.value.evaluatorPacket!.acceptanceCriteria).toHaveLength(4);
       }
     });
 
@@ -1206,8 +1209,10 @@ describe('틀린 근거를 낸 맥락 평가', { timeout: 30_000 }, () => {
     evidenceRoot?: string;
     rejected?: { acId: string; itemIndex?: number; reason: string; message: string }[];
     structuralContext?: { commands: { name: string; command: string }[] };
-    contextualContext?: { evidenceRoot?: string; evaluatePrompt: string };
+    contextualContext?: { evidenceRoot?: string; evaluatePrompt: string; systemPrompt: string };
+    evaluatorPacket?: EvaluatorPacket;
     hint?: string;
+    selfGraded?: boolean;
     evaluationResult?: EvaluationResult;
   }
 
@@ -1470,6 +1475,97 @@ describe('틀린 근거를 낸 맥락 평가', { timeout: 30_000 }, () => {
 
     expect(res.hint).toContain('미충족으로 내린 AC가 있어요(AC-2)');
     expect(res.hint).toContain('evolve');
+  });
+
+  describe('채점자 선언', () => {
+    const SUBAGENT = { mode: 'subagent' };
+    const SAME_SESSION = { mode: 'same_session', reason: '서브에이전트 도구가 없다' };
+    const DECLARATIONS = [
+      ['서브에이전트', { grader: SUBAGENT }, false],
+      ['직접 채점', { grader: SAME_SESSION }, true],
+      ['선언 없음', {}, true],
+    ] as const;
+
+    it.each(DECLARATIONS)(
+      '%s이면 selfGraded를 응답에 싣고 다른 프로세스에서도 되살린다',
+      async (_name, over, selfGraded) => {
+        const sessionId = await contextual();
+        const res = await submit(sessionId, [[GOOD], [GOOD]], over);
+
+        expect(res).toMatchObject({ status: 'completed', selfGraded });
+        expect(res.hint!.includes('구현한 세션이 직접')).toBe(selfGraded);
+        expect(res.hint!.includes('grader 선언이 없어')).toBe(!('grader' in over));
+        const restored = new PassthroughExecuteEngine(fx.store).getSession(sessionId);
+        for (const result of [res.evaluationResult!, restored.evaluationResult!]) {
+          expect(result.selfGraded).toBe(selfGraded);
+          expect(result.grader).toEqual('grader' in over ? over.grader : undefined);
+        }
+      },
+    );
+
+    it('선언만 바꿔 내면 점수와 AC별 판정, 성공 여부가 같다', async () => {
+      const outcomes = [];
+      for (const [, over] of DECLARATIONS) {
+        const sessionId = await contextual();
+        const evidence: Submitted[] = [[GOOD], { unmet: [NOTE] }];
+        const res = await submit(sessionId, evidence, { ...over, overallScore: 0.9 });
+        outcomes.push({
+          status: res.status,
+          nextAction: res.nextAction,
+          score: res.evaluationResult!.overallScore,
+          verifications: res.evaluationResult!.verifications,
+          success: fx.engine.meetsSuccessCondition(fx.engine.getSession(sessionId)),
+        });
+      }
+      expect(outcomes[0]).toMatchObject({ score: 0.9, success: true });
+      expect(outcomes[1]).toEqual(outcomes[0]);
+      expect(outcomes[2]).toEqual(outcomes[0]);
+    });
+
+    it.each(DECLARATIONS)(
+      '%s이어도 틀린 근거는 똑같이 돌려보내고 grader를 다시 실으라고 알린다',
+      async (_name, over) => {
+        const sessionId = await contextual();
+        const res = await submit(sessionId, [[GOOD], [WRONG]], over);
+
+        expect(res).toMatchObject({ status: 'evidence_rejected', attempt: 1 });
+        expect(res.rejected).toMatchObject([{ acId: 'AC-2', reason: 'excerpt_mismatch' }]);
+        expect(res.hint).toContain('grader');
+        expect(res.message).toContain('grader');
+        expect(res).not.toHaveProperty('selfGraded');
+      },
+    );
+
+    it('돌려보낸 뒤에는 마지막 제출의 선언만 남는다', async () => {
+      const sessionId = await contextual();
+      await submit(sessionId, [[GOOD], [WRONG]], { grader: SUBAGENT });
+      const res = await submit(sessionId, [[GOOD], [GOOD]]);
+      expect(res.selfGraded).toBe(true);
+      expect(res.evaluationResult).not.toHaveProperty('grader');
+    });
+
+    it('미달로 끝나도 직접 채점했다는 안내가 evolve 안내와 함께 나온다', async () => {
+      const sessionId = await contextual();
+      const over = { grader: SAME_SESSION, overallScore: 0.5 };
+      const res = await submit(sessionId, [[GOOD], [GOOD]], over);
+      expect(res).toMatchObject({ nextAction: 'evolve', selfGraded: true });
+      expect(res.hint).toContain('구현한 세션이 직접');
+      expect(res.hint).toContain('evolve');
+    });
+
+    it('엔진에 바로 넘긴 selfGraded는 버리고 선언으로 다시 정한다', async () => {
+      const sessionId = await contextual(1);
+      const forged = {
+        verifications: [{ acIndex: 0, satisfied: true, evidence: [GOOD], gaps: [] }],
+        overallScore: 1,
+        goalAlignment: 1,
+        recommendations: [],
+        selfGraded: false,
+      };
+      const res = fx.engine.submitEvaluation(sessionId, forged, [], root);
+      if (!res.ok) throw res.error;
+      expect(res.value.evaluationResult!.selfGraded).toBe(true);
+    });
   });
 
   describe('근거를 대조할 폴더', () => {
@@ -1772,6 +1868,105 @@ describe('틀린 근거를 낸 맥락 평가', { timeout: 30_000 }, () => {
 
     expect(second.nextActionParams).toEqual({ sessionId, cwd });
     expect(realpathSync(second.contextualContext!.evidenceRoot!)).toBe(realpathSync(cwd));
+  });
+
+  it.each([undefined, false])(
+    'Call 2 응답에 채점자 패킷이 있고 구현한 쪽의 보고는 어디에도 없다 (verbose: %s)',
+    async (verbose) => {
+      const report = 'only-the-implementer-says-this';
+      const { sessionId } = fx.plannedSession([makeTask('task-0', [], 0)], makeSpec(['기준']));
+      await fx.call({ action: 'execute_start', sessionId, cwd: root });
+      repo.write('src/new.ts', 'export {};\n');
+      const taskResult = {
+        taskId: 'task-0',
+        status: 'completed' as const,
+        output: report,
+        artifacts: ['src/new.ts'],
+      };
+      const done = await fx.call({ action: 'execute_task', sessionId, cwd: root, taskResult });
+      expect(done.error).toBeUndefined();
+      expect(fx.engine.getSession(sessionId).taskResults[0]!.output).toBe(report);
+
+      const first = await call({ sessionId });
+      const commands = first.structuralContext!.commands.map((c) => ({
+        ...c,
+        exitCode: 0,
+        output: 'ok',
+      }));
+      const second = await call({
+        sessionId,
+        structuralResult: { commands, allPassed: true },
+        ...(verbose === undefined ? {} : { verbose }),
+      });
+
+      expect(JSON.stringify(second)).not.toContain(report);
+      const packet = second.evaluatorPacket!;
+      expect(packet).toMatchObject({
+        goal: 'Handler test goal',
+        repoRoot: second.contextualContext!.evidenceRoot,
+        structuralChecks: [{ name: 'test', exitCode: 0, passed: true }],
+      });
+      expect(packet.changedFiles).toContain('src/new.ts');
+    },
+  );
+
+  it('평가 에이전트가 있으면 합친 시스템 프롬프트를 채점자도 받는다', async () => {
+    const grader = {
+      frontmatter: { name: 'strict-grader', tier: 'frugal', pipeline: 'evaluate', description: '' },
+      systemPrompt: '빠진 기준부터 찾는다',
+      filePath: 'AGENT.md',
+    };
+    const registry = {
+      getByPipeline: (pipeline: string) => (pipeline === 'evaluate' ? [grader] : []),
+    } as unknown as AgentRegistry;
+    const { sessionId } = fx.plannedSession([makeTask('task-0', [], 0)], makeSpec(['기준']), root);
+    fx.engine.startExecution(sessionId);
+    const engine = new PassthroughExecuteEngine(fx.store, registry);
+
+    const first = await call({ sessionId }, engine);
+    const commands = first.structuralContext!.commands.map((c) => ({
+      ...c,
+      exitCode: 0,
+      output: 'ok',
+    }));
+    const second = await call(
+      { sessionId, structuralResult: { commands, allPassed: true } },
+      engine,
+    );
+
+    const { systemPrompt } = second.contextualContext!;
+    expect(systemPrompt).toContain('빠진 기준부터 찾는다');
+    expect(second.evaluatorPacket!.instructions).toContain(systemPrompt);
+  });
+
+  it('git을 쓸 수 없는 폴더에서도 Call 2가 성공하고 사유를 알린다', async () => {
+    const plain = mkdtempSync(join(tmpdir(), 'gestalt-plain-'));
+    try {
+      writeFileSync(join(plain, 'package.json'), JSON.stringify({ scripts: { test: 'x' } }));
+      const { sessionId } = fx.plannedSession(
+        [makeTask('task-0', [], 0)],
+        makeSpec(['기준']),
+        plain,
+      );
+      fx.engine.startExecution(sessionId);
+      const first = await call({ sessionId, cwd: plain });
+      const commands = first.structuralContext!.commands.map((c) => ({
+        ...c,
+        exitCode: 0,
+        output: 'ok',
+      }));
+      const second = await call({
+        sessionId,
+        cwd: plain,
+        structuralResult: { commands, allPassed: true },
+      });
+
+      expect(second.stage).toBe('contextual');
+      expect(second.evaluatorPacket!.changedFiles).toEqual([]);
+      expect(second.evaluatorPacket!.changedFilesError).toBeTruthy();
+    } finally {
+      rmSync(plain, { recursive: true, force: true });
+    }
   });
 
   it('응답과 이벤트에 파일 내용을 싣지 않는다', async () => {

@@ -162,7 +162,7 @@ export function checkLineExcerpt(
 
 세 번째 안을 쓴다. structural 단계도 명령이 어긋나면 거부하고 같은 단계에서 다시 받는다(`src/execute/orchestrators/evaluation.ts:105-112`). 이 안도 같은 꼴이라 3-Call 패턴은 그대로 유지된다. 단계가 `contextual`에 머무르고 같은 `evaluate` + `evaluationResult` 요청을 다시 낼 뿐이다.
 
-1. **첫 제출에서 확인된 근거가 없는 satisfied AC가 있으면** 세션을 완료하지 않는다. `status: "evidence_rejected"`와 `evidenceIssues`를 돌려준다. 단계는 `contextual`로 둔다. relocated는 문제로 치지 않는다. 서버가 이미 고쳤기 때문이다.
+1. **첫 제출에서 확인된 근거가 없는 satisfied AC가 있으면** 세션을 완료하지 않는다. `status: "evidence_rejected"`와 `rejected`를 돌려준다. 단계는 `contextual`로 둔다. relocated는 문제로 치지 않는다. 서버가 이미 고쳤기 때문이다.
 2. **두 번째 제출에서도 남으면** 받는다. 대신 그 AC의 satisfied를 false로 내리고 gaps 앞에 `근거를 서버가 확인하지 못했다: <problem>`을 넣는다. 인덱스는 `downgradedAcIndices`에 남긴다.
 3. 내린 AC가 있으면 점수를 다시 계산한다. 제출된 `overallScore`에 "남은 satisfied AC의 가중치 합 / 처음 satisfied였던 AC의 가중치 합"을 곱한다. 가중치는 `classifiedACs`의 priority로 정한다. 채점자가 매긴 상대 가중을 존중하면서 근거 없는 몫만 덜어 내는 방식이다. 가중치 값은 `src/core/constants.ts`에 둔다.
 4. `goalAlignment`는 서버가 고치지 않는다. 위치로 확인할 수 있는 값이 아니어서다.
@@ -272,7 +272,7 @@ Call 3' evaluate + evaluationResult      → 남은 것은 내리고 완료
   "stage": "contextual",
   "attempt": 1,
   "maxAttempts": 2,
-  "evidenceIssues": [
+  "rejected": [
     {
       "acIndex": 0,
       "evidenceIndex": 0,
@@ -286,7 +286,7 @@ Call 3' evaluate + evaluationResult      → 남은 것은 내리고 완료
     },
   ],
   "nextAction": "evaluate",
-  "hint": "evidenceIssues의 근거를 실제 파일 위치로 고쳐 같은 evaluationResult를 다시 제출하세요. 다음 제출에서도 남으면 그 AC는 미충족으로 내려갑니다.",
+  "hint": "rejected의 근거를 실제 파일 위치로 고쳐 같은 evaluationResult를 다시 제출하세요. 다음 제출에서도 남으면 그 AC는 미충족으로 내려갑니다.",
 }
 ```
 
@@ -351,7 +351,7 @@ Call 2와 Call 3 사이에 "채점자 띄우기" 절을 넣는다. 내용은 아
 | `src/execute/evidence-checker.ts`              | 새 파일. kind별 확인과 AC 단위 판정, 내림과 점수 재계산                                                                                                          |
 | `src/execute/artifact-verifier.ts`             | `collectChangedSinceBaseline` 추가                                                                                                                               |
 | `src/execute/orchestrators/evaluation.ts`      | Call 2 비동기화, 변경 집합 계산, `evaluatorPacket`과 `isolation` 생성, `taskResults` 제거. Call 3에서 근거 확인과 거부, 내림 처리                                |
-| `src/execute/orchestrators/types.ts`           | `ContextualEvaluateContext` 필드 변경. `PassthroughEvaluateResult`에 `evidenceRejected`와 `evidenceIssues` 추가                                                  |
+| `src/execute/orchestrators/types.ts`           | `ContextualEvaluateContext` 필드 변경. `PassthroughEvaluateResult`에 `evidenceRejected`와 `rejected` 추가                                                        |
 | `src/execute/passthrough-engine.ts`            | `submitStructuralResult` 반환 타입을 Promise로                                                                                                                   |
 | `src/execute/session.ts`                       | 거부 이벤트 기록, `startContextualEvaluation`에서 카운터 초기화                                                                                                  |
 | `src/execute/repository.ts`                    | 거부 이벤트 replay. 옛 문자열 evidence 정규화. `buildShortCircuitEvaluation`(`:32-44`)의 evidence를 note 배열로                                                  |

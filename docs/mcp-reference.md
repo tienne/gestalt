@@ -683,7 +683,8 @@ ges_execute({
     ],
     overallScore: 0.92,
     goalAlignment: 0.88,
-    recommendations: []
+    recommendations: [],
+    grader: { mode: "subagent" }
   }
 })
 ```
@@ -700,13 +701,22 @@ ges_execute({
 
 호스트는 `acChecks`를 `acCheckCwd`에서 전부 돌려 `acId`와 `run` 그대로 보고한다. 빠지거나 바뀌었거나 요청에 없거나 두 번 보고한 항목이 있으면 `Submitted acChecks do not match the requested ones`로 거절한다. `downgradedAcs`의 명령은 돌리지 않는다. `humanChecks`의 답은 사람에게 받는다. 답이 빠진 제출은 서버가 거절한다. 검사 실패는 Short-Circuit을 일으키지 않는다. 대신 `acCheckRuns`에 `failed`가 하나라도 있으면 점수가 기준을 넘어도 성공이 아니라서 `nextAction: "evolve"`가 오고 `hint`에 실패한 AC와 명령이 실린다. 이때 `evolve`도 `success`로 끝나지 않는다. 판정과 강등 규칙은 [Evaluate 문서의 command AC 검사](./04-evaluate.md#command-ac-검사)에 있다.
 
-`noCodeChange: true`로 낸 태스크 결과는 contextual 프롬프트에 `(noCodeChange)` 표시가 붙는다. 결과 문장이 PR이나 브랜치를 가리키면 지금 코드에서 그 변경을 확인하라는 안내도 함께 실린다.
+### `evaluate` — 채점 자료와 채점자 선언 (`evaluatorPacket`, `grader`)
+
+| 호출 | 입력 | 응답 |
+|------|------|------|
+| Call 2 | `structuralResult` | 구조 검사를 통과하면 `contextualContext`와 `evaluatorPacket` |
+| Call 3 | `evaluationResult.grader?: { mode: "subagent", reason? } \| { mode: "same_session", reason }`. `same_session`인데 `reason`이 비면 스키마 오류 | 평가를 저장했으면 `selfGraded`. `true`면 `hint`에도 한 줄 나온다 |
+
+`evaluatorPacket`은 서브에이전트에 채점을 맡길 때 건네는 자료다. 칸은 `instructions`, `goal`, `constraints`, `acceptanceCriteria`, `repoRoot`, `changedFiles`, `diffCommands`, `structuralChecks`, `acCheckRuns`다. `repoRoot`는 서버가 근거를 대조하는 폴더이고 정하지 못했으면 없다. `changedFiles`는 200개까지 싣고 넘으면 뺀 수가 `omittedCount`에 온다. 실행을 시작한 커밋 기록이 없으면 직전 커밋과 작업 트리의 파일만 싣고 `changedFilesError`에 일부만 담겼다는 이유가 함께 온다. git을 쓸 수 없거나 시작 커밋과 비교할 수 없으면 목록이 비고 `changedFilesError`에 이유가 온다. 어느 쪽이든 Call 2는 성공한다. `execute_task`로 낸 태스크 결과는 `evaluatorPacket`에도 `contextualContext`에도 싣지 않는다.
+
+`selfGraded`는 서버가 정한다. `mode`가 `subagent`면 `false`, `same_session`이거나 `grader`가 없으면 `true`다. 호스트가 보낸 `selfGraded`는 버린다. 서버는 선언을 그대로 기록할 뿐 정말 따로 채점했는지는 확인하지 않는다. 점수와 AC별 `satisfied`, 성공 여부, 근거 확인에는 영향을 주지 않는다. 칸마다 담긴 값은 [Evaluate 문서의 채점 맡기기](./04-evaluate.md#채점-맡기기-evaluatorpacket)에 있다.
 
 ### `evaluate` — 근거 확인 (`evidence_rejected`)
 
 `evidence`는 `code`, `test`, `command`, `note` 항목의 배열이다. 문자열도 받고 `note` 하나로 읽는다. Call 3에서 서버는 `satisfied: true`인 AC의 근거를 파일과 이미 보고된 명령에 대조한다. 충족 AC에는 확인되는 `code`나 `test`가 하나는 있어야 하고 명령 검사의 결과가 나온 command AC와 `humanEye` AC만 예외다. 서버는 인용한 줄과 테스트 이름이 있는지만 본다. AC를 충족하는지와 테스트가 통과했는지는 판단하지 않는다.
 
-첫 제출에 틀린 근거가 있으면 평가를 저장하지 않고 `status: "evidence_rejected"`를 돌려준다. 함께 오는 칸은 `sessionId`, `stage: "contextual"`, `attempt`, `maxAttempts`(2), `rejected: [{ acId, itemIndex?, reason, message }]`, `evidenceRoot`, `message`, `hint`, `nextAction: "evaluate"`, `nextActionParams`다. `evaluationResult` 전체를 고쳐 다시 내고 `humanVerdicts`를 냈으면 그것도 다시 낸다. 두 번째 제출에서도 틀린 AC는 미충족으로 바뀌고 `scoreAdjustment.reasons`에 `evidence`가 남는다. 대조 규칙과 사유 코드는 [Evaluate 문서의 근거 확인](./04-evaluate.md#근거-확인)에 있다.
+첫 제출에 틀린 근거가 있으면 평가를 저장하지 않고 `status: "evidence_rejected"`를 돌려준다. 함께 오는 칸은 `sessionId`, `stage: "contextual"`, `attempt`, `maxAttempts`(2), `rejected: [{ acId, itemIndex?, reason, message }]`, `evidenceRoot`, `message`, `hint`, `nextAction: "evaluate"`, `nextActionParams`다. `evaluationResult` 전체를 고쳐 다시 내고 `humanVerdicts`를 냈으면 그것도 다시 낸다. `grader`도 다시 싣는다. 빠뜨리면 `selfGraded: true`로 남는다. 두 번째 제출에서도 틀린 AC는 미충족으로 바뀌고 `scoreAdjustment.reasons`에 `evidence`가 남는다. 대조 규칙과 사유 코드는 [Evaluate 문서의 근거 확인](./04-evaluate.md#근거-확인)에 있다.
 
 ### `evaluate` — 사람 확인 (`awaiting_human_check`)
 
@@ -1083,10 +1093,12 @@ ges_agent({ action: "get", name: "architect" })
 |------|------|
 | 인터뷰 상세 | 위쪽 `summary`, `session`의 `answeredRounds`, `forcedComplete`, `resolutionScore.contradictions`, `rounds`(`roundNumber`, `gestaltFocus`, `contradictions`), `signalSummary` |
 | 인터뷰 목록 | `hasContradictions` |
-| 실행 상세 | 위쪽 `summary`, `session.summary`, `taskProgress`, `taskCounts`(`total`, `completed`, `failed`, `pending`), `satisfiedACs`, `evolution`, `lateral`, `roleAgent` |
-| 실행 목록 | `summary`, `currentStep`, `hasPlan`, `taskProgress`(`"완료/전체"`), `evaluateStage`, `evolveStage`, `lateralPersonas`, `updatedAt` |
+| 실행 상세 | 위쪽 `summary`, `session.summary`, `taskProgress`, `taskCounts`(`total`, `completed`, `failed`, `pending`), `satisfiedACs`, `selfGraded`, `evolution`, `lateral`, `roleAgent` |
+| 실행 목록 | `summary`, `currentStep`, `hasPlan`, `taskProgress`(`"완료/전체"`), `selfGraded`, `evaluateStage`, `evolveStage`, `lateralPersonas`, `updatedAt` |
 
 실행 상세의 `taskProgress`만 모드마다 꼴이 다르다. normal은 목록과 같은 `"완료/전체"` 문자열이고 태스크가 없으면 `null`이다. passthrough는 `{ total, completed, failed, pending }` 객체다. 두 모드에서 같은 개수를 읽으려면 `taskCounts`를 본다.
+
+`selfGraded`는 [채점자 선언](#evaluate--채점-자료와-채점자-선언-evaluatorpacket-grader)으로 정한 값이다. 평가가 없거나 이 칸이 생기기 전에 끝난 평가, 구조 검사에서 끝난 평가면 `null`이다.
 
 `reasoningModel`·`reasoningModelFallback`·`tierModels`는 세션 조회든 목록 조회든 오류 응답이든 항상 함께 온다. 앞의 둘은 spec과 execute 플래닝이 쓴다. `tierModels`는 **등록 에이전트가 없는 인라인 서브에이전트**가 tier 모델을 고를 때 쓴다 (`ges_agent { action: "get" }`은 에이전트 이름을 요구하므로 그런 자리에서는 조회 경로가 없다). 서버는 표만 알려줄 뿐 모델 가용성을 검사하지 않는다 — 폴백은 스킬 런타임 몫이다.
 

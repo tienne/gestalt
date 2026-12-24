@@ -7,7 +7,6 @@ import type {
   PlanningStepResult,
   ClassifiedAC,
   AtomicTask,
-  TaskExecutionResult,
   EvaluationResult,
   EvidenceFailure,
   StructuralCommand,
@@ -21,6 +20,7 @@ import type {
 } from '#core/core/types.js';
 import type { LateralContext, EscalationContext } from '#core/resilience/types.js';
 import type { DependencyWarning } from '../dependency-check.js';
+import type { EvaluatorPacket } from '../evaluator-packet.js';
 import type { MatchContext } from '../../agent/role-match-engine.js';
 import type { PerspectivePrompt } from '../../agent/role-prompt-generator.js';
 import type { SynthesisContext } from '../../agent/role-consensus-engine.js';
@@ -136,7 +136,6 @@ export interface ContextualEvaluateContext {
   phase: 'evaluating';
   stage: 'contextual';
   spec: Spec;
-  taskResults: TaskExecutionResult[];
   classifiedACs: ClassifiedAC[];
   structuralResult: StructuralResult;
   /** 근거의 상대 경로를 풀 폴더. 지금 정할 수 없으면 없다 */
@@ -159,6 +158,8 @@ export interface PassthroughEvaluateResult {
   stage: EvaluateStage;
   structuralContext?: StructuralEvaluateContext;
   contextualContext?: ContextualEvaluateContext;
+  /** 구현한 세션과 따로 채점할 쪽에 건넬 자료. contextualContext와 함께 온다 */
+  evaluatorPacket?: EvaluatorPacket;
   evaluationResult?: EvaluationResult;
   shortCircuited?: boolean;
   /** 틀린 근거가 있어 저장하지 않고 돌려보낸 제출. 있으면 evaluationResult가 없고 단계는 contextual이다 */

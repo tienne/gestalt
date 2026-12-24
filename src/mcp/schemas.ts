@@ -271,6 +271,22 @@ const evidenceSchema = z
     'Evidence items checked by the server. A satisfied AC needs at least one code or test location that matches the file, except a command AC whose check already ran or a manual humanEye AC; note and command items do not count as a location. A plain string is read as a single note',
   );
 
+const graderSchema = z
+  .discriminatedUnion('mode', [
+    z.object({ mode: z.literal('subagent'), reason: z.string().optional() }),
+    z.object({
+      mode: z.literal('same_session'),
+      reason: z
+        .string()
+        .trim()
+        .min(1)
+        .describe('Why a separate subagent with a fresh context could not grade'),
+    }),
+  ])
+  .describe(
+    'Who graded. subagent: a separate subagent with a fresh context, not inheriting the implementation conversation, graded from evaluatorPacket. same_session: the session that implemented the work graded it, with a reason. Omitted: recorded as selfGraded. The server does not verify this, and it never changes the score. Send it again when resubmitting after evidence_rejected',
+  );
+
 export const executeInputSchema = guardObject(
   z.object({
     action: z.enum([
@@ -429,6 +445,7 @@ export const executeInputSchema = guardObject(
         overallScore: z.number().min(0).max(1),
         goalAlignment: z.number().min(0).max(1).optional().default(0),
         recommendations: z.array(z.string()),
+        grader: graderSchema.optional(),
       })
       .optional()
       .describe('Evaluation result (optional for evaluate action)'),

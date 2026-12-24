@@ -591,11 +591,24 @@ export interface ACVerification {
   gaps: string[];
 }
 
+/** 누가 채점했는지 호스트가 적은 선언. 서버는 사실인지 확인하지 않는다 */
+export type EvaluationGrader =
+  | { mode: 'subagent'; reason?: string }
+  /** 구현한 세션이 직접 채점했다. 서브에이전트에 못 맡긴 이유가 있어야 한다 */
+  | { mode: 'same_session'; reason: string };
+
 export interface EvaluationResult {
   verifications: ACVerification[];
   overallScore: number; // 0.0-1.0
   goalAlignment: number; // 0.0-1.0, Spec goal과의 정합성
   recommendations: string[];
+  /** 호스트가 선언하지 않았으면 없다 */
+  grader?: EvaluationGrader;
+  /**
+   * 구현한 세션이 직접 채점했는지. 서버가 grader로 정하고 선언이 없으면 true다. 이 칸이 생기기 전의
+   * 기록과 채점 없이 구조 검사에서 끝난 평가에는 없다. 점수와 성공 여부에는 쓰지 않는다
+   */
+  selfGraded?: boolean;
   /** 명령 검사나 근거 대조에 실패한 AC가 있어 서버가 호스트의 제출을 고쳤을 때만 있다 */
   scoreAdjustment?: {
     reportedScore: number;
@@ -608,7 +621,7 @@ export interface EvaluationResult {
 }
 
 /** 호스트가 낸 평가. AC를 순번과 id 중 하나로만 가리켜도 된다. evidence는 옛 호스트가 보내던 문자열도 받는다 */
-export type EvaluationInput = Omit<EvaluationResult, 'verifications'> & {
+export type EvaluationInput = Omit<EvaluationResult, 'verifications' | 'selfGraded'> & {
   verifications: (Omit<ACVerification, 'acIndex' | 'evidence'> & {
     acIndex?: number;
     evidence: string | EvidenceItem[];
