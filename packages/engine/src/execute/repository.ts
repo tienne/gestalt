@@ -317,7 +317,7 @@ export function createInitialExecuteSession(input: InitialExecuteSessionInput): 
  * 도메인 전용 Repository: aggregate_type='execute' 이벤트만 처리.
  */
 export class ExecuteSessionRepository extends EventSourcedSessionRepository<ExecuteSession> {
-  /** taskBreakerThreshold는 다음 태스크 판정에만 쓴다. 상태만 읽는 쪽은 안 넘겨도 된다 */
+  /** taskBreakerThreshold는 시작 이벤트에 기준이 없는 옛 세션에만 쓴다. 안 넘기면 기본 기준을 쓴다 */
   constructor(
     eventStore: IEventStore,
     private taskBreakerThreshold?: number,
@@ -335,6 +335,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
       preparedPlan?: ExecutionPlan;
       targetRepository?: ExecuteSession['targetRepository'];
       conductorPlan?: true;
+      taskBreakerThreshold?: number;
     };
     // 옛 이벤트의 문자열 AC를 레코드로 바꾼다
     const spec = startPayload.spec
@@ -350,7 +351,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
       origin: readSessionOrigin(firstEvent.payload),
       conductorPlan: startPayload.conductorPlan,
       timestamp: firstEvent.timestamp,
-      taskBreakerThreshold: this.taskBreakerThreshold,
+      taskBreakerThreshold: startPayload.taskBreakerThreshold ?? this.taskBreakerThreshold,
     });
 
     for (const event of events) {

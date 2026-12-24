@@ -833,7 +833,7 @@ export interface ExecuteSession {
   taskFailures?: Record<string, TaskFailureStreak>;
   /** 연속 실패로 막힌 이력. 막힌 적이 없으면 없다 */
   taskBlocks?: TaskBlock[];
-  /** 이 세션을 읽은 프로세스의 execute.taskBreakerThreshold. 이벤트에는 안 남긴다 */
+  /** 세션을 시작할 때의 execute.taskBreakerThreshold. 시작 이벤트에 없는 옛 세션은 읽는 쪽의 설정을 쓴다 */
   taskBreakerThreshold?: number;
   nextTaskId: string | null;
   /** 지금 동시에 착수 가능한 태스크 집합. nextTaskId는 nextTaskIds[0]에서 파생된다. */

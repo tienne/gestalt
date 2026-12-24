@@ -37,7 +37,11 @@ import {
   EventSourcedSessionCache,
   type LoadedSession,
 } from '#core/events/event-sourced-session.js';
-import { BASELINE_EVENT_DIRTY_LIMIT, DEFAULT_SESSION_TTL_MS } from '#core/core/constants.js';
+import {
+  BASELINE_EVENT_DIRTY_LIMIT,
+  DEFAULT_SESSION_TTL_MS,
+  TASK_BREAKER_THRESHOLD,
+} from '#core/core/constants.js';
 import { logger } from '#core/core/logger.js';
 import type { IEventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
@@ -112,7 +116,7 @@ export class ExecuteSessionManager {
 
   constructor(
     private eventStore: IEventStore,
-    private taskBreakerThreshold?: number,
+    private taskBreakerThreshold: number = TASK_BREAKER_THRESHOLD,
   ) {
     this.repo = new ExecuteSessionRepository(eventStore, taskBreakerThreshold);
     this.cache = new EventSourcedSessionCache(eventStore, EXECUTE_AGGREGATE_TYPE, (id) =>
@@ -181,6 +185,7 @@ export class ExecuteSessionManager {
       targetRepository,
       ...origin,
       ...(opts.conductorPlan ? { conductorPlan: true as const } : {}),
+      taskBreakerThreshold: this.taskBreakerThreshold,
     });
 
     logger.info('execute.started', {
@@ -211,6 +216,7 @@ export class ExecuteSessionManager {
         preparedPlan: plan,
         targetRepository: { name: repo, root: cwd },
         ...resolveSessionOrigin(cwd),
+        taskBreakerThreshold: this.taskBreakerThreshold,
       });
     }
     const session = this.get(sessionId);
