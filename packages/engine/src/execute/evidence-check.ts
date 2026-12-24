@@ -64,35 +64,55 @@ export function checkEvidence(input: CheckEvidenceInput): CheckEvidenceResult {
     files: new Map(),
     exitCodes: collectExitCodes(input),
   };
-  const passedAcIds = new Set(
-    input.acCheckRuns.filter((r) => r.result === 'passed').map((r) => r.acId),
+  const checkedAcIds = new Set(
+    input.acCheckRuns
+      .filter((r) => r.result === 'passed' || r.result === 'failed')
+      .map((r) => r.acId),
   );
   const failures: EvidenceFailure[] = [];
 
   const verifications = input.verifications.map((v) => {
     const ac = findAc(input.spec, v)?.ac;
     if (!ac || !v.satisfied) {
-      return { ...v, evidence: v.evidence.map((item) => withCheck(item, { status: 'unchecked' })) };
+      return {
+        ...v,
+        evidence: v.evidence.map((item) => redactItem(withCheck(item, { status: 'unchecked' }))),
+      };
     }
     const checked = v.evidence.map((item) => checkItem(item, ctx));
     checked.forEach(({ failure }, itemIndex) => {
       if (failure) failures.push({ acId: ac.id, itemIndex, ...failure });
     });
-    if (needsLocation(ac, passedAcIds) && !checked.some(isLocationClaim)) {
+    if (needsLocation(ac, checkedAcIds) && !checked.some(isLocationClaim)) {
       failures.push({
         acId: ac.id,
         reason: 'no_location',
         message: '충족으로 적었는데 파일을 가리키는 code나 test 근거가 없다',
       });
     }
-    return { ...v, evidence: checked.map((c) => c.item) };
+    return { ...v, evidence: checked.map((c) => redactItem(c.item)) };
   });
   return { verifications, failures };
 }
 
-function needsLocation(ac: AcceptanceCriterion, passedAcIds: ReadonlySet<string>): boolean {
-  if (ac.verifyBy === 'command') return !passedAcIds.has(ac.id);
+/** 명령 검사로 이미 판정한 AC는 위치를 안 따진다. 실패한 AC는 고칠 근거가 없는데 다시 내라고 돌려보내게 된다 */
+function needsLocation(ac: AcceptanceCriterion, checkedAcIds: ReadonlySet<string>): boolean {
+  if (ac.verifyBy === 'command') return !checkedAcIds.has(ac.id);
   return !(ac.verifyBy === 'manual' && ac.humanEye);
+}
+
+/** 옮겨 적은 줄이나 명령에 섞인 토큰이 평가 이벤트에 남지 않게 가린다. 대조가 끝난 사본에만 쓴다 */
+function redactItem(item: EvidenceItem): EvidenceItem {
+  switch (item.kind) {
+    case 'code':
+      return item.excerpt === undefined ? item : { ...item, excerpt: redactSecrets(item.excerpt) };
+    case 'test':
+      return { ...item, name: redactSecrets(item.name) };
+    case 'command':
+      return { ...item, command: redactSecrets(item.command) };
+    case 'note':
+      return { ...item, text: redactSecrets(item.text) };
+  }
 }
 
 /**
@@ -162,6 +182,10 @@ function checkCode(item: Extract<EvidenceItem, { kind: 'code' }>, ctx: CheckCont
     return fail(item, 'short_excerpt', `${at}: excerpt 첫 줄이 ${MIN_EXCERPT_LENGTH}자보다 짧다`);
   }
 
+  if (!Number.isInteger(item.line) || item.line < 1) {
+    return fail(item, 'line_out_of_range', `${at}: line은 1 이상의 정수여야 한다`);
+  }
+
   const found = checkLineExcerpt(read.lines, item.line, item.excerpt, { searchPastEnd: true });
   switch (found.status) {
     case 'match':
@@ -199,18 +223,13 @@ function checkTest(item: Extract<EvidenceItem, { kind: 'test' }>, ctx: CheckCont
     : { item: withCheck(item, { status: 'verified', line }) };
 }
 
-// 구조 평가 이벤트는 명령의 토큰을 가리고 저장한다. 다른 프로세스가 되살린 세션에서도 맞도록 양쪽을 가려 비교한다
-function commandKey(command: string): string {
-  return redactSecrets(command.trim());
-}
-
 function collectExitCodes({
   structuralCommands,
   acCheckRuns,
 }: CheckEvidenceInput): Map<string, Set<number>> {
   const exitCodes = new Map<string, Set<number>>();
   const add = (command: string, exitCode: number | undefined) => {
-    const key = commandKey(command);
+    const key = command.trim();
     // 옛 구조 평가 이벤트는 명령을 빈 문자열로 되살린다
     if (key === '' || exitCode === undefined) return;
     exitCodes.set(key, (exitCodes.get(key) ?? new Set()).add(exitCode));
@@ -224,7 +243,9 @@ function checkCommand(
   item: Extract<EvidenceItem, { kind: 'command' }>,
   { exitCodes }: CheckContext,
 ): ItemCheck {
-  const reported = exitCodes.get(commandKey(item.command));
+  const command = item.command.trim();
+  // 다른 프로세스가 되살린 세션에는 토큰을 가린 명령만 남아 있어 원문으로 못 찾으면 가린 값으로 한 번 더 찾는다
+  const reported = exitCodes.get(command) ?? exitCodes.get(redactSecrets(command));
   if (!reported) {
     return fail(item, 'command_not_run', '이번 평가에서 돌렸다고 보고한 명령에 없다');
   }

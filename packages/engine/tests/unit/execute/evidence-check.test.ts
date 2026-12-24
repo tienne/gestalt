@@ -145,15 +145,24 @@ describe('code 근거', () => {
     ['첫 줄이 8자 미만', code({ line: 5, excerpt: '}\n\nconst SECRET' }), 'short_excerpt'],
     ['끝을 넘고 못 찾은 줄', code({ line: 99, excerpt: 'nothing here' }), 'line_out_of_range'],
     ['0번 줄', code({ line: 0 }), 'line_out_of_range'],
+    ['음수 줄', code({ line: -1 }), 'line_out_of_range'],
+    ['정수가 아닌 줄', code({ line: 2.5 }), 'line_out_of_range'],
   ])('%s이면 틀림이다', (_name, item, reason) => {
     const { items, failures } = check([item]);
     expect(failures).toEqual([{ acId: 'AC-1', itemIndex: 0, reason, message: expect.any(String) }]);
     expect(items[0]!.check).toEqual({ status: 'failed', reason });
   });
 
-  it('첫 줄이 딱 8자면 받는다', () => {
+  it('첫 줄이 딱 8자면 받고 7자면 짧다고 한다', () => {
     write('src/short.ts', 'let a=1;\n');
-    const { failures } = check([code({ file: 'src/short.ts', line: 1, excerpt: 'let a=1;' })]);
+    const short = (excerpt: string) => code({ file: 'src/short.ts', line: 1, excerpt });
+    expect(check([short('let a=1;')]).failures).toEqual([]);
+    expect(reasons(check([short('let a=1')]).failures)).toEqual([['short_excerpt', 0]]);
+  });
+
+  it('마지막 줄 바로 다음 줄 번호로도 앞의 맞는 줄을 찾는다', () => {
+    const { items, failures } = check([code({ line: SOURCE.split('\n').length + 1 })]);
+    expect(items[0]!.check).toMatchObject({ status: 'relocated' });
     expect(failures).toEqual([]);
   });
 });
@@ -239,6 +248,18 @@ describe('command 근거', () => {
     expect(masked.failures).toEqual([]);
   });
 
+  it('토큰만 다른 명령의 종료 코드를 섞지 않는다', () => {
+    const run = (letter: string) => `TOKEN=ghp_${letter.repeat(36)} pnpm lint`;
+    const ran = [
+      { command: run('a'), exitCode: 0 },
+      { command: run('b'), exitCode: 1 },
+    ];
+    const { failures } = check([code(), command(run('a'), 1), command(run('b'), 1)], {
+      structuralCommands: ran,
+    });
+    expect(reasons(failures)).toEqual([['exit_code_mismatch', 1]]);
+  });
+
   it('뒷받침된 command 근거만으로는 위치 요건을 못 채운다', () => {
     const { failures } = check([command('pnpm lint')], { structuralCommands });
     expect(reasons(failures)).toEqual([['no_location', undefined]]);
@@ -291,15 +312,20 @@ describe('위치 요건', () => {
     ]);
   });
 
-  it('command AC는 그 검사가 passed일 때만 위치를 면제받는다', () => {
+  it('command AC는 그 검사의 결과가 나왔을 때만 위치를 면제받는다', () => {
     const run = (result: AcCheckRun['result']): AcCheckRun => ({
       acId: 'AC-1',
       run: 'pnpm test',
       effectiveVerifyBy: result === 'manual' ? 'manual' : 'command',
       ...(result ? { result } : {}),
     });
-    expect(check([note], { ac: COMMAND, acCheckRuns: [run('passed')] }).failures).toEqual([]);
-    for (const result of ['manual', 'failed', undefined] as const) {
+    for (const result of ['passed', 'failed'] as const) {
+      const acCheckRuns = [run(result)];
+      expect(check([note], { ac: COMMAND, acCheckRuns }).failures).toEqual([]);
+      const wrong = check([code({ file: 'src/none.ts' })], { ac: COMMAND, acCheckRuns });
+      expect(reasons(wrong.failures)).toEqual([['missing_file', 0]]);
+    }
+    for (const result of ['manual', undefined] as const) {
       const { failures } = check([note], { ac: COMMAND, acCheckRuns: [run(result)] });
       expect(reasons(failures)).toEqual([['no_location', undefined]]);
     }
@@ -314,6 +340,23 @@ describe('확인 범위', () => {
     );
     expect(items.map((i) => i.check)).toEqual([{ status: 'unchecked' }, { status: 'unchecked' }]);
     expect(failures).toEqual([]);
+  });
+
+  it.each([true, false])('토큰은 가린 사본으로 돌려준다 (satisfied: %s)', (satisfied) => {
+    const token = `ghp_${'a'.repeat(36)}`;
+    write('src/token.ts', `const token = "${token}";\nit("${token}", run);\n`);
+    const { items, failures } = check(
+      [
+        code({ file: 'src/token.ts', line: 1, excerpt: `const token = "${token}";` }),
+        { kind: 'test', file: 'src/token.ts', name: token },
+        { kind: 'command', command: `TOKEN=${token} pnpm lint`, exitCode: 0 },
+        { kind: 'note', text: `${token}으로 불렀다` },
+      ],
+      { satisfied, structuralCommands: [{ command: `TOKEN=${token} pnpm lint`, exitCode: 0 }] },
+    );
+    expect(failures).toEqual([]);
+    expect(items).toHaveLength(4);
+    expect(JSON.stringify(items)).not.toContain(token);
   });
 
   it('실패 목록과 확인 기록에 파일 내용과 excerpt 원문이 없다', () => {
