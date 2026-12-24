@@ -34,6 +34,7 @@ import { codeGraphEngine } from '#code-graph/code-graph/index.js';
 import type { BlastRadiusResult } from '#code-graph/code-graph/types.js';
 import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
 import { CODE_EVIDENCE } from '../../helpers/evidence.js';
+import type { EvaluatorPacket } from '#engine/execute/evaluator-packet.js';
 
 beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
 
@@ -528,7 +529,8 @@ describe('Evaluate Phase (2-Stage Pipeline)', () => {
         expect(result.value.contextualContext!.stage).toBe('contextual');
         expect(result.value.contextualContext!.evaluatePrompt).toContain('Contextual Evaluation');
         expect(result.value.contextualContext!.classifiedACs).toHaveLength(4);
-        expect(result.value.contextualContext!.taskResults).toHaveLength(6);
+        expect(result.value.contextualContext).not.toHaveProperty('taskResults');
+        expect(result.value.evaluatorPacket!.acceptanceCriteria).toHaveLength(4);
       }
     });
 
@@ -1207,6 +1209,7 @@ describe('틀린 근거를 낸 맥락 평가', { timeout: 30_000 }, () => {
     rejected?: { acId: string; itemIndex?: number; reason: string; message: string }[];
     structuralContext?: { commands: { name: string; command: string }[] };
     contextualContext?: { evidenceRoot?: string; evaluatePrompt: string };
+    evaluatorPacket?: EvaluatorPacket;
     hint?: string;
     evaluationResult?: EvaluationResult;
   }
@@ -1772,6 +1775,76 @@ describe('틀린 근거를 낸 맥락 평가', { timeout: 30_000 }, () => {
 
     expect(second.nextActionParams).toEqual({ sessionId, cwd });
     expect(realpathSync(second.contextualContext!.evidenceRoot!)).toBe(realpathSync(cwd));
+  });
+
+  it.each([undefined, false])(
+    'Call 2 응답에 채점자 패킷이 있고 구현한 쪽의 보고는 어디에도 없다 (verbose: %s)',
+    async (verbose) => {
+      const report = 'only-the-implementer-says-this';
+      const { sessionId } = fx.plannedSession([makeTask('task-0', [], 0)], makeSpec(['기준']));
+      await fx.call({ action: 'execute_start', sessionId, cwd: root });
+      repo.write('src/new.ts', 'export {};\n');
+      const taskResult = {
+        taskId: 'task-0',
+        status: 'completed' as const,
+        output: report,
+        artifacts: ['src/new.ts'],
+      };
+      const done = await fx.call({ action: 'execute_task', sessionId, cwd: root, taskResult });
+      expect(done.error).toBeUndefined();
+      expect(fx.engine.getSession(sessionId).taskResults[0]!.output).toBe(report);
+
+      const first = await call({ sessionId });
+      const commands = first.structuralContext!.commands.map((c) => ({
+        ...c,
+        exitCode: 0,
+        output: 'ok',
+      }));
+      const second = await call({
+        sessionId,
+        structuralResult: { commands, allPassed: true },
+        ...(verbose === undefined ? {} : { verbose }),
+      });
+
+      expect(JSON.stringify(second)).not.toContain(report);
+      const packet = second.evaluatorPacket!;
+      expect(packet).toMatchObject({
+        goal: 'Handler test goal',
+        repoRoot: second.contextualContext!.evidenceRoot,
+        structuralChecks: [{ name: 'test', exitCode: 0, passed: true }],
+      });
+      expect(packet.changedFiles).toContain('src/new.ts');
+    },
+  );
+
+  it('git을 쓸 수 없는 폴더에서도 Call 2가 성공하고 사유를 알린다', async () => {
+    const plain = mkdtempSync(join(tmpdir(), 'gestalt-plain-'));
+    try {
+      writeFileSync(join(plain, 'package.json'), JSON.stringify({ scripts: { test: 'x' } }));
+      const { sessionId } = fx.plannedSession(
+        [makeTask('task-0', [], 0)],
+        makeSpec(['기준']),
+        plain,
+      );
+      fx.engine.startExecution(sessionId);
+      const first = await call({ sessionId, cwd: plain });
+      const commands = first.structuralContext!.commands.map((c) => ({
+        ...c,
+        exitCode: 0,
+        output: 'ok',
+      }));
+      const second = await call({
+        sessionId,
+        cwd: plain,
+        structuralResult: { commands, allPassed: true },
+      });
+
+      expect(second.stage).toBe('contextual');
+      expect(second.evaluatorPacket!.changedFiles).toEqual([]);
+      expect(second.evaluatorPacket!.changedFilesError).toBeTruthy();
+    } finally {
+      rmSync(plain, { recursive: true, force: true });
+    }
   });
 
   it('응답과 이벤트에 파일 내용을 싣지 않는다', async () => {

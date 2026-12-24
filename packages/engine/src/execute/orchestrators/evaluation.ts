@@ -26,6 +26,7 @@ import { ExecuteSessionManager } from '../session.js';
 import { normalizeEvidence } from '../evidence.js';
 import { MAX_EVIDENCE_ATTEMPTS, checkEvidence, resolveEvidenceRoot } from '../evidence-check.js';
 import { EXECUTE_EVALUATION_SYSTEM_PROMPT, buildContextualEvaluationPrompt } from '../prompts.js';
+import { buildEvaluatorPacket } from '../evaluator-packet.js';
 import type { AgentRegistry } from '../../agent/registry.js';
 import { mergeSystemPrompt } from '../../agent/prompt-resolver.js';
 import type { ExecuteCodeGraph } from '../code-graph-port.js';
@@ -499,12 +500,20 @@ export class EvaluationOrchestrator {
       // Structural passed → advance to contextual stage
       this.sessionManager.startContextualEvaluation(sessionId);
       const updatedSession = this.sessionManager.get(sessionId);
-      const contextualContext = this.buildContextualEvaluateContext(updatedSession, opts.cwd);
+      // 폴더를 못 정했으면 제출할 때 cwd를 요구한다. 구조 평가는 이미 저장돼 여기서 실패로 돌려주지 않는다
+      const root = resolveEvidenceRoot(updatedSession, opts.cwd);
+      const evidenceRoot = root.ok ? root.value : undefined;
+      const contextualContext = this.buildContextualEvaluateContext(updatedSession, evidenceRoot);
 
       return ok({
         session: updatedSession,
         stage: 'contextual',
         contextualContext,
+        evaluatorPacket: buildEvaluatorPacket(
+          updatedSession,
+          evidenceRoot,
+          contextualContext.systemPrompt,
+        ),
       });
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError) return err(e);
@@ -808,16 +817,12 @@ export class EvaluationOrchestrator {
 
   private buildContextualEvaluateContext(
     session: ExecuteSession,
-    cwd?: string,
+    evidenceRoot?: string,
   ): ContextualEvaluateContext {
-    // 폴더를 못 정했으면 제출할 때 cwd를 요구한다. 구조 평가는 이미 저장돼 여기서 실패로 돌려주지 않는다
-    const root = resolveEvidenceRoot(session, cwd);
-    const evidenceRoot = root.ok ? root.value : undefined;
     const classifiedACs = currentClassifications(session);
     const evaluatePrompt = buildContextualEvaluationPrompt(
       session.spec,
       classifiedACs,
-      session.taskResults,
       session.structuralResult!,
       session.acCheckRuns,
       evidenceRoot,
@@ -841,7 +846,6 @@ export class EvaluationOrchestrator {
       phase: 'evaluating',
       stage: 'contextual',
       spec: session.spec,
-      taskResults: session.taskResults,
       classifiedACs,
       structuralResult: session.structuralResult!,
       ...(evidenceRoot ? { evidenceRoot } : {}),

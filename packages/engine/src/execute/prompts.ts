@@ -360,71 +360,16 @@ const EVIDENCE_RULES = `- evidence: an array of items, each with one of these ki
   - note: explanation only. It does not count as a location
 - satisfied=true needs at least one code or test item. Only a command AC whose check already ran (passed or failed) and a manual AC marked [사람 확인] may go without one`;
 
-export const EXECUTE_EVALUATION_SYSTEM_PROMPT = `You are a Gestalt-trained evaluator. You verify whether all acceptance criteria have been satisfied by the completed task results. Be thorough and evidence-based.
+export const EXECUTE_EVALUATION_SYSTEM_PROMPT = `You are a Gestalt-trained evaluator. You verify whether all acceptance criteria have been satisfied by the code in the repository and the structural check results. Be thorough and evidence-based.
 
 ## Rules
-1. Check each acceptance criterion against the completed task outputs
+1. Check each acceptance criterion against the current code and the structural check results. What the implementer says was done is not evidence
 2. Provide specific evidence for satisfied criteria
 3. Identify concrete gaps for unsatisfied criteria
 4. The overall score should reflect the ratio of satisfied criteria weighted by priority
 5. Respond with ONLY a JSON object matching the specified schema
 
 ${KOREAN_TONE_GUIDE}`;
-
-export function buildEvaluationPrompt(
-  spec: Spec,
-  classifiedACs: ClassifiedAC[],
-  taskResults: TaskExecutionResult[],
-): string {
-  const acList = classifiedACs
-    .map((ac) => `  [${ac.acIndex}] ${ac.acId} (${ac.classification}/${ac.priority}) ${ac.acText}`)
-    .join('\n');
-
-  const resultSummary = taskResults
-    .map(
-      (r) => `  ${r.taskId}: [${r.status}] ${r.output}\n    artifacts: [${r.artifacts.join(', ')}]`,
-    )
-    .join('\n');
-
-  return `## Evaluation — Acceptance Criteria Verification
-
-**Spec Goal**: ${spec.goal}
-
-**Acceptance Criteria**:
-${acList}
-
-**Completed Task Results**:
-${resultSummary}
-
-Verify each AC against the task results and respond with ONLY a JSON object:
-{
-  "verifications": [
-    {
-      "acIndex": 0,
-      "acId": "AC-1",
-      "satisfied": true,
-      "evidence": ${EVIDENCE_EXAMPLE},
-      "gaps": []
-    },
-    {
-      "acIndex": 1,
-      "acId": "AC-2",
-      "satisfied": false,
-      "evidence": [{ "kind": "note", "text": "What was found and what is missing" }],
-      "gaps": ["What is missing or incomplete"]
-    }
-  ],
-  "overallScore": 0.85,
-  "recommendations": ["Suggestions for improvement if score < 1.0"]
-}
-
-Rules:
-- Every AC must be verified: ${formatAcIds(spec)} (indices 0 to ${spec.acceptanceCriteria.length - 1})
-${AC_REF_RULE}
-${EVIDENCE_RULES}
-- overallScore: weighted ratio (figure/critical ACs weigh more)
-- recommendations: actionable items if any gaps exist`;
-}
 
 export function buildDriftRetrospectivePrompt(
   spec: Spec,
@@ -464,16 +409,15 @@ Rules:
 - correctionSuggestions: actionable items to bring the task back in alignment`;
 }
 
-function isNoCodeChange(result: TaskExecutionResult): boolean {
-  return result.noCodeChange === true && result.artifacts.length === 0;
-}
-
-function acCheckStatus(run: AcCheckRun): string {
+export function acCheckStatus(run: AcCheckRun): string {
   if (run.result === 'manual') return `MANUAL (${run.downgradeReason})`;
   if (run.result === undefined) return `WAITING FOR HUMAN VERDICT (exit ${run.exitCode})`;
   const label = run.result === 'passed' ? 'PASS' : 'FAIL';
   return run.judgedBy === 'human' ? `${label} (human)` : `${label} (exit ${run.exitCode})`;
 }
+
+export const AC_CHECK_NOTE = `FAIL means the AC is not satisfied: set satisfied=false. The server overrides it anyway.
+For MANUAL, judge the AC from the code. Do not run its command: nobody has approved it for this repository, its exit code can hide a failure, or no person is here to judge its output.`;
 
 /** command AC가 없으면 빈 문자열 */
 function formatAcCheckRuns(runs: readonly AcCheckRun[]): string {
@@ -482,12 +426,11 @@ function formatAcCheckRuns(runs: readonly AcCheckRun[]): string {
   return `
 **AC Check Results**:
 ${lines}
-FAIL means the AC is not satisfied: set satisfied=false. The server overrides it anyway.
-For MANUAL, judge the AC from the code and task results. Do not run its command: nobody has approved it for this repository, its exit code can hide a failure, or no person is here to judge its output.
+${AC_CHECK_NOTE}
 `;
 }
 
-function humanEyeNote(spec: Spec): string {
+export function humanEyeNote(spec: Spec): string {
   if (!spec.acceptanceCriteria.some((ac) => ac.humanEye)) return '';
   return `
 ACs marked [사람 확인] are confirmed on screen by a person after this evaluation. Judge only what the code shows:
@@ -496,57 +439,9 @@ ACs marked [사람 확인] are confirmed on screen by a person after this evalua
 `;
 }
 
-export function buildContextualEvaluationPrompt(
-  spec: Spec,
-  classifiedACs: ClassifiedAC[],
-  taskResults: TaskExecutionResult[],
-  structuralResult: StructuralResult,
-  acCheckRuns: AcCheckRun[] = [],
-  evidenceRoot?: string,
-): string {
-  // 목록은 현재 스펙의 AC로 만든다. submitEvaluation도 현재 스펙의 AC를 전부 검증하라고 요구한다.
-  // 계획 시점의 classifiedACs로 만들면 evolve 패치로 늘어난 AC가 프롬프트에서 빠진다.
-  // 분류는 id로 붙인다. 계획에 없던 AC에는 (unclassified)가 붙는다.
-  const classificationById = new Map(classifiedACs.map((ac) => [ac.acId, ac]));
-  const acList = spec.acceptanceCriteria
-    .map((ac, index) => {
-      const classified = classificationById.get(ac.id);
-      const label = classified
-        ? `${classified.classification}/${classified.priority}`
-        : 'unclassified';
-      return `  ${formatAcLine(ac, index)} — (${label})`;
-    })
-    .join('\n');
-
-  const resultSummary = taskResults
-    .map(
-      (r) =>
-        `  ${r.taskId}: [${r.status}] ${r.output}\n    artifacts: [${r.artifacts.join(', ')}]${isNoCodeChange(r) ? ' (noCodeChange)' : ''}`,
-    )
-    .join('\n');
-  // PR 여러 개로 나눈 계획은 코디네이터가 PR 브랜치의 결과를 파일 목록 없이 대신 제출한다
-  const noCodeChangeNote = taskResults.some(isNoCodeChange)
-    ? `\nTasks marked (noCodeChange) list no files. When such a task's output points to a pull request or branch, check the current code for that change instead of treating the empty list as missing work.\n`
-    : '';
-
-  const structuralSummary = structuralResult.commands
-    .map((c) => `  ${c.name}: ${c.exitCode === 0 ? 'PASS' : `FAIL (exit ${c.exitCode})`}`)
-    .join('\n');
-
-  return `## Contextual Evaluation — Semantic Verification
-
-**Structural Check Results** (all passed):
-${structuralSummary}
-
-**Spec Goal**: ${spec.goal}
-
-**Acceptance Criteria**:
-${acList}
-${formatAcCheckRuns(acCheckRuns)}${humanEyeNote(spec)}
-**Completed Task Results**:
-${resultSummary}
-${noCodeChangeNote}
-Verify each AC against the task results and assess goal alignment. Respond with ONLY a JSON object:
+/** 채점 규칙과 돌려줄 JSON 모양. 평가 프롬프트와 채점자 패킷이 같이 쓴다 */
+export function buildGradingInstructions(spec: Spec, evidenceRoot?: string): string {
+  return `Verify each AC against the current code and the structural check results, and assess goal alignment. Respond with ONLY a JSON object:
 {
   "verifications": [
     {
@@ -569,6 +464,44 @@ ${EVIDENCE_RULES}${evidenceRoot ? `\n- The server resolves evidence files agains
 - overallScore: weighted ratio (figure/critical ACs weigh more)
 - goalAlignment: how well the overall implementation aligns with the Spec goal (0.0-1.0)
 - recommendations: actionable items if any gaps exist`;
+}
+
+export function buildContextualEvaluationPrompt(
+  spec: Spec,
+  classifiedACs: ClassifiedAC[],
+  structuralResult: StructuralResult,
+  acCheckRuns: AcCheckRun[] = [],
+  evidenceRoot?: string,
+): string {
+  // 목록은 현재 스펙의 AC로 만든다. submitEvaluation도 현재 스펙의 AC를 전부 검증하라고 요구한다.
+  // 계획 시점의 classifiedACs로 만들면 evolve 패치로 늘어난 AC가 프롬프트에서 빠진다.
+  // 분류는 id로 붙인다. 계획에 없던 AC에는 (unclassified)가 붙는다.
+  const classificationById = new Map(classifiedACs.map((ac) => [ac.acId, ac]));
+  const acList = spec.acceptanceCriteria
+    .map((ac, index) => {
+      const classified = classificationById.get(ac.id);
+      const label = classified
+        ? `${classified.classification}/${classified.priority}`
+        : 'unclassified';
+      return `  ${formatAcLine(ac, index)} — (${label})`;
+    })
+    .join('\n');
+
+  const structuralSummary = structuralResult.commands
+    .map((c) => `  ${c.name}: ${c.exitCode === 0 ? 'PASS' : `FAIL (exit ${c.exitCode})`}`)
+    .join('\n');
+
+  return `## Contextual Evaluation — Semantic Verification
+
+**Structural Check Results** (all passed):
+${structuralSummary}
+
+**Spec Goal**: ${spec.goal}
+
+**Acceptance Criteria**:
+${acList}
+${formatAcCheckRuns(acCheckRuns)}${humanEyeNote(spec)}
+${buildGradingInstructions(spec, evidenceRoot)}`;
 }
 
 // ─── Dispatcher ─────────────────────────────────────────────────

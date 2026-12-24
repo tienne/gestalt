@@ -286,7 +286,8 @@ export async function handleEvaluate(
     });
     if (!result.ok) return formatPlanError(result.error, input.sessionId);
 
-    const { stage, shortCircuited, contextualContext, evaluationResult } = result.value;
+    const { stage, shortCircuited, contextualContext, evaluatorPacket, evaluationResult } =
+      result.value;
 
     if (shortCircuited) {
       gestaltNotify({
@@ -321,7 +322,7 @@ export async function handleEvaluate(
     const evalContextualGuide: NextActionGuide = {
       nextAction: 'evaluate',
       nextActionParams: evaluateParams(result.value.session.sessionId, input.cwd),
-      hint: 'evaluationContext에 따라 각 AC를 검증하고 결과를 제출하세요.',
+      hint: 'evaluatorPacket만 서브에이전트에 건네 채점을 맡기고 돌려받은 결과를 evaluationResult로 제출하세요.',
     };
     return JSON.stringify(
       {
@@ -332,8 +333,10 @@ export async function handleEvaluate(
         contextualContext: verbose
           ? contextualContext
           : stripContextPrompts(contextualContext as unknown as Record<string, unknown>),
+        evaluatorPacket,
         message: [
-          'Structural checks passed. Use contextualContext.evaluatePrompt with contextualContext.systemPrompt to generate the contextual evaluation.',
+          'Structural checks passed. Hand evaluatorPacket, and nothing from the implementation work, to a separate subagent and let it grade.',
+          'Only if you cannot start a subagent, grade it yourself using contextualContext.evaluatePrompt with contextualContext.systemPrompt.',
           ...(contextualContext?.humanChecks
             ? [
                 'Show each contextualContext.humanChecks item (criterion, run, exitCode, output) to the person and submit their pass/fail answers as humanVerdicts together with evaluationResult. Never answer for them.',

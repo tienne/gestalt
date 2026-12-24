@@ -3,7 +3,6 @@ import {
   buildClosurePrompt,
   buildContextualEvaluationPrompt,
   buildContextualEvolvePrompt,
-  buildEvaluationPrompt,
   buildFigureGroundPrompt,
 } from '#engine/execute/prompts.js';
 import { AC_PATCH_CHECK_RULE } from '#core/llm/prompts.js';
@@ -55,9 +54,8 @@ const evaluation: EvaluationResult = {
 const prompts: Record<string, () => string> = {
   'figure-ground': () => buildFigureGroundPrompt(spec),
   closure: () => buildClosurePrompt(spec, classified),
-  evaluation: () => buildEvaluationPrompt(spec, classified, []),
   'contextual evaluation': () =>
-    buildContextualEvaluationPrompt(spec, classified, [], { commands: [], allPassed: true }),
+    buildContextualEvaluationPrompt(spec, classified, { commands: [], allPassed: true }),
   evolve: () => buildContextualEvolvePrompt(spec, evaluation, []),
   lateral: () => buildLateralPrompt('multistability', 'spinning', spec, evaluation, [], 1),
   audit: () => new AuditEngine().buildAuditContext(spec, 'code').auditPrompt,
@@ -97,7 +95,7 @@ describe('AC 레코드를 싣는 프롬프트', () => {
     }
   });
 
-  it.each(['evaluation', 'contextual evaluation'])(
+  it.each(['contextual evaluation'])(
     '%s 프롬프트는 근거를 kind별 항목 배열로 보여 준다',
     (name) => {
       const prompt = prompts[name]!();
@@ -130,7 +128,6 @@ describe('AC 레코드를 싣는 프롬프트', () => {
     const prompt = buildContextualEvaluationPrompt(
       multiline,
       [{ ...classified[0]!, acText: '첫 줄\n      둘째 줄' }],
-      [],
       { commands: [], allPassed: true },
     );
     expect(prompt).toContain('(figure/high)');
@@ -144,7 +141,6 @@ describe('AC 레코드를 싣는 프롬프트', () => {
         ...spec,
         acceptanceCriteria: normalizeAcceptanceCriteria([humanEye ? { ...look, humanEye } : look]),
       },
-      [],
       [],
       { commands: [], allPassed: true },
     );

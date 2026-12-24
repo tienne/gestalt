@@ -7,6 +7,7 @@ import { codeGraphEngine } from '#code-graph/code-graph/index.js';
 import type { BlastRadiusResult } from '#code-graph/code-graph/types.js';
 import { PlanRepositoryError } from '#core/core/errors.js';
 import type { StructuralCommand } from '#core/core/types.js';
+import type { EvaluatorPacket } from '#engine/execute/evaluator-packet.js';
 import { handleExecutePassthrough } from '../../../src/mcp/tools/execute-passthrough.js';
 import type { ExecuteInput } from '../../../src/mcp/schemas.js';
 import {
@@ -158,8 +159,9 @@ describe('deferred evaluate after a multi-PR plan', () => {
     expect(changedFiles).not.toContain(resolve(repo.root, 'src/pr-12.ts'));
   });
 
-  it('marks proxy submissions in the contextual prompt so the PR links count as evidence', async () => {
+  it('points the grader at every merged PR file instead of the proxy reports', async () => {
     const sessionId = await proxySubmittedSession();
+    const since = repo.head();
     mergePullRequests(3);
     const engine = laterEngine();
 
@@ -167,40 +169,18 @@ describe('deferred evaluate after a multi-PR plan', () => {
       action: 'evaluate',
       sessionId,
     });
-    const call2 = await callWith<{ contextualContext: { evaluatePrompt: string } }>(engine, {
+    const call2 = await callWith<{ evaluatorPacket: EvaluatorPacket }>(engine, {
       action: 'evaluate',
       sessionId,
       structuralResult: passing(call1.structuralContext.commands),
     });
 
-    const prompt = call2.contextualContext.evaluatePrompt;
-    for (const url of PR_URLS) expect(prompt).toContain(url);
-    expect(prompt).toContain('artifacts: [] (noCodeChange)');
-    expect(prompt).toContain('check the current code for that change');
-  });
-
-  it('leaves the note out when no task was submitted without files', async () => {
-    const { sessionId } = fx.plannedSession(linearTasks, undefined, repo.root);
-    fx.engine.startExecution(sessionId);
-    for (const task of linearTasks) {
-      await fx.engine.submitTaskResult(sessionId, {
-        taskId: task.taskId,
-        status: 'completed',
-        output: 'done',
-        artifacts: [`src/${task.taskId}.ts`],
-      });
-    }
-    const commands = fx.engine.startEvaluation(sessionId);
-    if (!commands.ok) throw commands.error;
-
-    const call2 = fx.engine.submitStructuralResult(
-      sessionId,
-      passing(commands.value.structuralContext!.commands),
+    for (const url of PR_URLS) expect(JSON.stringify(call2)).not.toContain(url);
+    const { changedFiles, diffCommands } = call2.evaluatorPacket;
+    expect(changedFiles).toEqual(
+      expect.arrayContaining(['src/pr-11.ts', 'src/pr-12.ts', 'src/pr-13.ts']),
     );
-    if (!call2.ok) throw call2.error;
-    const prompt = call2.value.contextualContext!.evaluatePrompt;
-    expect(prompt).not.toContain('(noCodeChange)');
-    expect(prompt).not.toContain('check the current code for that change');
+    expect(diffCommands).toContain(`git diff ${since}`);
   });
 
   describe('when the planning checkout was removed', () => {
