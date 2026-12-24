@@ -242,7 +242,7 @@ export class PassthroughExecuteEngine {
   submitStructuralResult(
     sessionId: string,
     structuralResult: StructuralResult,
-    opts: { structureVerdict?: StructureVerdict } = {},
+    opts: { structureVerdict?: StructureVerdict; cwd?: string } = {},
   ): Result<PassthroughEvaluateResult, ExecuteError> {
     return this.evaluationOrch.submitStructuralResult(sessionId, structuralResult, opts);
   }

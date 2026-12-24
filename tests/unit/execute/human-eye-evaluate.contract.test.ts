@@ -6,7 +6,11 @@ import { ConductorStore } from '#conductor/conductor/store.js';
 import { loadConfig } from '#core/core/config.js';
 import { EVOLVE_MAX_CONTEXTUAL } from '#core/core/constants.js';
 import type { Decision } from '#core/core/decision.js';
-import type { AcceptanceCriterionInput, EvaluationResult } from '#core/core/types.js';
+import type {
+  AcceptanceCriterionInput,
+  EvaluationResult,
+  EvidenceItemInput,
+} from '#core/core/types.js';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import {
@@ -41,6 +45,7 @@ import {
   makeTask,
   RecordingAdapter,
 } from '../../helpers/execute-fixture.js';
+import { FIXTURE_EVIDENCE } from '../../helpers/evidence.js';
 
 interface Reply {
   status?: string;
@@ -129,6 +134,8 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
     goalAlignment?: number;
     unmet?: string[];
     exitCode?: number;
+    /** 기본 근거 대신 낼 AC별 근거 */
+    evidence?: Record<string, EvidenceItemInput[]>;
   }
 
   /** 평가를 처음부터 끝까지 돌리고 마지막 응답을 돌려준다 */
@@ -162,7 +169,7 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
           acIndex,
           acId: ac.id,
           satisfied: !judged.unmet?.includes(ac.id),
-          evidence: '확인함',
+          evidence: judged.evidence?.[ac.id] ?? FIXTURE_EVIDENCE,
           gaps: judged.unmet?.includes(ac.id) ? ['덜 됐다'] : [],
         })),
         overallScore: judged.overallScore ?? 1,
@@ -185,6 +192,32 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
 
   const succeeded = (sessionId: string) =>
     fx.engine.meetsSuccessCondition(fx.engine.getSession(sessionId));
+
+  describe('근거 확인', () => {
+    const NOTE: EvidenceItemInput = { kind: 'note', text: '시안과 나란히 봤다' };
+    const WRONG: EvidenceItemInput = { kind: 'code', file: 'none.ts', line: 1, excerpt: 'no file' };
+
+    it('눈으로 볼 AC는 note만 있어도 사람에게 묻는다', async () => {
+      const sessionId = await executing();
+      const res = await evaluate(sessionId, { evidence: { 'AC-2': [NOTE] } });
+      expect(res.status).toBe('awaiting_human_check');
+      expect(res.evaluationResult!.verifications[1]).toMatchObject({ satisfied: true });
+    });
+
+    it('틀린 근거로 돌려보낸 제출은 사람에게 묻지 않고 두 번째에도 틀리면 미충족으로 끝난다', async () => {
+      const sessionId = await executing();
+      const judged = { evidence: { 'AC-2': [NOTE, WRONG] } };
+      const first = await evaluate(sessionId, judged);
+      expect(first.status).toBe('evidence_rejected');
+      expect(listHumanEyeChecks()).toEqual([]);
+      expect(count(sessionId, EventType.EXECUTE_HUMAN_EYE_REQUESTED)).toBe(0);
+
+      const second = await submitVerdicts(sessionId, judged);
+      expect(second).toMatchObject({ status: 'completed', nextAction: 'evolve' });
+      expect(listHumanEyeChecks()).toEqual([]);
+      expect(succeeded(sessionId)).toBe(false);
+    });
+  });
 
   describe('대기 결과', () => {
     it('나머지 조건이 모두 맞으면 성공도 evolve도 아닌 대기를 돌려준다', async () => {

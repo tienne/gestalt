@@ -5,7 +5,9 @@ import type {
   AcCheckRun,
   AcHumanVerdict,
   EvaluationResult,
+  EvidenceFailure,
   ExecuteSession,
+  ScoreAdjustmentReason,
   Spec,
 } from '#core/core/types.js';
 import { findAc } from '#core/core/ac-refs.js';
@@ -233,31 +235,45 @@ function failureGap(run: AcCheckRun): string {
     : `${run.acId}: 검사 명령이 exit ${run.exitCode}로 실패했다(${run.run})`;
 }
 
+function evidenceGap(f: EvidenceFailure): string {
+  const which = f.itemIndex === undefined ? '' : ` ${f.itemIndex + 1}번째 항목`;
+  return `${f.acId}: 근거${which} 확인에 실패했다(${f.message})`;
+}
+
 /**
- * 실패한 검사를 호스트의 평가에 반영한다. 그 AC의 satisfied를 false로 내리고 총점을 충족한 AC 비율로 막는다.
+ * 실패한 명령 검사와 틀린 근거를 호스트의 평가에 반영한다. 그 AC의 satisfied를 false로 내리고 총점을 충족한 AC
+ * 비율로 막는다. 한 AC가 두 사유에 다 걸려도 한 번만 센다.
  * 통과한 검사로 satisfied를 올리지는 않는다. 명령이 못 보는 빈틈을 호스트가 찾았을 수 있다.
  */
 export function enforceAcCheckResults(
   spec: Spec,
   result: EvaluationResult,
   runs: readonly AcCheckRun[],
+  evidenceFailures: readonly EvidenceFailure[] = [],
 ): EvaluationResult {
   // 이 칸은 서버가 만든다. 호스트가 실어 보낸 값은 버린다
   const { scoreAdjustment: _reported, ...submitted } = result;
-  const failed = runs.filter((r) => r.result === 'failed');
-  if (failed.length === 0) return submitted;
+  const gapsById = new Map<string, string[]>();
+  const reasons: Record<string, ScoreAdjustmentReason[]> = {};
+  const lower = (acId: string, reason: ScoreAdjustmentReason, gap: string) => {
+    gapsById.set(acId, [...(gapsById.get(acId) ?? []), gap]);
+    const recorded = (reasons[acId] ??= []);
+    if (!recorded.includes(reason)) recorded.push(reason);
+  };
+  for (const run of runs) if (run.result === 'failed') lower(run.acId, 'ac_check', failureGap(run));
+  for (const f of evidenceFailures) lower(f.acId, 'evidence', evidenceGap(f));
+  if (gapsById.size === 0) return submitted;
 
-  const failedById = new Map(failed.map((r) => [r.acId, r]));
   const overridden = new Set<string>();
   const unsatisfied = new Set<string>();
   const verifications = submitted.verifications.map((v) => {
     const acId = findAc(spec, v)?.ac.id;
     if (acId === undefined) return v;
-    const run = failedById.get(acId);
-    if (run || !v.satisfied) unsatisfied.add(acId);
-    if (!run) return v;
-    if (v.satisfied) overridden.add(run.acId);
-    return { ...v, satisfied: false, gaps: [failureGap(run), ...v.gaps] };
+    const gaps = gapsById.get(acId);
+    if (gaps || !v.satisfied) unsatisfied.add(acId);
+    if (!gaps) return v;
+    if (v.satisfied) overridden.add(acId);
+    return { ...v, satisfied: false, gaps: [...gaps, ...v.gaps] };
   });
   const total = spec.acceptanceCriteria.length;
   const satisfied = spec.acceptanceCriteria.filter((ac) => !unsatisfied.has(ac.id)).length;
@@ -270,6 +286,7 @@ export function enforceAcCheckResults(
       reportedScore: submitted.overallScore,
       appliedScore,
       overriddenAcIds: [...overridden],
+      reasons,
     },
   };
 }
@@ -278,13 +295,16 @@ export function enforceAcCheckResults(
  * 가장 최근 평가에서 명령 검사에 실패한 AC가 있는지 본다. 있으면 점수가 기준을 넘어도 성공이 아니다.
  *
  * 재평가를 시작하면 acCheckRuns가 새 판정으로 바뀌어 결과 칸이 비고 evaluationResult는 앞 평가 것이 남는다.
- * 그사이 앞 평가의 점수만 보고 성공으로 끝나지 않게 scoreAdjustment도 본다. 이 칸은 실패한 검사가 있을 때만 서버가 만든다.
+ * 그사이 앞 평가의 점수만 보고 성공으로 끝나지 않게 scoreAdjustment도 본다. 틀린 근거로만 내렸으면 성공을 막지 않는다.
+ * reasons가 없는 옛 기록은 명령 검사 실패만 내리던 때의 것이다.
  */
 export function hasFailedAcCheck(
   session: Pick<ExecuteSession, 'acCheckRuns' | 'evaluationResult'>,
 ): boolean {
+  if ((session.acCheckRuns ?? []).some((r) => r.result === 'failed')) return true;
+  const adjustment = session.evaluationResult?.scoreAdjustment;
+  if (!adjustment) return false;
   return (
-    (session.acCheckRuns ?? []).some((r) => r.result === 'failed') ||
-    session.evaluationResult?.scoreAdjustment !== undefined
+    !adjustment.reasons || Object.values(adjustment.reasons).some((r) => r.includes('ac_check'))
   );
 }

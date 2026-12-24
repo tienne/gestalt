@@ -17,6 +17,7 @@ import {
 } from '../../helpers/execute-fixture.js';
 import { createFakeRepo, cleanupFakeRepos, type FakeRepo } from '../../helpers/fake-repo.js';
 import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
+import { FIXTURE_EVIDENCE } from '../../helpers/evidence.js';
 
 beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
 
@@ -25,7 +26,7 @@ beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
  * 다 머지될 때까지 미룬다. 그 세션을 나중에 다른 프로세스에서 이어 받아 평가하는 경로다.
  */
 
-const PKG = JSON.stringify({ scripts: { lint: 'x', build: 'x', test: 'x' } });
+const PKG = JSON.stringify({ name: 'fixture', scripts: { lint: 'x', build: 'x', test: 'x' } });
 const PR_URLS = [
   'https://github.com/acme/widget-kit/pull/11',
   'https://github.com/acme/widget-kit/pull/12',
@@ -48,7 +49,10 @@ function allSatisfied(acCount: number) {
     verifications: Array.from({ length: acCount }, (_, acIndex) => ({
       acIndex,
       satisfied: true,
-      evidence: `merged in ${PR_URLS[acIndex]}`,
+      evidence: [
+        { kind: 'note', text: `merged in ${PR_URLS[acIndex]}` } as const,
+        ...FIXTURE_EVIDENCE,
+      ],
       gaps: [],
     })),
     overallScore: 0.95,
@@ -247,6 +251,35 @@ describe('deferred evaluate after a multi-PR plan', () => {
         expect(start.error.message).toContain('acme/widget-kit의 체크아웃이 아니에요');
         expect(start.error.message).toContain('someone-else/widget-kit');
       }
+    });
+
+    it('근거를 대조할 폴더도 같은 레포의 cwd를 받아 정하고 그 전에는 제출 횟수를 안 쓴다', async () => {
+      const sessionId = await proxySubmittedSession();
+      const engine = laterEngine();
+      const start = engine.startEvaluation(sessionId, repo.root);
+      if (!start.ok) throw start.error;
+      const ran = engine.submitStructuralResult(
+        sessionId,
+        passing(start.value.structuralContext!.commands),
+      );
+      if (!ran.ok) throw ran.error;
+      rmSync(repo.root, { recursive: true, force: true });
+      const files = { 'package.json': PKG, 'pnpm-lock.yaml': '' };
+      const same = createFakeRepo({ files });
+      const stranger = createFakeRepo({ owner: 'someone-else', files });
+      const result = allSatisfied(linearTasks.length);
+
+      for (const cwd of [undefined, stranger.root]) {
+        const refused = engine.submitEvaluation(sessionId, result, [], cwd);
+        expect(refused.ok).toBe(false);
+        if (!refused.ok) expect(refused.error).toBeInstanceOf(PlanRepositoryError);
+      }
+      expect(engine.getSession(sessionId).evidenceRejections).toBeUndefined();
+
+      const accepted = engine.submitEvaluation(sessionId, result, [], same.root);
+      if (!accepted.ok) throw accepted.error;
+      expect(accepted.value.evidenceRejection).toBeUndefined();
+      expect(engine.getSession(sessionId).status).toBe('completed');
     });
 
     it('uses cwd without an origin check when the plan was made outside GitHub', async () => {

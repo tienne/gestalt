@@ -9,6 +9,7 @@ import { isOk } from '#core/core/result.js';
 import type { ExternalResolutionScore } from '#engine/interview/passthrough-engine.js';
 import type { ExternalSpec } from '#engine/spec/passthrough-generator.js';
 import type {
+  EvidenceItem,
   Spec,
   FigureGroundResult,
   ClosureResult,
@@ -215,6 +216,11 @@ async function runTasks(
   }
 }
 
+// 레포 루트와 패키지 폴더 어디서 돌아도 맞는 줄
+const CODE_EVIDENCE: EvidenceItem[] = [
+  { kind: 'code', file: 'package.json', line: 2, excerpt: '"name": "' },
+];
+
 /** 구조 검사는 통과하고 AC 넷 가운데 뒤의 둘이 미충족인 평가를 제출한다 */
 function submitEvaluationRound(execute: PassthroughExecuteEngine, sessionId: string): void {
   const evalStart = execute.startEvaluation(sessionId);
@@ -229,8 +235,8 @@ function submitEvaluationRound(execute: PassthroughExecuteEngine, sessionId: str
 
   const evaluated = execute.submitEvaluation(sessionId, {
     verifications: [
-      { acIndex: 0, satisfied: true, evidence: 'ok', gaps: [] },
-      { acIndex: 1, satisfied: true, evidence: 'ok', gaps: [] },
+      { acIndex: 0, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
+      { acIndex: 1, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
       { acIndex: 2, satisfied: false, evidence: 'no', gaps: ['No reset mail'] },
       { acIndex: 3, satisfied: false, evidence: 'no', gaps: ['No Google login'] },
     ],

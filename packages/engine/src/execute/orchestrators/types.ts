@@ -9,6 +9,7 @@ import type {
   AtomicTask,
   TaskExecutionResult,
   EvaluationResult,
+  EvidenceFailure,
   StructuralCommand,
   StructuralResult,
   EvaluateStage,
@@ -138,8 +139,19 @@ export interface ContextualEvaluateContext {
   taskResults: TaskExecutionResult[];
   classifiedACs: ClassifiedAC[];
   structuralResult: StructuralResult;
+  /** 근거의 상대 경로를 풀 폴더. 지금 정할 수 없으면 없다 */
+  evidenceRoot?: string;
   /** 사람 판정을 기다리는 검사. 있으면 다음 제출에 humanVerdicts가 필요하다 */
   humanChecks?: HumanAcCheck[];
+}
+
+export interface EvidenceRejection {
+  /** 이번 맥락 평가에서 몇 번째 제출이었는지 */
+  attempt: number;
+  maxAttempts: number;
+  failures: EvidenceFailure[];
+  /** 근거의 상대 경로를 푼 폴더 */
+  repoRoot: string;
 }
 
 export interface PassthroughEvaluateResult {
@@ -149,6 +161,8 @@ export interface PassthroughEvaluateResult {
   contextualContext?: ContextualEvaluateContext;
   evaluationResult?: EvaluationResult;
   shortCircuited?: boolean;
+  /** 틀린 근거가 있어 저장하지 않고 돌려보낸 제출. 있으면 evaluationResult가 없고 단계는 contextual이다 */
+  evidenceRejection?: EvidenceRejection;
   /** 사람이 눈으로 보고 답해야 평가가 끝나는 AC. 기다리는 게 없으면 없다 */
   humanEyeChecks?: { acId: string; criterion: string }[];
   /** 평가 결과는 저장했지만 사람에게 전해야 할 말 */

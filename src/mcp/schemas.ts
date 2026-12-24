@@ -4,7 +4,7 @@ import {
   acceptanceCriterionInputSchema,
 } from '#engine/spec/acceptance-criteria.js';
 import { z } from 'zod';
-import { guardObject } from './input-guard.js';
+import { guardObject, verboseErrorMap } from './input-guard.js';
 import { ARCHITECTURE_VIEWS } from '#viewer/architecture/types.js';
 import { NAME_REF_MATCHERS } from '#viewer/architecture/name-ref-match.js';
 import { AUDIENCES, type Audience } from '#engine/explain/audience.js';
@@ -222,6 +222,55 @@ function normalizeContinuityVerdict(value: unknown): unknown {
 }
 
 // ─── Execute Tool ───────────────────────────────────────────────
+// 값이 틀린 근거(없는 줄 번호 등)는 여기서 막지 않는다. 서버가 AC별로 대조해 사유를 돌려준다.
+// check는 서버만 채우는 칸이라 스키마에 없고 파싱하면서 떨어진다
+const evidenceItemSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('code'),
+    file: z.string().describe('Path relative to the repo root'),
+    line: z.number().describe('1-based line number'),
+    excerpt: z
+      .string()
+      .optional()
+      .describe(
+        'Text copied from the start of that line, at least 8 characters. Rejected when missing',
+      ),
+  }),
+  z.object({
+    kind: z.literal('test'),
+    file: z.string().optional().describe('Test file path relative to the repo root'),
+    name: z.string().describe('Test name exactly as written in the file'),
+  }),
+  z.object({
+    kind: z.literal('command'),
+    command: z.string().describe('A command already reported in structuralResult'),
+    exitCode: z.number(),
+  }),
+  z.object({ kind: z.literal('note'), text: z.string() }),
+]);
+
+const MAX_EVIDENCE_ISSUES = 3;
+
+/** union 이슈에는 Invalid input만 남는다. 배열로 냈으면 어느 항목의 어느 칸이 틀렸는지 꺼내 보인다 */
+const evidenceErrorMap: z.ZodErrorMap = (issue, ctx) => {
+  if (issue.code !== z.ZodIssueCode.invalid_union || !Array.isArray(ctx.data)) {
+    return verboseErrorMap(issue, ctx);
+  }
+  const itemIssues = issue.unionErrors
+    .flatMap((error) => error.issues)
+    .filter((i) => i.path.length > issue.path!.length);
+  if (itemIssues.length === 0) return verboseErrorMap(issue, ctx);
+  const shown = itemIssues.slice(0, MAX_EVIDENCE_ISSUES).map((i) => i.message);
+  const hidden = itemIssues.length - shown.length;
+  return { message: [...shown, ...(hidden > 0 ? [`and ${hidden} more`] : [])].join('; ') };
+};
+
+const evidenceSchema = z
+  .union([z.string(), z.array(evidenceItemSchema)], { errorMap: evidenceErrorMap })
+  .describe(
+    'Evidence items checked by the server. A satisfied AC needs at least one code or test location that matches the file, except a command AC whose check already ran or a manual humanEye AC; note and command items do not count as a location. A plain string is read as a single note',
+  );
+
 export const executeInputSchema = guardObject(
   z.object({
     action: z.enum([
@@ -373,7 +422,7 @@ export const executeInputSchema = guardObject(
                 'AC id such as AC-1. Rejected when it points to a different AC than acIndex',
               ),
             satisfied: z.boolean(),
-            evidence: z.string(),
+            evidence: evidenceSchema,
             gaps: z.array(z.string()),
           }),
         ),

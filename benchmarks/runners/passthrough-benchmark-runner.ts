@@ -467,14 +467,17 @@ export class PassthroughBenchmarkRunner {
     }
 
     this.contextualContext = structResult.value.contextualContext!;
+    return this.contextualStep(this.contextualContext.evaluatePrompt);
+  }
 
+  private contextualStep(prompt: string): BenchmarkStepContext {
     this.currentStepIndex++;
     return {
       benchmarkSessionId: this.benchmarkSessionId,
       step: 'evaluate-contextual',
       stage: 'evaluate-contextual',
-      systemPrompt: this.contextualContext.systemPrompt,
-      prompt: this.contextualContext.evaluatePrompt,
+      systemPrompt: this.contextualContext!.systemPrompt,
+      prompt,
       scenario: this.scenario.name,
       progress: `${this.currentStepIndex}/${this.totalEstimatedSteps}`,
       totalSteps: this.totalEstimatedSteps,
@@ -485,6 +488,17 @@ export class PassthroughBenchmarkRunner {
   private advanceEvaluate(parsed: Record<string, unknown>): BenchmarkAdvanceResult {
     const evalSubmit = this.executeEngine.submitEvaluation(this.executeSessionId, parsed as never);
     if (!evalSubmit.ok) throw new Error(`Evaluation submit failed: ${evalSubmit.error.message}`);
+
+    const { evidenceRejection } = evalSubmit.value;
+    if (evidenceRejection) {
+      return this.contextualStep(
+        [
+          this.contextualContext!.evaluatePrompt,
+          'Your previous submission was not saved because this evidence is wrong. Correct it and submit the whole result again.',
+          JSON.stringify(evidenceRejection.failures, null, 2),
+        ].join('\n\n'),
+      );
+    }
 
     this.endTimer('evaluate', true);
     this.phase = 'complete';

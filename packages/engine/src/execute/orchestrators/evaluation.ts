@@ -23,6 +23,8 @@ import { type Result, ok, err } from '#core/core/result.js';
 import { findAc, missingAcs, resolveAcRef, type AcRef } from '#core/core/ac-refs.js';
 import { EventStore } from '#core/events/store.js';
 import { ExecuteSessionManager } from '../session.js';
+import { normalizeEvidence } from '../evidence.js';
+import { MAX_EVIDENCE_ATTEMPTS, checkEvidence, resolveEvidenceRoot } from '../evidence-check.js';
 import { EXECUTE_EVALUATION_SYSTEM_PROMPT, buildContextualEvaluationPrompt } from '../prompts.js';
 import type { AgentRegistry } from '../../agent/registry.js';
 import { mergeSystemPrompt } from '../../agent/prompt-resolver.js';
@@ -412,7 +414,7 @@ export class EvaluationOrchestrator {
   submitStructuralResult(
     sessionId: string,
     structuralResult: StructuralResult,
-    opts: { structureVerdict?: StructureVerdict } = {},
+    opts: { structureVerdict?: StructureVerdict; cwd?: string } = {},
   ): Result<PassthroughEvaluateResult, ExecuteError> {
     try {
       const session = this.sessionManager.get(sessionId);
@@ -497,7 +499,7 @@ export class EvaluationOrchestrator {
       // Structural passed → advance to contextual stage
       this.sessionManager.startContextualEvaluation(sessionId);
       const updatedSession = this.sessionManager.get(sessionId);
-      const contextualContext = this.buildContextualEvaluateContext(updatedSession);
+      const contextualContext = this.buildContextualEvaluateContext(updatedSession, opts.cwd);
 
       return ok({
         session: updatedSession,
@@ -512,6 +514,7 @@ export class EvaluationOrchestrator {
 
   /**
    * Call 3: Submit contextual evaluation result → completes session.
+   * 근거가 틀렸으면 처음 한 번은 저장하지 않고 돌려보낸다. 다음 제출에서도 틀린 AC는 내려서 끝낸다.
    */
   submitEvaluation(
     sessionId: string,
@@ -535,7 +538,7 @@ export class EvaluationOrchestrator {
       for (const [i, v] of submitted.verifications.entries()) {
         const ref = resolveAcRef(session.spec, v);
         if (!ref.ok) return err(new EvaluationError(`verifications[${i}]: ${ref.error}`));
-        verifications.push({ ...v, ...ref.value });
+        verifications.push({ ...v, ...ref.value, evidence: normalizeEvidence(v.evidence) });
       }
       const missing = missingAcs(session.spec, verifications);
       if (missing.length > 0) {
@@ -572,10 +575,35 @@ export class EvaluationOrchestrator {
       }
 
       const acCheckRuns = applyHumanVerdicts(session.acCheckRuns ?? [], humanVerdicts);
-      const enforced = enforceAcCheckResults(session.spec, evaluationResult, acCheckRuns);
+      const evidenceRoot = resolveEvidenceRoot(session, cwd);
+      if (!evidenceRoot.ok) return evidenceRoot;
+      const repoRoot = evidenceRoot.value;
+      const { verifications: checked, failures } = checkEvidence({
+        spec: session.spec,
+        verifications,
+        repoRoot,
+        structuralCommands: session.structuralResult?.commands ?? [],
+        acCheckRuns,
+      });
+      const attempt = (session.evidenceRejections ?? 0) + 1;
+      if (failures.length > 0 && attempt < MAX_EVIDENCE_ATTEMPTS) {
+        this.sessionManager.rejectEvidence(sessionId, { attempt, failures });
+        return ok({
+          session: this.sessionManager.get(sessionId),
+          stage: 'contextual',
+          evidenceRejection: { attempt, maxAttempts: MAX_EVIDENCE_ATTEMPTS, failures, repoRoot },
+        });
+      }
+
+      const enforced = enforceAcCheckResults(
+        session.spec,
+        { ...evaluationResult, verifications: checked },
+        acCheckRuns,
+        failures,
+      );
       const warnings: string[] = [];
       const eye = this.requestHumanEye(session, enforced, acCheckRuns, cwd, warnings);
-      this.sessionManager.completeEvaluation(sessionId, enforced, acCheckRuns);
+      this.sessionManager.completeEvaluation(sessionId, enforced, acCheckRuns, repoRoot);
       if (eye === 'not-needed') removeStoredCheck(session, warnings);
 
       return ok(this.completedResult(sessionId, warnings));
@@ -778,7 +806,13 @@ export class EvaluationOrchestrator {
     }
   }
 
-  private buildContextualEvaluateContext(session: ExecuteSession): ContextualEvaluateContext {
+  private buildContextualEvaluateContext(
+    session: ExecuteSession,
+    cwd?: string,
+  ): ContextualEvaluateContext {
+    // 폴더를 못 정했으면 제출할 때 cwd를 요구한다. 구조 평가는 이미 저장돼 여기서 실패로 돌려주지 않는다
+    const root = resolveEvidenceRoot(session, cwd);
+    const evidenceRoot = root.ok ? root.value : undefined;
     const classifiedACs = currentClassifications(session);
     const evaluatePrompt = buildContextualEvaluationPrompt(
       session.spec,
@@ -786,6 +820,7 @@ export class EvaluationOrchestrator {
       session.taskResults,
       session.structuralResult!,
       session.acCheckRuns,
+      evidenceRoot,
     );
     const criteria = new Map(session.spec.acceptanceCriteria.map((ac) => [ac.id, ac.criterion]));
     const humanChecks = awaitingHumanVerdict(session.acCheckRuns ?? []).map((r) => ({
@@ -809,6 +844,7 @@ export class EvaluationOrchestrator {
       taskResults: session.taskResults,
       classifiedACs,
       structuralResult: session.structuralResult!,
+      ...(evidenceRoot ? { evidenceRoot } : {}),
       ...(humanChecks.length > 0 ? { humanChecks } : {}),
     };
   }

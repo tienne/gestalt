@@ -345,6 +345,21 @@ If the task cannot be completed, use status "failed" and explain why in output.`
 
 // ─── Evaluate Phase Prompts ─────────────────────────────────────
 
+/** 충족으로 적은 AC의 근거 예시. 프롬프트의 JSON 예시에 그대로 들어간다 */
+const EVIDENCE_EXAMPLE = `[
+        { "kind": "code", "file": "src/auth/login.ts", "line": 42, "excerpt": "export async function login(" },
+        { "kind": "test", "file": "tests/auth/login.test.ts", "name": "rejects a wrong password" },
+        { "kind": "command", "command": "pnpm run test", "exitCode": 0 },
+        { "kind": "note", "text": "What these items show about the AC" }
+      ]`;
+
+const EVIDENCE_RULES = `- evidence: an array of items, each with one of these kinds. The server compares the evidence of satisfied ACs with the files and commands, so open the file before you cite it
+  - code: file relative to the repository root, 1-based line, and excerpt copied from the start of that line (at least 8 characters)
+  - test: the test file and the test name exactly as written in it
+  - command: a command already run in this evaluation and the exit code it returned. Do not run a new one for this
+  - note: explanation only. It does not count as a location
+- satisfied=true needs at least one code or test item. Only a command AC whose check already ran (passed or failed) and a manual AC marked [사람 확인] may go without one`;
+
 export const EXECUTE_EVALUATION_SYSTEM_PROMPT = `You are a Gestalt-trained evaluator. You verify whether all acceptance criteria have been satisfied by the completed task results. Be thorough and evidence-based.
 
 ## Rules
@@ -388,14 +403,14 @@ Verify each AC against the task results and respond with ONLY a JSON object:
       "acIndex": 0,
       "acId": "AC-1",
       "satisfied": true,
-      "evidence": "Specific evidence from task results that this AC is met",
+      "evidence": ${EVIDENCE_EXAMPLE},
       "gaps": []
     },
     {
       "acIndex": 1,
       "acId": "AC-2",
       "satisfied": false,
-      "evidence": "Partial evidence found",
+      "evidence": [{ "kind": "note", "text": "What was found and what is missing" }],
       "gaps": ["What is missing or incomplete"]
     }
   ],
@@ -406,6 +421,7 @@ Verify each AC against the task results and respond with ONLY a JSON object:
 Rules:
 - Every AC must be verified: ${formatAcIds(spec)} (indices 0 to ${spec.acceptanceCriteria.length - 1})
 ${AC_REF_RULE}
+${EVIDENCE_RULES}
 - overallScore: weighted ratio (figure/critical ACs weigh more)
 - recommendations: actionable items if any gaps exist`;
 }
@@ -486,6 +502,7 @@ export function buildContextualEvaluationPrompt(
   taskResults: TaskExecutionResult[],
   structuralResult: StructuralResult,
   acCheckRuns: AcCheckRun[] = [],
+  evidenceRoot?: string,
 ): string {
   // 목록은 현재 스펙의 AC로 만든다. submitEvaluation도 현재 스펙의 AC를 전부 검증하라고 요구한다.
   // 계획 시점의 classifiedACs로 만들면 evolve 패치로 늘어난 AC가 프롬프트에서 빠진다.
@@ -536,7 +553,7 @@ Verify each AC against the task results and assess goal alignment. Respond with 
       "acIndex": 0,
       "acId": "AC-1",
       "satisfied": true,
-      "evidence": "Specific evidence from task results that this AC is met",
+      "evidence": ${EVIDENCE_EXAMPLE},
       "gaps": []
     }
   ],
@@ -548,6 +565,7 @@ Verify each AC against the task results and assess goal alignment. Respond with 
 Rules:
 - Every AC must be verified: ${formatAcIds(spec)} (indices 0 to ${spec.acceptanceCriteria.length - 1})
 ${AC_REF_RULE}
+${EVIDENCE_RULES}${evidenceRoot ? `\n- The server resolves evidence files against this repository root: ${evidenceRoot}` : ''}
 - overallScore: weighted ratio (figure/critical ACs weigh more)
 - goalAlignment: how well the overall implementation aligns with the Spec goal (0.0-1.0)
 - recommendations: actionable items if any gaps exist`;

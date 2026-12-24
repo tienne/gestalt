@@ -34,6 +34,7 @@ import type { ExecuteInput } from '../../../src/mcp/schemas.js';
 import { buildStatusResponse, type StatusSources } from '../../../src/mcp/tools/status.js';
 import { SessionNotFoundError } from '#core/core/errors.js';
 import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
+import { CODE_EVIDENCE } from '../../helpers/evidence.js';
 
 beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
 
@@ -773,7 +774,7 @@ describe('Evolution Loop Engine Integration', () => {
 
     const evalResult: EvaluationResult = {
       verifications: [
-        { acIndex: 0, satisfied: true, evidence: 'Registration works', gaps: [] },
+        { acIndex: 0, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
         {
           acIndex: 1,
           satisfied: false,
@@ -831,8 +832,8 @@ describe('Evolution Loop Engine Integration', () => {
     );
     engine.submitEvaluation(sessionId, {
       verifications: [
-        { acIndex: 0, satisfied: true, evidence: 'OK', gaps: [] },
-        { acIndex: 1, satisfied: true, evidence: 'OK', gaps: [] },
+        { acIndex: 0, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
+        { acIndex: 1, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
         { acIndex: 2, satisfied: false, evidence: 'Partial', gaps: ['Missing'] },
       ],
       overallScore: 0.7,
@@ -856,8 +857,8 @@ describe('Evolution Loop Engine Integration', () => {
     submitPassingStructural(sessionId);
     engine.submitEvaluation(sessionId, {
       verifications: [
-        { acIndex: 0, satisfied: true, evidence: 'OK', gaps: [] },
-        { acIndex: 1, satisfied: true, evidence: 'OK', gaps: [] },
+        { acIndex: 0, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
+        { acIndex: 1, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
         { acIndex: 2, satisfied: false, evidence: 'No', gaps: ['Missing'] },
       ],
       overallScore: 0.6,
@@ -890,7 +891,7 @@ describe('Evolution Loop Engine Integration', () => {
     submitPassingStructural(sessionId);
     engine.submitEvaluation(sessionId, {
       verifications: [
-        { acIndex: 0, satisfied: true, evidence: 'OK', gaps: [] },
+        { acIndex: 0, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
         { acIndex: 1, satisfied: false, evidence: 'Partial', gaps: ['Incomplete'] },
         { acIndex: 2, satisfied: false, evidence: 'No', gaps: ['Missing'] },
       ],
@@ -928,7 +929,7 @@ describe('Evolution Loop Engine Integration', () => {
     submitPassingStructural(sessionId);
     engine.submitEvaluation(sessionId, {
       verifications: [
-        { acIndex: 0, satisfied: true, evidence: 'OK', gaps: [] },
+        { acIndex: 0, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
         { acIndex: 1, satisfied: false, evidence: 'Partial', gaps: ['Incomplete'] },
         { acIndex: 2, satisfied: false, evidence: 'No', gaps: ['Missing'] },
       ],
@@ -985,7 +986,7 @@ describe('Evolution Loop Repository Replay', () => {
     submitPassingStructural(sessionId);
     engine.submitEvaluation(sessionId, {
       verifications: [
-        { acIndex: 0, satisfied: true, evidence: 'OK', gaps: [] },
+        { acIndex: 0, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
         { acIndex: 1, satisfied: false, evidence: 'No', gaps: ['Gap'] },
         { acIndex: 2, satisfied: false, evidence: 'No', gaps: ['Gap'] },
       ],
@@ -1024,7 +1025,7 @@ describe('evolve 뒤 재평가의 프로젝트 메모리 기록', () => {
     // evaluate 핸들러는 process.cwd()에서 레포 루트를 찾아 memory.json을 쓴다
     cwd = resolve(`.gestalt-test/evolve-memory-cwd-${randomUUID()}`);
     mkdirSync(cwd, { recursive: true });
-    writeFileSync(join(cwd, 'package.json'), '{}');
+    writeFileSync(join(cwd, 'package.json'), '{\n  "name": "fixture"\n}\n');
     vi.spyOn(process, 'cwd').mockReturnValue(cwd);
   });
 
@@ -1041,7 +1042,7 @@ describe('evolve 뒤 재평가의 프로젝트 메모리 기록', () => {
       verifications: [0, 1, 2].map((acIndex) => ({
         acIndex,
         satisfied: overallScore >= 0.85,
-        evidence: 'checked',
+        evidence: CODE_EVIDENCE,
         gaps: [],
       })),
       overallScore,
@@ -1123,9 +1124,9 @@ describe('evolve 패치의 영향 태스크 식별에 쓰는 드리프트 임계
     submitPassingStructural(sessionId);
     engine.submitEvaluation(sessionId, {
       verifications: [
-        { acIndex: 0, satisfied: true, evidence: 'OK', gaps: [] },
-        { acIndex: 1, satisfied: true, evidence: 'OK', gaps: [] },
-        { acIndex: 2, satisfied: true, evidence: 'OK', gaps: [] },
+        { acIndex: 0, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
+        { acIndex: 1, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
+        { acIndex: 2, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
       ],
       overallScore: 0.4,
       goalAlignment: 0.5,
@@ -1178,7 +1179,7 @@ describe('evolve 재실행 뒤 재평가가 성공하면 상태에 마지막 세
       verifications: [0, 1, 2].map((acIndex) => ({
         acIndex,
         satisfied: score >= 0.85,
-        evidence: 'checked',
+        evidence: CODE_EVIDENCE,
         gaps: [],
       })),
       overallScore: score,

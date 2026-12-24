@@ -10,6 +10,7 @@ import {
   RecordingAdapter,
   type ExecuteFixture,
 } from '../../helpers/execute-fixture.js';
+import { CODE_EVIDENCE } from '../../helpers/evidence.js';
 
 /**
  * evolve_lateral, evolve_lateral_result 핸들러.
@@ -39,7 +40,7 @@ interface LateralResultResponse {
 
 function evaluation(score: number, alignment = score): EvaluationResult {
   return {
-    verifications: [{ acIndex: 0, satisfied: score >= 0.85, evidence: 'e', gaps: [] }],
+    verifications: [{ acIndex: 0, satisfied: score >= 0.85, evidence: CODE_EVIDENCE, gaps: [] }],
     overallScore: score,
     goalAlignment: alignment,
     recommendations: [],

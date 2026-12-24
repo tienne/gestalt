@@ -513,4 +513,18 @@ describe('ExecuteSessionManager — 같은 DB를 쓰는 두 인스턴스', () =>
     expect(a.get(sessionId).humanEyeCheck).toBeUndefined();
     expect(b.get(sessionId).humanEyeCheck).toBeUndefined();
   });
+
+  it('근거를 돌려보낸 횟수는 다른 인스턴스도 알고 맥락 평가를 새로 시작하면 지워진다', () => {
+    const { sessionId } = a.create(spec());
+    a.startContextualEvaluation(sessionId);
+    a.rejectEvidence(sessionId, {
+      attempt: 1,
+      failures: [{ acId: 'AC-1', reason: 'no_location', message: '근거가 없다' }],
+    });
+    expect(b.get(sessionId).evidenceRejections).toBe(1);
+
+    b.startContextualEvaluation(sessionId);
+    expect(a.get(sessionId).evidenceRejections).toBeUndefined();
+    expect(b.get(sessionId).evidenceRejections).toBeUndefined();
+  });
 });

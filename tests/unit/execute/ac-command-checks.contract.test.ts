@@ -9,9 +9,12 @@ import type {
   AcCheckRun,
   BaselineSkipReason,
   EvaluationResult,
+  EvidenceFailure,
+  EvidenceItemInput,
   StructuralCommandResult,
 } from '#core/core/types.js';
 import { BASELINE_EVENT_DIRTY_LIMIT } from '#core/core/constants.js';
+import { enforceAcCheckResults, hasFailedAcCheck } from '#engine/execute/ac-checks.js';
 import {
   approveCommand,
   commandRecordsPath,
@@ -38,6 +41,7 @@ import {
   makeSpec,
   makeTask,
 } from '../../helpers/execute-fixture.js';
+import { FIXTURE_EVIDENCE } from '../../helpers/evidence.js';
 
 interface Reply {
   status?: string;
@@ -76,6 +80,90 @@ function commandAc(
 ): AcceptanceCriterionInput {
   return { criterion: `${run} 검사`, verifyBy: 'command', check: { run, judge } };
 }
+
+describe('명령 검사 실패와 틀린 근거를 합친 내림', () => {
+  const spec = makeSpec([
+    commandAc(TRUSTED),
+    ...Array.from({ length: 9 }, (_, i) => `수동 AC ${i}`),
+  ]);
+  const failedRun: AcCheckRun = {
+    acId: 'AC-1',
+    run: TRUSTED,
+    effectiveVerifyBy: 'command',
+    judgedBy: 'exit-code',
+    exitCode: 1,
+    result: 'failed',
+  };
+  const passedRun: AcCheckRun = { ...failedRun, exitCode: 0, result: 'passed' };
+  const wrong = (acId: string, itemIndex?: number): EvidenceFailure => ({
+    acId,
+    ...(itemIndex === undefined ? {} : { itemIndex }),
+    reason: itemIndex === undefined ? 'no_location' : 'missing_file',
+    message: '사유',
+  });
+  const submitted = (overallScore = 1): EvaluationResult => ({
+    verifications: spec.acceptanceCriteria.map((ac, acIndex) => ({
+      acIndex,
+      acId: ac.id,
+      satisfied: true,
+      evidence: [],
+      gaps: ['호스트가 적은 빈틈'],
+    })),
+    overallScore,
+    goalAlignment: 1,
+    recommendations: [],
+  });
+
+  it('서로 다른 AC 둘이 각각 걸리면 둘 다 내려가고 점수는 0.8을 넘지 않는다', () => {
+    const result = enforceAcCheckResults(spec, submitted(), [failedRun], [wrong('AC-3', 1)]);
+    expect(result.overallScore).toBe(0.8);
+    expect(result.scoreAdjustment).toEqual({
+      reportedScore: 1,
+      appliedScore: 0.8,
+      overriddenAcIds: ['AC-1', 'AC-3'],
+      reasons: { 'AC-1': ['ac_check'], 'AC-3': ['evidence'] },
+    });
+    expect(result.verifications.filter((v) => !v.satisfied).map((v) => v.acId)).toEqual([
+      'AC-1',
+      'AC-3',
+    ]);
+    expect(result.verifications[2]!.gaps).toEqual([
+      'AC-3: 근거 2번째 항목 확인에 실패했다(사유)',
+      '호스트가 적은 빈틈',
+    ]);
+  });
+
+  it('한 AC가 두 사유에 다 걸리면 한 번만 세고 사유는 둘 다 남긴다', () => {
+    const failures = [wrong('AC-1', 0), wrong('AC-1')];
+    const result = enforceAcCheckResults(spec, submitted(), [failedRun], failures);
+    expect(result.overallScore).toBe(0.9);
+    expect(result.scoreAdjustment).toMatchObject({
+      overriddenAcIds: ['AC-1'],
+      reasons: { 'AC-1': ['ac_check', 'evidence'] },
+    });
+    expect(result.verifications[0]!.gaps).toEqual([
+      expect.stringContaining('exit 1'),
+      expect.stringContaining('1번째 항목'),
+      'AC-1: 근거 확인에 실패했다(사유)',
+      '호스트가 적은 빈틈',
+    ]);
+  });
+
+  it('내려간 AC가 없으면 제출한 점수 그대로다', () => {
+    const result = enforceAcCheckResults(spec, submitted(0.95), [passedRun], []);
+    expect(result).toEqual(submitted(0.95));
+  });
+
+  it('틀린 근거로만 내렸으면 명령 검사 실패로 치지 않는다', () => {
+    const onlyEvidence = enforceAcCheckResults(spec, submitted(), [passedRun], [wrong('AC-3')]);
+    expect(hasFailedAcCheck({ acCheckRuns: [passedRun], evaluationResult: onlyEvidence })).toBe(
+      false,
+    );
+    // 재평가를 시작하면 검사 기록이 비고 앞 평가의 결과만 남는다
+    const both = enforceAcCheckResults(spec, submitted(), [failedRun], [wrong('AC-3')]);
+    expect(hasFailedAcCheck({ acCheckRuns: [], evaluationResult: both })).toBe(true);
+  });
+});
 
 describe('command AC 판정', { timeout: 30_000 }, () => {
   let repo: FixtureRepo;
@@ -154,7 +242,7 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       verifications: Array.from({ length: count }, (_, acIndex) => ({
         acIndex,
         satisfied: true,
-        evidence: '확인함',
+        evidence: FIXTURE_EVIDENCE,
         gaps: [],
       })),
       overallScore,
@@ -232,6 +320,7 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       reportedScore: 1,
       appliedScore: 0.5,
       overriddenAcIds: ['AC-1'],
+      reasons: { 'AC-1': ['ac_check'] },
     });
     expect(done.nextAction).toBe('evolve');
     expect(done).not.toHaveProperty('decisions');
@@ -901,6 +990,87 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
     expect(res).not.toHaveProperty('decisions');
   });
 
+  describe('근거 확인', () => {
+    const submitWith = (
+      sessionId: string,
+      evidence: EvidenceItemInput[][],
+      over: Record<string, unknown> = {},
+    ) => {
+      const base = verdict(evidence.length);
+      const verifications = base.verifications.map((v, i) => ({ ...v, evidence: evidence[i] }));
+      return call({
+        action: 'evaluate',
+        sessionId,
+        cwd: repo.root,
+        evaluationResult: { ...base, verifications },
+        ...over,
+      });
+    };
+
+    async function toContextual(sessionId: string, humanPresent?: boolean, exitCode = 0) {
+      const first = await evaluate(sessionId, humanPresent);
+      const structuralResult = structural(first, reported(first, { 'AC-1': exitCode }));
+      await call({ action: 'evaluate', sessionId, structuralResult });
+    }
+
+    it('종료 코드로 통과한 AC는 돌린 명령만 근거로 내도 충족이다', async () => {
+      const { sessionId } = await executing([commandAc(TRUSTED), '수동 AC']);
+      await toContextual(sessionId);
+      const res = await submitWith(sessionId, [
+        [{ kind: 'command', command: TRUSTED, exitCode: 0 }],
+        FIXTURE_EVIDENCE,
+      ]);
+      expect(res.status).toBe('completed');
+      expect(res.evaluationResult!.verifications[0]).toMatchObject({
+        satisfied: true,
+        evidence: [{ check: { status: 'supported' } }],
+      });
+    });
+
+    it('안 돌린 명령을 근거로 내면 돌려보내고 사람 판정도 다시 내라고 알린다', async () => {
+      const { sessionId } = await executing([commandAc(TRUSTED, 'human')]);
+      await toContextual(sessionId, true);
+      const humanVerdicts = [{ acId: 'AC-1', passed: true }];
+      const evidence: EvidenceItemInput[][] = [
+        [{ kind: 'command', command: 'pnpm run other', exitCode: 0 }],
+      ];
+      const first = await submitWith(sessionId, evidence, { humanVerdicts });
+      expect(first.status).toBe('evidence_rejected');
+      expect(first.message).toContain('humanVerdicts');
+      expect(runs(sessionId)[0]).not.toHaveProperty('result');
+
+      const second = await submitWith(sessionId, [[]], { humanVerdicts });
+      expect(second.status).toBe('completed');
+      expect(runs(sessionId)[0]).toMatchObject({ result: 'passed' });
+      expect(second.evaluationResult).not.toHaveProperty('scoreAdjustment');
+    });
+
+    it.each([
+      { exitCode: 0, score: 0.9, reasons: { 'AC-2': ['evidence'] }, ended: 'success' },
+      {
+        exitCode: 1,
+        score: 0.8,
+        reasons: { 'AC-1': ['ac_check'], 'AC-2': ['evidence'] },
+        ended: undefined,
+      },
+    ])(
+      '근거가 틀린 AC가 하나 있을 때 명령 종료 코드가 $exitCode이면 $score점이다',
+      async ({ exitCode, score, reasons, ended }) => {
+        const { sessionId } = await executing([
+          commandAc(TRUSTED),
+          ...Array.from({ length: 9 }, (_, i) => `수동 AC ${i}`),
+        ]);
+        await toContextual(sessionId, undefined, exitCode);
+        const evidence = Array.from({ length: 10 }, (_, i) => (i === 1 ? [] : FIXTURE_EVIDENCE));
+        await submitWith(sessionId, evidence);
+        const res = await submitWith(sessionId, evidence);
+        expect(res.evaluationResult!.overallScore).toBe(score);
+        expect(res.evaluationResult!.scoreAdjustment!.reasons).toEqual(reasons);
+        expect((await call({ action: 'evolve', sessionId })).terminationReason).toBe(ended);
+      },
+    );
+  });
+
   describe('성공 판정', () => {
     const TEN = [commandAc(TRUSTED), ...Array.from({ length: 9 }, (_, i) => `수동 AC ${i}`)];
 
@@ -934,6 +1104,7 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       expect(failed.evaluationResult!.overallScore).toBe(0.9);
       expect(failed.nextAction).toBe('evolve');
       expect(failed.hint).toContain(`AC-1: ${TRUSTED}`);
+      expect(failed.hint).not.toContain('근거 확인에 실패');
       expect(failed).not.toHaveProperty('decisions');
 
       const evolving = await call({ action: 'evolve', sessionId });

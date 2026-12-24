@@ -1,12 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach, vi, beforeAll } from 'vitest';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
 import { isOk, isErr } from '#core/core/result.js';
 import { normalizeAcceptanceCriteria } from '#core/core/acceptance-criteria.js';
-import { existsSync, rmSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type {
+  EvidenceItemInput,
   Spec,
   FigureGroundResult,
   ClosureResult,
@@ -19,10 +22,18 @@ import type {
 import { asRequested } from '../../helpers/structural.js';
 import { handleEvaluate } from '../../../src/mcp/tools/execute/evaluate.js';
 import type { IHostAdapter } from '../../../src/mcp/host-adapter.js';
-import { createFakeRepo, cleanupFakeRepos } from '../../helpers/fake-repo.js';
+import { executeInputSchema, type ExecuteInput } from '../../../src/mcp/schemas.js';
+import {
+  createExecuteFixture,
+  type ExecuteFixture,
+  makeSpec,
+  makeTask,
+} from '../../helpers/execute-fixture.js';
+import { createFakeRepo, cleanupFakeRepos, type FakeRepo } from '../../helpers/fake-repo.js';
 import { codeGraphEngine } from '#code-graph/code-graph/index.js';
 import type { BlastRadiusResult } from '#code-graph/code-graph/types.js';
 import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
+import { CODE_EVIDENCE } from '../../helpers/evidence.js';
 
 beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
 
@@ -592,20 +603,20 @@ describe('Evaluate Phase (2-Stage Pipeline)', () => {
 
       const evaluationResult: EvaluationResult = {
         verifications: [
-          { acIndex: 0, satisfied: true, evidence: 'Register endpoint implemented', gaps: [] },
+          { acIndex: 0, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
           {
             acIndex: 1,
             satisfied: true,
-            evidence: 'Login endpoint with JWT implemented',
+            evidence: CODE_EVIDENCE,
             gaps: [],
           },
           {
             acIndex: 2,
             satisfied: true,
-            evidence: 'Password reset via email implemented',
+            evidence: CODE_EVIDENCE,
             gaps: [],
           },
-          { acIndex: 3, satisfied: true, evidence: 'OAuth2 Google login implemented', gaps: [] },
+          { acIndex: 3, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
         ],
         overallScore: 1.0,
         goalAlignment: 0.95,
@@ -686,7 +697,7 @@ describe('Evaluate Phase (2-Stage Pipeline)', () => {
         verifications: patchedAcs.map((_, acIndex) => ({
           acIndex,
           satisfied: true,
-          evidence: `AC ${acIndex} verified`,
+          evidence: CODE_EVIDENCE,
           gaps: [],
         })),
         overallScore: 1.0,
@@ -706,7 +717,7 @@ describe('Evaluate Phase (2-Stage Pipeline)', () => {
       advanceToContextual(engine, sessionId);
 
       const evaluationResult: EvaluationResult = {
-        verifications: [{ acIndex: 0, satisfied: true, evidence: 'done', gaps: [] }],
+        verifications: [{ acIndex: 0, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] }],
         overallScore: 0.25,
         goalAlignment: 0.5,
         recommendations: ['Incomplete evaluation'],
@@ -730,10 +741,10 @@ describe('Evaluate Phase (2-Stage Pipeline)', () => {
 
       const evaluationResult: EvaluationResult = {
         verifications: [
-          { acIndex: 0, satisfied: true, evidence: 'done', gaps: [] },
-          { acIndex: 1, satisfied: true, evidence: 'done', gaps: [] },
-          { acIndex: 2, satisfied: true, evidence: 'done', gaps: [] },
-          { acIndex: 3, satisfied: true, evidence: 'done', gaps: [] },
+          { acIndex: 0, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
+          { acIndex: 1, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
+          { acIndex: 2, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
+          { acIndex: 3, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
         ],
         overallScore: 1.5,
         goalAlignment: 0.8,
@@ -771,8 +782,8 @@ describe('Evaluate Phase (2-Stage Pipeline)', () => {
 
       const evaluationResult: EvaluationResult = {
         verifications: [
-          { acIndex: 0, satisfied: true, evidence: 'Register works', gaps: [] },
-          { acIndex: 1, satisfied: true, evidence: 'Login works', gaps: [] },
+          { acIndex: 0, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
+          { acIndex: 1, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
           {
             acIndex: 2,
             satisfied: false,
@@ -892,7 +903,7 @@ describe('Full Pipeline: Planning → Execution → Evaluate', () => {
       verifications: spec.acceptanceCriteria.map((_, i) => ({
         acIndex: i,
         satisfied: true,
-        evidence: `AC ${i} fully satisfied`,
+        evidence: CODE_EVIDENCE,
         gaps: [],
       })),
       overallScore: 1.0,
@@ -1164,5 +1175,613 @@ describe('Evaluate Phase — structural command integrity', () => {
       const test = requestedCommands(sessionId).find((c) => c.name === 'test')!;
       expect(test.command).toBe('pnpm run test');
     });
+  });
+});
+
+describe('틀린 근거를 낸 맥락 평가', { timeout: 30_000 }, () => {
+  const APP = [
+    'export function openDoor(key: string): boolean {',
+    "  return key === 'fixture-only-text';",
+    '}',
+    '',
+  ].join('\n');
+  const GOOD: EvidenceItemInput = {
+    kind: 'code',
+    file: 'src/app.ts',
+    line: 1,
+    excerpt: 'export function openDoor(key: string)',
+  };
+  const WRONG: EvidenceItemInput = { ...GOOD, excerpt: 'export function closeWindow()' };
+  const NOTE: EvidenceItemInput = { kind: 'note', text: '눌러 봤더니 열렸다' };
+
+  interface Reply {
+    status?: string;
+    error?: string;
+    stage?: string;
+    attempt?: number;
+    maxAttempts?: number;
+    message?: string;
+    nextAction?: string;
+    nextActionParams?: Record<string, unknown>;
+    evidenceRoot?: string;
+    rejected?: { acId: string; itemIndex?: number; reason: string; message: string }[];
+    structuralContext?: { commands: { name: string; command: string }[] };
+    contextualContext?: { evidenceRoot?: string; evaluatePrompt: string };
+    hint?: string;
+    evaluationResult?: EvaluationResult;
+  }
+
+  let fx: ExecuteFixture;
+  let repo: FakeRepo;
+  let root: string;
+
+  beforeEach(() => {
+    fx = createExecuteFixture('evidence-reject');
+    const manifest = JSON.stringify({ scripts: { test: 'x' } });
+    repo = createFakeRepo({
+      files: { 'package.json': manifest, 'pnpm-lock.yaml': '', 'src/app.ts': APP },
+    });
+    root = repo.root;
+  });
+
+  afterEach(() => {
+    fx.close();
+    cleanupFakeRepos();
+  });
+
+  function call(input: Record<string, unknown>, engine = fx.engine): Promise<Reply> {
+    const parsed = executeInputSchema.parse({ action: 'evaluate', cwd: root, ...input });
+    return handleEvaluate(engine, parsed as ExecuteInput, {} as IHostAdapter).then(
+      (raw) => JSON.parse(raw) as Reply,
+    );
+  }
+
+  async function toContextual(sessionId: string): Promise<void> {
+    const first = await call({ sessionId });
+    const commands = first.structuralContext!.commands.map((c) => ({
+      ...c,
+      exitCode: 0,
+      output: 'ok',
+    }));
+    const second = await call({ sessionId, structuralResult: { commands, allPassed: true } });
+    expect(second.stage).toBe('contextual');
+  }
+
+  /** 맥락 평가를 낼 차례까지 온 세션 */
+  async function contextual(acCount = 2): Promise<string> {
+    const acs = Array.from({ length: acCount }, (_, i) => `기준 ${i}`);
+    const tasks = acs.map((_, i) => makeTask(`task-${i}`, [], i));
+    const { sessionId } = fx.plannedSession(tasks, makeSpec(acs), root);
+    const started = fx.engine.startExecution(sessionId);
+    if (!started.ok) throw started.error;
+    await toContextual(sessionId);
+    return sessionId;
+  }
+
+  type Submitted = EvidenceItemInput[] | string | { unmet: EvidenceItemInput[] };
+
+  /** AC마다 낼 근거를 순서대로 받는다. unmet으로 감싸면 미충족으로 낸다 */
+  function submit(
+    sessionId: string,
+    evidence: Submitted[],
+    over: Record<string, unknown> = {},
+    from: { cwd?: string } = {},
+  ) {
+    const verifications = evidence.map((e, acIndex) => {
+      const unmet = typeof e === 'object' && !Array.isArray(e);
+      return {
+        acIndex,
+        satisfied: !unmet,
+        evidence: unmet ? e.unmet : e,
+        gaps: unmet ? ['덜 됐다'] : [],
+      };
+    });
+    const evaluationResult = {
+      verifications,
+      overallScore: 1,
+      goalAlignment: 1,
+      recommendations: [],
+      ...over,
+    };
+    return call({ sessionId, evaluationResult, ...from });
+  }
+
+  /** 완료 이벤트에 남은 근거 폴더 */
+  function recordedRoot(sessionId: string): string {
+    const [completed] = events(sessionId, EventType.EXECUTE_EVALUATION_COMPLETED);
+    return realpathSync((completed!.payload as { evidenceRoot: string }).evidenceRoot);
+  }
+
+  const events = (sessionId: string, type: EventType) =>
+    fx.store.replay('execute', sessionId).filter((e) => e.eventType === type);
+
+  it('첫 제출은 저장하지 않고 고칠 근거의 AC와 순번, 사유를 돌려준다', async () => {
+    const sessionId = await contextual();
+    const res = await submit(sessionId, [[GOOD], [NOTE, WRONG]]);
+
+    expect(res).toMatchObject({
+      status: 'evidence_rejected',
+      sessionId,
+      stage: 'contextual',
+      attempt: 1,
+      maxAttempts: 2,
+      nextAction: 'evaluate',
+    });
+    expect(res.nextActionParams).toEqual({ sessionId, cwd: root });
+    expect(realpathSync(res.evidenceRoot!)).toBe(realpathSync(root));
+    expect(res.rejected).toEqual([
+      { acId: 'AC-2', itemIndex: 1, reason: 'excerpt_mismatch', message: expect.any(String) },
+    ]);
+    expect(res).not.toHaveProperty('evaluationResult');
+
+    const session = fx.engine.getSession(sessionId);
+    expect(session).toMatchObject({ status: 'executing', evaluateStage: 'contextual' });
+    expect(session.evaluationResult).toBeUndefined();
+    expect(events(sessionId, EventType.EXECUTE_EVALUATION_COMPLETED)).toEqual([]);
+    expect(events(sessionId, EventType.EXECUTE_EVIDENCE_REJECTED)).toHaveLength(1);
+  });
+
+  it('고쳐서 다시 내면 깎지 않고 끝난다', async () => {
+    const sessionId = await contextual();
+    await submit(sessionId, [[GOOD], [WRONG]]);
+    const res = await submit(sessionId, [[GOOD], [GOOD]]);
+
+    expect(res.status).toBe('completed');
+    expect(res.evaluationResult!.overallScore).toBe(1);
+    expect(res.evaluationResult).not.toHaveProperty('scoreAdjustment');
+  });
+
+  it('맞는 근거는 한 번에 끝나고 밀린 줄은 찾은 줄로 바꿔 기록한다', async () => {
+    const sessionId = await contextual();
+    const res = await submit(sessionId, [[GOOD], [{ ...GOOD, line: 3 }]]);
+
+    expect(res.status).toBe('completed');
+    const [exact, moved] = res.evaluationResult!.verifications;
+    expect(exact!.evidence[0]).toMatchObject({ line: 1, check: { status: 'verified' } });
+    expect(moved!.evidence[0]).toMatchObject({
+      line: 1,
+      check: { status: 'relocated', originalLine: 3, candidates: [1] },
+    });
+    expect(events(sessionId, EventType.EXECUTE_EVIDENCE_REJECTED)).toEqual([]);
+  });
+
+  it('두 번째 제출에서는 새로 틀린 AC까지 미충족으로 내리고 끝낸다', async () => {
+    const sessionId = await contextual(3);
+    await submit(sessionId, [[GOOD], [WRONG], [GOOD]]);
+    const res = await submit(sessionId, [[WRONG], [WRONG], [GOOD]]);
+
+    expect(res.status).toBe('completed');
+    const { verifications, scoreAdjustment, overallScore } = res.evaluationResult!;
+    expect(verifications.map((v) => v.satisfied)).toEqual([false, false, true]);
+    expect(verifications[1]!.gaps.join('\n')).toContain('src/app.ts:1');
+    expect(scoreAdjustment).toMatchObject({
+      overriddenAcIds: ['AC-1', 'AC-2'],
+      reasons: { 'AC-1': ['evidence'], 'AC-2': ['evidence'] },
+    });
+    expect(overallScore).toBeCloseTo(1 / 3);
+    expect(events(sessionId, EventType.EXECUTE_EVALUATION_COMPLETED)).toHaveLength(1);
+  });
+
+  it('AC 열 개 중 둘의 근거가 틀리면 1점으로 내도 0.8점이다', async () => {
+    const sessionId = await contextual(10);
+    const evidence = Array.from({ length: 10 }, (_, i) => [i < 2 ? WRONG : GOOD]);
+    await submit(sessionId, evidence);
+    const res = await submit(sessionId, evidence);
+    expect(res.evaluationResult!.overallScore).toBe(0.8);
+  });
+
+  it('맥락 평가를 새로 시작하면 처음처럼 다시 돌려보낸다', async () => {
+    const sessionId = await contextual();
+    await submit(sessionId, [[WRONG], [GOOD]]);
+    await toContextual(sessionId);
+
+    expect(fx.engine.getSession(sessionId).evidenceRejections).toBeUndefined();
+    const res = await submit(sessionId, [[WRONG], [GOOD]]);
+    expect(res).toMatchObject({ status: 'evidence_rejected', attempt: 1 });
+  });
+
+  it('다른 프로세스에서 이어도 돌려보낸 횟수를 기억해 끝낸다', async () => {
+    const sessionId = await contextual();
+    await submit(sessionId, [[WRONG], [GOOD]]);
+
+    const other = new PassthroughExecuteEngine(fx.store);
+    const res = await call(
+      {
+        sessionId,
+        evaluationResult: {
+          verifications: [
+            { acIndex: 0, satisfied: true, evidence: [WRONG], gaps: [] },
+            { acIndex: 1, satisfied: true, evidence: [GOOD], gaps: [] },
+          ],
+          overallScore: 1,
+          goalAlignment: 1,
+          recommendations: [],
+        },
+      },
+      other,
+    );
+    expect(res.status).toBe('completed');
+    expect(res.evaluationResult!.overallScore).toBe(0.5);
+  });
+
+  it.each<[string, Submitted]>([
+    ['문자열', '눌러 봤더니 열렸다'],
+    ['note', [NOTE]],
+    ['빈 배열', []],
+  ])('manual AC를 %s 근거만으로 충족이라 하면 돌려보낸 뒤 내린다', async (_, evidence) => {
+    const sessionId = await contextual();
+    const first = await submit(sessionId, [[GOOD], evidence]);
+    expect(first.rejected).toEqual([
+      { acId: 'AC-2', reason: 'no_location', message: expect.any(String) },
+    ]);
+
+    const second = await submit(sessionId, [[GOOD], evidence]);
+    expect(second.evaluationResult!.verifications[1]).toMatchObject({ satisfied: false });
+  });
+
+  it('미충족으로 낸 AC의 근거는 확인하지 않는다', async () => {
+    const sessionId = await contextual();
+    const res = await submit(sessionId, [[GOOD], { unmet: [WRONG] }]);
+    expect(res.status).toBe('completed');
+    expect(res.evaluationResult!.verifications[1]!.evidence[0]!.check).toEqual({
+      status: 'unchecked',
+    });
+  });
+
+  it('호스트가 적어 낸 확인 결과와 점수 조정은 버린다', async () => {
+    const sessionId = await contextual();
+    const forged = { ...NOTE, check: { status: 'verified' } } as EvidenceItemInput;
+    const res = await submit(sessionId, [[GOOD, forged], [GOOD]], {
+      scoreAdjustment: { submittedScore: 1, appliedScore: 0.1, overriddenAcIds: ['AC-1'] },
+    });
+    expect(res.status).toBe('completed');
+    const stored = fx.engine.getSession(sessionId).evaluationResult!;
+    expect(stored.verifications[0]!.evidence[1]!.check).toEqual({ status: 'unchecked' });
+    expect(stored).not.toHaveProperty('scoreAdjustment');
+  });
+
+  it('구조 평가에서 돌린 명령을 근거로 내면 다른 프로세스에서도 맞다고 본다', async () => {
+    for (const later of [false, true]) {
+      const sessionId = await contextual(1);
+      const command = fx.engine.getSession(sessionId).structuralResult!.commands[0]!.command;
+      const ran: EvidenceItemInput = { kind: 'command', command, exitCode: 0 };
+      const res = await call(
+        {
+          sessionId,
+          evaluationResult: {
+            verifications: [{ acIndex: 0, satisfied: true, evidence: [GOOD, ran], gaps: [] }],
+            overallScore: 1,
+            goalAlignment: 1,
+            recommendations: [],
+          },
+        },
+        later ? new PassthroughExecuteEngine(fx.store) : fx.engine,
+      );
+      expect(res.status).toBe('completed');
+      const [, item] = res.evaluationResult!.verifications[0]!.evidence;
+      expect(item).toMatchObject({ kind: 'command', check: { status: 'supported' } });
+    }
+  });
+
+  it('근거 확인으로 내린 AC가 있으면 완료 안내가 그 AC를 알린다', async () => {
+    const sessionId = await contextual();
+    await submit(sessionId, [[GOOD], [WRONG]]);
+    const res = await submit(sessionId, [[GOOD], [WRONG]]);
+
+    expect(res.hint).toContain('미충족으로 내린 AC가 있어요(AC-2)');
+    expect(res.hint).toContain('evolve');
+  });
+
+  describe('근거를 대조할 폴더', () => {
+    const SIBLING: EvidenceItemInput = {
+      kind: 'code',
+      file: 'packages/a/x.ts',
+      line: 1,
+      excerpt: 'export const sibling',
+    };
+    const NEW: EvidenceItemInput = { ...SIBLING, file: 'src/new.ts' };
+
+    const baselineAt = (repoRoot: string) => ({
+      repoRoot,
+      cwd: repoRoot,
+      head: null,
+      dirty: {},
+      capturedAt: '',
+    });
+
+    function subfolder(): string {
+      repo.write(SIBLING.file, 'export const sibling = 1;\n');
+      return join(root, 'packages/a');
+    }
+
+    /** 계획한 체크아웃에는 없는 파일이 든 워크트리 */
+    function linkedWorktree(): string {
+      const dir = join(root, 'wt');
+      repo.git('worktree', 'add', '-q', '-b', 'side', dir);
+      writeFileSync(join(dir, NEW.file), 'export const sibling = 1;\n');
+      return dir;
+    }
+
+    it.each(['호출한 cwd', '계획한 폴더'])(
+      '%s가 하위 폴더여도 레포 루트에서 근거를 찾고 그 폴더를 기록한다',
+      async (which) => {
+        const sessionId = await contextual();
+        const dir = subfolder();
+        const session = fx.engine.getSession(sessionId);
+        session.codeGraphRepoRoot = which === '계획한 폴더' ? dir : undefined;
+        session.workingTreeBaseline = undefined;
+        const cwd = which === '계획한 폴더' ? undefined : dir;
+        const res = await submit(sessionId, [[GOOD], [SIBLING]], {}, { cwd });
+
+        expect(res.status).toBe('completed');
+        expect(recordedRoot(sessionId)).toBe(realpathSync(root));
+      },
+    );
+
+    it.each([
+      ['메인에서 계획하고 워크트리에서 구현했으면', undefined],
+      ['배정받은 워크트리가 지워졌으면', 'gone'],
+    ])('%s cwd로 준 워크트리에서 찾는다', async (_, assigned) => {
+      const sessionId = await contextual(1);
+      const cwd = linkedWorktree();
+      if (assigned) fx.engine.getSession(sessionId).assignedWorktree = join(root, assigned);
+      const res = await submit(sessionId, [[NEW]], {}, { cwd });
+
+      expect(res.status).toBe('completed');
+      expect(res.evaluationResult!.verifications[0]!.evidence[0]!.check!.status).toBe('verified');
+      expect(recordedRoot(sessionId)).toBe(realpathSync(cwd));
+    });
+
+    it('cwd를 빼면 실행을 시작한 워크트리에서 찾는다', async () => {
+      const sessionId = await contextual(1);
+      const started = linkedWorktree();
+      const session = fx.engine.getSession(sessionId);
+      session.workingTreeBaseline = baselineAt(started);
+      const res = await submit(sessionId, [[NEW]], {}, { cwd: undefined });
+
+      expect(res.status).toBe('completed');
+      expect(recordedRoot(sessionId)).toBe(realpathSync(started));
+    });
+
+    it.each(['계획한 체크아웃', '실행을 시작한 체크아웃'])(
+      '다른 레포의 cwd를 주면 %s에서 찾는다',
+      async (which) => {
+        const sessionId = await contextual(1);
+        const session = fx.engine.getSession(sessionId);
+        const planned = which === '계획한 체크아웃';
+        session.workingTreeBaseline = planned ? undefined : baselineAt(root);
+        if (!planned) session.codeGraphRepoRoot = undefined;
+        const other = createFakeRepo({
+          name: 'other',
+          files: { 'src/app.ts': 'export const other = 1;\n' },
+        });
+        const res = await submit(sessionId, [[GOOD]], {}, { cwd: other.root });
+
+        expect(res.status).toBe('completed');
+        expect(recordedRoot(sessionId)).toBe(realpathSync(root));
+      },
+    );
+
+    it('cwd로 준 워크트리가 실행을 시작한 체크아웃보다 앞선다', async () => {
+      const sessionId = await contextual(1);
+      fx.engine.getSession(sessionId).workingTreeBaseline = baselineAt(root);
+      const cwd = linkedWorktree();
+      const res = await submit(sessionId, [[NEW]], {}, { cwd });
+
+      expect(res.status).toBe('completed');
+      expect(recordedRoot(sessionId)).toBe(realpathSync(cwd));
+    });
+
+    it('배정받은 워크트리가 cwd보다 앞선다', async () => {
+      const sessionId = await contextual(1);
+      const assigned = linkedWorktree();
+      fx.engine.getSession(sessionId).assignedWorktree = assigned;
+      const res = await submit(sessionId, [[NEW]], {}, { cwd: root });
+
+      expect(res.status).toBe('completed');
+      expect(recordedRoot(sessionId)).toBe(realpathSync(assigned));
+    });
+
+    describe('레포 밖 임시 폴더', () => {
+      let outside: string;
+
+      beforeEach(() => {
+        outside = mkdtempSync(join(tmpdir(), 'gestalt-root-'));
+      });
+
+      afterEach(() => {
+        rmSync(outside, { recursive: true, force: true });
+      });
+
+      it('계획한 폴더가 git 레포가 아니면 cwd보다 그 폴더를 쓴다', async () => {
+        const sessionId = await contextual(1);
+        mkdirSync(join(outside, 'src'));
+        writeFileSync(join(outside, GOOD.file), APP);
+        fx.engine.getSession(sessionId).codeGraphRepoRoot = outside;
+        const res = await submit(sessionId, [[GOOD]]);
+
+        expect(res.status).toBe('completed');
+        expect(recordedRoot(sessionId)).toBe(realpathSync(outside));
+      });
+
+      it('.git을 밖에 둔 체크아웃도 다른 레포의 cwd와 구별한다', async () => {
+        const sessionId = await contextual(1);
+        repo.git('init', '-q', `--separate-git-dir=${join(outside, 'git')}`);
+        const session = fx.engine.getSession(sessionId);
+        session.codeGraphRepoRoot = undefined;
+        session.workingTreeBaseline = baselineAt(root);
+        const other = createFakeRepo({ name: 'other', files: { 'src/app.ts': 'const x = 1;\n' } });
+        const res = await submit(sessionId, [[GOOD]], {}, { cwd: other.root });
+
+        expect(res.status).toBe('completed');
+        expect(recordedRoot(sessionId)).toBe(realpathSync(root));
+      });
+    });
+
+    describe.each([
+      ['GitHub', 'https://github.com/acme'],
+      ['GitLab', 'https://gitlab.example.com/acme'],
+    ])('기록된 체크아웃이 지워진 %s 레포', (_, owner) => {
+      let gone: string;
+      let session: ExecuteSession;
+      let sessionId: string;
+      const otherRepo = () =>
+        createFakeRepo({
+          remote: `${owner}/other.git`,
+          files: { 'src/app.ts': 'export const other = 1;\n' },
+        }).root;
+
+      beforeEach(async () => {
+        repo.git('remote', 'set-url', 'origin', `${owner}/widget-kit.git`);
+        sessionId = await contextual(1);
+        session = fx.engine.getSession(sessionId);
+        gone = join(root, 'gone');
+        session.codeGraphRepoRoot = undefined;
+        session.workingTreeBaseline = undefined;
+        session.targetRepository = undefined;
+        session.origin = undefined;
+      });
+
+      async function expectRoot(cwd: string, expected: string): Promise<void> {
+        const res = await submit(sessionId, [[GOOD]], {}, { cwd });
+        expect(res.status).toBe('completed');
+        expect(recordedRoot(sessionId)).toBe(realpathSync(expected));
+      }
+
+      it('세션을 연 체크아웃만 남았으면 다른 레포의 cwd 대신 그 체크아웃에서 찾는다', async () => {
+        session.workingTreeBaseline = baselineAt(gone);
+        session.origin = { worktreePath: root, repoRoot: root } as ExecuteSession['origin'];
+        await expectRoot(otherRepo(), root);
+      });
+
+      it('세션을 연 워크트리도 지워졌으면 다른 레포의 cwd를 오류로 알리고 횟수를 안 쓴다', async () => {
+        session.workingTreeBaseline = baselineAt(gone);
+        session.origin = { worktreePath: gone, repoRoot: root } as ExecuteSession['origin'];
+        const res = await submit(sessionId, [[GOOD]], {}, { cwd: otherRepo() });
+        expect(res.error).toContain('같은지 확인하지 못했어요');
+        expect(session.evidenceRejections).toBeUndefined();
+
+        const worktree = linkedWorktree();
+        await expectRoot(worktree, worktree);
+      });
+
+      it('계획한 체크아웃만 지워졌으면 다른 레포의 cwd 대신 실행을 시작한 체크아웃에서 찾는다', async () => {
+        session.codeGraphRepoRoot = gone;
+        session.workingTreeBaseline = baselineAt(root);
+        await expectRoot(otherRepo(), root);
+      });
+
+      it('따로 클론한 같은 레포의 cwd는 그대로 쓴다', async () => {
+        session.codeGraphRepoRoot = gone;
+        session.workingTreeBaseline = baselineAt(root);
+        const clone = createFakeRepo({
+          remote: `${owner}/widget-kit.git`,
+          files: { 'src/app.ts': APP },
+        }).root;
+        await expectRoot(clone, clone);
+      });
+    });
+
+    it('세션을 연 레포와 계획한 레포가 달라도 대상 레포를 알면 맞는 cwd에서 찾는다', async () => {
+      const sessionId = await contextual(1);
+      const session = fx.engine.getSession(sessionId);
+      const opened = createFakeRepo({ name: 'other', files: { 'src/app.ts': 'const x = 1;\n' } });
+      session.codeGraphRepoRoot = join(root, 'gone');
+      session.workingTreeBaseline = undefined;
+      session.origin = {
+        worktreePath: opened.root,
+        repoRoot: opened.root,
+      } as ExecuteSession['origin'];
+      session.targetRepository = { name: 'acme/widget-kit', root: join(root, 'gone') };
+      const res = await submit(sessionId, [[GOOD]]);
+
+      expect(res.status).toBe('completed');
+      expect(recordedRoot(sessionId)).toBe(realpathSync(root));
+    });
+
+    it.each([
+      ['계획한 체크아웃이 지워지고 cwd도 없는 폴더면', 'planned'],
+      ['배정받은 워크트리가 지워지고 아는 폴더가 하나도 없으면', 'assigned'],
+    ])('%s 돌려보낸 횟수를 안 쓰고 오류로 알린다', async (_, which) => {
+      const sessionId = await contextual(1);
+      const gone = join(root, 'gone');
+      const session = fx.engine.getSession(sessionId);
+      session.workingTreeBaseline = undefined;
+      session.origin = undefined;
+      session.targetRepository = undefined;
+      session.codeGraphRepoRoot = which === 'planned' ? gone : undefined;
+      session.assignedWorktree = which === 'assigned' ? gone : undefined;
+      const res = await submit(sessionId, [[WRONG]], {}, { cwd: join(root, 'nowhere') });
+
+      expect(res.error).toContain('근거를 대조할 폴더');
+      expect(session.evidenceRejections).toBeUndefined();
+      expect(events(sessionId, EventType.EXECUTE_EVIDENCE_REJECTED)).toEqual([]);
+    });
+  });
+
+  it('cwd를 빼도 실행을 시작한 체크아웃에서 근거를 찾고 프롬프트에 그 폴더를 알린다', async () => {
+    const { sessionId } = fx.plannedSession([makeTask('task-0', [], 0)], makeSpec(['기준']));
+    await fx.call({ action: 'execute_start', sessionId, cwd: root });
+    const first = await call({ sessionId });
+    const commands = first.structuralContext!.commands.map((c) => ({
+      ...c,
+      exitCode: 0,
+      output: 'ok',
+    }));
+    const second = await call({
+      sessionId,
+      cwd: undefined,
+      structuralResult: { commands, allPassed: true },
+    });
+    expect(second.nextActionParams).toEqual({ sessionId });
+    const prompted = second.contextualContext!;
+    expect(realpathSync(prompted.evidenceRoot!)).toBe(realpathSync(root));
+    expect(prompted.evaluatePrompt).toContain(prompted.evidenceRoot);
+
+    const res = await call({
+      sessionId,
+      cwd: undefined,
+      evaluationResult: {
+        verifications: [{ acIndex: 0, satisfied: true, evidence: [GOOD], gaps: [] }],
+        overallScore: 1,
+        goalAlignment: 1,
+        recommendations: [],
+      },
+    });
+    expect(res.status).toBe('completed');
+    expect(res.evaluationResult!.verifications[0]!.evidence[0]!.check!.status).toBe('verified');
+  });
+
+  it('Call 2에 준 cwd가 다음 호출 인자와 프롬프트의 근거 폴더로 이어진다', async () => {
+    const { sessionId } = fx.plannedSession([makeTask('task-0', [], 0)], makeSpec(['기준']), root);
+    fx.engine.startExecution(sessionId);
+    const cwd = join(root, 'wt');
+    repo.git('worktree', 'add', '-q', '-b', 'side', cwd);
+    const first = await call({ sessionId, cwd });
+    expect(first.nextActionParams).toEqual({ sessionId, cwd });
+    const commands = first.structuralContext!.commands.map((c) => ({
+      ...c,
+      exitCode: 0,
+      output: 'ok',
+    }));
+    const second = await call({
+      sessionId,
+      cwd,
+      structuralResult: { commands, allPassed: true },
+    });
+
+    expect(second.nextActionParams).toEqual({ sessionId, cwd });
+    expect(realpathSync(second.contextualContext!.evidenceRoot!)).toBe(realpathSync(cwd));
+  });
+
+  it('응답과 이벤트에 파일 내용을 싣지 않는다', async () => {
+    const sessionId = await contextual();
+    const nearby = { ...GOOD, line: 2, excerpt: 'return key === somethingElse' };
+    const res = await submit(sessionId, [[nearby], [GOOD]]);
+    await submit(sessionId, [[nearby], [GOOD]]);
+
+    expect(JSON.stringify(res)).not.toContain('fixture-only-text');
+    const stored = JSON.stringify(fx.store.replay('execute', sessionId));
+    expect(stored).not.toContain('fixture-only-text');
   });
 });

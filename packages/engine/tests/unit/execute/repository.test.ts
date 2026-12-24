@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { ExecuteSessionRepository } from '#engine/execute/repository.js';
+import {
+  ExecuteSessionRepository,
+  buildShortCircuitEvaluation,
+} from '#engine/execute/repository.js';
+import { hasFailedAcCheck } from '#engine/execute/ac-checks.js';
+import { EventType } from '#core/events/types.js';
 import { ExecuteSessionManager } from '#engine/execute/session.js';
 import { EventStore } from '#core/events/store.js';
 import type {
@@ -302,9 +307,14 @@ describe('ExecuteSessionRepository', () => {
 
     const evaluation: EvaluationResult = {
       verifications: [
-        { acIndex: 0, satisfied: true, evidence: 'All good', gaps: [] },
-        { acIndex: 1, satisfied: true, evidence: 'All good', gaps: [] },
-        { acIndex: 2, satisfied: false, evidence: 'Partial', gaps: ['Missing polish'] },
+        { acIndex: 0, satisfied: true, evidence: [{ kind: 'note', text: 'All good' }], gaps: [] },
+        { acIndex: 1, satisfied: true, evidence: [{ kind: 'note', text: 'All good' }], gaps: [] },
+        {
+          acIndex: 2,
+          satisfied: false,
+          evidence: [{ kind: 'note', text: 'Partial' }],
+          gaps: ['Missing polish'],
+        },
       ],
       overallScore: 0.85,
       goalAlignment: 0.9,
@@ -321,6 +331,108 @@ describe('ExecuteSessionRepository', () => {
     expect(reconstructed!.evaluationResult!.recommendations).toEqual(['Add more polish']);
   });
 
+  it('문자열 근거가 든 옛 평가 이벤트는 note 하나로 읽히고 점수와 satisfied는 그대로다', () => {
+    const { sessionId } = manager.create(createTestSpec());
+    const legacy = {
+      verifications: [
+        { acIndex: 0, satisfied: true, evidence: '구현됨', gaps: [] },
+        { acIndex: 1, satisfied: false, evidence: '', gaps: ['빠짐'] },
+      ],
+      overallScore: 0.9,
+      goalAlignment: 0.85,
+      recommendations: [],
+    };
+    store.append('execute', sessionId, EventType.EXECUTE_EVALUATION_COMPLETED, {
+      evaluationResult: legacy,
+    });
+
+    const result = repo.reconstruct(sessionId)!.evaluationResult!;
+    expect(result).toMatchObject({ overallScore: 0.9, goalAlignment: 0.85 });
+    expect(result.verifications.map((v) => [v.satisfied, v.evidence])).toEqual([
+      [true, [{ kind: 'note', text: '구현됨' }]],
+      [false, []],
+    ]);
+  });
+
+  it('문자열 근거가 든 옛 사람 확인 거절과 수정 초기화 이벤트도 note로 읽는다', () => {
+    const legacy = {
+      verifications: [{ acIndex: 0, acId: 'AC-1', satisfied: false, evidence: '봤음', gaps: [] }],
+      overallScore: 0.9,
+      goalAlignment: 0.85,
+      recommendations: [],
+    };
+    const note = [{ kind: 'note', text: '봤음' }];
+
+    const asked = manager.create(createTestSpec()).sessionId;
+    store.append('execute', asked, EventType.EXECUTE_HUMAN_EYE_RESOLVED, {
+      acIds: ['AC-1'],
+      requestedAt: 't1',
+      status: 'rejected',
+      failedAcIds: ['AC-1'],
+      answeredAt: 't2',
+      evaluationResult: legacy,
+    });
+    const rejected = repo.reconstruct(asked)!;
+    expect(rejected.humanEyeCheck).toMatchObject({ status: 'rejected', failedAcIds: ['AC-1'] });
+    expect(rejected.evaluationResult!.verifications[0]!.evidence).toEqual(note);
+
+    const reset = manager.create(createTestSpec()).sessionId;
+    store.append('execute', reset, EventType.EVOLVE_STRUCTURAL_FIX_COMPLETED, {
+      resetState: {
+        evaluateStage: null,
+        structuralResult: null,
+        evaluationResult: legacy,
+        status: 'executing',
+      },
+    });
+    const result = repo.reconstruct(reset)!.evaluationResult!;
+    expect(result).toMatchObject({ overallScore: 0.9, goalAlignment: 0.85 });
+    expect(result.verifications[0]).toMatchObject({ satisfied: false, evidence: note });
+  });
+
+  it('사유가 없는 옛 scoreAdjustment는 명령 검사 실패로 읽는다', () => {
+    const { sessionId } = manager.create(createTestSpec());
+    const scoreAdjustment = { reportedScore: 1, appliedScore: 0.9, overriddenAcIds: ['AC-1'] };
+    const complete = (adjustment: EvaluationResult['scoreAdjustment']) => {
+      store.append('execute', sessionId, EventType.EXECUTE_EVALUATION_COMPLETED, {
+        evaluationResult: {
+          verifications: [],
+          overallScore: 0.9,
+          goalAlignment: 1,
+          recommendations: [],
+          scoreAdjustment: adjustment,
+        },
+      });
+      return hasFailedAcCheck(repo.reconstruct(sessionId)!);
+    };
+    expect(complete(scoreAdjustment)).toBe(true);
+    expect(complete({ ...scoreAdjustment, reasons: { 'AC-1': ['evidence'] } })).toBe(false);
+    expect(complete({ ...scoreAdjustment, reasons: { 'AC-1': ['evidence', 'ac_check'] } })).toBe(
+      true,
+    );
+  });
+
+  it('구조 검사 실패로 끝난 평가도 근거가 note 배열이고 옛 문자열 이벤트와 같게 읽힌다', () => {
+    const { sessionId, spec } = manager.create(createTestSpec());
+    const built = buildShortCircuitEvaluation(spec, 'lint 실패');
+    expect(built.verifications.map((v) => v.evidence)).toEqual(
+      spec.acceptanceCriteria.map(() => [
+        { kind: 'note', text: 'Short-circuited due to structural failure' },
+      ]),
+    );
+    store.append('execute', sessionId, EventType.EVALUATE_SHORT_CIRCUITED, {
+      reason: 'lint 실패',
+      evaluationResult: {
+        ...built,
+        verifications: built.verifications.map((v) => ({
+          ...v,
+          evidence: 'Short-circuited due to structural failure',
+        })),
+      },
+    });
+    expect(repo.reconstruct(sessionId)!.evaluationResult).toEqual(built);
+  });
+
   it('사람 확인 대기와 거절을 이벤트로 되살리고 새 평가를 시작하면 지운다', () => {
     const { sessionId } = manager.create(createTestSpec());
     expect(repo.reconstruct(sessionId)).not.toHaveProperty('humanEyeCheck');
@@ -330,7 +442,7 @@ describe('ExecuteSessionRepository', () => {
     expect(repo.reconstruct(sessionId)!.humanEyeCheck).toEqual({ ...request, status: 'waiting' });
 
     const evaluationResult: EvaluationResult = {
-      verifications: [{ acIndex: 0, acId: 'AC-1', satisfied: false, evidence: '', gaps: ['g'] }],
+      verifications: [{ acIndex: 0, acId: 'AC-1', satisfied: false, evidence: [], gaps: ['g'] }],
       overallScore: 1,
       goalAlignment: 1,
       recommendations: [],
@@ -542,7 +654,14 @@ describe('ExecuteSessionRepository', () => {
 
     // evaluationResult도 채워 넣어 리셋 전/후 값이 실제로 달라지는지 검증한다
     const evaluationResult: EvaluationResult = {
-      verifications: [{ acIndex: 0, satisfied: false, evidence: 'n/a', gaps: ['broken'] }],
+      verifications: [
+        {
+          acIndex: 0,
+          satisfied: false,
+          evidence: [{ kind: 'note', text: 'n/a' }],
+          gaps: ['broken'],
+        },
+      ],
       overallScore: 0.4,
       goalAlignment: 0.5,
       recommendations: ['Fix structural issues first'],

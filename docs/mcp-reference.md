@@ -670,7 +670,16 @@ ges_execute({
   sessionId: "exec-456",
   evaluationResult: {
     verifications: [
-      { acIndex: 0, acId: "AC-1", satisfied: true, evidence: "OAuth2 login implemented", gaps: [] }
+      {
+        acIndex: 0,
+        acId: "AC-1",
+        satisfied: true,
+        evidence: [
+          { kind: "code", file: "src/auth/oauth.ts", line: 42, excerpt: "export async function login(" },
+          { kind: "note", text: "OAuth2 로그인 구현" }
+        ],
+        gaps: []
+      }
     ],
     overallScore: 0.92,
     goalAlignment: 0.88,
@@ -692,6 +701,12 @@ ges_execute({
 호스트는 `acChecks`를 `acCheckCwd`에서 전부 돌려 `acId`와 `run` 그대로 보고한다. 빠지거나 바뀌었거나 요청에 없거나 두 번 보고한 항목이 있으면 `Submitted acChecks do not match the requested ones`로 거절한다. `downgradedAcs`의 명령은 돌리지 않는다. `humanChecks`의 답은 사람에게 받는다. 답이 빠진 제출은 서버가 거절한다. 검사 실패는 Short-Circuit을 일으키지 않는다. 대신 `acCheckRuns`에 `failed`가 하나라도 있으면 점수가 기준을 넘어도 성공이 아니라서 `nextAction: "evolve"`가 오고 `hint`에 실패한 AC와 명령이 실린다. 이때 `evolve`도 `success`로 끝나지 않는다. 판정과 강등 규칙은 [Evaluate 문서의 command AC 검사](./04-evaluate.md#command-ac-검사)에 있다.
 
 `noCodeChange: true`로 낸 태스크 결과는 contextual 프롬프트에 `(noCodeChange)` 표시가 붙는다. 결과 문장이 PR이나 브랜치를 가리키면 지금 코드에서 그 변경을 확인하라는 안내도 함께 실린다.
+
+### `evaluate` — 근거 확인 (`evidence_rejected`)
+
+`evidence`는 `code`, `test`, `command`, `note` 항목의 배열이다. 문자열도 받고 `note` 하나로 읽는다. Call 3에서 서버는 `satisfied: true`인 AC의 근거를 파일과 이미 보고된 명령에 대조한다. 충족 AC에는 확인되는 `code`나 `test`가 하나는 있어야 하고 명령 검사의 결과가 나온 command AC와 `humanEye` AC만 예외다. 서버는 인용한 줄과 테스트 이름이 있는지만 본다. AC를 충족하는지와 테스트가 통과했는지는 판단하지 않는다.
+
+첫 제출에 틀린 근거가 있으면 평가를 저장하지 않고 `status: "evidence_rejected"`를 돌려준다. 함께 오는 칸은 `sessionId`, `stage: "contextual"`, `attempt`, `maxAttempts`(2), `rejected: [{ acId, itemIndex?, reason, message }]`, `evidenceRoot`, `message`, `hint`, `nextAction: "evaluate"`, `nextActionParams`다. `evaluationResult` 전체를 고쳐 다시 내고 `humanVerdicts`를 냈으면 그것도 다시 낸다. 두 번째 제출에서도 틀린 AC는 미충족으로 바뀌고 `scoreAdjustment.reasons`에 `evidence`가 남는다. 대조 규칙과 사유 코드는 [Evaluate 문서의 근거 확인](./04-evaluate.md#근거-확인)에 있다.
 
 ### `evaluate` — 사람 확인 (`awaiting_human_check`)
 
