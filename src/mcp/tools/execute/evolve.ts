@@ -12,6 +12,8 @@ import type { IHostAdapter } from '../../host-adapter.js';
 import { logger } from '#core/core/logger.js';
 import { asMemoryNote, releaseActiveSession } from './utils.js';
 import { formatError } from '../tool-failure.js';
+import { blockedTaskNote, taskAttemptFields } from './blocked-tasks.js';
+import { unfinishedAcs } from '#engine/execute/task-breaker.js';
 import { errorMessage } from '#core/core/errors.js';
 import { waitingHumanEye } from '#engine/execute/human-eye-checks.js';
 import { sessionRepoRoot } from '#engine/execute/orchestrators/evaluation.js';
@@ -187,7 +189,9 @@ function formatPatchResult(
   const { sessionId } = session;
   const unseen = session.humanEyeCheck?.status === 'waiting' ? session.humanEyeCheck.acIds : [];
   const eyeWaiting = waitingAcIds.filter((id) => unseen.includes(id));
-  const commandWaiting = waitingAcIds.filter((id) => !unseen.includes(id));
+  const heldByTask = new Set(unfinishedAcs(session).map((u) => u.acId));
+  const taskWaiting = waitingAcIds.filter((id) => heldByTask.has(id) && !unseen.includes(id));
+  const commandWaiting = waitingAcIds.filter((id) => !unseen.includes(id) && !heldByTask.has(id));
   const eyeHint =
     eyeWaiting.length > 0
       ? ` ${eyeWaiting.join(', ')}은(는) 사람이 눈으로 보고 답해야 해서 재실행 대상에서 뺐습니다. evaluate로 다시 평가하면 확인을 새로 올립니다.`
@@ -196,7 +200,11 @@ function formatPatchResult(
     commandWaiting.length > 0
       ? ` ${commandWaiting.join(', ')}은(는) 사람의 명령 승인이나 판정을 기다려서 재실행 대상에서 뺐습니다. 명령 승인을 기다리면 승인이나 거절 답을 받은 뒤 evaluate를 부르세요. 판정을 기다리면 결과를 볼 사람이 있을 때 humanPresent: true로 evaluate를 부르세요. 사람이 없으면 기다리지 말고 evaluate로 계속하세요.`
       : '';
-  const waitingHint = commandHint + eyeHint;
+  const taskHint =
+    taskWaiting.length > 0
+      ? ` ${taskWaiting.join(', ')}은(는) 막혔거나 사람이 건너뛴 태스크의 AC라서 재실행 대상에서 뺐습니다. 미충족으로 남습니다.`
+      : '';
+  const waitingHint = commandHint + eyeHint + taskHint + blockedTaskNote(session);
   const acFields = {
     ...(unclaimedAcIds.length > 0 ? { unclaimedAcIds } : {}),
     ...(waitingAcIds.length > 0 ? { waitingAcIds } : {}),
@@ -230,6 +238,26 @@ function formatPatchResult(
           unclaimedAcIds.length > 0
             ? `${applied} No task in the plan owns ${unclaimedAcIds.join(', ')}. Implement them yourself, then call evaluate to re-assess.`
             : `${applied} No tasks need re-execution. Call evaluate to re-assess.`,
+        ...guide,
+      },
+      null,
+      2,
+    );
+  }
+
+  if (!reExecuteContext) {
+    const guide: NextActionGuide = {
+      nextAction: 'evaluate',
+      nextActionParams: { sessionId },
+      hint: `재실행 대상이 모두 막혔거나 막힌 태스크를 기다립니다. 사람 답이 나기 전에는 evaluate로 나머지만 다시 평가할 수 있습니다.${waitingHint}`,
+    };
+    return JSON.stringify(
+      {
+        status: 're_executing',
+        sessionId,
+        impactedTaskIds,
+        ...acFields,
+        message: `${applied} None of the ${impactedTaskIds.length} affected tasks can run until a person answers for the blocked task.`,
         ...guide,
       },
       null,
@@ -274,19 +302,26 @@ export function handleEvolveReExecute(
   const reExecResult = engine.submitReExecuteTaskResult(input.sessionId, input.reExecuteTaskResult);
   if (!reExecResult.ok) return formatError(reExecResult.error.message);
 
-  const { reExecuteContext: nextContext, allTasksCompleted } = reExecResult.value;
+  const { session, reExecuteContext: nextContext, allTasksCompleted } = reExecResult.value;
+  const attempts = taskAttemptFields(session, input.reExecuteTaskResult.taskId);
+  const blockedNote = blockedTaskNote(session);
 
   if (allTasksCompleted) {
     const reExecDoneGuide: NextActionGuide = {
       nextAction: 'evaluate',
       nextActionParams: { sessionId: reExecResult.value.session.sessionId },
-      hint: '재실행 완료. evaluate를 다시 호출하세요.',
+      hint: blockedNote
+        ? `더 재실행할 태스크가 없습니다. evaluate를 다시 호출하세요.${blockedNote}`
+        : '재실행 완료. evaluate를 다시 호출하세요.',
     };
     return JSON.stringify(
       {
         status: 're_execute_complete',
         sessionId: reExecResult.value.session.sessionId,
-        message: 'All impacted tasks re-executed. Call evaluate to re-assess.',
+        ...attempts,
+        message: blockedNote
+          ? 'No task can run right now because of blocked tasks. Call evaluate to re-assess the rest.'
+          : 'All impacted tasks re-executed. Call evaluate to re-assess.',
         ...reExecDoneGuide,
       },
       null,
@@ -297,13 +332,14 @@ export function handleEvolveReExecute(
   const reExecGuide: NextActionGuide = {
     nextAction: 'evolve_re_execute',
     nextActionParams: { sessionId: reExecResult.value.session.sessionId },
-    hint: '재실행 계속. 남은 태스크를 완료하세요.',
+    hint: `재실행 계속. 남은 태스크를 완료하세요.${blockedNote}`,
   };
   return JSON.stringify(
     {
       status: 're_executing',
       sessionId: reExecResult.value.session.sessionId,
       reExecuteContext: nextContext,
+      ...attempts,
       message: 'Task recorded. Use reExecuteContext to implement the next re-execution task.',
       ...reExecGuide,
     },

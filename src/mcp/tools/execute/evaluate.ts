@@ -15,6 +15,9 @@ import { errorMessage } from '#core/core/errors.js';
 import { sessionRepoRoot } from '#engine/execute/orchestrators/evaluation.js';
 import { unmetHumanEyeAcIds } from '#engine/execute/human-eye-checks.js';
 import { humanEyeCheckId } from '#engine/execute/human-eye-pending.js';
+import { unfinishedAcs, waitingTaskBlocks } from '#engine/execute/task-breaker.js';
+import { findAc } from '#core/core/ac-refs.js';
+import { blockedTaskNote } from './blocked-tasks.js';
 import { assertPersonPresent } from './person-present.js';
 import { acCheckRunFields, pendingDecisionFields } from '../pending-decisions.js';
 
@@ -80,11 +83,12 @@ function formatCompletedEvaluation(
 
   const success = engine.meetsSuccessCondition(session);
   const failure = success ? undefined : describeFailure(session);
+  const next = waitsOnlyForBlockedTask(session) ? 'resume' : 'evolve';
   gestaltNotify({
     event: success ? 'evaluation_success' : 'evaluation_failed',
     message: success
       ? `평가 성공 ✓ ${scores}`
-      : `평가 미달 ${scores}${failure!.note} — Evolve 진입`,
+      : `평가 미달 ${scores}${failure!.note} — ${next === 'evolve' ? 'Evolve 진입' : '막힌 태스크의 답을 기다립니다'}`,
   });
   const thresholds = engine.getEvaluateThresholds();
   return JSON.stringify(
@@ -94,9 +98,9 @@ function formatCompletedEvaluation(
       message: `Evaluation complete. Overall score: ${score.toFixed(2)}, goal alignment: ${alignment.toFixed(2)}. Session is now completed.`,
       ...(failure
         ? {
-            nextAction: 'evolve',
+            nextAction: next,
             nextActionParams: { sessionId },
-            hint: `${graderNote}${failure.hint}`,
+            hint: `${graderNote}${failure.hint}${blockedTaskNote(session)}`,
           }
         : {
             // 미달이면 evolve로 이어지는 중간 응답이라 묻지 않는다. 끝나는 응답에서만 묻는다
@@ -163,8 +167,24 @@ function describeFailure(session: ExecuteSession): { note: string; hint: string 
   };
 }
 
+/** 막힌 태스크 말고는 고칠 AC가 없는지. 그러면 evolve를 돌려도 결과가 안 바뀐다 */
+function waitsOnlyForBlockedTask(session: ExecuteSession): boolean {
+  if (waitingTaskBlocks(session).length === 0) return false;
+  const held = new Set(unfinishedAcs(session).map((u) => u.acId));
+  return (session.evaluationResult?.verifications ?? []).every((v) => {
+    const acId = v.satisfied ? undefined : findAc(session.spec, v)?.ac.id;
+    return acId === undefined || held.has(acId);
+  });
+}
+
 /** 점수 말고 성공을 막은 이유가 있으면 그걸 먼저 알린다 */
 function describeBlocker(session: ExecuteSession): { note: string; hint: string } {
+  if (waitsOnlyForBlockedTask(session)) {
+    return {
+      note: ', 막힌 태스크 있음',
+      hint: '막힌 태스크와 거기에 의존하는 태스크의 AC만 미충족이에요. evolve를 부르지 말고 사람 답이 나면 같은 sessionId로 resume을 불러 이어가세요.',
+    };
+  }
   const failedChecks = (session.acCheckRuns ?? []).filter((r) => r.result === 'failed');
   if (failedChecks.length > 0) {
     return {

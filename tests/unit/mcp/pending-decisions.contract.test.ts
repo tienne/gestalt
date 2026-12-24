@@ -1,11 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Decision } from '#core/core/decision.js';
 import { EventStore } from '#core/events/store.js';
 import type { LLMAdapter } from '#core/llm/types.js';
 import { pendingCommandsPath, syncPendingCommands } from '#engine/execute/command-trust/pending.js';
+import {
+  answerBlockedTask,
+  blockedTasksPath,
+  listBlockedTasks,
+} from '#engine/execute/blocked-task-pending.js';
 import {
   answerHumanEyeCheck,
   humanEyeChecksPath,
@@ -28,7 +33,9 @@ import { handleSpecPassthrough } from '../../../src/mcp/tools/spec-passthrough.j
 import {
   createExecuteFixture,
   type ExecuteFixture,
+  linearTasks,
   makeSpec,
+  makeTask,
 } from '../../helpers/execute-fixture.js';
 
 interface Reply {
@@ -39,6 +46,8 @@ interface Reply {
   decisionsOmitted?: number;
   sessionId?: string;
 }
+
+const LATER = '2999-01-01T00:00:00.000Z';
 
 describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
   let repo: FixtureRepo;
@@ -246,8 +255,6 @@ describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
   });
 
   describe('사람 확인', () => {
-    const LATER = '2999-01-01T00:00:00.000Z';
-
     it('명령 승인과 함께 최근에 올라온 것부터 싣고 다른 레포 항목은 뺀다', () => {
       const command = addPending(repo.root);
       const newer = addHumanEye(repo.root, LATER);
@@ -285,6 +292,120 @@ describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
 
       expect(fields.decisions!.map((d) => d.id)).toEqual([command]);
       expect(fields.decisionsError).toContain('읽지 못했어요');
+    });
+  });
+
+  describe('막힌 태스크', () => {
+    interface TaskReply extends Reply {
+      nextTaskIds?: string[];
+      hint?: string;
+      taskAttempts?: Record<string, unknown>;
+      blockedTasks?: { taskId: string; decisionId: string; failures: number; lastReason: string }[];
+      waitingOnBlockedTaskIds?: string[];
+      blockedTaskWarnings?: string[];
+    }
+
+    const fail = (sessionId: string, taskId = 'task-0') =>
+      fx.call<TaskReply>({
+        action: 'execute_task',
+        sessionId,
+        cwd: repo.root,
+        taskResult: { taskId, status: 'failed', output: '포트가 이미 쓰이고 있다', artifacts: [] },
+      });
+
+    async function blockFirstTask(tasks = [...linearTasks, makeTask('task-3', [], 2)]) {
+      const { sessionId } = fx.executingSession(tasks);
+      await fail(sessionId);
+      const second = await fail(sessionId);
+      return { sessionId, second, third: await fail(sessionId) };
+    }
+
+    it('막힌 태스크만 선택지 네 개와 함께 결정 목록에 오른다', async () => {
+      const { second, third } = await blockFirstTask();
+
+      expect(second).not.toHaveProperty('decisions');
+      expect(second.taskAttempts).toEqual({
+        taskId: 'task-0',
+        consecutiveFailures: 2,
+        threshold: 3,
+        remaining: 1,
+        blocked: false,
+      });
+
+      expect(third.taskAttempts).toMatchObject({ consecutiveFailures: 3, blocked: true });
+      expect(third.nextTaskIds).toEqual(['task-3']);
+      expect(third.waitingOnBlockedTaskIds).toEqual(['task-1', 'task-2']);
+      expect(third.decisions).toHaveLength(1);
+      const decision = third.decisions![0]!;
+      expect(decision).toMatchObject({
+        id: third.blockedTasks![0]!.decisionId,
+        kind: 'blocked-task',
+        owner: null,
+      });
+      expect(decision.question).toContain('task-0');
+      expect(decision.question).toContain('3번 연속 실패');
+      expect(decision.question).toContain('포트가 이미 쓰이고 있다');
+      expect(decision.options.map((o) => o.id)).toEqual(['retry', 'manual', 'skip', 'abort']);
+      expect(Object.values(decision.onAnswer).map((a) => a.name)).toEqual([
+        'retry-blocked-task',
+        'fix-blocked-task',
+        'skip-blocked-task',
+        'abort-blocked-session',
+      ]);
+
+      expect(pendingDecisionFields(repo.root).decisions!.map((d) => d.id)).toEqual([decision.id]);
+      expect(pendingDecisionFields(other.root)).toEqual({});
+    });
+
+    it('막힌 태스크를 또 내면 거절하고 항목은 하나로 둔다', async () => {
+      const { sessionId, third } = await blockFirstTask();
+      const again = await fail(sessionId);
+      expect(again.error).toContain('is blocked after 3 consecutive failures');
+      expect(again.decisions!.map((d) => d.id)).toEqual(third.decisions!.map((d) => d.id));
+      expect(listBlockedTasks()).toHaveLength(1);
+    });
+
+    it('적힌 답은 다음 호출이 반영하고 목록에서 뺀다', async () => {
+      const { sessionId, third } = await blockFirstTask();
+      answerBlockedTask(third.decisions![0]!.id, 'retry', LATER);
+      const resumed = await fx.call<TaskReply>({ action: 'resume', sessionId, cwd: repo.root });
+      expect(resumed).not.toHaveProperty('decisions');
+      expect(resumed).not.toHaveProperty('blockedTasks');
+      expect(fx.engine.getSession(sessionId).nextTaskIds).toContain('task-0');
+      expect(listBlockedTasks()).toEqual([]);
+    });
+
+    it('실행 종료로 답하면 상태 조회만 받고 나머지 호출은 돌려보낸다', async () => {
+      const { sessionId, third } = await blockFirstTask();
+      answerBlockedTask(third.decisions![0]!.id, 'abort', LATER);
+      const evaluated = await fx.call<TaskReply>({
+        action: 'evaluate',
+        sessionId,
+        cwd: repo.root,
+      });
+      expect(evaluated.error).toContain('A person ended this session');
+      expect(evaluated).not.toHaveProperty('decisions');
+      const status = await fx.call<TaskReply>({ action: 'status', sessionId });
+      expect(status.error).toBeUndefined();
+      expect(fx.engine.getSession(sessionId)).toMatchObject({
+        status: 'failed',
+        terminationReason: 'blocked_task_abort',
+      });
+    });
+
+    it('목록이 깨져 있어도 태스크는 막히고 깨진 파일은 옮긴 뒤 다시 올린다', async () => {
+      const { sessionId } = fx.executingSession();
+      await fail(sessionId);
+      await fail(sessionId);
+      mkdirSync(dirname(blockedTasksPath()), { recursive: true });
+      writeFileSync(blockedTasksPath(), '{ 깨짐');
+
+      const third = await fail(sessionId);
+
+      expect(third.taskAttempts).toMatchObject({ blocked: true });
+      expect(third.decisions).toHaveLength(1);
+      expect(listBlockedTasks()).toHaveLength(1);
+      expect(readdirSync(dirname(blockedTasksPath())).length).toBeGreaterThan(1);
     });
   });
 

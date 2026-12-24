@@ -8,9 +8,10 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { IHostAdapter } from '../../host-adapter.js';
 import { parallelHint } from './utils.js';
+import { blockedTaskNote } from './blocked-tasks.js';
 import { formatError } from '../tool-failure.js';
 import { generateEvolutionHtml } from '#code-graph/graph-viz/evolution-html-generator.js';
-import { computeReadyTaskIds } from '#engine/execute/parallel-groups.js';
+import { sessionReadyTaskIds } from '#engine/execute/task-breaker.js';
 import { errorMessage } from '#core/core/errors.js';
 
 export function handleStatusAction(
@@ -58,16 +59,13 @@ export function handleResume(
       return formatError('No execution plan found. Complete planning first.');
     }
 
-    const nextTaskIds = computeReadyTaskIds(
-      session.executionPlan.atomicTasks,
-      session.executionPlan.dagValidation.topologicalOrder,
-      session.completedTaskIds,
-    );
+    const nextTaskIds = sessionReadyTaskIds(session);
     const nextTaskId = nextTaskIds[0] ?? null;
     const totalTasks = session.executionPlan.atomicTasks.length;
     const progressPercent =
       totalTasks > 0 ? Math.round((session.completedTaskIds.length / totalTasks) * 100) : 0;
 
+    const blocked = blockedTaskNote(session);
     const resumeContext: ResumeContext = {
       completedTaskIds: session.completedTaskIds,
       nextTaskId,
@@ -83,7 +81,7 @@ export function handleResume(
         resumeContext,
         message: nextTaskId
           ? `Resuming from task "${nextTaskId}". ${session.completedTaskIds.length}/${totalTasks} tasks completed (${progressPercent}%). Use execute_task to continue.${parallelHint(nextTaskIds)}`
-          : 'All tasks completed. Call evaluate to verify acceptance criteria.',
+          : `${blocked ? 'No task can run right now.' : 'All tasks completed.'} Call evaluate to verify acceptance criteria.${blocked}`,
       },
       null,
       2,
@@ -244,11 +242,7 @@ function handleStatus(engine: PassthroughExecuteEngine, sessionId?: string, cwd?
       let resumeContext: ResumeContext | undefined;
       if (session.status === 'executing' && session.executionPlan) {
         const totalTasks = session.executionPlan.atomicTasks.length;
-        const nextTaskIds = computeReadyTaskIds(
-          session.executionPlan.atomicTasks,
-          session.executionPlan.dagValidation.topologicalOrder,
-          session.completedTaskIds,
-        );
+        const nextTaskIds = sessionReadyTaskIds(session);
         resumeContext = {
           completedTaskIds: session.completedTaskIds,
           nextTaskId: nextTaskIds[0] ?? null,

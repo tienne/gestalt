@@ -1,0 +1,143 @@
+import type { ExecuteSession } from '#core/core/types.js';
+import { gestaltNotify } from '#core/utils/notifier.js';
+import { errorMessage } from '#core/core/errors.js';
+import { log } from '#core/core/log.js';
+import { syncBlockedTasks } from '#engine/execute/blocked-task-sync.js';
+import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
+import {
+  taskAttempts,
+  unfinishedByBreaker,
+  waitingTaskBlocks,
+  type TaskAttempts,
+} from '#engine/execute/task-breaker.js';
+import type { ExecuteInput } from '../../schemas.js';
+import type { IHostAdapter } from '../../host-adapter.js';
+import { pendingDecisionFields } from '../pending-decisions.js';
+import { formatError } from '../tool-failure.js';
+import { releaseActiveSession } from './utils.js';
+
+/** 태스크 결과를 낸 응답에 싣는 연속 실패 상태. 차단을 껐으면 칸을 안 만든다 */
+export function taskAttemptFields(
+  session: ExecuteSession,
+  taskId: string,
+): { taskAttempts?: TaskAttempts } {
+  const attempts = taskAttempts(session, taskId);
+  return attempts ? { taskAttempts: attempts } : {};
+}
+
+/** 막힌 태스크가 있을 때만 붙는 안내 문구 */
+export function blockedTaskNote(session: ExecuteSession): string {
+  const { blocked, waiting } = unfinishedByBreaker(session);
+  if (blocked.length === 0) return '';
+  const held = waiting.length > 0 ? ` 이 태스크에 의존하는 ${waiting.join(', ')}도 멈췄어요.` : '';
+  return ` 연속 실패로 막힌 태스크: ${blocked.join(', ')}.${held} decisions의 질문을 사람에게 보여 주고 답을 기다리세요. 대신 답하거나 막힌 태스크를 다시 내지 마세요.`;
+}
+
+/** 사람이 실행을 끝낸 세션에서도 부를 수 있는 action. 나머지는 끝낸 실행을 되살릴 수 있다 */
+const ALLOWED_AFTER_ABORT = new Set(['status', 'audit', 'evolution_viz']);
+
+export interface BlockedTaskGuard {
+  /** 핸들러 대신 돌려줄 응답 */
+  refusal?: string;
+  /** 핸들러 응답에 막힌 태스크와 결정을 싣는다 */
+  finish(reply: string): string;
+}
+
+function findSession(engine: PassthroughExecuteEngine, sessionId: string | undefined) {
+  if (!sessionId) return undefined;
+  try {
+    return engine.getSession(sessionId);
+  } catch (e) {
+    // 없는 세션은 핸들러가 제 문구로 알린다
+    log(`[blocked-task] session lookup failed: ${errorMessage(e)}`);
+    return undefined;
+  }
+}
+
+/**
+ * 세션을 다루는 모든 호출의 앞뒤에서 막힌 태스크 목록을 맞춘다. 앞에서는 그사이 적힌 사람 답을 반영하고
+ * 뒤에서는 이번 호출로 생기거나 닫힌 막힘을 목록에 적는다
+ */
+export function guardBlockedTasks(
+  engine: PassthroughExecuteEngine,
+  input: ExecuteInput,
+  adapter: IHostAdapter,
+): BlockedTaskGuard {
+  const session = findSession(engine, input.sessionId);
+  if (!session) return { finish: (reply) => reply };
+
+  const { sessionId } = session;
+  const manager = engine.getSessionManager();
+  const cwd =
+    session.assignedWorktree ?? input.cwd ?? session.origin?.worktreePath ?? process.cwd();
+  const endedBefore = session.terminationReason !== undefined;
+  const warnings = syncBlockedTasks(manager, sessionId, cwd);
+  const blockedBefore = new Set(
+    waitingTaskBlocks(engine.getSession(sessionId)).map((b) => b.blockId),
+  );
+
+  const synced = engine.getSession(sessionId);
+  const aborted = synced.terminationReason === 'blocked_task_abort';
+  if (aborted && !endedBefore) {
+    try {
+      releaseActiveSession(adapter, cwd, sessionId);
+    } catch (e) {
+      // 활성 세션 기록이 남아도 실행은 이미 끝났다
+      log(`[blocked-task] could not clear the active session: ${errorMessage(e)}`);
+    }
+  }
+
+  const finish = (reply: string): string => {
+    const after = new Set([...warnings, ...syncBlockedTasks(manager, sessionId, cwd)]);
+    const now = engine.getSession(sessionId);
+    const open = waitingTaskBlocks(now);
+    if (open.length === 0 && after.size === 0) return reply;
+
+    const added = open.filter((b) => !blockedBefore.has(b.blockId));
+    if (added.length > 0) {
+      gestaltNotify({
+        event: 'task_blocked',
+        message: `연속 실패로 막힌 태스크: ${added.map((b) => b.taskId).join(', ')} — 답을 기다립니다`,
+      });
+    }
+    return mergeFields(reply, {
+      ...(open.length > 0 ? blockedTaskFields(now, cwd) : {}),
+      ...(after.size > 0 ? { blockedTaskWarnings: [...after] } : {}),
+    });
+  };
+
+  if (aborted && !ALLOWED_AFTER_ABORT.has(input.action)) {
+    const refusal = formatError(
+      `A person ended this session because a task was blocked, so "${input.action}" is not available. Report the blocked task and stop. Start a new session if the person asks for one.`,
+    );
+    return { refusal, finish };
+  }
+  return { finish };
+}
+
+function blockedTaskFields(session: ExecuteSession, cwd: string): Record<string, unknown> {
+  const { waiting } = unfinishedByBreaker(session);
+  return {
+    blockedTasks: waitingTaskBlocks(session).map((b) => ({
+      taskId: b.taskId,
+      decisionId: b.blockId,
+      failures: b.failures,
+      lastReason: b.lastReason,
+    })),
+    ...(waiting.length > 0 ? { waitingOnBlockedTaskIds: waiting } : {}),
+    ...pendingDecisionFields(cwd),
+  };
+}
+
+/** 핸들러가 이미 실은 칸은 그대로 둔다. JSON 객체가 아닌 응답은 손대지 않는다 */
+function mergeFields(reply: string, fields: Record<string, unknown>): string {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(reply);
+  } catch (e) {
+    log(`[blocked-task] reply is not JSON, blocked tasks were not attached: ${errorMessage(e)}`);
+    return reply;
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return reply;
+  return JSON.stringify({ ...fields, ...parsed }, null, reply.startsWith('{\n') ? 2 : undefined);
+}
