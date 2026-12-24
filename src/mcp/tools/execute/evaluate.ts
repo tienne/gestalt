@@ -93,6 +93,11 @@ function formatCompletedEvaluation(
   );
 }
 
+/** cwd를 빼면 다음 호출이 다른 폴더에서 근거를 찾을 수 있어 받은 값을 그대로 돌려준다 */
+function evaluateParams(sessionId?: string, cwd?: string): Record<string, unknown> {
+  return { sessionId, ...(cwd ? { cwd } : {}) };
+}
+
 /** 근거가 틀려 돌려보내는 응답. 제출을 통째로 다시 받아야 해서 고칠 곳만 알린다 */
 function formatEvidenceRejection(
   { sessionId, humanVerdicts, cwd }: ExecuteInput,
@@ -100,7 +105,7 @@ function formatEvidenceRejection(
 ): string {
   const guide: NextActionGuide = {
     nextAction: 'evaluate',
-    nextActionParams: { sessionId, ...(cwd ? { cwd } : {}) },
+    nextActionParams: evaluateParams(sessionId, cwd),
     hint: 'rejected에 적힌 근거를 고쳐 evaluationResult 전체를 같은 sessionId로 다시 내세요. 다음 제출에서도 틀린 AC는 미충족으로 바뀌어요.',
   };
   return JSON.stringify(
@@ -315,7 +320,7 @@ export async function handleEvaluate(
 
     const evalContextualGuide: NextActionGuide = {
       nextAction: 'evaluate',
-      nextActionParams: { sessionId: result.value.session.sessionId },
+      nextActionParams: evaluateParams(result.value.session.sessionId, input.cwd),
       hint: 'evaluationContext에 따라 각 AC를 검증하고 결과를 제출하세요.',
     };
     return JSON.stringify(
@@ -350,7 +355,7 @@ export async function handleEvaluate(
 
   const evalStructuralGuide: NextActionGuide = {
     nextAction: 'evaluate',
-    nextActionParams: { sessionId: result.value.session.sessionId },
+    nextActionParams: evaluateParams(result.value.session.sessionId, input.cwd),
     hint: 'structuralContext에 따라 lint/build/test와 acChecks를 실행하고 결과를 제출하세요.',
   };
   return JSON.stringify(

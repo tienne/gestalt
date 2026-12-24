@@ -1611,6 +1611,28 @@ describe('틀린 근거를 낸 맥락 평가', { timeout: 30_000 }, () => {
     expect(res.evaluationResult!.verifications[0]!.evidence[0]!.check!.status).toBe('verified');
   });
 
+  it('Call 2에 준 cwd가 다음 호출 인자와 프롬프트의 근거 폴더로 이어진다', async () => {
+    const { sessionId } = fx.plannedSession([makeTask('task-0', [], 0)], makeSpec(['기준']), root);
+    fx.engine.startExecution(sessionId);
+    const cwd = join(root, 'wt');
+    repo.git('worktree', 'add', '-q', '-b', 'side', cwd);
+    const first = await call({ sessionId, cwd });
+    expect(first.nextActionParams).toEqual({ sessionId, cwd });
+    const commands = first.structuralContext!.commands.map((c) => ({
+      ...c,
+      exitCode: 0,
+      output: 'ok',
+    }));
+    const second = await call({
+      sessionId,
+      cwd,
+      structuralResult: { commands, allPassed: true },
+    });
+
+    expect(second.nextActionParams).toEqual({ sessionId, cwd });
+    expect(realpathSync(second.contextualContext!.evidenceRoot!)).toBe(realpathSync(cwd));
+  });
+
   it('응답과 이벤트에 파일 내용을 싣지 않는다', async () => {
     const sessionId = await contextual();
     const nearby = { ...GOOD, line: 2, excerpt: 'return key === somethingElse' };
