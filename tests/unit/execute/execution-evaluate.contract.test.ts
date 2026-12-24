@@ -4,7 +4,8 @@ import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import { isOk, isErr } from '#core/core/result.js';
 import { normalizeAcceptanceCriteria } from '#core/core/acceptance-criteria.js';
-import { existsSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type {
@@ -1550,13 +1551,153 @@ describe('틀린 근거를 낸 맥락 평가', { timeout: 30_000 }, () => {
         const planned = which === '계획한 체크아웃';
         session.workingTreeBaseline = planned ? undefined : baselineAt(root);
         if (!planned) session.codeGraphRepoRoot = undefined;
-        const other = createFakeRepo({ files: { 'src/app.ts': 'export const other = 1;\n' } });
+        const other = createFakeRepo({
+          name: 'other',
+          files: { 'src/app.ts': 'export const other = 1;\n' },
+        });
         const res = await submit(sessionId, [[GOOD]], {}, { cwd: other.root });
 
         expect(res.status).toBe('completed');
         expect(recordedRoot(sessionId)).toBe(realpathSync(root));
       },
     );
+
+    it('cwd로 준 워크트리가 실행을 시작한 체크아웃보다 앞선다', async () => {
+      const sessionId = await contextual(1);
+      fx.engine.getSession(sessionId).workingTreeBaseline = baselineAt(root);
+      const cwd = linkedWorktree();
+      const res = await submit(sessionId, [[NEW]], {}, { cwd });
+
+      expect(res.status).toBe('completed');
+      expect(recordedRoot(sessionId)).toBe(realpathSync(cwd));
+    });
+
+    it('배정받은 워크트리가 cwd보다 앞선다', async () => {
+      const sessionId = await contextual(1);
+      const assigned = linkedWorktree();
+      fx.engine.getSession(sessionId).assignedWorktree = assigned;
+      const res = await submit(sessionId, [[NEW]], {}, { cwd: root });
+
+      expect(res.status).toBe('completed');
+      expect(recordedRoot(sessionId)).toBe(realpathSync(assigned));
+    });
+
+    describe('레포 밖 임시 폴더', () => {
+      let outside: string;
+
+      beforeEach(() => {
+        outside = mkdtempSync(join(tmpdir(), 'gestalt-root-'));
+      });
+
+      afterEach(() => {
+        rmSync(outside, { recursive: true, force: true });
+      });
+
+      it('계획한 폴더가 git 레포가 아니면 cwd보다 그 폴더를 쓴다', async () => {
+        const sessionId = await contextual(1);
+        mkdirSync(join(outside, 'src'));
+        writeFileSync(join(outside, GOOD.file), APP);
+        fx.engine.getSession(sessionId).codeGraphRepoRoot = outside;
+        const res = await submit(sessionId, [[GOOD]]);
+
+        expect(res.status).toBe('completed');
+        expect(recordedRoot(sessionId)).toBe(realpathSync(outside));
+      });
+
+      it('.git을 밖에 둔 체크아웃도 다른 레포의 cwd와 구별한다', async () => {
+        const sessionId = await contextual(1);
+        repo.git('init', '-q', `--separate-git-dir=${join(outside, 'git')}`);
+        const session = fx.engine.getSession(sessionId);
+        session.codeGraphRepoRoot = undefined;
+        session.workingTreeBaseline = baselineAt(root);
+        const other = createFakeRepo({ name: 'other', files: { 'src/app.ts': 'const x = 1;\n' } });
+        const res = await submit(sessionId, [[GOOD]], {}, { cwd: other.root });
+
+        expect(res.status).toBe('completed');
+        expect(recordedRoot(sessionId)).toBe(realpathSync(root));
+      });
+    });
+
+    describe.each([
+      ['GitHub', 'https://github.com/acme'],
+      ['GitLab', 'https://gitlab.example.com/acme'],
+    ])('기록된 체크아웃이 지워진 %s 레포', (_, owner) => {
+      let gone: string;
+      let session: ExecuteSession;
+      let sessionId: string;
+      const otherRepo = () =>
+        createFakeRepo({
+          remote: `${owner}/other.git`,
+          files: { 'src/app.ts': 'export const other = 1;\n' },
+        }).root;
+
+      beforeEach(async () => {
+        repo.git('remote', 'set-url', 'origin', `${owner}/widget-kit.git`);
+        sessionId = await contextual(1);
+        session = fx.engine.getSession(sessionId);
+        gone = join(root, 'gone');
+        session.codeGraphRepoRoot = undefined;
+        session.workingTreeBaseline = undefined;
+        session.targetRepository = undefined;
+        session.origin = undefined;
+      });
+
+      async function expectRoot(cwd: string, expected: string): Promise<void> {
+        const res = await submit(sessionId, [[GOOD]], {}, { cwd });
+        expect(res.status).toBe('completed');
+        expect(recordedRoot(sessionId)).toBe(realpathSync(expected));
+      }
+
+      it('세션을 연 체크아웃만 남았으면 다른 레포의 cwd 대신 그 체크아웃에서 찾는다', async () => {
+        session.workingTreeBaseline = baselineAt(gone);
+        session.origin = { worktreePath: root, repoRoot: root } as ExecuteSession['origin'];
+        await expectRoot(otherRepo(), root);
+      });
+
+      it('세션을 연 워크트리도 지워졌으면 다른 레포의 cwd를 오류로 알리고 횟수를 안 쓴다', async () => {
+        session.workingTreeBaseline = baselineAt(gone);
+        session.origin = { worktreePath: gone, repoRoot: root } as ExecuteSession['origin'];
+        const res = await submit(sessionId, [[GOOD]], {}, { cwd: otherRepo() });
+        expect(res.error).toContain('같은지 확인하지 못했어요');
+        expect(session.evidenceRejections).toBeUndefined();
+
+        const worktree = linkedWorktree();
+        await expectRoot(worktree, worktree);
+      });
+
+      it('계획한 체크아웃만 지워졌으면 다른 레포의 cwd 대신 실행을 시작한 체크아웃에서 찾는다', async () => {
+        session.codeGraphRepoRoot = gone;
+        session.workingTreeBaseline = baselineAt(root);
+        await expectRoot(otherRepo(), root);
+      });
+
+      it('따로 클론한 같은 레포의 cwd는 그대로 쓴다', async () => {
+        session.codeGraphRepoRoot = gone;
+        session.workingTreeBaseline = baselineAt(root);
+        const clone = createFakeRepo({
+          remote: `${owner}/widget-kit.git`,
+          files: { 'src/app.ts': APP },
+        }).root;
+        await expectRoot(clone, clone);
+      });
+    });
+
+    it('세션을 연 레포와 계획한 레포가 달라도 대상 레포를 알면 맞는 cwd에서 찾는다', async () => {
+      const sessionId = await contextual(1);
+      const session = fx.engine.getSession(sessionId);
+      const opened = createFakeRepo({ name: 'other', files: { 'src/app.ts': 'const x = 1;\n' } });
+      session.codeGraphRepoRoot = join(root, 'gone');
+      session.workingTreeBaseline = undefined;
+      session.origin = {
+        worktreePath: opened.root,
+        repoRoot: opened.root,
+      } as ExecuteSession['origin'];
+      session.targetRepository = { name: 'acme/widget-kit', root: join(root, 'gone') };
+      const res = await submit(sessionId, [[GOOD]]);
+
+      expect(res.status).toBe('completed');
+      expect(recordedRoot(sessionId)).toBe(realpathSync(root));
+    });
 
     it.each([
       ['계획한 체크아웃이 지워지고 cwd도 없는 폴더면', 'planned'],

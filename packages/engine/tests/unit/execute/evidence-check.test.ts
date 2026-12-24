@@ -1,12 +1,22 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as childProcess from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { normalizeAcceptanceCriteria } from '#core/core/acceptance-criteria.js';
-import type { AcCheckRun, AcceptanceCriterionInput, EvidenceItem, Spec } from '#core/core/types.js';
+import type {
+  AcCheckRun,
+  AcceptanceCriterionInput,
+  EvidenceItem,
+  ExecuteSession,
+  Spec,
+} from '#core/core/types.js';
 import { redactSecrets } from '#core/utils/redact-secrets.js';
-import { checkEvidence, type CheckEvidenceInput } from '#engine/execute/evidence-check.js';
+import {
+  checkEvidence,
+  resolveEvidenceRoot,
+  type CheckEvidenceInput,
+} from '#engine/execute/evidence-check.js';
 
 vi.mock('node:child_process', () => {
   const blocked = () =>
@@ -370,5 +380,138 @@ describe('확인 범위', () => {
     for (const secret of ['SECRET_MARKER', '파일에만 있는 줄', 'loadConfig', '틀린발췌문']) {
       expect(written).not.toContain(secret);
     }
+  });
+});
+
+// 이 파일은 child_process를 막아 두어서 폴더를 고르다 git이나 ssh를 부르면 실패한다
+describe('근거를 대조할 폴더', () => {
+  const HTTPS = 'https://github.com/acme/widget-kit.git';
+
+  function clone(name: string, config: string | null = `[remote "origin"]\n\turl = ${HTTPS}\n`) {
+    mkdirSync(join(root, name, '.git'), { recursive: true });
+    if (config !== null) write(`${name}/.git/config`, config);
+    return join(root, name);
+  }
+
+  const withOrigin = (name: string, url: string) =>
+    clone(name, `[remote "origin"]\n\turl = ${url}\n`);
+
+  /** main의 .git을 같이 쓰는 워크트리. 제 폴더에는 config가 없다 */
+  function worktree(name: string, main: string): string {
+    write(`${main}/.git/worktrees/${name}/commondir`, '../..\n');
+    write(`${name}/.git`, `gitdir: ${join(root, main, '.git/worktrees', name)}\n`);
+    return join(root, name);
+  }
+
+  function resolved(
+    recorded: { planned?: string; started?: string; target?: string },
+    cwd?: string,
+  ) {
+    const session = {
+      codeGraphRepoRoot: recorded.planned,
+      workingTreeBaseline: recorded.started ? { repoRoot: recorded.started } : undefined,
+      targetRepository: recorded.target ? { name: recorded.target } : undefined,
+    } as ExecuteSession;
+    return resolveEvidenceRoot(session, cwd);
+  }
+
+  let stderr: string[];
+
+  beforeEach(() => {
+    stderr = [];
+    vi.spyOn(console, 'error').mockImplementation((...args) => {
+      stderr.push(args.join(' '));
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe.each([
+    ['계획한 체크아웃이 있을 때', () => ({ planned: clone('plan') })],
+    [
+      '계획한 체크아웃이 지워지고 대상 레포를 알 때',
+      () => ({ planned: join(root, 'gone'), started: clone('plan'), target: 'acme/widget-kit' }),
+    ],
+    [
+      '계획한 체크아웃이 지워지고 실행을 시작한 체크아웃만 남았을 때',
+      () => ({ planned: join(root, 'gone'), started: clone('plan') }),
+    ],
+  ])('%s', (_, recorded) => {
+    it.each<[string, () => string]>([
+      ['일반 체크아웃', () => join(root, 'plan')],
+      ['워크트리', () => worktree('wt', 'plan')],
+      ['따로 클론한 레포', () => clone('second')],
+      ['따로 클론한 레포의 워크트리', () => (clone('second'), worktree('wt', 'second'))],
+    ])('%s를 cwd로 주면 거기서 찾는다', (_name, make) => {
+      const session = recorded();
+      const cwd = make();
+      expect(resolved(session, cwd)).toEqual({ ok: true, value: cwd });
+    });
+
+    it.each<[string, () => string]>([
+      ['origin이 다른 레포', () => withOrigin('other', 'https://github.com/acme/other.git')],
+      [
+        '다른 레포의 워크트리',
+        () => (withOrigin('other', 'git@github.com:acme/other'), worktree('wt', 'other')),
+      ],
+      ['origin이 없는 레포', () => clone('other', '[remote "fork"]\n\turl = ' + HTTPS + '\n')],
+      ['config를 못 읽는 레포', () => clone('other', null)],
+      ['insteadOf로 줄인 주소', () => withOrigin('other', 'https://gh.example/widget-kit')],
+    ])('%s를 cwd로 주면 건너뛰고 세션에 적힌 폴더에서 찾는다', (_name, make) => {
+      const session = recorded();
+      expect(resolved(session, make())).toEqual({ ok: true, value: join(root, 'plan') });
+    });
+  });
+
+  it.each([
+    ['ssh 주소', HTTPS, 'git@github.com:Acme/Widget-Kit.git'],
+    ['ssh 별칭', HTTPS, 'git@github-work:acme/widget-kit.git'],
+    ['따옴표와 주석', HTTPS, `"${HTTPS}" # 주석`],
+    ['www', HTTPS, 'https://www.github.com/acme/widget-kit'],
+    ['기본 포트', 'https://git.example.com/a/b', 'ssh://git@git.example.com:22/a/b.git'],
+    ['로컬 경로', '/srv/git/kit.git', 'file:///srv/git/kit'],
+  ])('%s로 적은 같은 origin은 같은 레포로 본다', (_, mine, theirs) => {
+    const cwd = withOrigin('second', theirs);
+    expect(resolved({ planned: withOrigin('plan', mine) }, cwd)).toEqual({ ok: true, value: cwd });
+  });
+
+  it.each([
+    ['호스트가 다르면', 'https://git.example.com/a/b', 'https://git.example.org/a/b'],
+    ['포트가 다르면', 'https://git.example.com:8443/a/b', 'https://git.example.com:9443/a/b'],
+    ['상대 경로면', '../kit.git', '../kit.git'],
+  ])('%s 다른 레포로 본다', (_, mine, theirs) => {
+    const planned = withOrigin('plan', mine);
+    expect(resolved({ planned }, withOrigin('second', theirs))).toEqual({
+      ok: true,
+      value: planned,
+    });
+  });
+
+  it('주소의 토큰은 비교할 때 떼고 오류와 로그에도 싣지 않는다', () => {
+    const secret = 'fixture-credential';
+    const planned = withOrigin('plan', `https://${secret}@git.example.com/a/b.git`);
+    const same = withOrigin('second', `https://user:p@${secret}@git.example.com/a/b.git`);
+    expect(resolved({ planned }, same)).toEqual({ ok: true, value: same });
+
+    const other = withOrigin('other', `https://user:${secret}@git.example.com/a/c.git`);
+    const res = resolved({ planned: join(root, 'gone'), target: 'acme/widget-kit' }, other);
+    expect(res.ok).toBe(false);
+    expect(res.ok ? '' : `${res.error.message}${JSON.stringify(res.error)}`).not.toContain(secret);
+    expect(stderr.join('')).not.toContain(secret);
+  });
+
+  it('config를 못 읽으면 폴더만 로그로 알린다', () => {
+    const planned = clone('plan');
+    resolved({ planned }, clone('other', null));
+    expect(stderr.join('')).toContain(join(realpathSync(root), 'other/.git'));
+  });
+
+  it('비교할 체크아웃이 하나도 안 남았으면 cwd를 확인 없이 쓰고 로그로 알린다', () => {
+    const cwd = withOrigin('other', 'https://git.example.com/a/b');
+    const gone = join(root, 'gone');
+    expect(resolved({ planned: gone, started: gone }, cwd)).toEqual({ ok: true, value: cwd });
+    expect(stderr.join('')).toContain('without a check');
   });
 });

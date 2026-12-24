@@ -1,3 +1,5 @@
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import type {
   ACVerification,
   AcCheckRun,
@@ -6,9 +8,13 @@ import type {
   EvidenceFailure,
   EvidenceFailureReason,
   EvidenceItem,
+  ExecuteSession,
   Spec,
 } from '#core/core/types.js';
 import { findAc } from '#core/core/ac-refs.js';
+import { PlanRepositoryError, errorMessage, type ExecuteError } from '#core/core/errors.js';
+import { log } from '#core/core/log.js';
+import { type Result, err, ok } from '#core/core/result.js';
 import {
   checkLineExcerpt,
   findLineContaining,
@@ -16,6 +22,7 @@ import {
   resolveInsideRoot,
   type SourceFileCache,
 } from '#core/core/source-location.js';
+import { parseGitRemote } from '#core/utils/git-remote.js';
 import { redactSecrets } from '#core/utils/redact-secrets.js';
 
 /**
@@ -257,4 +264,148 @@ function checkCommand(
     );
   }
   return { item: withCheck(item, { status: 'supported' }) };
+}
+
+function enclosingRepoRoot(start: string): string {
+  for (let dir = resolve(start); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, '.git'))) return dir;
+    if (dirname(dir) === dir) return start;
+  }
+}
+
+/** 워크트리끼리 같이 쓰는 .git 폴더. 근거를 확인할 때는 명령을 안 돌리려고 git 대신 파일로 읽는다 */
+function sharedGitDir(dir: string): string | undefined {
+  const root = enclosingRepoRoot(dir);
+  const dotGit = join(root, '.git');
+  if (!existsSync(dotGit)) return undefined;
+  try {
+    if (statSync(dotGit).isDirectory()) return realpathSync(dotGit);
+    const pointer = readFileSync(dotGit, 'utf8').replace(/^gitdir:\s*/, '');
+    const gitDir = resolve(root, pointer.trim());
+    const common = join(gitDir, 'commondir');
+    if (!existsSync(common)) return realpathSync(gitDir);
+    return realpathSync(resolve(gitDir, readFileSync(common, 'utf8').trim()));
+  } catch (e) {
+    log(`[evaluate] failed to read the git directory of ${root}: ${errorMessage(e)}`);
+    return undefined;
+  }
+}
+
+/** .git이 그 폴더에 바로 있는 체크아웃인지. 지워졌거나 껍데기만 남은 폴더에서 상위 레포로 올라가지 않게 거른다 */
+function isCheckout(dir?: string): dir is string {
+  return !!dir && existsSync(join(dir, '.git')) && sharedGitDir(dir) !== undefined;
+}
+
+/** 비교에만 쓰는 origin. 주소에 토큰이 들어 있을 수 있어 사용자 정보를 떼고 로그와 오류에도 싣지 않는다 */
+interface Origin {
+  host: string;
+  path: string;
+  /** `git@github-work:owner/name`처럼 점 없는 SSH 호스트. 실제 호스트는 ssh를 돌려야 알 수 있다 */
+  alias: boolean;
+}
+
+const GITHUB = 'github.com';
+const DEFAULT_PORTS = new Set(['22', '80', '443']);
+
+/** include와 insteadOf, 워크트리별 config는 풀지 않는다 */
+function readOriginUrl(gitDir: string): string | undefined {
+  let config: string;
+  try {
+    config = readFileSync(join(gitDir, 'config'), 'utf8');
+  } catch (e) {
+    log(`[evaluate] failed to read the git config in ${gitDir}: ${errorMessage(e)}`);
+    return undefined;
+  }
+  let inOrigin = false;
+  for (const line of config.split('\n')) {
+    const section = /^\s*\[\s*([\w.-]+)(?:\s+"([^"]*)")?\s*\]/.exec(line);
+    if (section) inOrigin = section[1]!.toLowerCase() === 'remote' && section[2] === 'origin';
+    const entry = section ? line.slice(section[0].length) : line;
+    const url = inOrigin && /^\s*url\s*=\s*(?:"([^"]*)"|([^#;]*))/i.exec(entry);
+    if (url) return (url[1] ?? url[2]!).trim();
+  }
+  return undefined;
+}
+
+function originOf(dir: string): Origin | undefined {
+  const gitDir = sharedGitDir(dir);
+  const remote = parseGitRemote((gitDir && readOriginUrl(gitDir)) ?? '');
+  if (!remote?.path) return undefined;
+  // 상대 경로 원격은 레포마다 가리키는 곳이 달라 글자가 같아도 같은 레포가 아니다
+  if (remote.form === 'path' && remote.host) return undefined;
+  const name = remote.host.slice(remote.host.lastIndexOf('@') + 1).toLowerCase();
+  const host = name === `www.${GITHUB}` ? GITHUB : name;
+  const port = remote.port && !DEFAULT_PORTS.has(remote.port) ? `:${remote.port}` : '';
+  const ssh = remote.form === 'scp' || !!remote.scheme?.endsWith('ssh');
+  return { host: host + port, path: remote.path, alias: ssh && !!host && !host.includes('.') };
+}
+
+function sameOrigin(a?: Origin, b?: Origin): boolean {
+  if (!a || !b) return false;
+  if (a.host !== GITHUB && b.host !== GITHUB) return a.host === b.host && a.path === b.path;
+  const onGithub = [a, b].every((o) => o.host === GITHUB || o.alias);
+  return onGithub && a.path.toLowerCase() === b.path.toLowerCase();
+}
+
+/** 워크트리면 공용 .git이 같고 따로 클론했으면 origin이 같다. origin을 못 읽으면 다른 레포로 본다 */
+function sameRepository(dir: string, reference: string): boolean {
+  const gitDir = sharedGitDir(dir);
+  if (!gitDir) return false;
+  return gitDir === sharedGitDir(reference) || sameOrigin(originOf(dir), originOf(reference));
+}
+
+/**
+ * 근거의 상대 경로를 풀 레포 루트. 하위 폴더에서 불러도 형제 패키지의 파일을 읽을 수 있게 최상위로 올린다.
+ * 계획은 메인 체크아웃에서 세우고 구현은 워크트리에서 할 수 있어 cwd와 실행을 시작한 체크아웃을 계획 체크아웃보다 먼저 본다.
+ * 세션에 적힌 레포와 다른 폴더는 건너뛴다. 엉뚱한 폴더에 대조하면 맞는 근거가 틀린 것으로 내려간다.
+ * 계획 폴더가 git 레포가 아니면 그 폴더를 그대로 쓴다. 비교할 기록이 하나도 안 남았으면 cwd를 확인 없이 쓰고 로그를 남긴다
+ */
+export function resolveEvidenceRoot(
+  session: ExecuteSession,
+  cwd?: string,
+): Result<string, ExecuteError> {
+  const { assignedWorktree: worktree, codeGraphRepoRoot: planned, origin } = session;
+  if (worktree && existsSync(worktree)) return ok(enclosingRepoRoot(worktree));
+
+  const plannedGone = !!planned && !existsSync(planned);
+  if (planned && !plannedGone && !sharedGitDir(planned)) return ok(planned);
+
+  const started = session.workingTreeBaseline?.repoRoot;
+  const originDirs =
+    session.workingTreeBaselineSkipped === 'no_baseline'
+      ? []
+      : [origin?.worktreePath, origin?.repoRoot];
+  const reference = planned && !plannedGone ? planned : [started, ...originDirs].find(isCheckout);
+  const target = plannedGone ? session.targetRepository?.name : undefined;
+  const usable = (dir?: string): dir is string => {
+    if (!dir || !existsSync(dir)) return false;
+    if (target) return sameOrigin(originOf(dir), { host: GITHUB, path: target, alias: false });
+    return !reference || sameRepository(dir, reference);
+  };
+
+  // 계획이 지워지고 대상 레포 기록도 없으면 origin이 계획과 같은 레포인지 알 수 없어 대조할 폴더로는 쓰지 않는다
+  const originDir = plannedGone && !target ? undefined : origin?.worktreePath;
+  const found = [
+    cwd,
+    isCheckout(started) ? started : undefined,
+    planned,
+    isCheckout(originDir) ? originDir : undefined,
+  ].find(usable);
+  if (found) {
+    if (!target && !reference) {
+      log(`[evaluate] no recorded checkout to compare with; using ${found} without a check`);
+    }
+    return ok(enclosingRepoRoot(found));
+  }
+
+  const gone = worktree ?? planned ?? started ?? origin?.worktreePath ?? cwd;
+  if (!gone) return ok(enclosingRepoRoot(process.cwd()));
+  const skipped =
+    cwd && existsSync(cwd) ? `. cwd ${cwd}는 세션의 레포와 같은지 확인하지 못했어요` : '';
+  return err(
+    new PlanRepositoryError(
+      `근거를 대조할 폴더가 없어요: ${gone}${skipped}`,
+      `${target ? `origin이 ${target}인` : '같은 레포를 체크아웃한'} 경로를 cwd로 실어 evaluate를 다시 불러 주세요`,
+    ),
+  );
 }
