@@ -13,6 +13,7 @@ import {
   RESOLUTION_THRESHOLD,
   MAX_INTERVIEW_ROUNDS,
   DRIFT_THRESHOLD,
+  TASK_BREAKER_THRESHOLD,
   EVOLVE_SUCCESS_THRESHOLD,
   EVOLVE_GOAL_ALIGNMENT_THRESHOLD,
   ORDER_SCOPES,
@@ -55,6 +56,8 @@ const executeConfigSchema = z.object({
   driftThreshold: z.number().min(0).max(1).default(DRIFT_THRESHOLD),
   successThreshold: z.number().min(0).max(1).default(EVOLVE_SUCCESS_THRESHOLD),
   goalAlignmentThreshold: z.number().min(0).max(1).default(EVOLVE_GOAL_ALIGNMENT_THRESHOLD),
+  // 0이면 연속 실패 차단을 끈다
+  taskBreakerThreshold: z.number().int().min(0).default(TASK_BREAKER_THRESHOLD),
 });
 
 /** 호스트가 해석하는 모델 ID. inherit는 호스트의 현재 세션 모델을 사용한다. */
@@ -880,6 +883,8 @@ function buildEnvConfig(): Record<string, unknown> {
   if (successThreshold !== undefined) execute.successThreshold = successThreshold;
   const goalAlignmentThreshold = envNumber('GESTALT_EVOLVE_GOAL_ALIGNMENT_THRESHOLD');
   if (goalAlignmentThreshold !== undefined) execute.goalAlignmentThreshold = goalAlignmentThreshold;
+  const taskBreakerThreshold = envNumber('GESTALT_TASK_BREAKER_THRESHOLD');
+  if (taskBreakerThreshold !== undefined) execute.taskBreakerThreshold = taskBreakerThreshold;
   if (Object.keys(execute).length > 0) result.execute = execute;
 
   // notifications

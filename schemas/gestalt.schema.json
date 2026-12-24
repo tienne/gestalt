@@ -85,6 +85,12 @@
           "maximum": 1,
           "description": "Goal alignment threshold (env: GESTALT_EVOLVE_GOAL_ALIGNMENT_THRESHOLD)",
           "default": 0.8
+        },
+        "taskBreakerThreshold": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Consecutive failures of one task before it is blocked for a person to decide. 0 turns this off (env: GESTALT_TASK_BREAKER_THRESHOLD)",
+          "default": 3
         }
       },
       "additionalProperties": false

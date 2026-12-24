@@ -126,6 +126,10 @@ export const DRIFT_WEIGHTS = {
   ontology: 0.2,
 } as const;
 
+// ─── Task Breaker ──────────────────────────────────────────────
+// 같은 태스크가 이만큼 연속으로 실패하면 그 태스크를 막고 사람에게 묻는다. 0이면 안 막는다
+export const TASK_BREAKER_THRESHOLD = 3;
+
 // ─── Evolution Loop ────────────────────────────────────────────
 export const EVOLVE_MAX_STRUCTURAL_FIX = 3;
 export const EVOLVE_MAX_CONTEXTUAL = 3;

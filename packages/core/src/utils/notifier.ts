@@ -11,6 +11,7 @@ export type GestaltNotifyEvent =
   | 'evaluation_success'
   | 'evaluation_failed'
   | 'human_check_waiting'
+  | 'task_blocked'
   | 'structural_failed'
   | 'human_escalation'
   | 'terminated'
