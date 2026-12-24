@@ -1104,6 +1104,7 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       expect(failed.evaluationResult!.overallScore).toBe(0.9);
       expect(failed.nextAction).toBe('evolve');
       expect(failed.hint).toContain(`AC-1: ${TRUSTED}`);
+      expect(failed.hint).not.toContain('근거 확인에 실패');
       expect(failed).not.toHaveProperty('decisions');
 
       const evolving = await call({ action: 'evolve', sessionId });
