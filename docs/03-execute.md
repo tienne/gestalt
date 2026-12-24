@@ -204,7 +204,7 @@ ges_execute({
 
 ### 막힌 뒤
 
-막힌 태스크가 있어도 세션은 `executing`이에요. lateral persona를 다 써서 멈추는 `awaiting_human`과 달라서 `gate_resolve`를 부르지 않아요. 응답에 실리는 칸은 [MCP 레퍼런스](./mcp-reference.md#막힌-태스크-blockedtasks-taskattempts)에 있어요. 답은 사람이 CLI로 해요.
+막힌 태스크가 있어도 세션은 `executing`이에요. lateral persona를 다 써서 멈추는 `awaiting_human`과 달라서 `gate_resolve`를 부르지 않아요. 응답에 실리는 칸은 [MCP 레퍼런스](./mcp-reference.md#막힌-태스크-blockedtasks-taskattempts)를 보세요. 답은 사람이 CLI로 해요.
 
 ```bash
 gestalt conductor decision resolve <id> --choose <retry|manual|skip|abort>
