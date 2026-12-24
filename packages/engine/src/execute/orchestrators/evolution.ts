@@ -33,11 +33,13 @@ import type { ExecuteConfig } from '#core/core/config.js';
 import { logger } from '#core/core/logger.js';
 import { validateSpecPatch } from '../spec-patch-validator.js';
 import { applySpecPatch, foldSpecChanges, type SpecChanges } from '../spec-patch-applier.js';
-import { computeAcIdFloor } from '../../spec/acceptance-criteria.js';
+import { computeAcIdFloor, mergeCriteriaPatch } from '../../spec/acceptance-criteria.js';
 import { findUnclaimedAcIds, identifyImpactedTasks } from '../impact-identifier.js';
 import { findUnmetAcs, type UnmetAcs } from '../unmet-acs.js';
 import { findNextReadyTask, findPlanTask, taskIdsWithStatus } from '../parallel-groups.js';
 import { hasFailedAcCheck } from '../ac-checks.js';
+import { blockedByHumanEye, humanEyeAcIds, waitingHumanEye } from '../human-eye-checks.js';
+import { pendingRejections, readStoredCheck } from '../human-eye-sync.js';
 import { checkTermination } from '../termination-detector.js';
 import type { AgentRegistry } from '../../agent/registry.js';
 import { mergeSystemPrompt } from '../../agent/prompt-resolver.js';
@@ -141,7 +143,8 @@ export class EvolutionOrchestrator {
       if (!checked.ok) return checked;
       const { evaluationResult, termination } = checked.value;
 
-      if (termination) {
+      // 사람 답만 남은 세션이다. 점수가 안 오른다고 관점 전환이나 사람 게이트를 열면 답을 반영할 길이 막힌다
+      if (termination && !waitingHumanEye(session)) {
         if (termination.reason === 'success') return ok(this.terminate(sessionId, 'success'));
 
         // Non-success → lateral thinking
@@ -302,6 +305,8 @@ export class EvolutionOrchestrator {
   startLateralEvolve(sessionId: string): Result<PassthroughEvolveFixResult, ExecuteError> {
     try {
       const session = this.sessionManager.get(sessionId);
+      // 상태를 바꾸면 사람 답을 반영할 길이 막힌다. 부른 쪽은 돌려준 세션의 대기 상태로 알아본다
+      if (waitingHumanEye(session)) return ok({ session });
 
       // lateral 재실행 뒤 성공했을 수 있어 종료 조건을 다시 본다
       const checked = this.evaluateTermination(session);
@@ -410,10 +415,41 @@ export class EvolutionOrchestrator {
   ): Result<ExecutionPlan, ExecuteError> {
     if (!session.executionPlan) return err(new ExecuteError('No execution plan found'));
 
-    const validation = validateSpecPatch(patch, session.spec, computeAcIdFloor(session));
-    if (validation.valid) return ok(session.executionPlan);
-    const msgs = validation.errors.map((e) => `${e.field}: ${e.message}`).join('; ');
-    return err(new ExecuteError(`Invalid spec patch: ${msgs}`));
+    const idFloor = computeAcIdFloor(session);
+    const validation = validateSpecPatch(patch, session.spec, idFloor);
+    if (!validation.valid) {
+      const msgs = validation.errors.map((e) => `${e.field}: ${e.message}`).join('; ');
+      return err(new ExecuteError(`Invalid spec patch: ${msgs}`));
+    }
+    const dropped = this.droppedHumanEyeAcIds(session, patch, idFloor);
+    if (dropped.length > 0) {
+      return err(
+        new ExecuteError(
+          `Invalid spec patch: acceptanceCriteria: ${dropped.join(', ')} still needs a person to approve it. Keep its id with humanEye: true and verifyBy "manual". You may reword the criterion under the same id`,
+        ),
+      );
+    }
+    return ok(session.executionPlan);
+  }
+
+  /** 사람이 승인하지 않았는데 이 패치로 빠지거나 표시를 잃는 AC. 빠지면 확인 없이 성공한다 */
+  private droppedHumanEyeAcIds(
+    session: ExecuteSession,
+    patch: SpecPatch,
+    idFloor: number,
+  ): string[] {
+    if (!patch.acceptanceCriteria) return [];
+    const { humanEyeCheck, spec } = session;
+    // 못 읽었다는 경고는 평가가 싣는다. 목록을 못 읽으면 여기서는 세션에 남은 것만으로 본다
+    const rejected = pendingRejections(session, readStoredCheck(session, []));
+    const approved = humanEyeCheck?.status === 'confirmed' ? humanEyeCheck.acIds : [];
+    const guarded = humanEyeAcIds(spec).filter(
+      (id) => rejected.includes(id) || !approved.includes(id),
+    );
+    if (guarded.length === 0) return [];
+    const { next } = mergeCriteriaPatch(spec.acceptanceCriteria, patch.acceptanceCriteria, idFloor);
+    const kept = humanEyeAcIds({ ...spec, acceptanceCriteria: next });
+    return guarded.filter((id) => !kept.includes(id));
   }
 
   /**
@@ -545,6 +581,7 @@ export class EvolutionOrchestrator {
       currentScore: evaluationResult.overallScore,
       currentGoalAlignment: evaluationResult.goalAlignment,
       hasFailedAcCheck: hasFailedAcCheck(session),
+      blockedByHumanEye: blockedByHumanEye(session),
       structuralFixCount: this.countStructuralFixes(session),
       contextualCount: session.evolutionHistory.length,
       successThreshold: this.executeConfig?.successThreshold,

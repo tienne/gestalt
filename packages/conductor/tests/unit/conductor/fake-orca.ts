@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -34,4 +35,20 @@ export function fakeOrca(
 /** 가짜 Orca CLI가 받은 호출을 줄마다 돌려준다. 한 번도 안 불렸으면 빈 배열 */
 export function calls(log: string): string[] {
   return existsSync(log) ? readFileSync(log, 'utf-8').trim().split('\n') : [];
+}
+
+/** 봇 채팅에서 부른 것으로 보이는 환경 */
+export function botChatEnv(dir: string) {
+  const chatId = randomUUID();
+  const orca = fakeOrca(dir, 'orca', {
+    'bot chats': {
+      ok: true,
+      result: { bot: 'Conductor', chats: [{ id: chatId, closed: false, self: true }] },
+    },
+    'bot list': {
+      ok: true,
+      result: { bots: [{ id: 'ops-bot', name: 'Conductor', paused: false }] },
+    },
+  });
+  return { ORCA_AGENT_SESSION_ID: chatId, ORCA_CLI_COMMAND: orca.path };
 }

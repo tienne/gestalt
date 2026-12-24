@@ -490,4 +490,27 @@ describe('ExecuteSessionManager — 같은 DB를 쓰는 두 인스턴스', () =>
     a.get(sessionId);
     expect(replay).not.toHaveBeenCalled();
   });
+
+  it('확인한 뒤 맥락 평가를 새로 시작하면 두 인스턴스 모두 확인이 사라진다', () => {
+    const { sessionId } = a.create(spec());
+    a.requestHumanEye(sessionId, { acIds: ['AC-1'], requestedAt: 't1' });
+    expect(b.get(sessionId).humanEyeCheck).toEqual({
+      acIds: ['AC-1'],
+      status: 'waiting',
+      requestedAt: 't1',
+    });
+    b.resolveHumanEye(sessionId, {
+      status: 'confirmed',
+      acIds: ['AC-1'],
+      requestedAt: 't1',
+      answeredAt: 't2',
+      confirmedCommit: 'abc',
+    });
+    expect(a.get(sessionId).humanEyeCheck).toEqual(b.get(sessionId).humanEyeCheck);
+    expect(a.get(sessionId).humanEyeCheck?.confirmedCommit).toBe('abc');
+
+    a.startContextualEvaluation(sessionId);
+    expect(a.get(sessionId).humanEyeCheck).toBeUndefined();
+    expect(b.get(sessionId).humanEyeCheck).toBeUndefined();
+  });
 });

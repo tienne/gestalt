@@ -120,7 +120,7 @@ ges_execute({ action: "evaluate", sessionId: "<id>" })
 | 필드 | 뜻 | 할 일 |
 |------|------|------|
 | `unclaimedAcIds` | 더했거나 고쳤거나 충족되지 않았는데 계획에 맡은 태스크가 없는 AC | 재실행하는 태스크 중 맞는 곳에서 구현해요. 맞는 태스크가 없으면 직접 구현한 뒤 평가해요 |
-| `waitingAcIds` | 사람의 명령 승인이나 판정을 기다리느라 재실행 대상에서 뺀 AC | 명령 승인을 기다리면 승인이나 거절 답을 받은 뒤 평가해요. 판정을 기다리면 결과를 볼 사람이 있을 때 `humanPresent: true`로 평가해서 `humanChecks`로 답을 받아요. 사람이 없으면 기다리지 않고 평가해요 |
+| `waitingAcIds` | 사람의 명령 승인이나 판정, [사람 확인](./04-evaluate.md#사람-확인-humaneye)을 기다리느라 재실행 대상에서 뺀 AC | 명령 승인을 기다리면 승인이나 거절 답을 받은 뒤 평가해요. 판정을 기다리면 결과를 볼 사람이 있을 때 `humanPresent: true`로 평가해서 `humanChecks`로 답을 받아요. 사람이 없으면 기다리지 않고 평가해요. 사람 확인을 기다리던 AC는 다시 평가하면 새로 물어요 |
 
 성공 기준을 넘겼거나 이미 종료된 세션은 충족되지 않은 AC가 있다는 이유로 다시 열지 않아요. AC나 온톨로지를 바꿨거나 드리프트가 기준의 80%를 넘었던 태스크가 있으면 그런 세션도 다시 열려요. 다시 돌릴 태스크가 없는 패치를 넣으면 `nextAction`이 오지 않고 `evaluate`도 거절돼요.
 
@@ -128,14 +128,14 @@ ges_execute({ action: "evaluate", sessionId: "<id>" })
 
 ### 재실행 대상 고르기
 
-AC를 바꾼 패치는 바뀐 AC의 id를 `SpecDelta.acChanges`에 남기고 이걸로 다시 돌릴 태스크를 골라요. 직전 평가에서 충족되지 않은 AC도 패치가 바꿨는지와 상관없이 함께 봐요. 다시 평가하기 전에 패치를 여러 번 냈으면 직전 평가 뒤에 바뀐 AC를 모두 봐요. `modified`는 id가 같고 `criterion`, `verifyBy`, `check` 가운데 하나가 바뀐 AC예요.
+AC를 바꾼 패치는 바뀐 AC의 id를 `SpecDelta.acChanges`에 남기고 이걸로 다시 돌릴 태스크를 골라요. 직전 평가에서 충족되지 않은 AC도 패치가 바꿨는지와 상관없이 함께 봐요. 다시 평가하기 전에 패치를 여러 번 냈으면 직전 평가 뒤에 바뀐 AC를 모두 봐요. `modified`는 id가 같고 `criterion`, `verifyBy`, `check`, `humanEye` 가운데 하나가 바뀐 AC예요.
 
 | AC | 다시 돌리는 태스크 |
 |------|------|
 | `removed`, `modified`에 든 AC | 그 AC가 `sourceACIds`에 든 태스크 |
 | 직전 평가에서 충족되지 않은 AC | 그 AC가 `sourceACIds`에 든 태스크. 명령 검사가 실패한 AC와 호스트가 미충족으로 낸 AC가 다 들어가요 |
 | `added`에 들었거나 맡은 태스크가 계획에 없는 AC | AC에 연결된 태스크 전부. 어느 태스크가 맡을지 몰라 좁히지 않아요. 지우기만 한 AC는 구현할 것이 없어서 넓히지 않아요 |
-| 사람의 명령 승인이나 판정을 기다리는 AC | 고르지 않고 `waitingAcIds`로 알려요. 사람이 거절한 명령은 답이 나온 것이라 미충족이면 골라요 |
+| 사람의 명령 승인이나 판정, 사람 확인을 기다리는 AC | 고르지 않고 `waitingAcIds`로 알려요. 사람이 거절한 명령이나 사람 확인은 답이 나온 것이라 미충족이면 골라요 |
 | `acChanges`가 없는 옛 기록 | AC에 연결된 태스크 전부 |
 
 드리프트가 기준의 80%를 넘었던 태스크와 온톨로지 변경에 걸린 태스크, 고른 태스크에 의존하는 태스크는 AC와 상관없이 함께 골라요.
@@ -187,6 +187,7 @@ ges_execute({
 ges_execute({ action: "evolve_lateral", sessionId: "<id>" })
 → 다음 lateralContext 반환
   모든 Persona 소진 시 → { status: "awaiting_human", gate, ... } 반환
+  사람 확인을 기다리는 중이면 → { status: "awaiting_human_check", waitingAcIds, ... } 반환
 ```
 
 ### Human Escalation — 사람 판단 게이트
@@ -243,7 +244,7 @@ ges_execute({
 
 | 조건 | 트리거 |
 |:---|:---|
-| `success` | overallScore ≥ 0.85 AND goalAlignment ≥ 0.80 AND 실패한 명령 검사 없음 |
+| `success` | overallScore ≥ 0.85 AND goalAlignment ≥ 0.80 AND 실패한 명령 검사 없음 AND `humanEye` AC는 모두 사람이 승인 |
 | `stagnation` | 연속 2회 delta < 0.05 |
 | `oscillation` | 연속 2회 점수 up/down 반복 |
 | `hard_cap` | Structural Fix 3회 OR Contextual Evolution 3회 초과 |

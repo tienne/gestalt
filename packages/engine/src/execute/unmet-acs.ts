@@ -12,7 +12,7 @@ export interface UnmetAc {
 export interface UnmetAcs {
   /** 코드를 고쳐야 하는 AC */
   toFix: UnmetAc[];
-  /** 사람이 명령을 승인하거나 판정해야 풀리는 AC. 태스크를 다시 돌려도 결과가 안 바뀐다 */
+  /** 사람이 명령을 승인하거나 판정하거나 눈으로 확인해야 풀리는 AC. 태스크를 다시 돌려도 결과가 안 바뀐다 */
   waitingAcIds: string[];
 }
 
@@ -21,11 +21,16 @@ export interface UnmetAcs {
  * 구조 검사가 실패해 끊긴 평가는 AC를 하나도 안 보고 전부 미충족으로 적으므로 명령 검사 결과만 쓴다.
  */
 export function findUnmetAcs(
-  session: Pick<ExecuteSession, 'spec' | 'evaluationResult' | 'structuralResult' | 'acCheckRuns'>,
+  session: Pick<
+    ExecuteSession,
+    'spec' | 'evaluationResult' | 'structuralResult' | 'acCheckRuns' | 'humanEyeCheck'
+  >,
 ): UnmetAcs {
   const runs = session.acCheckRuns ?? [];
   const failedById = new Map(runs.filter((r) => r.result === 'failed').map((r) => [r.acId, r]));
-  const waiting = new Set(runs.filter(waitsForPerson).map((r) => r.acId));
+  // 채점자가 충족으로 본 AC만 사람에게 묻는다. 그래서 아래 미충족 목록과 따로 더한다
+  const unseen = session.humanEyeCheck?.status === 'waiting' ? session.humanEyeCheck.acIds : [];
+  const waiting = new Set([...runs.filter(waitsForPerson).map((r) => r.acId), ...unseen]);
   const verifications =
     session.structuralResult?.allPassed === false
       ? []
@@ -38,7 +43,7 @@ export function findUnmetAcs(
   );
 
   const unmet = session.spec.acceptanceCriteria.filter(
-    (ac) => gapsById.has(ac.id) || failedById.has(ac.id),
+    (ac) => gapsById.has(ac.id) || failedById.has(ac.id) || unseen.includes(ac.id),
   );
   return {
     toFix: unmet

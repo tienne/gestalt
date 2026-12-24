@@ -10,6 +10,13 @@ import {
   pendingCommandsPath,
   syncPendingCommands,
 } from '#engine/execute/command-trust/pending.js';
+import { orderOfHumanEyeCheck } from '#conductor/conductor/decisions.js';
+import {
+  type HumanEyeCheckInput,
+  listHumanEyeChecks,
+  upsertHumanEyeCheck,
+} from '#engine/execute/human-eye-pending.js';
+import { runGit } from '#core/utils/git.js';
 import {
   createRepo,
   type FixtureRepo,
@@ -170,7 +177,7 @@ describe('컨덕터의 명령 승인 결정', { timeout: 30_000 }, () => {
       const id = addPending(SMOKE);
       const r = await conductor(env, ['decision', 'resolve', id, ...flags]);
       expect(r.status).toBe(1);
-      expect(r.stderr).toContain('--approve, --reject 중 하나만');
+      expect(r.stderr).toContain('--approve, --reject, --discard 중 하나만');
       expect(listPendingCommands()).toHaveLength(1);
     },
   );
@@ -246,6 +253,57 @@ describe('컨덕터의 명령 승인 결정', { timeout: 30_000 }, () => {
     const r = await conductor(env, ['decision', 'resolve', id, '--approve']);
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(RECOVERY);
+  });
+
+  describe('사람 확인', () => {
+    function addCheck(over: Partial<HumanEyeCheckInput> = {}): string {
+      return upsertHumanEyeCheck({
+        sessionId: 's1',
+        repoRoot: repo.root,
+        worktreePath: repo.root,
+        acIds: ['AC-2'],
+        criteria: ['버튼 색이 시안과 같다'],
+        requestedAt: '2026-11-01T00:00:00.000Z',
+        ...over,
+      }).id;
+    }
+
+    it('명령 승인과 함께 나오고 주문이 없으면 owner가 null이다', async () => {
+      const command = addPending(SMOKE);
+      const eye = addCheck();
+      expect((await tickDecisions())!.map((d) => [d.id, d.kind, d.owner])).toEqual([
+        [command, 'command-approval', null],
+        [eye, 'human-eye-check', null],
+      ]);
+    });
+
+    it.each([
+      ['approve', 'approved'],
+      ['reject', 'rejected'],
+    ])('--%s는 답과 그때의 커밋을 남기고 명령 승인 파일은 안 바꾼다', async (flag, answer) => {
+      addPending(SMOKE);
+      const before = readFileSync(pendingCommandsPath(), 'utf-8');
+      const eye = addCheck();
+      const r = await conductor(env, ['decision', 'resolve', eye, `--${flag}`, '--json']);
+      expect(r.status).toBe(0);
+      const head = runGit(repo.root, ['rev-parse', 'HEAD']).trim();
+      expect(listHumanEyeChecks()).toMatchObject([{ id: eye, answer, confirmedCommit: head }]);
+      expect(readFileSync(pendingCommandsPath(), 'utf-8')).toBe(before);
+      expect((await tickDecisions())!.map((d) => d.kind)).toEqual(['command-approval']);
+    });
+
+    it('repoPaths에 없는 레포는 origin 주소와 브랜치로 주문을 찾는다', () => {
+      runGit(repo.root, ['remote', 'add', 'origin', 'git@github.com:acme/app.git']);
+      addCheck({ branch: 'feat/a' });
+      const [item] = listHumanEyeChecks();
+      const place = { startedAt: '2026-11-01T00:00:00.000Z', branch: 'feat/a' };
+      expect(
+        orderOfHumanEyeCheck(item!, [
+          { ...place, orderId: 'ord-other', repo: 'acme/other' },
+          { ...place, orderId: 'ord-1', repo: 'acme/app' },
+        ]),
+      ).toBe('ord-1');
+    });
   });
 
   describe('컨덕터 없이 돌린 execute', () => {

@@ -1,4 +1,5 @@
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { writeLastRun } from '#conductor/conductor/archive.js';
@@ -13,6 +14,7 @@ import { ConductorStore } from '#conductor/conductor/store.js';
 import { conductorTick, tickJson } from '#conductor/conductor/tick.js';
 import { hasWaitCarry, saveWaitCarry, WAIT_REPORT_FILE } from '#conductor/conductor/wait.js';
 import { conductorWait } from '#conductor/conductor/wait-run.js';
+import { upsertHumanEyeCheck } from '#engine/execute/human-eye-pending.js';
 import { runCtx } from './bot-fixtures.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
 
@@ -62,6 +64,31 @@ describe('conductorTick', () => {
     expect(outcome.handoffClose).toEqual([]);
     expect(onClose).toHaveBeenCalledWith([]);
     expect(ctx.warn).not.toHaveBeenCalled();
+  });
+
+  it('답을 기다리는 사람 확인을 그 워커의 주문과 함께 decisions에 싣는다', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'conductor-tick-'));
+    vi.stubEnv('GESTALT_HOME', home);
+    try {
+      const ctx = fakeCtx();
+      ctx.store.addOrder(order({ id: 'ord-1', status: 'running', workerId: 'wrk-1' }));
+      ctx.store.startWorker(worker('ord-1', { id: 'wrk-1', kind: 'git-worktree', handle: home }));
+      const { id } = upsertHumanEyeCheck({
+        sessionId: 's1',
+        repoRoot: home,
+        worktreePath: home,
+        acIds: ['AC-2'],
+        criteria: ['버튼 색이 시안과 같다'],
+        requestedAt: '2026-11-01T00:00:00.000Z',
+      });
+      const outcome = await conductorTick(ctx, { readShip: vi.fn() }, { ...QUIET, force: true });
+      expect(tickJson(outcome)).toMatchObject({
+        decisions: [{ id, kind: 'human-eye-check', owner: 'ord-1' }],
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   it('재개를 판정할 때 넘겨받은 ShipReader로 ship 체크포인트를 읽는다', async () => {

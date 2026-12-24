@@ -34,6 +34,46 @@ export function approvedFollowUpRef(g: Gate): string {
   return `${g.payload?.sourceRef ?? g.id}:approved`;
 }
 
+export interface HumanEyeHold {
+  /** 머지 승인을 올린 워커에 돌려보낼 말 */
+  worker: string;
+  /** merge 게이트를 승인하려는 사람에게 보일 이유 */
+  gate: string;
+}
+
+/** 주문을 막는 사람 확인으로 머지를 못 넘기는 이유를 만든다. 막는 확인이 없으면 undefined다 */
+export function humanEyeHold(
+  checks: readonly {
+    id: string;
+    answer?: string;
+    expired?: true;
+    rejectedAcIds?: readonly string[];
+  }[],
+): HumanEyeHold | undefined {
+  if (checks.length === 0) return undefined;
+  // 거절한 뒤 다시 평가하는 중이면 답은 비었어도 새로 승인받기 전까지 거절로 본다
+  const rejected = checks.filter(
+    (c) => c.answer === 'rejected' || (c.expired && Boolean(c.rejectedAcIds?.length)),
+  );
+  const discard =
+    '그 평가 세션을 버렸으면 gestalt conductor decision resolve <id> --discard로 확인을 지울 수 있어요';
+  const ids = (rejected.length > 0 ? rejected : checks).map((c) => c.id).join(', ');
+  if (rejected.length > 0)
+    return {
+      worker: `사람이 거절한 사람 확인 ${ids}가 있어 머지 승인을 접수하지 않았어요. 고치고 다시 평가해서 승인을 받은 뒤 다시 올리세요`,
+      gate: `이 주문의 사람 확인 ${ids}는 사람이 거절했어요. 워커가 고치고 다시 평가해서 승인받아야 머지를 승인할 수 있어요. ${discard}`,
+    };
+  if (checks.every((c) => c.expired))
+    return {
+      worker: `사람 확인 ${ids}는 워커가 다시 평가를 시작해 앞 질문이 무효가 됐어요. 평가를 끝내고 새 질문에 답을 받은 뒤 머지 승인을 다시 올리세요`,
+      gate: `이 주문의 사람 확인 ${ids}는 다시 평가하는 중이라 아직 답할 수 없어요. 워커가 평가를 끝내면 새로 물을 거예요. ${discard}`,
+    };
+  return {
+    worker: `사람 확인 ${ids}가 답을 기다려 머지 승인을 접수하지 않았어요. 답이 나면 evaluate로 답을 반영한 뒤 다시 올리세요`,
+    gate: `이 주문의 사람 확인 ${ids}가 아직 열려 있어 머지를 승인할 수 없어요. gestalt conductor decision resolve로 먼저 답해 주세요`,
+  };
+}
+
 export type NeedDecision = { kind: 'gate'; type: GateType } | { kind: 'bypass' };
 
 export function classifyNeed(

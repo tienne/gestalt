@@ -21,6 +21,7 @@ import { type Result } from '#core/core/result.js';
 import { EVOLVE_SUCCESS_THRESHOLD, EVOLVE_GOAL_ALIGNMENT_THRESHOLD } from '#core/core/constants.js';
 import { EventStore } from '#core/events/store.js';
 import { hasFailedAcCheck } from './ac-checks.js';
+import { blockedByHumanEye } from './human-eye-checks.js';
 import { ExecuteSessionManager } from './session.js';
 import { meetsSuccessCondition } from './termination-detector.js';
 import type { AgentRegistry } from '../agent/registry.js';
@@ -28,7 +29,11 @@ import type { RoleAgentRegistry } from '../agent/role-agent-registry.js';
 import type { LateralResult } from '#core/resilience/types.js';
 import { PlanningOrchestrator } from './orchestrators/planning.js';
 import { ExecutionOrchestrator } from './orchestrators/execution.js';
-import { EvaluationOrchestrator, type StartEvaluationOptions } from './orchestrators/evaluation.js';
+import {
+  EvaluationOrchestrator,
+  type ResolveHumanEyeOptions,
+  type StartEvaluationOptions,
+} from './orchestrators/evaluation.js';
 import { EvolutionOrchestrator } from './orchestrators/evolution.js';
 import type { ExecuteConfig } from '#core/core/config.js';
 import type {
@@ -118,6 +123,7 @@ export class PassthroughExecuteEngine {
       agentRegistry,
       roleAgentRegistry,
       codeGraph,
+      this.evaluateThresholds,
     );
     this.evolutionOrch = new EvolutionOrchestrator(
       this.sessionManager,
@@ -139,13 +145,14 @@ export class PassthroughExecuteEngine {
 
   /** 마지막 평가가 성공 조건을 채웠는지. evolve가 종료를 정할 때와 같은 조건을 쓴다 */
   meetsSuccessCondition(
-    session: Pick<ExecuteSession, 'evaluationResult' | 'acCheckRuns'>,
+    session: Pick<ExecuteSession, 'spec' | 'evaluationResult' | 'acCheckRuns' | 'humanEyeCheck'>,
   ): boolean {
     if (!session.evaluationResult) return false;
     return meetsSuccessCondition({
       currentScore: session.evaluationResult.overallScore,
       currentGoalAlignment: session.evaluationResult.goalAlignment,
       hasFailedAcCheck: hasFailedAcCheck(session),
+      blockedByHumanEye: blockedByHumanEye(session),
       successThreshold: this.evaluateThresholds.success,
       goalAlignmentThreshold: this.evaluateThresholds.goalAlignment,
     });
@@ -244,8 +251,22 @@ export class PassthroughExecuteEngine {
     sessionId: string,
     evaluationResult: EvaluationInput,
     humanVerdicts: AcHumanVerdict[] = [],
+    cwd?: string,
   ): Result<PassthroughEvaluateResult, ExecuteError> {
-    return this.evaluationOrch.submitEvaluation(sessionId, evaluationResult, humanVerdicts);
+    return this.evaluationOrch.submitEvaluation(sessionId, evaluationResult, humanVerdicts, cwd);
+  }
+
+  /** 평가가 끝나고 사람 확인만 기다리는 세션인지. 없는 세션이면 false다 */
+  isWaitingHumanEye(sessionId: string): boolean {
+    return this.evaluationOrch.isWaitingHumanEye(sessionId);
+  }
+
+  /** 사람 확인의 답을 세션에 반영한다. 평가는 다시 시작하지 않는다 */
+  resolveHumanEye(
+    sessionId: string,
+    opts: ResolveHumanEyeOptions = {},
+  ): Result<PassthroughEvaluateResult, ExecuteError> {
+    return this.evaluationOrch.resolveHumanEye(sessionId, opts);
   }
 
   // ─── Session accessors ───────────────────────────────────────

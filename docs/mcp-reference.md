@@ -311,14 +311,14 @@ ges_generate_spec({
 |-------|------|:--------:|-------|
 | `goal` | `string` | Y | 명확하고 구체적인 목표 |
 | `constraints` | `string[]` | Y | 기술 및 비즈니스 제약 조건 |
-| `acceptanceCriteria` | `(string \| AcInput)[]` | Y | 측정 가능한 완료 조건. `AcInput`은 `{ id?, criterion, verifyBy?, check? }`이고 `verifyBy`는 `test \| command \| manual`(기본 `manual`)이다. `check`는 `test`면 문자열, `command`면 `{ run, judge }`이고 `judge`는 `exit-code \| human`이다 |
+| `acceptanceCriteria` | `(string \| AcInput)[]` | Y | 측정 가능한 완료 조건. `AcInput`은 `{ id?, criterion, verifyBy?, check?, humanEye? }`이고 `verifyBy`는 `test \| command \| manual`(기본 `manual`)이다. `check`는 `test`면 문자열, `command`면 `{ run, judge }`이고 `judge`는 `exit-code \| human`이다. `humanEye: true`는 `manual`에만 쓰고 사람이 봤다고 답해야 평가가 성공한다 |
 | `ontologySchema.entities` | `Entity[]` | Y | `{ name, description, attributes[] }` |
 | `ontologySchema.relations` | `Relation[]` | Y | `{ from, to, type }` |
 | `gestaltAnalysis` | `Analysis[]` | Y | `{ principle, finding, confidence? }` — principle: `closure \| proximity \| similarity \| figure_ground \| continuity` |
 
-응답의 `spec.acceptanceCriteria`는 문자열 배열이 아니라 `{ id, criterion, verifyBy, check? }` 객체 배열이다. 예전처럼 문자열로 읽던 호출자는 `criterion`을 읽어야 한다. id는 서버가 붙인다. i번째 문자열은 `{ id: "AC-<i+1>", criterion, verifyBy: "manual" }`이 되고 id 없는 레코드도 순번 id를 받는다. 그 번호가 이미 쓰였으면 배열에서 쓴 가장 큰 번호 다음 번호를 받는다. id를 직접 실으면 `AC-1` 꼴(`/^AC-[1-9]\d{0,14}$/`)이어야 하고 겹치면 안 된다. 어기면 검증에서 거절한다. `ges_execute` `start`의 `spec.acceptanceCriteria`도 같은 규칙으로 받는다.
+응답의 `spec.acceptanceCriteria`는 문자열 배열이 아니라 `{ id, criterion, verifyBy, check?, humanEye? }` 객체 배열이다. 예전처럼 문자열로 읽던 호출자는 `criterion`을 읽어야 한다. id는 서버가 붙인다. i번째 문자열은 `{ id: "AC-<i+1>", criterion, verifyBy: "manual" }`이 되고 id 없는 레코드도 순번 id를 받는다. 그 번호가 이미 쓰였으면 배열에서 쓴 가장 큰 번호 다음 번호를 받는다. id를 직접 실으면 `AC-1` 꼴(`/^AC-[1-9]\d{0,14}$/`)이어야 하고 겹치면 안 된다. 어기면 검증에서 거절한다. `ges_execute` `start`의 `spec.acceptanceCriteria`도 같은 규칙으로 받는다.
 
-`verifyBy`와 `check`가 어긋나면 거절하거나 고쳐서 저장한다. `check` 없는 `test`와 `command`, 빈 `run`, 500자를 넘는 `run`, 줄바꿈이나 제어문자, 눈에 안 보이는 문자(U+202E, U+3164, 이모지에 붙는 U+FE0F 등)가 든 `check`, 일반 공백이 아닌 공백(U+00A0, U+3000 등)이 든 `run`, 빈 AC 배열은 `Spec validation failed`로 시작하는 오류로 거절한다. 문자열로 보낸 `command`의 `check`는 `{ run, judge: "exit-code" }`로 바꾸고 `verifyBy`가 없는 AC는 `manual`로 저장한다. 이렇게 고친 AC가 있으면 응답에 `warnings`가 붙는다.
+`verifyBy`와 `check`가 어긋나면 거절하거나 고쳐서 저장한다. `check` 없는 `test`와 `command`, 빈 `run`, 500자를 넘는 `run`, 줄바꿈이나 제어문자, 눈에 안 보이는 문자(U+202E, U+3164, 이모지에 붙는 U+FE0F 등)가 든 `check`, 일반 공백이 아닌 공백(U+00A0, U+3000 등)이 든 `run`, `test`나 `command`에 붙인 `humanEye`, 빈 AC 배열은 `Spec validation failed`로 시작하는 오류로 거절한다. 문자열로 보낸 `command`의 `check`는 `{ run, judge: "exit-code" }`로 바꾸고 `verifyBy`가 없는 AC는 `manual`로 저장한다. 이렇게 고친 AC가 있으면 응답에 `warnings`가 붙는다.
 
 ```json
 {
@@ -693,9 +693,23 @@ ges_execute({
 
 `noCodeChange: true`로 낸 태스크 결과는 contextual 프롬프트에 `(noCodeChange)` 표시가 붙는다. 결과 문장이 PR이나 브랜치를 가리키면 지금 코드에서 그 변경을 확인하라는 안내도 함께 실린다.
 
+### `evaluate` — 사람 확인 (`awaiting_human_check`)
+
+스펙에 `humanEye: true`인 AC가 있으면 Call 3이 다른 조건을 다 채워도 `completed` 대신 사람을 기다리는 응답을 돌려준다. 묻는 조건과 답이 유효한 범위는 [Evaluate 문서의 사람 확인](./04-evaluate.md#사람-확인-humaneye)에 있다.
+
+| 호출 | 입력 | 응답 |
+|------|------|------|
+| Call 3 | 위와 같다 | `status: "awaiting_human_check"`, `stage: "complete"`, `evaluationResult`, `humanEyeChecks: [{ acId, criterion }]`, `waitingAcIds`, `decisions`, `message`, `hint`, `nextAction: "evaluate"`, `nextActionParams: { sessionId, humanVerdicts: [] }`. 대기 목록을 읽거나 쓰지 못했으면 `warnings` |
+| 답 반영 | `sessionId`와 `humanVerdicts: [{ acId, passed }]`, `humanPresent: true`. `evaluationResult`는 빼고 `cwd`는 실어도 된다 | 모두 맞으면 `status: "completed"`이고 성공이다. 하나라도 거절이면 `status: "completed"`에 `nextAction: "evolve"`가 붙는다. 답이 없으면 `awaiting_human_check`. 컨덕터 워커나 봇 채팅에서 보낸 판정은 쓰지 않고 `warnings`에 이유를 싣는다 |
+| 답 확인 | `sessionId`와 `humanVerdicts: []` | 대기 목록에 적힌 답이 있으면 위와 같이 반영하고 없으면 `awaiting_human_check` |
+
+기다리는 동안 `evolve_lateral`을 부르면 관점 전환을 시작하지 않고 `status: "awaiting_human_check"`와 `waitingAcIds`, `nextAction: "evaluate"`를 돌려준다.
+
+답을 반영하는 호출은 평가를 다시 시작하지 않는다. `humanVerdicts`에는 `waitingAcIds`의 AC를 하나씩 전부 싣는다. `ges_status`는 이 상태를 `humanEyeCheck`(`waiting`, `confirmed`, `rejected`)로 보여 준다. 세션 상태 `awaiting_human`과는 다르고 `gate_resolve`로 풀지 않는다.
+
 ### 결정 칸 (`decisions`)
 
-평가가 믿지 못한 AC 명령이 그 레포의 승인 대기 목록에 남아 있으면 응답에 `decisions`가 실린다. 없으면 칸 자체가 없다. 최근 평가에 나온 명령부터 다섯 개까지 싣는다. 넘치면 `decisionsOmitted`에 안 실은 수가 오고 나머지는 `gestalt commands pending`으로 본다. 대기 목록을 못 읽었으면 `decisions` 대신 `decisionsError`에 이유가 문자열로 온다. 하던 요청은 그대로 처리된다.
+그 레포에 사람이 답할 것이 남아 있으면 응답에 `decisions`가 실린다. 평가가 믿지 못한 AC 명령의 승인(`command-approval`)과 `humanEye` AC의 사람 확인(`human-eye-check`) 두 종류다. 없으면 칸 자체가 없다. 둘을 합쳐 최근 평가에 나온 것부터 다섯 개까지 싣는다. 넘치면 `decisionsOmitted`에 안 실은 수가 온다. 나머지 명령은 `gestalt commands pending`으로 보고 사람 확인은 `gestalt conductor tick` 출력에서 본다. 한쪽 대기 목록을 못 읽었으면 `decisionsError`에 이유가 문자열로 오고 읽은 쪽은 `decisions`에 그대로 실린다. 하던 요청은 그대로 처리된다.
 
 ```json
 {
@@ -715,28 +729,32 @@ ges_execute({
 }
 ```
 
+사람 확인도 꼴이 같다. `id`는 `eye-`로 시작하고 `options`는 `approve`("봤고 맞아요")와 `reject`("아니에요")다. `onAnswer`의 이름은 `confirm-human-eye`와 `reject-human-eye`다.
+
 | 도구 | 실리는 응답 |
 |------|-------------|
 | `ges_interview` | `start` |
 | `ges_generate_spec` | 생성을 시작하는 `status: "prompt"` 응답. LLM을 직접 부르는 모드는 생성 응답 |
-| `ges_execute` | `start`와 `prepare_conductor`의 플래닝 시작, 성공으로 끝난 `evaluate`, `evolve`와 `evolve_lateral`, `gate_resolve`의 `terminated`. 루프가 이어지는 응답(점수 미달, Short-Circuit)에는 없다 |
+| `ges_execute` | `start`와 `prepare_conductor`의 플래닝 시작, 성공으로 끝났거나 `awaiting_human_check`를 돌려준 `evaluate`, `evolve`와 `evolve_lateral`, `gate_resolve`의 `terminated`. 루프가 이어지는 응답(점수 미달, Short-Circuit)에는 없다 |
 
-사람이 있으면 `question`과 `options`를 보여 주고 고른 답의 `onAnswer`를 CLI로 실행한다. `approve-command`는 `gestalt commands approve <id>`, `reject-command`는 `gestalt commands reject <id>`다. 사람이 없으면 답하지 않고 넘어간다. 에이전트가 스스로 승인하지 않는다. 컨덕터 워커 세션이나 봇 채팅에서 부른 `approve`와 `reject`는 CLI가 [받지 않는다](./configuration.md#워커-세션에서는-답하지-못한다).
+사람이 있으면 `question`과 `options`를 보여 주고 고른 답의 `onAnswer`를 CLI로 실행한다. `approve-command`는 `gestalt commands approve <id>`, `reject-command`는 `gestalt commands reject <id>`다. `confirm-human-eye`는 `gestalt conductor decision resolve <id> --approve`, `reject-human-eye`는 `gestalt conductor decision resolve <id> --reject`다. 사람이 없으면 답하지 않고 넘어간다. 에이전트가 스스로 승인하지 않는다. 컨덕터 워커 세션이나 봇 채팅에서 부른 승인과 거절은 CLI가 [받지 않는다](./configuration.md#워커-세션에서는-답하지-못한다).
 
 ### `evolve_patch` — AC 패치 규칙
 
-`evolve_patch`의 `specPatch.acceptanceCriteria`와 `evolve_lateral_result`의 `lateralResult.specPatch.acceptanceCriteria`에는 패치 뒤의 AC 목록 전체를 싣는다. 항목은 문자열이나 `{ id?, criterion, verifyBy?, check? }` 레코드다. 서버는 항목을 현재 스펙의 AC와 맞춰 패치를 적용한 뒤의 AC 목록을 만든다. 순서는 패치를 따른다.
+`evolve_patch`의 `specPatch.acceptanceCriteria`와 `evolve_lateral_result`의 `lateralResult.specPatch.acceptanceCriteria`에는 패치 뒤의 AC 목록 전체를 싣는다. 항목은 문자열이나 `{ id?, criterion, verifyBy?, check?, humanEye? }` 레코드다. 서버는 항목을 현재 스펙의 AC와 맞춰 패치를 적용한 뒤의 AC 목록을 만든다. 순서는 패치를 따른다.
 
 | 항목 | 결과 |
 |------|------|
-| 현재 스펙에 있는 id를 단 레코드 | 그 AC를 고친다. id는 그대로다. `verifyBy`를 빼면 현재 값을 물려받는다. `check`를 빼면 `verifyBy`가 그대로일 때만 현재 값을 물려받는다. `command`를 그대로 두고 `judge`만 빼면 `judge`도 물려받는다 |
+| 현재 스펙에 있는 id를 단 레코드 | 그 AC를 고친다. id는 그대로다. `verifyBy`를 빼면 현재 값을 물려받는다. `check`를 빼면 `verifyBy`가 그대로일 때만 현재 값을 물려받는다. `command`를 그대로 두고 `judge`만 빼면 `judge`도 물려받는다. `humanEye`를 빼면 패치 뒤에도 `manual`일 때 물려받는다. 값은 `true`만 받으므로 같은 id를 `manual`로 둔 채 표시만 끌 수는 없다 |
 | id 없는 레코드 | 새 AC다. 현재 스펙과 진화 이력의 모든 스펙에서 쓴 가장 큰 번호 다음 번호를 받는다. 지운 id는 다시 쓰지 않는다 |
-| 현재 AC의 `criterion`과 글자까지 같은 문자열 | 그 AC를 id, `verifyBy`, `check`째로 남긴다. 문자열만 보내던 옛 스킬과 맞추려는 호환이다 |
+| 현재 AC의 `criterion`과 글자까지 같은 문자열 | 그 AC를 id, `verifyBy`, `check`, `humanEye`째로 남긴다. 문자열만 보내던 옛 스킬과 맞추려는 호환이다 |
 | 그 밖의 문자열 | 새 `manual` AC다 |
 
 스펙은 맞고 코드만 덜 됐으면 `specPatch`를 `{}`로 낸다. 직전 평가에서 충족되지 않은 AC의 태스크가 `impactedTaskIds`로 온다. 두 액션의 응답은 같고 `nextAction`과 `hint`가 함께 온다. 다시 평가할 수 없는 세션에서 대상이 비면 `nextAction`과 `hint`가 둘 다 오지 않는다. 고르는 기준과 `unclaimedAcIds`, `waitingAcIds`의 뜻은 [Evolve 문서의 재실행 대상 고르기](./05-evolve.md#재실행-대상-고르기)에 있다.
 
-패치에 안 나온 현재 AC는 지운다. 현재 스펙에 없는 id나 패치 안에서 겹치는 id가 있으면 패치를 거절하고 오류 문구에 그 id를 싣는다. 번호는 15자리까지라 새로 붙일 번호가 그보다 길어지는 패치도 거절한다. `check`도 스펙을 만들 때와 같은 규칙으로 보고 어긋나면 몇 번째 항목인지 적어 거절한다. 물려받을 값을 채운 뒤에 보므로 `manual` AC를 `command`로 바꾸는 패치는 `check`를 함께 실어야 한다. 새 AC나 `manual` AC에 `verifyBy` 없이 `check`만 실은 패치도 거절한다. 받으면 `check`가 버려지고 `manual`로 남기 때문이다.
+패치에 안 나온 현재 AC는 지운다. 현재 스펙에 없는 id나 패치 안에서 겹치는 id가 있으면 패치를 거절하고 오류 문구에 그 id를 싣는다. 번호는 15자리까지라 새로 붙일 번호가 그보다 길어지는 패치도 거절한다. `check`와 `humanEye`도 스펙을 만들 때와 같은 규칙으로 보고 어긋나면 몇 번째 항목인지 적어 거절한다. 물려받을 값을 채운 뒤에 보므로 `manual` AC를 `command`로 바꾸는 패치는 `check`를 함께 실어야 한다. 새 AC나 `manual` AC에 `verifyBy` 없이 `check`만 실은 패치도 거절한다. 받으면 `check`가 버려지고 `manual`로 남기 때문이다.
+
+사람이 승인하지 않은 `humanEye` AC는 패치로 빼거나 표시를 없앨 수 없다. 거절한 AC와 아직 묻지 않은 AC도 마찬가지다. 빼면 사람 확인 없이 성공하기 때문이다. 이런 패치는 `AC-5 still needs a person to approve it`처럼 id를 적어 거절한다. 같은 id로 문장을 고치는 패치는 받는다.
 
 ```javascript
 // 현재 스펙: AC-1 "만료 토큰은 401", AC-2 "빌드가 통과한다"

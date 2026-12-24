@@ -180,6 +180,8 @@ export type AcceptanceCriterion = {
   /** /^AC-[1-9]\d{0,14}$/ 꼴. 지운 id는 다시 쓰지 않는다 */
   id: string;
   criterion: string;
+  /** 사람이 눈으로 봤다고 답해야 평가가 성공하는 AC. manual AC에만 있고 표시가 없으면 키도 없다 */
+  humanEye?: true;
 } & AcVerification;
 
 /** 입력으로 받는 check. command의 check가 문자열로 오거나 judge가 빠져도 받아서 채운다 */
@@ -191,9 +193,15 @@ export type AcCheckInput = string | { run: string; judge?: AcJudge };
  */
 export type AcceptanceCriterionInput =
   | string
-  | { id?: string; criterion: string; verifyBy?: AcVerifyBy; check?: AcCheckInput };
+  | {
+      id?: string;
+      criterion: string;
+      verifyBy?: AcVerifyBy;
+      check?: AcCheckInput;
+      humanEye?: true;
+    };
 
-/** 패치 전후 AC id 변화. modified는 id가 같고 criterion, verifyBy, check 가운데 하나가 바뀐 AC다 */
+/** 패치 전후 AC id 변화. modified는 id가 같고 criterion, verifyBy, check, humanEye 가운데 하나가 바뀐 AC다 */
 export interface AcChanges {
   added: string[];
   removed: string[];
@@ -691,6 +699,19 @@ export interface SubTask {
   createdAt: string;
 }
 
+/** 사람이 눈으로 볼 AC의 확인 상태. 평가를 새로 시작하면 지운다 */
+export interface HumanEyeCheckState {
+  acIds: string[];
+  status: 'waiting' | 'confirmed' | 'rejected';
+  /** 평가 회차 표식. 대기 목록의 항목과 이 값으로 맞춘다 */
+  requestedAt: string;
+  answeredAt?: string;
+  /** 답한 때의 작업 폴더 HEAD. 그 뒤 커밋이 늘어도 안 바뀐다 */
+  confirmedCommit?: string;
+  /** 거절된 AC. rejected일 때만 있다 */
+  failedAcIds?: string[];
+}
+
 export interface ExecuteSession {
   sessionId: string;
   specId: string;
@@ -718,6 +739,9 @@ export interface ExecuteSession {
   /** 마지막 평가의 AC 검사 기록. 평가를 시작할 때마다 현재 스펙으로 새로 만든다 */
   acCheckRuns?: AcCheckRun[];
   evaluationResult?: EvaluationResult;
+  humanEyeCheck?: HumanEyeCheckState;
+  /** 사람이 거절했고 아직 승인받지 못한 AC. 평가를 새로 시작해도 남는다 */
+  rejectedHumanEyeAcIds?: string[];
   driftHistory: DriftScore[];
   // Evolution Loop
   evolutionHistory: EvolutionGeneration[];

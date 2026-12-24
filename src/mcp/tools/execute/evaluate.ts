@@ -1,6 +1,9 @@
-import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
+import type {
+  PassthroughEvaluateResult,
+  PassthroughExecuteEngine,
+} from '#engine/execute/passthrough-engine.js';
 import type { ExecuteInput } from '../../schemas.js';
-import type { NextActionGuide } from '#core/core/types.js';
+import type { ExecuteSession, NextActionGuide } from '#core/core/types.js';
 import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
 import type { IHostAdapter } from '../../host-adapter.js';
@@ -9,7 +12,131 @@ import { formatPlanError, releaseActiveSession, stripContextPrompts } from './ut
 import { formatError } from '../tool-failure.js';
 import { errorMessage } from '#core/core/errors.js';
 import { sessionRepoRoot } from '#engine/execute/orchestrators/evaluation.js';
+import { unmetHumanEyeAcIds } from '#engine/execute/human-eye-checks.js';
+import { humanEyeCheckId } from '#engine/execute/human-eye-pending.js';
+import { assertPersonPresent } from './person-present.js';
 import { acCheckRunFields, pendingDecisionFields } from '../pending-decisions.js';
+
+/** 평가가 끝난 응답. Call 3과 사람 확인의 답 반영이 같이 쓴다 */
+function formatCompletedEvaluation(
+  engine: PassthroughExecuteEngine,
+  input: ExecuteInput,
+  result: PassthroughEvaluateResult,
+): string {
+  const { session, humanEyeChecks, warnings } = result;
+  const { sessionId } = session;
+  const evaluationResult = result.evaluationResult!;
+  const score = evaluationResult.overallScore;
+  const alignment = evaluationResult.goalAlignment;
+  const scores = `score: ${score.toFixed(2)}, alignment: ${alignment.toFixed(2)}`;
+  const base = {
+    sessionId,
+    stage: 'complete',
+    evaluationResult,
+    ...acCheckRunFields(session.acCheckRuns),
+    ...(warnings ? { warnings } : {}),
+  };
+  const decisions = () => pendingDecisionFields(sessionRepoRoot(session, input.cwd));
+
+  if (humanEyeChecks) {
+    const waitingAcIds = humanEyeChecks.map((c) => c.acId);
+    gestaltNotify({
+      event: 'human_check_waiting',
+      message: `사람 확인 대기 ${scores} — ${waitingAcIds.join(', ')}`,
+    });
+    return JSON.stringify(
+      {
+        status: 'awaiting_human_check',
+        ...base,
+        humanEyeChecks,
+        waitingAcIds,
+        ...decisions(),
+        message: [
+          'Evaluation is saved, but it does not succeed until a person looks at every humanEyeChecks item and answers. Never answer for them.',
+          'If a person is here, show them each criterion and call evaluate with only sessionId, humanPresent: true and humanVerdicts (one answer per waitingAcIds item). If nobody is here, keep working on the PR and reviews but do not merge or report the work as done.',
+          ...(warnings ? ['Tell the person every item in warnings.'] : []),
+        ].join(' '),
+        nextAction: 'evaluate',
+        nextActionParams: { sessionId, humanVerdicts: [] },
+        hint: `${waitingAcIds.join(', ')}은(는) 사람이 눈으로 보고 답해야 평가가 성공해요. 답이 다른 곳에서 적혔으면 sessionId와 빈 humanVerdicts만 보내 반영하세요. 평가는 다시 시작하지 않아요. 답이 나기 전에는 머지하지 마세요.`,
+      },
+      null,
+      2,
+    );
+  }
+
+  const success = engine.meetsSuccessCondition(session);
+  const failure = success ? undefined : describeFailure(session);
+  gestaltNotify({
+    event: success ? 'evaluation_success' : 'evaluation_failed',
+    message: success
+      ? `평가 성공 ✓ ${scores}`
+      : `평가 미달 ${scores}${failure!.note} — Evolve 진입`,
+  });
+  const thresholds = engine.getEvaluateThresholds();
+  return JSON.stringify(
+    {
+      status: 'completed',
+      ...base,
+      message: `Evaluation complete. Overall score: ${score.toFixed(2)}, goal alignment: ${alignment.toFixed(2)}. Session is now completed.`,
+      ...(failure
+        ? { nextAction: 'evolve', nextActionParams: { sessionId }, hint: failure.hint }
+        : {
+            // 미달이면 evolve로 이어지는 중간 응답이라 묻지 않는다. 끝나는 응답에서만 묻는다
+            ...decisions(),
+            hint: `구현 완료! score ≥ ${thresholds.success}, alignment ≥ ${thresholds.goalAlignment.toFixed(2)} 달성.`,
+          }),
+    },
+    null,
+    2,
+  );
+}
+
+/** 점수 말고 성공을 막은 이유가 있으면 그걸 먼저 알린다 */
+function describeFailure(session: ExecuteSession): { note: string; hint: string } {
+  const failedChecks = (session.acCheckRuns ?? []).filter((r) => r.result === 'failed');
+  if (failedChecks.length > 0) {
+    return {
+      note: `, 실패한 명령 검사: ${failedChecks.map((r) => r.acId).join(', ')}`,
+      hint: `명령 검사에 실패한 AC가 있어요(${failedChecks.map((r) => `${r.acId}: ${r.run}`).join(', ')}). 점수와 상관없이 성공이 아니에요. evolve를 호출해 개선하세요.`,
+    };
+  }
+  const rejected = session.humanEyeCheck?.failedAcIds?.join(', ');
+  if (rejected) {
+    return {
+      note: `, 사람이 거절한 AC: ${rejected}`,
+      hint: `사람이 보고 거절한 AC가 있어요(${rejected}). 점수와 상관없이 성공이 아니에요. evolve를 호출해 고친 뒤 다시 평가하고 사람 확인을 받으세요.`,
+    };
+  }
+  const unmet = unmetHumanEyeAcIds(session.spec, session.evaluationResult!).join(', ');
+  if (unmet) {
+    return {
+      note: `, 미충족인 사람 확인 AC: ${unmet}`,
+      hint: `사람이 눈으로 볼 AC가 미충족이라(${unmet}) 점수와 상관없이 성공이 아니고 사람에게 묻지도 않았어요. evolve를 호출해 고친 뒤 다시 평가하세요.`,
+    };
+  }
+  return { note: '', hint: '점수 미달. evolve를 호출해 개선하세요.' };
+}
+
+/** 워커나 봇 세션이 사람 대신 보낸 판정이면 안 받는 이유를 돌려준다 */
+async function refusePersonAnswer(
+  engine: PassthroughExecuteEngine,
+  { sessionId, humanVerdicts, cwd }: ExecuteInput,
+): Promise<string | undefined> {
+  if (!humanVerdicts?.length) return undefined;
+  const id = humanEyeCheckId(sessionId!);
+  const flag = humanVerdicts.some((v) => !v.passed) ? '--reject' : '--approve';
+  try {
+    await assertPersonPresent(
+      engine.getSession(sessionId!),
+      cwd,
+      `gestalt conductor decision resolve ${id} ${flag}`,
+    );
+    return undefined;
+  } catch (e) {
+    return `humanVerdicts를 받지 않았어요: ${errorMessage(e)}`;
+  }
+}
 
 export async function handleEvaluate(
   engine: PassthroughExecuteEngine,
@@ -22,6 +149,22 @@ export async function handleEvaluate(
 
   // 사람 판정만 오면 아래에서 Call 1로 빠져 진행 중이던 평가가 처음부터 다시 시작된다
   if (input.humanVerdicts && !input.evaluationResult) {
+    if (!input.structuralResult && engine.isWaitingHumanEye(input.sessionId)) {
+      const { sessionId, humanVerdicts, cwd } = input;
+      const refusal = input.humanPresent ? await refusePersonAnswer(engine, input) : undefined;
+      const resolved = engine.resolveHumanEye(sessionId, {
+        humanPresent: input.humanPresent && refusal === undefined,
+        humanVerdicts,
+        cwd,
+      });
+      if (!resolved.ok) return formatPlanError(resolved.error, sessionId);
+      const { value } = resolved;
+      return formatCompletedEvaluation(
+        engine,
+        input,
+        refusal ? { ...value, warnings: [refusal, ...(value.warnings ?? [])] } : value,
+      );
+    }
     return formatError('humanVerdicts must be submitted together with evaluationResult');
   }
 
@@ -31,6 +174,7 @@ export async function handleEvaluate(
       input.sessionId,
       input.evaluationResult,
       input.humanVerdicts,
+      input.cwd,
     );
     if (!result.ok) return formatPlanError(result.error, input.sessionId);
 
@@ -70,49 +214,7 @@ export async function handleEvaluate(
       }
     }
 
-    const score = evaluationResult!.overallScore;
-    const alignment = evaluationResult!.goalAlignment;
-    const thresholds = engine.getEvaluateThresholds();
-    const failedChecks = (completedSession.acCheckRuns ?? []).filter((r) => r.result === 'failed');
-    const failedNote =
-      failedChecks.length > 0
-        ? `, 실패한 명령 검사: ${failedChecks.map((r) => r.acId).join(', ')}`
-        : '';
-    const missHint =
-      failedChecks.length > 0
-        ? `명령 검사에 실패한 AC가 있어요(${failedChecks.map((r) => `${r.acId}: ${r.run}`).join(', ')}). 점수와 상관없이 성공이 아니에요. evolve를 호출해 개선하세요.`
-        : '점수 미달. evolve를 호출해 개선하세요.';
-    const success = engine.meetsSuccessCondition(completedSession);
-    gestaltNotify({
-      event: success ? 'evaluation_success' : 'evaluation_failed',
-      message: success
-        ? `평가 성공 ✓ score: ${score.toFixed(2)}, alignment: ${alignment.toFixed(2)}`
-        : `평가 미달 score: ${score.toFixed(2)}, alignment: ${alignment.toFixed(2)}${failedNote} — Evolve 진입`,
-    });
-    const evalCompleteExtra = success
-      ? {
-          // 미달이면 evolve로 이어지는 중간 응답이라 묻지 않는다. 끝나는 응답에서만 묻는다
-          ...pendingDecisionFields(sessionRepoRoot(completedSession, input.cwd)),
-          hint: `구현 완료! score ≥ ${thresholds.success}, alignment ≥ ${thresholds.goalAlignment.toFixed(2)} 달성.`,
-        }
-      : {
-          nextAction: 'evolve',
-          nextActionParams: { sessionId: completedSession.sessionId },
-          hint: missHint,
-        };
-    return JSON.stringify(
-      {
-        status: 'completed',
-        sessionId: completedSession.sessionId,
-        stage: 'complete',
-        evaluationResult,
-        ...acCheckRunFields(completedSession.acCheckRuns),
-        message: `Evaluation complete. Overall score: ${score.toFixed(2)}, goal alignment: ${alignment.toFixed(2)}. Session is now completed.`,
-        ...evalCompleteExtra,
-      },
-      null,
-      2,
-    );
+    return formatCompletedEvaluation(engine, input, result.value);
   }
 
   // Call 2: Submit structural results

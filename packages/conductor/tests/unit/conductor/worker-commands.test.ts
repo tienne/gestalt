@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openOrReuse } from '#conductor/conductor/gates.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import {
@@ -14,6 +14,7 @@ import {
 } from '#conductor/conductor/worker-commands.js';
 import { runCtx } from './bot-fixtures.js';
 import { calls, fakeOrca } from './fake-orca.js';
+import { humanEyeHome } from './human-eye-fixtures.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
 
 function ctxWith(env: NodeJS.ProcessEnv = {}) {
@@ -236,6 +237,61 @@ describe('gateResolve', () => {
     };
 
     expect(out.json.gate).toMatchObject({ id: gate.id, decision: 'rejected' });
+  });
+});
+
+describe('사람 확인이 열린 주문의 merge 게이트', () => {
+  let eye: ReturnType<typeof humanEyeHome>;
+  beforeEach(() => {
+    eye = humanEyeHome();
+  });
+  afterEach(() => eye.cleanup());
+
+  function mergeGate() {
+    const ctx = ctxWith();
+    const o = order({ status: 'running', workerId: 'wrk-1' });
+    ctx.store.addOrder(o);
+    ctx.store.startWorker(worker(o.id, { id: 'wrk-1', kind: 'git-worktree', handle: '/wt/1' }));
+    const { gate } = openOrReuse(ctx.store, { type: 'merge', orderId: o.id, reason: '머지' });
+    const status = () => ctx.store.snapshot.gates[gate.id]!;
+    return { ctx, gate, status };
+  }
+
+  it.each([
+    [undefined, '아직 열려 있'],
+    ['rejected', '고치고 다시 평가'],
+  ] as const)('답이 %s면 승인을 이유와 함께 거절하고 게이트를 열어 둔다', async (answer, why) => {
+    const { ctx, gate, status } = mergeGate();
+    const id = eye.add('/wt/1', answer);
+    const approve = gateResolve(ctx, gate.id, { approve: true, deferDelivery: true });
+    await expect(approve).rejects.toThrow(id);
+    await expect(gateResolve(ctx, gate.id, { approve: true, deferDelivery: true })).rejects.toThrow(
+      why,
+    );
+    expect(status().status).toBe('open');
+  });
+
+  it('거절 답은 막지 않는다', async () => {
+    const { ctx, gate, status } = mergeGate();
+    eye.add('/wt/1');
+    await gateResolve(ctx, gate.id, { reject: true, deferDelivery: true });
+    expect(status().decision).toBe('rejected');
+  });
+
+  it('확인을 승인한 뒤에는 merge 게이트도 승인된다', async () => {
+    const { ctx, gate, status } = mergeGate();
+    eye.add('/wt/1', 'approved');
+    await gateResolve(ctx, gate.id, { approve: true, deferDelivery: true });
+    expect(status().decision).toBe('approved');
+    expect(ctx.warn).not.toHaveBeenCalled();
+  });
+
+  it('목록을 못 읽으면 사람의 승인을 받고 경고만 한다', async () => {
+    const { ctx, gate, status } = mergeGate();
+    eye.breakFile();
+    await gateResolve(ctx, gate.id, { approve: true, deferDelivery: true });
+    expect(status().decision).toBe('approved');
+    expect(ctx.warn).toHaveBeenCalledWith(expect.stringContaining('읽지 못했어요'));
   });
 });
 

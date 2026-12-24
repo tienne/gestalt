@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   checkLineExcerpt,
+  findLineContaining,
   readSourceLines,
   resolveInsideRoot,
   type SourceFileCache,
@@ -89,6 +90,65 @@ describe('checkLineExcerpt', () => {
 
   it('읽지 못한 파일은 missing_file이다', () => {
     expect(checkLineExcerpt(null, 1, 'a')).toEqual({ status: 'missing_file' });
+  });
+});
+
+describe('checkLineExcerpt searchPastEnd', () => {
+  const on = { searchPastEnd: true };
+
+  it('줄 수를 넘는 번호면 파일 끝에서부터 찾아 가까운 순으로 moved를 돌려준다', () => {
+    const file = ['target()', 'x', 'target()', 'target()', 'y', 'target()'];
+    expect(checkLineExcerpt(file, 40, 'target()', on)).toEqual({
+      status: 'moved',
+      candidates: [6, 4, 3],
+    });
+    expect(checkLineExcerpt(file, 40, 'target()')).toEqual({
+      status: 'out_of_range',
+      lineCount: 6,
+    });
+  });
+
+  it('맞는 줄이 없거나 찾을 excerpt가 없으면 out_of_range다', () => {
+    const outOfRange = { status: 'out_of_range', lineCount: 2 };
+    expect(checkLineExcerpt(['a', 'b'], 3, 'zzz', on)).toEqual(outOfRange);
+    expect(checkLineExcerpt(['a', 'b'], 3, undefined, on)).toEqual(outOfRange);
+    expect(checkLineExcerpt(['a', 'b'], 3, ' \n ', on)).toEqual(outOfRange);
+    expect(checkLineExcerpt([], 1, 'a', on)).toEqual({ status: 'out_of_range', lineCount: 0 });
+  });
+
+  it('window는 파일 끝 줄에서부터 센다', () => {
+    const file = Array.from({ length: 500 }, (_, i) => `row ${i + 1}`);
+    file[299] = 'edge()';
+    file[298] = 'outside()';
+    expect(checkLineExcerpt(file, 9000, 'edge()', on)).toEqual({
+      status: 'moved',
+      candidates: [300],
+    });
+    expect(checkLineExcerpt(file, 9000, 'outside()', on)).toMatchObject({
+      status: 'out_of_range',
+    });
+  });
+
+  it('줄 번호가 1보다 작거나 파일 안이면 옵션을 안 켠 것과 같다', () => {
+    const file = ['a', 'b', 'c'];
+    for (const line of [0, -1, 1.5, 1, 2, 3]) {
+      expect(checkLineExcerpt(file, line, 'b', on)).toEqual(checkLineExcerpt(file, line, 'b'));
+    }
+  });
+});
+
+describe('findLineContaining', () => {
+  const lines = ['describe(', "  it('더한다', () => {", "  it('더한다', () => {"];
+
+  it('문자열이 든 첫 줄 번호를 1부터 센다', () => {
+    expect(findLineContaining(lines, '더한다')).toBe(2);
+    expect(findLineContaining(lines, 'describe')).toBe(1);
+  });
+
+  it('없거나 빈 문자열이면 undefined다', () => {
+    expect(findLineContaining(lines, '뺀다')).toBeUndefined();
+    expect(findLineContaining(lines, '')).toBeUndefined();
+    expect(findLineContaining([], '더한다')).toBeUndefined();
   });
 });
 

@@ -18,6 +18,7 @@ import {
   maxAcIdNumber,
   normalizeAcceptanceCriteria,
   toAcVerification,
+  toHumanEyeField,
 } from '#core/core/acceptance-criteria.js';
 
 export {
@@ -40,6 +41,12 @@ const acceptanceCriterionRecordInputSchema = z.object({
     .optional()
     .describe(
       'verifyBy "test": "<test file path> > <test name>". verifyBy "command": { run, judge }. Omit for "manual"',
+    ),
+  humanEye: z
+    .literal(true)
+    .optional()
+    .describe(
+      'Only for "manual" criteria a person must see with their own eyes. Evaluation waits until a person confirms it',
     ),
 });
 
@@ -107,6 +114,24 @@ function findCheckProblem(
   };
 }
 
+const HUMAN_EYE_MANUAL_ONLY =
+  'humanEye는 manual AC에만 쓴다. verifyBy를 "manual"로 바꾸거나 humanEye를 빼야 한다';
+
+function hasMisplacedHumanEye(verifyBy: AcVerifyBy | undefined, humanEye: unknown): boolean {
+  return humanEye === true && verifyBy !== undefined && verifyBy !== 'manual';
+}
+
+function refineHumanEye(items: readonly AcceptanceCriterionInput[], ctx: z.RefinementCtx): void {
+  items.forEach((item, i) => {
+    if (typeof item === 'string' || !hasMisplacedHumanEye(item.verifyBy, item.humanEye)) return;
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [i, 'humanEye'],
+      message: HUMAN_EYE_MANUAL_ONLY,
+    });
+  });
+}
+
 function refineChecks(items: readonly AcceptanceCriterionInput[], ctx: z.RefinementCtx): void {
   items.forEach((item, i) => {
     if (typeof item === 'string') return;
@@ -130,6 +155,7 @@ export const acceptanceCriteriaSchema = z
   .min(1, 'acceptanceCriteria cannot be empty')
   .superRefine(refineIds)
   .superRefine(refineChecks)
+  .superRefine(refineHumanEye)
   .transform((items, ctx) => {
     const criteria = normalizeAcceptanceCriteria(items);
     criteria.forEach((ac, i) => {
@@ -215,7 +241,7 @@ function resolvePatchCheck(
 
 /**
  * 패치 AC 목록에서 머지할 수 없는 항목을 찾는다. 현재 스펙에 없는 id, 패치 안에서 겹치는 id,
- * 생성 때와 같은 규칙에 걸리는 check, verifyBy 없이 check만 실어 manual이 되는 항목, 새로 붙일 번호가
+ * 생성 때와 같은 규칙에 걸리는 check와 humanEye, verifyBy 없이 check만 실어 manual이 되는 항목, 새로 붙일 번호가
  * 상한을 넘는 항목이다. verifyBy 없는 check를 받아 주면 check가 말없이 버려진다.
  * 돌려주는 오류 목록이 비어 있으면 머지할 수 있다. check 규칙은 현재 값을 물려받은 뒤의 값에 적용한다.
  */
@@ -239,6 +265,9 @@ export function findCriteriaPatchErrors(
     } else if (problem) {
       errors.push(`acceptanceCriteria[${i}].${problem.path.join('.')}: ${problem.message}`);
     }
+    if (hasMisplacedHumanEye(verifyBy, entry.humanEye)) {
+      errors.push(`acceptanceCriteria[${i}].humanEye: ${HUMAN_EYE_MANUAL_ONLY}`);
+    }
     if (entry.id === undefined) return;
     if (!existing) {
       errors.push(
@@ -261,7 +290,10 @@ export function findCriteriaPatchErrors(
 
 function sameCriterion(a: AcceptanceCriterion, b: AcceptanceCriterion): boolean {
   return (
-    a.criterion === b.criterion && a.verifyBy === b.verifyBy && isDeepStrictEqual(a.check, b.check)
+    a.criterion === b.criterion &&
+    a.verifyBy === b.verifyBy &&
+    a.humanEye === b.humanEye &&
+    isDeepStrictEqual(a.check, b.check)
   );
 }
 
@@ -269,9 +301,9 @@ function sameCriterion(a: AcceptanceCriterion, b: AcceptanceCriterion): boolean 
  * evolve 패치의 AC 목록 전체를 현재 AC와 맞춰 패치를 적용한 뒤의 AC 목록을 만든다. 순서는 패치를 따른다.
  *
  * - id가 현재 스펙에 있는 레코드는 그 AC를 고친 것이다. 빠진 verifyBy는 현재 값을, 빠진 check와
- *   judge는 verifyBy가 그대로일 때만 현재 값을 물려받는다.
+ *   judge는 verifyBy가 그대로일 때만 현재 값을 물려받는다. humanEye는 패치 뒤에도 manual이면 남는다.
  * - id가 없는 레코드는 새 AC다. AC-<idFloor+1>부터 번호를 받는다.
- * - 현재 AC의 criterion과 글자까지 같은 문자열은 그 AC를 id, verifyBy, check째로 남긴다(옛 스킬 호환).
+ * - 현재 AC의 criterion과 글자까지 같은 문자열은 그 AC를 id와 나머지 칸째로 남긴다(옛 스킬 호환).
  *   같은 문장이 여럿이면 아직 안 쓴 AC를 앞에서부터 하나씩 쓴다.
  * - 같은 문장이 없는 문자열은 새 manual AC다.
  * - 패치에 안 나온 현재 AC는 지운다.
@@ -318,7 +350,12 @@ function buildMerge(
 
     const existing = entry.id !== undefined ? byId.get(entry.id) : undefined;
     const { verifyBy, check } = resolvePatchCheck(entry, existing);
-    const fields = { criterion: entry.criterion, ...toAcVerification(verifyBy, check) };
+    const verification = toAcVerification(verifyBy, check);
+    const fields = {
+      criterion: entry.criterion,
+      ...verification,
+      ...toHumanEyeField(verification.verifyBy, entry.humanEye ?? existing?.humanEye),
+    };
     if (!existing) {
       const id = acIdOf(++nextNumber);
       added.push(id);

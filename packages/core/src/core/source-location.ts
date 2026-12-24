@@ -63,36 +63,57 @@ function matchesAt(lines: string[], start: number, excerptLines: string[]): bool
   return true;
 }
 
-/**
- * `line`(1부터)이 가리키는 줄이 excerpt와 맞는지 본다.
- * excerpt가 없거나 걷어 낸 뒤 비어 있으면 범위만 본다.
- */
-export function checkLineExcerpt(
-  lines: string[] | null,
-  line: number,
-  excerpt: string | undefined,
-  opts: { window?: number } = {},
-): LocationCheck {
-  if (lines === null) return { status: 'missing_file' };
-  if (!Number.isInteger(line) || line < 1 || line > lines.length) {
-    return { status: 'out_of_range', lineCount: lines.length };
-  }
-  const excerptLines = (excerpt ?? '').split('\n').map((l) => l.trim());
-  // 앞뒤 빈 줄은 걷고 가운데 빈 줄은 빈 줄과 맞춘다
-  while (excerptLines[0] === '') excerptLines.shift();
-  while (excerptLines[excerptLines.length - 1] === '') excerptLines.pop();
-  if (excerptLines.length === 0) return { status: 'match' };
-
-  if (matchesAt(lines, line, excerptLines)) return { status: 'match' };
-
-  const window = opts.window ?? DEFAULT_WINDOW;
+function nearbyMatches(
+  lines: string[],
+  from: number,
+  excerptLines: string[],
+  window: number,
+): number[] {
   const candidates: number[] = [];
-  for (let d = 1; d <= window && candidates.length < MAX_CANDIDATES; d++) {
-    for (const cand of [line - d, line + d]) {
+  for (let d = 0; d <= window && candidates.length < MAX_CANDIDATES; d++) {
+    for (const cand of d === 0 ? [from] : [from - d, from + d]) {
       if (cand < 1 || cand > lines.length) continue;
       if (candidates.length >= MAX_CANDIDATES) break;
       if (matchesAt(lines, cand, excerptLines)) candidates.push(cand);
     }
   }
-  return candidates.length > 0 ? { status: 'moved', candidates } : { status: 'mismatch' };
+  return candidates;
+}
+
+/**
+ * `line`(1부터)이 가리키는 줄이 excerpt와 맞는지 본다.
+ * excerpt가 없거나 걷어 낸 뒤 비어 있으면 범위만 본다.
+ * `searchPastEnd`를 켜면 `line`이 줄 수를 넘을 때도 파일 끝 줄을 기준으로 window 안에서 찾는다.
+ */
+export function checkLineExcerpt(
+  lines: string[] | null,
+  line: number,
+  excerpt: string | undefined,
+  opts: { window?: number; searchPastEnd?: boolean } = {},
+): LocationCheck {
+  if (lines === null) return { status: 'missing_file' };
+  const outOfRange: LocationCheck = { status: 'out_of_range', lineCount: lines.length };
+  if (!Number.isInteger(line) || line < 1) return outOfRange;
+  const pastEnd = line > lines.length;
+  if (pastEnd && !opts.searchPastEnd) return outOfRange;
+
+  const excerptLines = (excerpt ?? '').split('\n').map((l) => l.trim());
+  // 앞뒤 빈 줄은 걷고 가운데 빈 줄은 빈 줄과 맞춘다
+  while (excerptLines[0] === '') excerptLines.shift();
+  while (excerptLines[excerptLines.length - 1] === '') excerptLines.pop();
+  if (excerptLines.length === 0) return pastEnd ? outOfRange : { status: 'match' };
+
+  if (!pastEnd && matchesAt(lines, line, excerptLines)) return { status: 'match' };
+
+  const from = pastEnd ? lines.length : line;
+  const candidates = nearbyMatches(lines, from, excerptLines, opts.window ?? DEFAULT_WINDOW);
+  if (candidates.length > 0) return { status: 'moved', candidates };
+  return pastEnd ? outOfRange : { status: 'mismatch' };
+}
+
+/** `text`가 든 첫 줄의 번호(1부터). 없거나 `text`가 빈 문자열이면 undefined */
+export function findLineContaining(lines: readonly string[], text: string): number | undefined {
+  if (text === '') return undefined;
+  const index = lines.findIndex((l) => l.includes(text));
+  return index === -1 ? undefined : index + 1;
 }

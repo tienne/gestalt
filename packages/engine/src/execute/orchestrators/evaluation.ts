@@ -3,11 +3,13 @@ import { resolve } from 'node:path';
 import type {
   ACVerification,
   AcCheckReport,
+  AcCheckRun,
   ClassifiedAC,
   AcHumanVerdict,
   ExecuteSession,
   EvaluationInput,
   EvaluationResult,
+  HumanEyeCheckState,
   StructuralResult,
 } from '#core/core/types.js';
 import {
@@ -26,7 +28,11 @@ import type { AgentRegistry } from '../../agent/registry.js';
 import { mergeSystemPrompt } from '../../agent/prompt-resolver.js';
 import type { ExecuteCodeGraph } from '../code-graph-port.js';
 import type { RoleAgentRegistry } from '../../agent/role-agent-registry.js';
-import { BASELINE_EVENT_DIRTY_LIMIT } from '#core/core/constants.js';
+import {
+  BASELINE_EVENT_DIRTY_LIMIT,
+  EVOLVE_GOAL_ALIGNMENT_THRESHOLD,
+  EVOLVE_SUCCESS_THRESHOLD,
+} from '#core/core/constants.js';
 import { log } from '#core/core/log.js';
 import { GIT_READ_CONFIG, tryGit } from '#core/utils/git.js';
 import {
@@ -36,9 +42,29 @@ import {
   enforceAcCheckResults,
   findAcCheckMismatches,
   findHumanVerdictMismatches,
+  hasFailedAcCheck,
   planAcChecks,
   requestedAcChecks,
 } from '../ac-checks.js';
+import {
+  applyHumanEyeRejection,
+  describeHumanEyeAcs,
+  humanEyeAcIds,
+  stillRejectedAcIds,
+  unmetHumanEyeAcIds,
+  waitingHumanEye,
+} from '../human-eye-checks.js';
+import {
+  expireStoredCheck,
+  headCommit,
+  pendingRejections,
+  readStoredCheck,
+  removeStoredCheck,
+  storeApprovedCheck,
+  storeRejectedCheck,
+  storeWaitingCheck,
+} from '../human-eye-sync.js';
+import { meetsSuccessCondition } from '../termination-detector.js';
 import {
   buildStructuralCommands,
   collectChangedFiles,
@@ -162,6 +188,35 @@ export interface StartEvaluationOptions {
   humanPresent?: boolean;
 }
 
+export interface ResolveHumanEyeOptions {
+  /** 지금 사람이 직접 보고 답했는지. 아니면 humanVerdicts를 쓰지 않는다 */
+  humanPresent?: boolean;
+  humanVerdicts?: AcHumanVerdict[];
+  cwd?: string;
+}
+
+/** 평가한 작업 폴더. 대기 목록에 적고 답한 때의 커밋을 읽는다 */
+function evaluatedRoot(session: ExecuteSession, cwd?: string): string {
+  return sessionRepoRoot(session, cwd ?? session.origin?.worktreePath);
+}
+
+/** 대기 중인 AC 전부에 답이 하나씩 있는지 본다 */
+function findEyeVerdictMismatches(
+  acIds: readonly string[],
+  verdicts: readonly AcHumanVerdict[],
+): string[] {
+  const judged = verdicts.map((v) => v.acId);
+  return [
+    ...judged
+      .filter((id) => !acIds.includes(id))
+      .map((id) => `${id}: not waiting for a human verdict`),
+    ...judged
+      .filter((id, i) => acIds.includes(id) && judged.indexOf(id) !== i)
+      .map((id) => `${id}: judged more than once`),
+    ...acIds.filter((id) => !judged.includes(id)).map((id) => `${id}: missing human verdict`),
+  ];
+}
+
 export class EvaluationOrchestrator {
   constructor(
     private sessionManager: ExecuteSessionManager,
@@ -169,6 +224,10 @@ export class EvaluationOrchestrator {
     private agentRegistry?: AgentRegistry,
     _roleAgentRegistry?: RoleAgentRegistry,
     private codeGraph?: ExecuteCodeGraph,
+    private thresholds: { success: number; goalAlignment: number } = {
+      success: EVOLVE_SUCCESS_THRESHOLD,
+      goalAlignment: EVOLVE_GOAL_ALIGNMENT_THRESHOLD,
+    },
   ) {}
 
   /**
@@ -209,6 +268,7 @@ export class EvaluationOrchestrator {
       const acChecks = requestedAcChecks(acCheckRuns);
       const downgradedAcs = acCheckRuns.filter((r) => r.effectiveVerifyBy === 'manual');
       this.sessionManager.startStructuralEvaluation(sessionId, commands, acCheckRuns);
+      expireStoredCheck(session, warnings);
 
       return ok({
         session: this.sessionManager.get(sessionId),
@@ -457,6 +517,7 @@ export class EvaluationOrchestrator {
     sessionId: string,
     submitted: EvaluationInput,
     humanVerdicts: AcHumanVerdict[] = [],
+    cwd?: string,
   ): Result<PassthroughEvaluateResult, ExecuteError> {
     try {
       const session = this.sessionManager.get(sessionId);
@@ -512,17 +573,183 @@ export class EvaluationOrchestrator {
 
       const acCheckRuns = applyHumanVerdicts(session.acCheckRuns ?? [], humanVerdicts);
       const enforced = enforceAcCheckResults(session.spec, evaluationResult, acCheckRuns);
+      const warnings: string[] = [];
+      const eye = this.requestHumanEye(session, enforced, acCheckRuns, cwd, warnings);
       this.sessionManager.completeEvaluation(sessionId, enforced, acCheckRuns);
+      if (eye === 'not-needed') removeStoredCheck(session, warnings);
 
-      return ok({
-        session: this.sessionManager.get(sessionId),
-        stage: 'complete',
-        evaluationResult: enforced,
-      });
+      return ok(this.completedResult(sessionId, warnings));
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError) return err(e);
       return err(new EvaluationError(`Failed to submit evaluation: ${errorMessage(e)}`));
     }
+  }
+
+  /**
+   * 평가가 사람 확인만 빼고 성공할 때 묻거나 앞 회차의 거절을 잇는다. 평가 완료 이벤트보다 먼저 남겨야
+   * 그사이 프로세스가 끊겨도 확인 없이 성공한 세션으로 읽히지 않는다
+   */
+  private requestHumanEye(
+    session: ExecuteSession,
+    evaluationResult: EvaluationResult,
+    acCheckRuns: AcCheckRun[],
+    cwd: string | undefined,
+    warnings: string[],
+  ): 'missed' | 'asked' | 'still-rejected' | 'not-needed' {
+    const { sessionId, spec } = session;
+    const passed = meetsSuccessCondition({
+      currentScore: evaluationResult.overallScore,
+      currentGoalAlignment: evaluationResult.goalAlignment,
+      hasFailedAcCheck: hasFailedAcCheck({ acCheckRuns, evaluationResult }),
+      successThreshold: this.thresholds.success,
+      goalAlignmentThreshold: this.thresholds.goalAlignment,
+    });
+    if (!passed) return 'missed';
+
+    // 거절한 AC가 미충족인 채로 나머지만 물으면 거절한 기록이 지워지고 점수만으로 성공한다
+    const stored = readStoredCheck(session, warnings);
+    const rejected = stillRejectedAcIds(spec, evaluationResult, pendingRejections(session, stored));
+    if (rejected.length > 0) {
+      const now = new Date().toISOString();
+      const check = { acIds: rejected, requestedAt: stored?.requestedAt ?? now };
+      const answeredAt = stored ? stored.answeredAt : now;
+      this.sessionManager.resolveHumanEye(sessionId, {
+        ...check,
+        status: 'rejected',
+        failedAcIds: rejected,
+        ...(answeredAt !== undefined ? { answeredAt } : {}),
+      });
+      if (!stored) {
+        const root = evaluatedRoot(session, cwd);
+        storeRejectedCheck(session, check, { answeredAt: now }, root, warnings);
+      }
+      return 'still-rejected';
+    }
+
+    const acIds = humanEyeAcIds(spec);
+    if (acIds.length === 0) return 'not-needed';
+    if (unmetHumanEyeAcIds(spec, evaluationResult).length > 0) return 'missed';
+    const request = { acIds, requestedAt: new Date().toISOString() };
+    storeWaitingCheck(session, request, evaluatedRoot(session, cwd), warnings);
+    this.sessionManager.requestHumanEye(sessionId, request);
+    return 'asked';
+  }
+
+  isWaitingHumanEye(sessionId: string): boolean {
+    try {
+      return waitingHumanEye(this.sessionManager.get(sessionId)) !== undefined;
+    } catch (e) {
+      if (e instanceof ExecuteSessionNotFoundError) return false;
+      throw e;
+    }
+  }
+
+  /**
+   * 사람 확인의 답을 반영한다. 대기 목록에 적힌 답을 먼저 쓰고 없으면 사람이 있는 세션이 보낸 판정을 쓴다.
+   * 둘 다 없으면 대기를 그대로 둔다
+   */
+  resolveHumanEye(
+    sessionId: string,
+    opts: ResolveHumanEyeOptions = {},
+  ): Result<PassthroughEvaluateResult, ExecuteError> {
+    try {
+      const session = this.sessionManager.get(sessionId);
+      const check = waitingHumanEye(session);
+      if (!check) return err(new EvaluationError('No human check is waiting for this session'));
+
+      const warnings: string[] = [];
+      const root = evaluatedRoot(session, opts.cwd);
+      const found = readStoredCheck(session, warnings);
+      // 회차가 다르면 지금 결과를 보고 한 답이 아니다
+      const stored = found?.requestedAt === check.requestedAt ? found : undefined;
+      if (stored?.answer) {
+        const at = {
+          ...(stored.answeredAt !== undefined ? { answeredAt: stored.answeredAt } : {}),
+          ...(stored.confirmedCommit !== undefined
+            ? { confirmedCommit: stored.confirmedCommit }
+            : {}),
+        };
+        this.applyHumanEyeAnswer(
+          session,
+          check,
+          stored.answer === 'rejected' ? check.acIds : [],
+          at,
+        );
+        if (stored.answer === 'approved') removeStoredCheck(session, warnings);
+        return ok(this.completedResult(sessionId, warnings));
+      }
+
+      const verdicts = opts.humanVerdicts ?? [];
+      // 컨덕터가 배정한 워크트리에서 도는 워커 앞에는 사람이 없다
+      const answeredHere =
+        opts.humanPresent === true && !session.assignedWorktree && verdicts.length > 0;
+      if (!answeredHere) {
+        if (!stored) storeWaitingCheck(session, check, root, warnings);
+        return ok(this.completedResult(sessionId, warnings));
+      }
+
+      const mismatches = findEyeVerdictMismatches(check.acIds, verdicts);
+      if (mismatches.length > 0) {
+        return err(
+          new EvaluationError(
+            `humanVerdicts do not match the ACs waiting for a person: ${mismatches.join('; ')}. Submit one answer for every AC in waitingAcIds`,
+          ),
+        );
+      }
+      const failed = verdicts.filter((v) => !v.passed).map((v) => v.acId);
+      const failedAcIds = check.acIds.filter((id) => failed.includes(id));
+      const commit = headCommit(root);
+      const at = {
+        answeredAt: new Date().toISOString(),
+        ...(commit !== undefined ? { confirmedCommit: commit } : {}),
+      };
+      this.applyHumanEyeAnswer(session, check, failedAcIds, at);
+      if (failedAcIds.length === 0) storeApprovedCheck(session, check, root, warnings, stored);
+      else {
+        const rejected = { acIds: failedAcIds, requestedAt: check.requestedAt };
+        storeRejectedCheck(session, rejected, at, root, warnings, stored);
+      }
+      return ok(this.completedResult(sessionId, warnings));
+    } catch (e) {
+      if (e instanceof ExecuteSessionNotFoundError) return err(e);
+      return err(new EvaluationError(`Failed to apply the human check: ${errorMessage(e)}`));
+    }
+  }
+
+  private applyHumanEyeAnswer(
+    session: ExecuteSession,
+    { acIds, requestedAt }: HumanEyeCheckState,
+    failedAcIds: string[],
+    at: Pick<HumanEyeCheckState, 'answeredAt' | 'confirmedCommit'>,
+  ): void {
+    const answered = { acIds, requestedAt, ...at };
+    if (failedAcIds.length === 0) {
+      this.sessionManager.resolveHumanEye(session.sessionId, { ...answered, status: 'confirmed' });
+      return;
+    }
+    this.sessionManager.resolveHumanEye(session.sessionId, {
+      ...answered,
+      status: 'rejected',
+      failedAcIds,
+      evaluationResult: applyHumanEyeRejection(
+        session.spec,
+        session.evaluationResult!,
+        failedAcIds,
+      ),
+    });
+  }
+
+  /** 끝난 평가의 결과. 사람 답이 남았으면 기다리는 AC를 함께 싣는다 */
+  private completedResult(sessionId: string, warnings: string[]): PassthroughEvaluateResult {
+    const session = this.sessionManager.get(sessionId);
+    const waiting = waitingHumanEye(session);
+    return {
+      session,
+      stage: 'complete',
+      evaluationResult: session.evaluationResult,
+      ...(waiting ? { humanEyeChecks: describeHumanEyeAcs(session.spec, waiting.acIds) } : {}),
+      ...(warnings.length > 0 ? { warnings } : {}),
+    };
   }
 
   /**

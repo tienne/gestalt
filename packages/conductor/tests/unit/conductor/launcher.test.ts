@@ -220,6 +220,12 @@ describe('워커 지시서', () => {
       worker('ord-1', { id: 'wrk-1', account: 'team' }),
     );
     expect(approval).toContain('머지하지 않는다');
+    for (const prompt of [through, approval]) {
+      expect(prompt).toContain(
+        'awaiting_human_check를 돌려주면 사람 답이 반영될 때까지 머지하지 않고 merge-approval도 올리지 않는다',
+      );
+      expect(prompt).toContain('humanPresent와 내용이 있는 humanVerdicts는 보내지 않는다');
+    }
     expect(approval).toContain('--need merge-approval');
     expect(approval).toContain('--need simple-approval --need-step ship-draft');
     expect(approval).toContain('--status waiting');

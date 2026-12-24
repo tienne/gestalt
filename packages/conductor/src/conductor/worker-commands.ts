@@ -4,6 +4,7 @@ import { readMergeEvidence } from './bot-approval.js';
 import { closeAndDeliver, waitForDecisionLock } from './bot-decision.js';
 import { prRef, readDescriptionFile, resolveInput } from './command-options.js';
 import { assertConductorSession, assertOwnWorkerId } from './conductor-session.js';
+import { assertHumanEyeClear } from './decisions.js';
 import { approveDeployment } from './deployment-evidence.js';
 import {
   acquireLock,
@@ -359,6 +360,7 @@ export async function gateResolve(
       });
       return ownershipOutput(opts, r, `${gateId}를 닫고 ${r.order.id}를 사람이 넘겨받았어요`);
     }
+    assertHumanEyeClear(ctx, gate, opts.approve ? 'approved' : 'rejected');
     const { closed, delivered } = await closeAndDeliver(
       ctx,
       gateId,

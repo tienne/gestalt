@@ -24,7 +24,7 @@ import {
   refreshWorkerActivity,
   type WorkerActivitySnapshot,
 } from './activity-tick.js';
-import { updateWorkerInfo } from './activity.js';
+import { readWorkerInfo, updateWorkerInfo, worktreeOf } from './activity.js';
 import {
   computePlanMetrics,
   fillWorkerWorktreePaths,
@@ -39,6 +39,11 @@ import { changedApprovalOverlap, overlapScope } from './approval-overlap.js';
 import { changedApprovalTarget, type ReadApprovalEvidence } from './bot-approval.js';
 import { saveFinishedSummaries } from './work-log.js';
 import { existingRepoContext } from './context.js';
+import {
+  type BlockingHumanEyeChecks,
+  blockingHumanEyeChecksForOrder,
+  workerPlaces,
+} from './decisions.js';
 import type { ReadDeploymentEvidence } from './deployment-evidence.js';
 import { reconcileDeployments, reconcileWorker } from './gate-completion.js';
 import { oneLine } from './bot-needs-you.js';
@@ -46,6 +51,7 @@ import { createApprovedDeployOrder, deployApprovalProblem } from './deploy-reque
 import {
   approvedFollowUpRef,
   handleNeed,
+  humanEyeHold,
   openOrReuse,
   reportOf,
   type BypassHandlers,
@@ -909,6 +915,62 @@ function moveAside(dir: string, f: string, subdir: string): string {
   }
 }
 
+/** 이 워커 주문의 머지를 막는 사람 확인 */
+async function humanEyeChecksOf(
+  store: ConductorStore,
+  deps: EngineDeps,
+  report: TickReport,
+  worker: Worker,
+): Promise<BlockingHumanEyeChecks> {
+  // 보고 반영은 작업 내용 갱신보다 먼저 돈다. 폴더를 아직 모르면 확인과 주문을 못 잇는다
+  if (!worktreeOf(worker, readWorkerInfo(store.dir, worker.id))) {
+    try {
+      const path = await deps.launchers[worker.kind]?.worktreePath?.(worker);
+      if (path) updateWorkerInfo(store.dir, worker.id, { worktreePath: path });
+    } catch (err) {
+      report.warnings.push(
+        `${worker.orderId}: 작업 폴더를 못 찾아 사람 확인을 브랜치로만 맞춰 봤어요: ${errorMessage(err)}`,
+      );
+    }
+  }
+  const found = blockingHumanEyeChecksForOrder(
+    worker.orderId,
+    workerPlaces(store, deps.config.repoPaths),
+  );
+  if (found.unreadable)
+    report.warnings.push(
+      `${worker.orderId}: 사람 확인이 남았는지 확인하지 못했어요. ${found.unreadable}`,
+    );
+  return found;
+}
+
+/**
+ * 머지 승인 요청을 사람 확인 때문에 여기서 끝냈으면 true. 확인이 열려 있으면 게이트를 더 열지 않는다.
+ * 같은 일을 사람에게 두 번 묻게 된다
+ */
+async function holdMergeForHumanEye(
+  store: ConductorStore,
+  deps: EngineDeps,
+  report: TickReport,
+  worker: Worker,
+  { detail, refs }: { detail: string; refs: string[] },
+): Promise<boolean> {
+  const { checks, unreadable } = await humanEyeChecksOf(store, deps, report, worker);
+  const hold = humanEyeHold(checks);
+  if (hold) {
+    await sendTo(deps, report, worker, hold.worker);
+    return true;
+  }
+  if (!unreadable) return false;
+  openOrReuse(store, {
+    orderId: worker.orderId,
+    type: 'merge',
+    reason: `사람 확인 목록을 다 읽지 못해 사람에게 올려요: ${unreadable}. ${detail}`,
+    refs,
+  });
+  return true;
+}
+
 async function applyReport(
   store: ConductorStore,
   deps: EngineDeps,
@@ -977,19 +1039,28 @@ async function applyReport(
       );
       if (merged && moot.some((g) => g.type === 'merge'))
         report.warnings.push(`${order.id}: 머지 게이트가 열린 채로 워커가 머지했다고 보고했어요`);
+      const { checks } = merged
+        ? await humanEyeChecksOf(store, deps, report, worker)
+        : { checks: [] };
       // 사람 답이 필요한 게이트를 두고 끝났다고 하면 승인 없이 끝난 것처럼 보이지 않게 escalated로 둔다.
-      // 승인하면 머지된 주문은 merged로 돌아가 정산을 탄다. 머지 전 주문은 다시 띄워 승인한 일을 잇는다
-      if (blocking.length > 0) {
+      // 게이트는 승인하면 머지된 주문이 merged로 돌아가 정산을 타고 머지 전 주문은 다시 떠서 승인한 일을 잇는다.
+      // 사람 확인은 답해도 주문 상태가 안 바뀐다. 확인만 남은 주문은 사람이 order take-over로 넘겨받는다
+      if (blocking.length > 0 || checks.length > 0) {
         store.updateOrder(order.id, {
           status: 'escalated',
           ...(merged ? { mergedAt: report.at } : {}),
           ...deployResult,
         });
         if (merged) await moveJira(store, deps, report, order.id, 'merged');
-        report.escalated.push(...blocking.map((g) => g.id));
-        report.warnings.push(
-          `${order.id}: 열린 게이트(${blocking.map((g) => g.id).join(', ')})를 두고 끝남 보고가 와서 escalated로 올렸어요`,
-        );
+        report.escalated.push(...blocking.map((g) => g.id), ...checks.map((c) => c.id));
+        if (blocking.length > 0)
+          report.warnings.push(
+            `${order.id}: 열린 게이트(${blocking.map((g) => g.id).join(', ')})를 두고 끝남 보고가 와서 escalated로 올렸어요`,
+          );
+        if (checks.length > 0)
+          report.warnings.push(
+            `${order.id}: 사람 확인 없이 머지됐어요(${checks.map((c) => c.id).join(', ')}). escalated로 올렸으니 머지된 화면을 직접 확인하고 gestalt conductor order take-over ${order.id}로 넘겨받아 주세요`,
+          );
         return;
       }
       if (merged) {
@@ -1013,6 +1084,14 @@ async function applyReport(
       return;
     case 'needs': {
       if (!r.need) throw new Error('status needs인데 need가 없어요');
+      if (
+        r.need.kind === 'merge-approval' &&
+        (await holdMergeForHumanEye(store, deps, report, store.worker(worker.id)!, {
+          detail: r.need.detail,
+          refs: r.refs,
+        }))
+      )
+        return;
       const outcome = await handleNeed(
         store,
         {
@@ -1193,6 +1272,27 @@ async function spawnFromReport(
   if (out.created) report.created.push(out.order.id);
 }
 
+function liveWorkerOf(store: ConductorStore, orderId: string): Worker | undefined {
+  const workerId = store.order(orderId)?.workerId;
+  const worker = workerId ? store.worker(workerId) : undefined;
+  return worker?.status === 'running' || worker?.status === 'starting' ? worker : undefined;
+}
+
+/** 주문의 살아 있는 워커에 말을 전한다. hostActions가 있으면 부른 쪽이 실행해야 닿는다 */
+export async function sendToOrderWorker(
+  store: ConductorStore,
+  orderId: string,
+  text: string,
+  deps: Pick<EngineDeps, 'launchers'>,
+): Promise<{ hostActions: HostAction[]; errors: string[]; outcome: GateDeliveryOutcome }> {
+  const worker = liveWorkerOf(store, orderId);
+  if (!worker) return { hostActions: [], errors: [], outcome: 'no-worker' };
+  const { hostActions, errors } = emptyReport(store.timestamp());
+  const result = await sendTo(deps, { hostActions, errors }, worker, text);
+  if (hostActions.length > 0) return { hostActions, errors, outcome: 'host-action' };
+  return { hostActions, errors, outcome: result === 'sent' ? 'delivered' : 'failed' };
+}
+
 /**
  * 사람이 종료한 게이트의 결정을 살아 있는 워커에 전한다. `gestalt conductor gate resolve`가 부른다.
  * 워커가 없거나 끝났으면 전할 곳이 없으니 아무것도 안 한다. 주문은 resolveGate가 이미 옮겨 뒀다.
@@ -1219,10 +1319,8 @@ export async function deliverGateDecision(
     deferred: false,
     retry: false,
   };
-  const order = gate.orderId ? store.order(gate.orderId) : undefined;
-  const worker = order?.workerId ? store.worker(order.workerId) : undefined;
-  if (!worker || (worker.status !== 'running' && worker.status !== 'starting'))
-    return { ...out, outcome: 'no-worker' };
+  const worker = gate.orderId ? liveWorkerOf(store, gate.orderId) : undefined;
+  if (!worker) return { ...out, outcome: 'no-worker' };
   const text = decisionMessage(gate);
   const fake = emptyReport(store.timestamp());
   const result = await sendTo(deps, fake, worker, text);
