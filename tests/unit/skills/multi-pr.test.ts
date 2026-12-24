@@ -181,9 +181,10 @@ describe('PR 여러 개로 나뉘는 일', () => {
     const raw = read(EXECUTE);
     expect(section(raw, 'Full Pipeline')).toContain('(#미룬-evaluate-이어-받기)');
     const body = subsection(raw, '미룬 evaluate 이어 받기');
-    // 진입 조건: UUID로 부르고 상태와 제출 개수를 본다
+    // 진입 조건: UUID로 부르고 상태와 남은 태스크를 본다
     expect(body).toContain('`active`나 `latest`로 부르지 않는다');
-    expect(body).toContain('`totalTasks`와 같아야 이어 받는다');
+    expect(body).toContain('`resumeContext.nextTaskIds`가 비었으면 이어 받는다');
+    expect(body).toContain('남았으면 제출 안 한 PR 묶음이 있는 것이라 dispatch로 돌아간다');
     // Evolve로 새 PR을 기다리는 세션도 같은 자리에서 이어 받는다
     expect(body).toContain('| `true` | `fix` |');
     expect(body).toContain('| `false` | `fix` |');
