@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as childProcess from 'node:child_process';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { normalizeAcceptanceCriteria } from '#core/core/acceptance-criteria.js';
 import type {
   AcCheckRun,
@@ -417,15 +417,17 @@ describe('근거를 대조할 폴더', () => {
 
   let stderr: string[];
 
+  let consoleError: MockInstance<typeof console.error>;
   beforeEach(() => {
     stderr = [];
-    vi.spyOn(console, 'error').mockImplementation((...args) => {
+    consoleError = vi.spyOn(console, 'error').mockImplementation((...args) => {
       stderr.push(args.join(' '));
     });
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
+    // vi.restoreAllMocks()는 child_process 목의 호출 기록까지 지워 바깥 afterEach의 0번 확인이 늘 통과한다
+    consoleError.mockRestore();
   });
 
   describe.each([
