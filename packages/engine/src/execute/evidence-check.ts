@@ -95,7 +95,7 @@ export function checkEvidence(input: CheckEvidenceInput): CheckEvidenceResult {
   return { verifications, failures };
 }
 
-/** 명령 검사로 이미 판정한 AC는 위치를 안 따진다. 실패한 AC는 고칠 근거가 없는데 다시 내라고 돌려보내게 된다 */
+/** 명령 검사 결과가 나온 AC는 위치를 안 따진다. 실패한 AC까지 따지면 고칠 근거가 없는데도 다시 내라고 돌려보내게 된다 */
 function needsLocation(ac: AcceptanceCriterion, checkedAcIds: ReadonlySet<string>): boolean {
   if (ac.verifyBy === 'command') return !checkedAcIds.has(ac.id);
   return !(ac.verifyBy === 'manual' && ac.humanEye);

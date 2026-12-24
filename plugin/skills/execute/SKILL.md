@@ -652,7 +652,7 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
 
 `satisfied: true`에는 `code`나 `test`가 하나는 있어야 한다. 명령 검사의 결과가 나온 command AC와 `[사람 확인]` AC만 예외다. 근거를 못 찾으면 억지로 맞추지 말고 `satisfied: false`로 낸다.
 
-서버는 인용한 줄과 테스트 이름이 있는지만 본다. AC를 충족하는지와 테스트가 통과했는지는 판단하지 않으니 평가하는 쪽이 확인한다. 문자열로 낸 `evidence`는 `note` 하나로만 읽혀서 위 예외가 아닌 충족 AC는 한 번 거부된 뒤 미충족으로 내려간다.
+서버는 인용한 줄과 테스트 이름이 있는지만 본다. AC를 충족하는지와 테스트가 통과했는지는 판단하지 않으니 평가하는 쪽이 확인한다. 문자열로 낸 `evidence`는 `note` 하나로만 읽혀서 위 예외가 아닌 충족 AC는 한 번 거부되고 두 번째에도 문자열이면 미충족으로 내려간다.
 
 `status: "evidence_rejected"`가 오면 아무것도 저장되지 않은 상태다. `rejected`의 `acId`, `itemIndex`, `reason`을 보고 `evidenceRoot` 아래 파일을 다시 열어 고친 뒤 `evaluationResult` 전체(`humanVerdicts`를 냈으면 함께)를 같은 `sessionId`로 다시 낸다. Call 1부터 다시 하지 않는다. 두 번째에도 틀린 AC는 서버가 미충족으로 바꾸고 평가를 끝낸다.
 
