@@ -291,7 +291,10 @@ function sharedGitDir(dir: string): string | undefined {
   }
 }
 
-/** .git이 그 폴더에 바로 있는 체크아웃인지. 지워졌거나 .git이 없거나 읽히지 않는 폴더에서 상위 레포로 올라가지 않게 거른다 */
+/**
+ * .git이 그 폴더에 바로 있고 읽히는 체크아웃인지. 지워졌거나 .git이 없는 폴더는 상위 레포로 올라가지 않게,
+ * .git이 읽히지 않는 폴더는 기준이나 후보가 되지 않게 거른다
+ */
 function isCheckout(dir?: string): dir is string {
   return !!dir && existsSync(join(dir, '.git')) && sharedGitDir(dir) !== undefined;
 }

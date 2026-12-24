@@ -535,6 +535,15 @@ describe('근거를 대조할 폴더', () => {
     });
   });
 
+  it('.git이 읽히지 않는 폴더는 기준으로 삼지 않는다', () => {
+    write('left/.git', `gitdir: ${join(root, 'no-such-git-dir')}\n`);
+    const cwd = clone('second');
+    expect(resolved({ planned: join(root, 'gone'), started: join(root, 'left') }, cwd)).toEqual({
+      ok: true,
+      value: cwd,
+    });
+  });
+
   it('비교할 체크아웃이 하나도 안 남았으면 cwd를 확인 없이 쓰고 로그로 알린다', () => {
     const cwd = withOrigin('other', 'https://git.example.com/a/b');
     const gone = join(root, 'gone');
