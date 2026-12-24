@@ -291,7 +291,7 @@ function sharedGitDir(dir: string): string | undefined {
   }
 }
 
-/** .git이 그 폴더에 바로 있는 체크아웃인지. 지워졌거나 껍데기만 남은 폴더에서 상위 레포로 올라가지 않게 거른다 */
+/** .git이 그 폴더에 바로 있는 체크아웃인지. 지워졌거나 .git이 없거나 읽히지 않는 폴더에서 상위 레포로 올라가지 않게 거른다 */
 function isCheckout(dir?: string): dir is string {
   return !!dir && existsSync(join(dir, '.git')) && sharedGitDir(dir) !== undefined;
 }
@@ -383,7 +383,8 @@ export function resolveEvidenceRoot(
     return !reference || sameRepository(dir, reference);
   };
 
-  // 계획이 지워지고 대상 레포 기록도 없으면 origin이 계획과 같은 레포인지 알 수 없어 대조할 폴더로는 쓰지 않는다
+  // 계획 체크아웃이 지워지고 대상 레포 기록도 없으면 세션을 연 체크아웃이 계획과 같은 레포인지 알 수 없다.
+  // 그래서 그 체크아웃은 대조할 폴더 후보에서 뺀다
   const originDir = plannedGone && !target ? undefined : origin?.worktreePath;
   const found = [
     cwd,
