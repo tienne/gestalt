@@ -16,6 +16,8 @@ interface SuccessInput {
   hasFailedAcCheck?: boolean;
   /** 사람이 눈으로 볼 AC의 답을 기다리거나 거절당했는지. 그러면 점수가 높아도 성공이 아니다 */
   blockedByHumanEye?: boolean;
+  /** 사람 답을 기다리는 막힌 태스크가 있는지. 있으면 점수가 높아도 성공이 아니다 */
+  hasBlockedTask?: boolean;
   /** 성공 판정 기준값. 없으면 상수 기본값을 쓴다 */
   successThreshold?: number;
   goalAlignmentThreshold?: number;
@@ -32,12 +34,14 @@ export function meetsSuccessCondition({
   currentGoalAlignment,
   hasFailedAcCheck = false,
   blockedByHumanEye = false,
+  hasBlockedTask = false,
   successThreshold = EVOLVE_SUCCESS_THRESHOLD,
   goalAlignmentThreshold = EVOLVE_GOAL_ALIGNMENT_THRESHOLD,
 }: SuccessInput): boolean {
   return (
     !hasFailedAcCheck &&
     !blockedByHumanEye &&
+    !hasBlockedTask &&
     currentScore >= successThreshold &&
     currentGoalAlignment >= goalAlignmentThreshold
   );
@@ -47,7 +51,7 @@ export function meetsSuccessCondition({
  * Termination Detector — 진화 루프 종료 조건을 검사한다.
  *
  * 종료 조건 (우선순위 순):
- * 1. Success: overallScore ≥ threshold AND goalAlignment ≥ threshold AND 실패한 명령 검사 없음 AND 막힌 사람 확인 없음
+ * 1. Success: overallScore ≥ threshold AND goalAlignment ≥ threshold AND 실패한 명령 검사 없음 AND 막힌 사람 확인 없음 AND 막힌 태스크 없음
  * 2. Hard Cap: structural fix ≥ MAX_STRUCTURAL_FIX 또는 contextual ≥ MAX_CONTEXTUAL
  * 3. Stagnation: 연속 N회 delta < threshold
  * 4. Oscillation: 연속 N회 score가 오르내림 반복

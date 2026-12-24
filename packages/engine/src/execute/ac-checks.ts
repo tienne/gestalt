@@ -10,6 +10,7 @@ import type {
   ScoreAdjustmentReason,
   Spec,
 } from '#core/core/types.js';
+import type { UnfinishedAc } from './task-breaker.js';
 import { findAc } from '#core/core/ac-refs.js';
 import { errorMessage } from '#core/core/errors.js';
 import { log } from '#core/core/log.js';
@@ -250,6 +251,7 @@ export function enforceAcCheckResults(
   result: EvaluationResult,
   runs: readonly AcCheckRun[],
   evidenceFailures: readonly EvidenceFailure[] = [],
+  unfinished: readonly Pick<UnfinishedAc, 'acId' | 'gap'>[] = [],
 ): EvaluationResult {
   // 이 칸은 서버가 만든다. 호스트가 실어 보낸 값은 버린다
   const { scoreAdjustment: _reported, ...submitted } = result;
@@ -262,6 +264,7 @@ export function enforceAcCheckResults(
   };
   for (const run of runs) if (run.result === 'failed') lower(run.acId, 'ac_check', failureGap(run));
   for (const f of evidenceFailures) lower(f.acId, 'evidence', evidenceGap(f));
+  for (const u of unfinished) lower(u.acId, 'unfinished_task', u.gap);
   if (gapsById.size === 0) return submitted;
 
   const overridden = new Set<string>();

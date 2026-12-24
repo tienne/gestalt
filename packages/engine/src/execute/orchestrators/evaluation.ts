@@ -68,6 +68,7 @@ import {
   storeWaitingCheck,
 } from '../human-eye-sync.js';
 import { meetsSuccessCondition } from '../termination-detector.js';
+import { openTaskBlocks, unfinishedAcs } from '../task-breaker.js';
 import {
   buildStructuralCommands,
   collectChangedFiles,
@@ -613,6 +614,7 @@ export class EvaluationOrchestrator {
         { ...evaluationResult, verifications: checked },
         acCheckRuns,
         failures,
+        unfinishedAcs(session),
       );
       const warnings: string[] = [];
       const eye = this.requestHumanEye(session, enforced, acCheckRuns, cwd, warnings);
@@ -642,6 +644,7 @@ export class EvaluationOrchestrator {
       currentScore: evaluationResult.overallScore,
       currentGoalAlignment: evaluationResult.goalAlignment,
       hasFailedAcCheck: hasFailedAcCheck({ acCheckRuns, evaluationResult }),
+      hasBlockedTask: openTaskBlocks(session).length > 0,
       successThreshold: this.thresholds.success,
       goalAlignmentThreshold: this.thresholds.goalAlignment,
     });

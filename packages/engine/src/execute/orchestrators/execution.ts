@@ -30,7 +30,13 @@ import {
   buildDriftRetrospectivePrompt,
 } from '../prompts.js';
 import { measureDrift } from '../drift-detector.js';
-import { findNextReadyTask, findPlanTask, taskIdsWithStatus } from '../parallel-groups.js';
+import { findPlanTask, taskIdsWithStatus } from '../parallel-groups.js';
+import {
+  findOpenTaskBlock,
+  isTaskBreakerOn,
+  refusedSubmission,
+  sessionNextTask,
+} from '../task-breaker.js';
 import { captureWorkingTreeBaseline, verifyArtifacts } from '../artifact-verifier.js';
 import { log } from '#core/core/log.js';
 import type { ExecuteConfig } from '#core/core/config.js';
@@ -167,17 +173,23 @@ export class ExecutionOrchestrator {
       const task = found.value;
 
       const verification = await this.verifyCompletion(session, taskResult);
+      // git을 기다리는 사이에 막히거나 사람이 답했을 수 있어 대조 뒤의 세션으로 본다
+      const refused = refusedSubmission(this.sessionManager.get(sessionId), taskResult.taskId);
+      if (refused) return err(new TaskExecutionError(refused));
+
       if (verification && !verification.verified) {
-        this.eventStore.append(
-          EXECUTE_AGGREGATE_TYPE,
+        this.sessionManager.recordVerificationFailure(
           sessionId,
-          EventType.EXECUTE_TASK_VERIFICATION_FAILED,
           verificationEventPayload(taskResult.taskId, verification),
         );
+        const failedSession = this.sessionManager.get(sessionId);
+        // 막히지 않았으면 같은 태스크를 다시 내야 해서 다음 태스크를 안 준다
+        const blocked = findOpenTaskBlock(failedSession, taskResult.taskId) !== undefined;
+        const taskContext = blocked ? this.buildNextTaskContext(failedSession) : null;
         return ok({
-          session,
-          taskContext: null,
-          allTasksCompleted: false,
+          session: failedSession,
+          taskContext,
+          allTasksCompleted: blocked && taskContext === null,
           verification,
         });
       }
@@ -423,12 +435,8 @@ export class ExecutionOrchestrator {
   // ─── Execution context builders ────────────────────────────────
 
   private getCurrentTask(session: ExecuteSession): AtomicTask | null {
-    if (!session.executionPlan) return null;
-    // 실패한 태스크도 끝난 것으로 쳐서 넘어가고 그 뒤 태스크도 막지 않는다
-    return findNextReadyTask(
-      session.executionPlan,
-      taskIdsWithStatus(session.taskResults, ['completed', 'skipped', 'failed']),
-    );
+    // 차단을 껐으면 실패한 태스크도 끝난 것으로 쳐서 넘어가고 그 뒤 태스크도 막지 않는다
+    return sessionNextTask(session, ['completed', 'skipped', 'failed']);
   }
 
   /**
@@ -499,7 +507,9 @@ export class ExecutionOrchestrator {
 
     const plan = session.executionPlan!;
     const completedIds = taskIdsWithStatus(session.taskResults, ['completed', 'skipped']);
-    const failedIds = taskIdsWithStatus(session.taskResults, ['failed']);
+    const failedIds = isTaskBreakerOn(session)
+      ? new Set<string>()
+      : taskIdsWithStatus(session.taskResults, ['failed']);
 
     // Find similar completed tasks (Similarity principle)
     const similarTasks = this.findSimilarTasks(nextTask, plan.atomicTasks, completedIds);

@@ -8,6 +8,7 @@ import { EventType } from '#core/events/types.js';
 import { ExecuteSessionManager } from '#engine/execute/session.js';
 import { EventStore } from '#core/events/store.js';
 import type {
+  ExecuteSession,
   Spec,
   PlanningStepResult,
   ExecutionPlan,
@@ -831,6 +832,73 @@ describe('ExecuteSessionRepository — ready set(nextTaskIds) replay', () => {
     status: 'completed',
     output: `${taskId} done`,
     artifacts: [`src/${taskId}.ts`],
+  });
+
+  it('옛 세션과 막힌 세션을 이벤트로 복원한다', () => {
+    const failed = (taskId: string): TaskExecutionResult => ({
+      taskId,
+      status: 'failed',
+      output: `${taskId} 실패`,
+      artifacts: [],
+    });
+    // 계획은 복원할 때 id가 채워져 여기서 만든 픽스처와 다르다. 막힘과는 상관없어 뺀다
+    const comparable = (session: ExecuteSession) => ({
+      ...session,
+      updatedAt: '',
+      executionPlan: undefined,
+    });
+    /** 저장된 이벤트만으로 세션을 다시 만든다 */
+    const replayed = (sessionId: string) =>
+      comparable(new ExecuteSessionRepository(store).reconstruct(sessionId)!);
+    const live = (sessionId: string) => comparable(manager.get(sessionId));
+
+    // 막힘 이벤트가 없던 버전이 남긴 세션. 대조 실패 이벤트만 있다
+    const old = startParallelSession();
+    manager.addTaskResult(old, completed('p-0'));
+    store.append('execute', old, EventType.EXECUTE_TASK_VERIFICATION_FAILED, {
+      taskId: 'p-1',
+      failed: [{ path: 'src/p-1.ts', status: 'unchanged' }],
+      failedCount: 1,
+    });
+    const restoredOld = replayed(old);
+    expect(restoredOld.taskBlocks).toBeUndefined();
+    expect(restoredOld.nextTaskIds).toEqual(['p-1', 'p-2']);
+    expect(restoredOld.taskFailures).toMatchObject({ 'p-1': { count: 1 } });
+
+    const blocked = startParallelSession();
+    manager.addTaskResult(blocked, completed('p-0'));
+    manager.addTaskResult(blocked, failed('p-1'));
+    manager.recordVerificationFailure(blocked, {
+      taskId: 'p-1',
+      failed: [{ path: 'src/p-1.ts', status: 'unchanged' }],
+      failedCount: 1,
+    });
+    // git 오류는 실패로 안 센다
+    manager.recordVerificationFailure(blocked, {
+      taskId: 'p-1',
+      failed: [],
+      failedCount: 0,
+      error: 'git 실패',
+    });
+    expect(manager.get(blocked).taskBlocks).toBeUndefined();
+    manager.addTaskResult(blocked, failed('p-1'));
+    expect(manager.get(blocked).nextTaskIds).toEqual(['p-2']);
+    expect(replayed(blocked)).toEqual(live(blocked));
+
+    for (const choice of ['skip', 'manual', 'retry'] as const) {
+      const { blockId } = manager.get(blocked).taskBlocks!.at(-1)!;
+      expect(manager.resolveTaskBlock(blocked, blockId, choice)).toBe(true);
+      expect(manager.resolveTaskBlock(blocked, blockId, choice)).toBe(false);
+      expect(replayed(blocked)).toEqual(live(blocked));
+      for (let i = 0; i < 3; i++) manager.addTaskResult(blocked, failed('p-1'));
+    }
+    const { blockId } = manager.get(blocked).taskBlocks!.at(-1)!;
+    manager.resolveTaskBlock(blocked, blockId, 'abort');
+    expect(replayed(blocked)).toEqual(live(blocked));
+    expect(replayed(blocked)).toMatchObject({
+      status: 'failed',
+      terminationReason: 'blocked_task_abort',
+    });
   });
 
   it('replay 후 nextTaskIds/nextTaskId가 라이브 세션과 일치한다 (재시작 시뮬레이션)', () => {

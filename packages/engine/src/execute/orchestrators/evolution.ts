@@ -36,7 +36,8 @@ import { applySpecPatch, foldSpecChanges, type SpecChanges } from '../spec-patch
 import { computeAcIdFloor, mergeCriteriaPatch } from '../../spec/acceptance-criteria.js';
 import { findUnclaimedAcIds, identifyImpactedTasks } from '../impact-identifier.js';
 import { findUnmetAcs, type UnmetAcs } from '../unmet-acs.js';
-import { findNextReadyTask, findPlanTask, taskIdsWithStatus } from '../parallel-groups.js';
+import { findPlanTask } from '../parallel-groups.js';
+import { openTaskBlocks, refusedSubmission, sessionNextTask } from '../task-breaker.js';
 import { hasFailedAcCheck } from '../ac-checks.js';
 import { blockedByHumanEye, humanEyeAcIds, waitingHumanEye } from '../human-eye-checks.js';
 import { pendingRejections, readStoredCheck } from '../human-eye-sync.js';
@@ -279,6 +280,9 @@ export class EvolutionOrchestrator {
 
       const found = findPlanTask(session.executionPlan, taskResult.taskId);
       if (!found.ok) return found;
+
+      const refused = refusedSubmission(session, taskResult.taskId);
+      if (refused) return err(new TaskExecutionError(refused));
 
       this.sessionManager.addEvolveTaskResult(sessionId, taskResult);
 
@@ -582,6 +586,7 @@ export class EvolutionOrchestrator {
       currentGoalAlignment: evaluationResult.goalAlignment,
       hasFailedAcCheck: hasFailedAcCheck(session),
       blockedByHumanEye: blockedByHumanEye(session),
+      hasBlockedTask: openTaskBlocks(session).length > 0,
       structuralFixCount: this.countStructuralFixes(session),
       contextualCount: session.evolutionHistory.length,
       successThreshold: this.executeConfig?.successThreshold,
@@ -628,14 +633,8 @@ export class EvolutionOrchestrator {
     session: ExecuteSession,
     impactedTaskIds?: string[],
   ): ReExecutionContext | null {
-    if (!session.executionPlan) return null;
-
-    // failed는 done에 넣지 않아 재실행에서 실패한 태스크를 다음에 다시 고른다
-    const task = findNextReadyTask(
-      session.executionPlan,
-      taskIdsWithStatus(session.taskResults, ['completed', 'skipped']),
-      impactedTaskIds,
-    );
+    // failed는 끝난 것으로 안 쳐서 재실행에서 실패한 태스크를 다음에 다시 고른다
+    const task = sessionNextTask(session, ['completed', 'skipped'], impactedTaskIds);
     if (!task) return null;
 
     const patchSummary = `Fields changed: ${this.changesSinceEvaluation(session).fieldsChanged.join(', ') || '(none)'}`;

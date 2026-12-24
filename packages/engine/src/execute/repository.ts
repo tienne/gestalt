@@ -1,5 +1,7 @@
 import type { IEventStore } from '#core/events/store.js';
 import type {
+  BlockedTaskChoice,
+  TaskBlock,
   AcCheckRun,
   DomainEvent,
   ExecuteSession,
@@ -29,7 +31,16 @@ import type {
 } from '#core/core/types.js';
 import { EventType } from '#core/events/types.js';
 import { EventSourcedSessionRepository } from '#core/events/event-sourced-session.js';
-import { computeReadyTaskIds } from './parallel-groups.js';
+import {
+  countTaskFailure,
+  failureOfVerification,
+  findOpenTaskBlock,
+  foldTaskResult,
+  isTaskBreakerOn,
+  refreshReadyTasks,
+  resetTaskFailures,
+  type VerificationFailureRecord,
+} from './task-breaker.js';
 import { normalizeEvidence } from './evidence.js';
 import { classifyDrift } from './drift-detector.js';
 import { originField, readSessionOrigin } from '#core/utils/session-origin.js';
@@ -135,16 +146,113 @@ export function applyTaskResult(session: ExecuteSession, taskResult: TaskExecuti
   if (taskResult.status === 'completed' && !session.completedTaskIds.includes(taskResult.taskId)) {
     session.completedTaskIds.push(taskResult.taskId);
   }
-  // nextTaskId를 nextTaskIds[0]에서 파생시켜 둘의 불일치를 구조적으로 차단한다
-  const plan = session.executionPlan;
-  if (plan) {
-    session.nextTaskIds = computeReadyTaskIds(
-      plan.atomicTasks,
-      plan.dagValidation.topologicalOrder,
-      session.completedTaskIds,
-    );
-    session.nextTaskId = session.nextTaskIds[0] ?? null;
+  foldTaskResult(session, taskResult);
+  refreshReadyTasks(session);
+}
+
+/** 재실행 단계의 태스크 결과. 라이브 addEvolveTaskResult()와 replay가 같이 쓴다 */
+export function applyEvolveTaskResult(
+  session: ExecuteSession,
+  taskResult: TaskExecutionResult,
+): void {
+  upsertTaskResult(session, taskResult);
+  foldTaskResult(session, taskResult);
+  refreshWhenBreakerOn(session);
+}
+
+/** 재실행 대상의 앞 결과와 연속 실패를 지운다. 막힘은 사람만 풀 수 있어서 막힌 태스크의 실패 수도 둔다 */
+export function applyReExecutionStarted(session: ExecuteSession, taskIds: readonly string[]): void {
+  session.taskResults = session.taskResults.filter((r) => !taskIds.includes(r.taskId));
+  resetTaskFailures(
+    session,
+    taskIds.filter((id) => !findOpenTaskBlock(session, id)),
+  );
+  refreshWhenBreakerOn(session);
+}
+
+// 재실행은 원래 nextTaskIds를 안 고쳤다. 차단을 껐을 때는 그 동작을 그대로 둔다
+function refreshWhenBreakerOn(session: ExecuteSession): void {
+  if (isTaskBreakerOn(session)) refreshReadyTasks(session);
+}
+
+export function applyTaskBlocked(session: ExecuteSession, block: TaskBlock): void {
+  session.taskBlocks = [...(session.taskBlocks ?? []), block];
+  refreshReadyTasks(session);
+}
+
+export interface TaskUnblock {
+  blockId: string;
+  choice: BlockedTaskChoice;
+  resolvedAt: string;
+}
+
+/** 사람 답을 세션에 반영한다. 라이브 resolveTaskBlock()과 replay가 같이 쓴다 */
+export function applyTaskUnblocked(session: ExecuteSession, unblock: TaskUnblock): void {
+  const { blockId, choice, resolvedAt } = unblock;
+  const block = session.taskBlocks?.find((b) => b.blockId === blockId && !b.resolution);
+  if (!block) return;
+
+  // 실행을 끝내면 이 세션의 다른 막힘에도 더 물을 것이 없다
+  const closes = (b: TaskBlock) => !b.resolution && (choice === 'abort' || b.blockId === blockId);
+  session.taskBlocks = session.taskBlocks?.map((b) =>
+    closes(b) ? { ...b, resolution: { choice, resolvedAt } } : b,
+  );
+
+  const reopens = choice !== 'abort' && hasEvaluated(session);
+  session.status = statusAfterUnblock(session, choice);
+  if (choice === 'abort') {
+    session.terminationReason = 'blocked_task_abort';
+    session.evolveStage = undefined;
+    return;
   }
+
+  resetTaskFailures(session, [block.taskId]);
+  if (choice !== 'retry') applyTaskResult(session, personResult(session, block.taskId, choice));
+  if (reopens) discardEvaluation(session);
+  refreshReadyTasks(session);
+}
+
+/** 끝났거나 도는 중인 평가가 있는지. 그 평가는 이제 풀린 태스크를 못 본 것이다 */
+function hasEvaluated(session: ExecuteSession): boolean {
+  return (
+    session.status === 'completed' ||
+    session.evaluateStage === 'structural' ||
+    session.evaluateStage === 'contextual'
+  );
+}
+
+function statusAfterUnblock(
+  session: ExecuteSession,
+  choice: BlockedTaskChoice,
+): ExecuteSession['status'] {
+  if (choice === 'abort') return 'failed';
+  return hasEvaluated(session) ? 'executing' : session.status;
+}
+
+function personResult(
+  session: ExecuteSession,
+  taskId: string,
+  personDecision: 'manual' | 'skip',
+): TaskExecutionResult {
+  return {
+    taskId,
+    status: personDecision === 'manual' ? 'completed' : 'skipped',
+    output:
+      personDecision === 'manual'
+        ? '연속 실패로 막힌 뒤 사람이 직접 고쳤다'
+        : '연속 실패로 막힌 뒤 사람이 건너뛰기를 골랐다',
+    artifacts: session.taskResults.find((r) => r.taskId === taskId)?.artifacts ?? [],
+    personDecision,
+  };
+}
+
+function discardEvaluation(session: ExecuteSession): void {
+  session.evaluateStage = undefined;
+  session.evolveStage = undefined;
+  session.structuralResult = undefined;
+  session.acCheckRuns = undefined;
+  session.evaluationResult = undefined;
+  session.humanEyeCheck = undefined;
 }
 
 export const EXECUTE_AGGREGATE_TYPE = 'execute';
@@ -159,6 +267,7 @@ export interface InitialExecuteSessionInput {
   origin: SessionOrigin;
   conductorPlan?: boolean;
   timestamp: string;
+  taskBreakerThreshold?: number;
 }
 
 /** 시작 이벤트 하나만 반영한 세션. 새로 만들 때와 이벤트로 세션을 복원할 때 같은 꼴을 쓴다 */
@@ -189,6 +298,9 @@ export function createInitialExecuteSession(input: InitialExecuteSessionInput): 
     targetRepository: input.targetRepository,
     ...originField(input.origin),
     ...(input.conductorPlan ? { conductorPlan: true as const } : {}),
+    ...(input.taskBreakerThreshold === undefined
+      ? {}
+      : { taskBreakerThreshold: input.taskBreakerThreshold }),
     createdAt: input.timestamp,
     updatedAt: input.timestamp,
   };
@@ -199,7 +311,11 @@ export function createInitialExecuteSession(input: InitialExecuteSessionInput): 
  * 도메인 전용 Repository: aggregate_type='execute' 이벤트만 처리.
  */
 export class ExecuteSessionRepository extends EventSourcedSessionRepository<ExecuteSession> {
-  constructor(eventStore: IEventStore) {
+  /** taskBreakerThreshold는 다음 태스크 판정에만 쓴다. 상태만 읽는 쪽은 안 넘겨도 된다 */
+  constructor(
+    eventStore: IEventStore,
+    private taskBreakerThreshold?: number,
+  ) {
     super(eventStore, EXECUTE_AGGREGATE_TYPE);
   }
 
@@ -228,6 +344,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
       origin: readSessionOrigin(firstEvent.payload),
       conductorPlan: startPayload.conductorPlan,
       timestamp: firstEvent.timestamp,
+      taskBreakerThreshold: this.taskBreakerThreshold,
     });
 
     for (const event of events) {
@@ -308,6 +425,20 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
         applyTaskResult(session, taskResult);
         break;
       }
+
+      case EventType.EXECUTE_TASK_VERIFICATION_FAILED: {
+        const record = payload as unknown as VerificationFailureRecord;
+        countTaskFailure(session, record.taskId, failureOfVerification(record));
+        break;
+      }
+
+      case EventType.EXECUTE_TASK_BLOCKED:
+        applyTaskBlocked(session, payload as unknown as TaskBlock);
+        break;
+
+      case EventType.EXECUTE_TASK_UNBLOCKED:
+        applyTaskUnblocked(session, payload as unknown as TaskUnblock);
+        break;
 
       case EventType.EVALUATE_STRUCTURAL_STARTED: {
         session.evaluateStage = 'structural';
@@ -501,11 +632,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
         session.evolveStage = 're_executing';
         session.status = 'executing';
         const reExecTaskIds = payload.taskIds as string[] | undefined;
-        if (reExecTaskIds) {
-          session.taskResults = session.taskResults.filter(
-            (r) => !reExecTaskIds.includes(r.taskId),
-          );
-        }
+        if (reExecTaskIds) applyReExecutionStarted(session, reExecTaskIds);
         break;
       }
 
@@ -516,7 +643,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
           output: (payload.output as string) ?? '',
           artifacts: (payload.artifacts as string[]) ?? [],
         };
-        upsertTaskResult(session, evolveTaskResult);
+        applyEvolveTaskResult(session, evolveTaskResult);
         break;
       }
 

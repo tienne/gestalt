@@ -1107,6 +1107,109 @@ describe('evolve 뒤 재평가의 프로젝트 메모리 기록', () => {
   });
 });
 
+describe('재실행 단계의 연속 실패 차단', () => {
+  beforeEach(() => {
+    dbPath = `.gestalt-test/evolve-breaker-${randomUUID()}.db`;
+    eventStore = new EventStore(dbPath);
+    engine = new PassthroughExecuteEngine(eventStore);
+  });
+
+  afterEach(() => {
+    eventStore.close();
+    if (existsSync(dbPath)) rmSync(dbPath);
+  });
+
+  /** 평가 미달 뒤 스펙을 고쳐 모든 태스크를 재실행 대상으로 만든다 */
+  async function startReExecution() {
+    const sessionId = await setupCompletedExecution();
+    submitPassingStructural(sessionId);
+    engine.submitEvaluation(sessionId, {
+      verifications: [0, 1, 2].map((acIndex) => ({
+        acIndex,
+        satisfied: false,
+        evidence: [],
+        gaps: ['부족'],
+      })),
+      overallScore: 0.4,
+      goalAlignment: 0.4,
+      recommendations: [],
+    });
+    engine.startContextualEvolve(sessionId);
+    const patched = engine.submitSpecPatch(sessionId, {
+      acceptanceCriteria: ['AC A', 'AC B', 'AC C'],
+    });
+    if (!isOk(patched)) throw patched.error;
+    return { sessionId, first: patched.value.reExecuteContext!.currentTask.taskId };
+  }
+
+  function submit(sessionId: string, taskId: string, status: 'completed' | 'failed') {
+    const result = engine.submitReExecuteTaskResult(sessionId, {
+      taskId,
+      status,
+      output: `${taskId} ${status}`,
+      artifacts: [],
+    });
+    if (!isOk(result)) throw result.error;
+    return result.value;
+  }
+
+  it('재실행에서 3번 연속 실패한 태스크는 다시 돌려주지 않는다', async () => {
+    const { sessionId, first } = await startReExecution();
+    submit(sessionId, first, 'completed');
+    // task-1과 task-2는 task-0에만 의존한다
+    for (let i = 0; i < 2; i++) {
+      expect(submit(sessionId, 'task-1', 'failed').reExecuteContext!.currentTask.taskId).toBe(
+        'task-1',
+      );
+    }
+    const blocked = submit(sessionId, 'task-1', 'failed');
+    expect(blocked.session.taskBlocks).toMatchObject([{ taskId: 'task-1', failures: 3 }]);
+    expect(blocked.reExecuteContext!.currentTask.taskId).toBe('task-2');
+
+    const refused = engine.submitReExecuteTaskResult(sessionId, {
+      taskId: 'task-1',
+      status: 'completed',
+      output: '다시',
+      artifacts: [],
+    });
+    expect(isErr(refused)).toBe(true);
+
+    let next = submit(sessionId, 'task-2', 'completed');
+    while (next.reExecuteContext) {
+      expect(next.reExecuteContext.currentTask.taskId).not.toBe('task-1');
+      next = submit(sessionId, next.reExecuteContext.currentTask.taskId, 'completed');
+    }
+    expect(next.allTasksCompleted).toBe(true);
+  });
+
+  it('스펙 패치로 다시 돌게 된 태스크는 연속 실패를 0부터 센다', async () => {
+    const { sessionId, first } = await startReExecution();
+    submit(sessionId, first, 'failed');
+    submit(sessionId, first, 'failed');
+    submitPassingStructural(sessionId);
+    engine.submitEvaluation(sessionId, {
+      verifications: [0, 1, 2].map((acIndex) => ({
+        acIndex,
+        satisfied: false,
+        evidence: [],
+        gaps: ['부족'],
+      })),
+      overallScore: 0.6,
+      goalAlignment: 0.6,
+      recommendations: [],
+    });
+    engine.startContextualEvolve(sessionId);
+    const again = engine.submitSpecPatch(sessionId, {
+      acceptanceCriteria: ['AC D', 'AC E', 'AC F'],
+    });
+    if (!isOk(again)) throw again.error;
+    expect(again.value.impactedTaskIds).toContain(first);
+    expect(engine.getSession(sessionId).taskFailures?.[first]).toBeUndefined();
+    submit(sessionId, first, 'failed');
+    expect(engine.getSession(sessionId).taskBlocks).toBeUndefined();
+  });
+});
+
 describe('evolve 패치의 영향 태스크 식별에 쓰는 드리프트 임계값', () => {
   beforeEach(() => {
     dbPath = `.gestalt-test/evolve-threshold-${randomUUID()}.db`;

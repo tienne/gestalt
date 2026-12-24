@@ -6,6 +6,7 @@ import { claimPlanDestination } from './plan-destination.js';
 import { randomUUID } from 'node:crypto';
 import type {
   AcCheckRun,
+  BlockedTaskChoice,
   ExecuteSession,
   ExecutionPlan,
   PlanningStepResult,
@@ -44,13 +45,23 @@ import {
   EXECUTE_AGGREGATE_TYPE,
   ExecuteSessionRepository,
   addFixArtifacts,
+  applyEvolveTaskResult,
   applyHumanEyeResolved,
+  applyReExecutionStarted,
+  applyTaskBlocked,
   applyTaskResult,
+  applyTaskUnblocked,
   createInitialExecuteSession,
   buildShortCircuitEvaluation,
-  upsertTaskResult,
   type HumanEyeResolution,
 } from './repository.js';
+import {
+  countTaskFailure,
+  failureOfVerification,
+  nextTaskBlock,
+  waitingTaskBlocks,
+  type VerificationFailureRecord,
+} from './task-breaker.js';
 import { redactSecrets } from '#core/utils/redact-secrets.js';
 import { normalizeSpec } from '#core/core/acceptance-criteria.js';
 
@@ -99,8 +110,11 @@ export class ExecuteSessionManager {
   private memoryOnlyBaselines = new Map<string, WorkingTreeBaseline>();
   private repo: ExecuteSessionRepository;
 
-  constructor(private eventStore: IEventStore) {
-    this.repo = new ExecuteSessionRepository(eventStore);
+  constructor(
+    private eventStore: IEventStore,
+    private taskBreakerThreshold?: number,
+  ) {
+    this.repo = new ExecuteSessionRepository(eventStore, taskBreakerThreshold);
     this.cache = new EventSourcedSessionCache(eventStore, EXECUTE_AGGREGATE_TYPE, (id) =>
       this.load(id),
     );
@@ -153,6 +167,7 @@ export class ExecuteSessionManager {
       origin,
       conductorPlan: opts.conductorPlan,
       timestamp: new Date().toISOString(),
+      taskBreakerThreshold: this.taskBreakerThreshold,
     });
 
     this.cache.put(session.sessionId, session);
@@ -392,6 +407,7 @@ export class ExecuteSessionManager {
       artifacts: taskResult.artifacts,
       ...(taskResult.noCodeChange ? { noCodeChange: true } : {}),
     });
+    this.blockWhenLimitReached(session, taskResult.taskId);
 
     logger.info('execute.task_completed', {
       module: 'execute',
@@ -399,6 +415,41 @@ export class ExecuteSessionManager {
       taskId: taskResult.taskId,
       status: taskResult.status,
     });
+  }
+
+  /** 완료 보고를 돌려보낸 기록. 결과로는 안 남기고 연속 실패만 센다 */
+  recordVerificationFailure(sessionId: string, record: VerificationFailureRecord): void {
+    const session = this.get(sessionId);
+    countTaskFailure(session, record.taskId, failureOfVerification(record));
+    session.updatedAt = new Date().toISOString();
+    this.record(sessionId, EventType.EXECUTE_TASK_VERIFICATION_FAILED, { ...record });
+    this.blockWhenLimitReached(session, record.taskId);
+  }
+
+  private blockWhenLimitReached(session: ExecuteSession, taskId: string): void {
+    const block = nextTaskBlock(session, taskId, new Date().toISOString());
+    if (!block) return;
+    applyTaskBlocked(session, block);
+    this.record(session.sessionId, EventType.EXECUTE_TASK_BLOCKED, { ...block });
+    logger.info('execute.task_blocked', {
+      module: 'execute',
+      sessionId: session.sessionId,
+      taskId,
+      failures: block.failures,
+    });
+  }
+
+  /** 사람 답을 기록한다. 이미 풀렸거나 끝난 세션의 막힘이면 아무것도 안 하고 false를 돌려준다 */
+  resolveTaskBlock(sessionId: string, blockId: string, choice: BlockedTaskChoice): boolean {
+    const session = this.get(sessionId);
+    if (!waitingTaskBlocks(session).some((b) => b.blockId === blockId)) return false;
+
+    const unblock = { blockId, choice, resolvedAt: new Date().toISOString() };
+    applyTaskUnblocked(session, unblock);
+    session.updatedAt = unblock.resolvedAt;
+    this.record(sessionId, EventType.EXECUTE_TASK_UNBLOCKED, unblock);
+    logger.info('execute.task_unblocked', { module: 'execute', sessionId, blockId, choice });
+    return true;
   }
 
   startStructuralEvaluation(
@@ -615,8 +666,7 @@ export class ExecuteSessionManager {
     const session = this.get(sessionId);
     session.evolveStage = 're_executing';
     session.status = 'executing';
-    // Clear results for tasks being re-executed
-    session.taskResults = session.taskResults.filter((r) => !taskIds.includes(r.taskId));
+    applyReExecutionStarted(session, taskIds);
     session.updatedAt = new Date().toISOString();
 
     this.record(sessionId, EventType.EVOLVE_RE_EXECUTION_STARTED, {
@@ -627,7 +677,7 @@ export class ExecuteSessionManager {
 
   addEvolveTaskResult(sessionId: string, taskResult: TaskExecutionResult): void {
     const session = this.get(sessionId);
-    upsertTaskResult(session, taskResult);
+    applyEvolveTaskResult(session, taskResult);
     session.updatedAt = new Date().toISOString();
 
     this.record(sessionId, EventType.EVOLVE_TASK_COMPLETED, {
@@ -637,6 +687,7 @@ export class ExecuteSessionManager {
       output: taskResult.output,
       artifacts: taskResult.artifacts,
     });
+    this.blockWhenLimitReached(session, taskResult.taskId);
   }
 
   recordEvolutionGeneration(sessionId: string, generation: EvolutionGeneration): void {
