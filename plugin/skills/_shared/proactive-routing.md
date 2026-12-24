@@ -53,7 +53,7 @@
 | 코드 가독성, SOLID, 에러 처리 리뷰 | `quality-reviewer` |
 | 분기와 경계값, 늦은 응답, 상태 수명, API 계약이 맞는지 리뷰 | `correctness-reviewer` |
 | 테스트가 동작을 실제로 지키는지, 단언이 약하지 않은지 리뷰 | `test-reviewer` |
-| diff가 지라 티켓 AC, 기획서, 백엔드 PR과 맞는지 대조 (자료를 같이 줄 때만) | `spec-alignment-reviewer` |
+| diff가 지라 티켓 AC, 기획서, 백엔드 PR, 슬랙 스레드와 맞는지 대조 (자료를 같이 줄 때만) | `spec-alignment-reviewer` |
 | 테스트 케이스, 엣지 케이스, QA | `qa-engineer` |
 | UX 문구 작성·교정, 버튼 텍스트, 에러 메시지, 토스트, 온보딩 카피 | `ux-writer` |
 | 설명 문장만 빠르게 필요할 때 | `explainer` 에이전트 |
