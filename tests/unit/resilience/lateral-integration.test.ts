@@ -22,6 +22,7 @@ import type {
 } from '#core/core/types.js';
 import { asRequested } from '../../helpers/structural.js';
 import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
+import { CODE_EVIDENCE } from '../../helpers/evidence.js';
 
 beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
 
@@ -168,7 +169,7 @@ const passingStructural: StructuralResult = {
 function makeLowEval(): EvaluationResult {
   return {
     verifications: [
-      { acIndex: 0, satisfied: true, evidence: 'Done', gaps: [] },
+      { acIndex: 0, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
       { acIndex: 1, satisfied: false, evidence: 'Partial', gaps: ['Missing JWT'] },
       { acIndex: 2, satisfied: false, evidence: 'Not done', gaps: ['No refresh endpoint'] },
     ],
@@ -181,9 +182,9 @@ function makeLowEval(): EvaluationResult {
 function makeSuccessEval(): EvaluationResult {
   return {
     verifications: [
-      { acIndex: 0, satisfied: true, evidence: 'Done', gaps: [] },
-      { acIndex: 1, satisfied: true, evidence: 'Done', gaps: [] },
-      { acIndex: 2, satisfied: true, evidence: 'Done', gaps: [] },
+      { acIndex: 0, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
+      { acIndex: 1, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
+      { acIndex: 2, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
     ],
     overallScore: 0.9,
     goalAlignment: 0.85,

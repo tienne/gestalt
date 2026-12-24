@@ -24,6 +24,7 @@ import { findAc, missingAcs, resolveAcRef, type AcRef } from '#core/core/ac-refs
 import { EventStore } from '#core/events/store.js';
 import { ExecuteSessionManager } from '../session.js';
 import { normalizeEvidence } from '../evidence.js';
+import { MAX_EVIDENCE_ATTEMPTS, checkEvidence } from '../evidence-check.js';
 import { EXECUTE_EVALUATION_SYSTEM_PROMPT, buildContextualEvaluationPrompt } from '../prompts.js';
 import type { AgentRegistry } from '../../agent/registry.js';
 import { mergeSystemPrompt } from '../../agent/prompt-resolver.js';
@@ -513,6 +514,7 @@ export class EvaluationOrchestrator {
 
   /**
    * Call 3: Submit contextual evaluation result → completes session.
+   * 근거가 틀렸으면 처음 한 번은 저장하지 않고 돌려보낸다. 다음 제출에서도 틀린 AC는 내려서 끝낸다.
    */
   submitEvaluation(
     sessionId: string,
@@ -573,7 +575,30 @@ export class EvaluationOrchestrator {
       }
 
       const acCheckRuns = applyHumanVerdicts(session.acCheckRuns ?? [], humanVerdicts);
-      const enforced = enforceAcCheckResults(session.spec, evaluationResult, acCheckRuns);
+      const repoRoot = evaluatedRoot(session, cwd);
+      const { verifications: checked, failures } = checkEvidence({
+        spec: session.spec,
+        verifications,
+        repoRoot,
+        structuralCommands: session.structuralResult?.commands ?? [],
+        acCheckRuns,
+      });
+      const attempt = (session.evidenceRejections ?? 0) + 1;
+      if (failures.length > 0 && attempt < MAX_EVIDENCE_ATTEMPTS) {
+        this.sessionManager.rejectEvidence(sessionId, { attempt, failures });
+        return ok({
+          session: this.sessionManager.get(sessionId),
+          stage: 'contextual',
+          evidenceRejection: { attempt, maxAttempts: MAX_EVIDENCE_ATTEMPTS, failures, repoRoot },
+        });
+      }
+
+      const enforced = enforceAcCheckResults(
+        session.spec,
+        { ...evaluationResult, verifications: checked },
+        acCheckRuns,
+        failures,
+      );
       const warnings: string[] = [];
       const eye = this.requestHumanEye(session, enforced, acCheckRuns, cwd, warnings);
       this.sessionManager.completeEvaluation(sessionId, enforced, acCheckRuns);

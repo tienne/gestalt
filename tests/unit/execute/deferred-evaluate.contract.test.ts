@@ -17,6 +17,7 @@ import {
 } from '../../helpers/execute-fixture.js';
 import { createFakeRepo, cleanupFakeRepos, type FakeRepo } from '../../helpers/fake-repo.js';
 import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
+import { FIXTURE_EVIDENCE } from '../../helpers/evidence.js';
 
 beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
 
@@ -25,7 +26,7 @@ beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
  * 다 머지될 때까지 미룬다. 그 세션을 나중에 다른 프로세스에서 이어 받아 평가하는 경로다.
  */
 
-const PKG = JSON.stringify({ scripts: { lint: 'x', build: 'x', test: 'x' } });
+const PKG = JSON.stringify({ name: 'fixture', scripts: { lint: 'x', build: 'x', test: 'x' } });
 const PR_URLS = [
   'https://github.com/acme/widget-kit/pull/11',
   'https://github.com/acme/widget-kit/pull/12',
@@ -48,7 +49,10 @@ function allSatisfied(acCount: number) {
     verifications: Array.from({ length: acCount }, (_, acIndex) => ({
       acIndex,
       satisfied: true,
-      evidence: `merged in ${PR_URLS[acIndex]}`,
+      evidence: [
+        { kind: 'note', text: `merged in ${PR_URLS[acIndex]}` } as const,
+        ...FIXTURE_EVIDENCE,
+      ],
       gaps: [],
     })),
     overallScore: 0.95,

@@ -2,6 +2,7 @@ import type {
   PassthroughEvaluateResult,
   PassthroughExecuteEngine,
 } from '#engine/execute/passthrough-engine.js';
+import type { EvidenceRejection } from '#engine/execute/orchestrators/types.js';
 import type { ExecuteInput } from '../../schemas.js';
 import type { ExecuteSession, NextActionGuide } from '#core/core/types.js';
 import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
@@ -86,6 +87,40 @@ function formatCompletedEvaluation(
             ...decisions(),
             hint: `구현 완료! score ≥ ${thresholds.success}, alignment ≥ ${thresholds.goalAlignment.toFixed(2)} 달성.`,
           }),
+    },
+    null,
+    2,
+  );
+}
+
+/** 근거가 틀려 돌려보내는 응답. 제출을 통째로 다시 받아야 해서 고칠 곳만 알린다 */
+function formatEvidenceRejection(
+  { sessionId, humanVerdicts }: ExecuteInput,
+  { attempt, maxAttempts, failures, repoRoot }: EvidenceRejection,
+): string {
+  const guide: NextActionGuide = {
+    nextAction: 'evaluate',
+    nextActionParams: { sessionId },
+    hint: 'rejected에 적힌 근거를 고쳐 evaluationResult 전체를 같은 sessionId로 다시 내세요. 다음 제출에서도 틀린 AC는 미충족으로 바뀌어요.',
+  };
+  return JSON.stringify(
+    {
+      status: 'evidence_rejected',
+      sessionId,
+      stage: 'contextual',
+      attempt,
+      maxAttempts,
+      rejected: failures,
+      evidenceRoot: repoRoot,
+      message: [
+        'Nothing was saved. The evidence listed in rejected does not match the files under evidenceRoot or the commands already reported.',
+        "itemIndex is the 0-based position in that AC's evidence array; an entry without itemIndex means the AC has no code or test location.",
+        'Open the files, correct the evidence, and submit the whole evaluationResult again. If an AC turns out not to be met, set satisfied to false. ACs that still have wrong evidence next time are marked unsatisfied.',
+        ...(humanVerdicts?.length
+          ? ['Submit the same humanVerdicts again. They were not saved either.']
+          : []),
+      ].join(' '),
+      ...guide,
     },
     null,
     2,
@@ -177,6 +212,11 @@ export async function handleEvaluate(
       input.cwd,
     );
     if (!result.ok) return formatPlanError(result.error, input.sessionId);
+
+    // 저장하지 않은 제출이라 메모리 기록과 활성 세션 정리로 넘어가지 않는다
+    if (result.value.evidenceRejection) {
+      return formatEvidenceRejection(input, result.value.evidenceRejection);
+    }
 
     const { evaluationResult } = result.value;
     const completedSession = result.value.session;

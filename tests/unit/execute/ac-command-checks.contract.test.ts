@@ -10,6 +10,7 @@ import type {
   BaselineSkipReason,
   EvaluationResult,
   EvidenceFailure,
+  EvidenceItemInput,
   StructuralCommandResult,
 } from '#core/core/types.js';
 import { BASELINE_EVENT_DIRTY_LIMIT } from '#core/core/constants.js';
@@ -40,6 +41,7 @@ import {
   makeSpec,
   makeTask,
 } from '../../helpers/execute-fixture.js';
+import { FIXTURE_EVIDENCE } from '../../helpers/evidence.js';
 
 interface Reply {
   status?: string;
@@ -240,7 +242,7 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       verifications: Array.from({ length: count }, (_, acIndex) => ({
         acIndex,
         satisfied: true,
-        evidence: '확인함',
+        evidence: FIXTURE_EVIDENCE,
         gaps: [],
       })),
       overallScore,
@@ -986,6 +988,87 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
     expect(res.acCheckRuns!.map((r) => r.result)).toEqual(['passed', 'manual']);
     expect(listPendingCommands()).toHaveLength(1);
     expect(res).not.toHaveProperty('decisions');
+  });
+
+  describe('근거 확인', () => {
+    const submitWith = (
+      sessionId: string,
+      evidence: EvidenceItemInput[][],
+      over: Record<string, unknown> = {},
+    ) => {
+      const base = verdict(evidence.length);
+      const verifications = base.verifications.map((v, i) => ({ ...v, evidence: evidence[i] }));
+      return call({
+        action: 'evaluate',
+        sessionId,
+        cwd: repo.root,
+        evaluationResult: { ...base, verifications },
+        ...over,
+      });
+    };
+
+    async function toContextual(sessionId: string, humanPresent?: boolean, exitCode = 0) {
+      const first = await evaluate(sessionId, humanPresent);
+      const structuralResult = structural(first, reported(first, { 'AC-1': exitCode }));
+      await call({ action: 'evaluate', sessionId, structuralResult });
+    }
+
+    it('종료 코드로 통과한 AC는 돌린 명령만 근거로 내도 충족이다', async () => {
+      const { sessionId } = await executing([commandAc(TRUSTED), '수동 AC']);
+      await toContextual(sessionId);
+      const res = await submitWith(sessionId, [
+        [{ kind: 'command', command: TRUSTED, exitCode: 0 }],
+        FIXTURE_EVIDENCE,
+      ]);
+      expect(res.status).toBe('completed');
+      expect(res.evaluationResult!.verifications[0]).toMatchObject({
+        satisfied: true,
+        evidence: [{ check: { status: 'supported' } }],
+      });
+    });
+
+    it('안 돌린 명령을 근거로 내면 돌려보내고 사람 판정도 다시 내라고 알린다', async () => {
+      const { sessionId } = await executing([commandAc(TRUSTED, 'human')]);
+      await toContextual(sessionId, true);
+      const humanVerdicts = [{ acId: 'AC-1', passed: true }];
+      const evidence: EvidenceItemInput[][] = [
+        [{ kind: 'command', command: 'pnpm run other', exitCode: 0 }],
+      ];
+      const first = await submitWith(sessionId, evidence, { humanVerdicts });
+      expect(first.status).toBe('evidence_rejected');
+      expect(first.message).toContain('humanVerdicts');
+      expect(runs(sessionId)[0]).not.toHaveProperty('result');
+
+      const second = await submitWith(sessionId, [[]], { humanVerdicts });
+      expect(second.status).toBe('completed');
+      expect(runs(sessionId)[0]).toMatchObject({ result: 'passed' });
+      expect(second.evaluationResult).not.toHaveProperty('scoreAdjustment');
+    });
+
+    it.each([
+      { exitCode: 0, score: 0.9, reasons: { 'AC-2': ['evidence'] }, ended: 'success' },
+      {
+        exitCode: 1,
+        score: 0.8,
+        reasons: { 'AC-1': ['ac_check'], 'AC-2': ['evidence'] },
+        ended: undefined,
+      },
+    ])(
+      '근거가 틀린 AC가 하나 있을 때 명령 종료 코드가 $exitCode이면 $score점이다',
+      async ({ exitCode, score, reasons, ended }) => {
+        const { sessionId } = await executing([
+          commandAc(TRUSTED),
+          ...Array.from({ length: 9 }, (_, i) => `수동 AC ${i}`),
+        ]);
+        await toContextual(sessionId, undefined, exitCode);
+        const evidence = Array.from({ length: 10 }, (_, i) => (i === 1 ? [] : FIXTURE_EVIDENCE));
+        await submitWith(sessionId, evidence);
+        const res = await submitWith(sessionId, evidence);
+        expect(res.evaluationResult!.overallScore).toBe(score);
+        expect(res.evaluationResult!.scoreAdjustment!.reasons).toEqual(reasons);
+        expect((await call({ action: 'evolve', sessionId })).terminationReason).toBe(ended);
+      },
+    );
   });
 
   describe('성공 판정', () => {

@@ -797,6 +797,8 @@ export interface ExecuteSession {
   /** 마지막 평가의 AC 검사 기록. 평가를 시작할 때마다 현재 스펙으로 새로 만든다 */
   acCheckRuns?: AcCheckRun[];
   evaluationResult?: EvaluationResult;
+  /** 이번 맥락 평가에서 틀린 근거로 제출을 돌려보낸 횟수. 돌려보낸 적이 없으면 없다 */
+  evidenceRejections?: number;
   humanEyeCheck?: HumanEyeCheckState;
   /** 사람이 거절했고 아직 승인받지 못한 AC. 평가를 새로 시작해도 남는다 */
   rejectedHumanEyeAcIds?: string[];

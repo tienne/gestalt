@@ -14,6 +14,7 @@ import {
   makeTask,
   planningSteps,
 } from '../../helpers/execute-fixture.js';
+import { CODE_EVIDENCE } from '../../helpers/evidence.js';
 
 // 호스트가 보내는 순번과 저장된 AC id가 evolve 뒤에도 같은 AC를 가리키는지 서버 입력부터 본다.
 // 기본 스펙의 AC는 AC0, AC1, AC2이고 id는 AC-1, AC-2, AC-3이다.
@@ -63,7 +64,7 @@ const replayed = (sessionId: string) =>
 const verified = (ref: { acIndex?: number; acId?: string }, satisfied = true): Verification => ({
   ...ref,
   satisfied,
-  evidence: '확인함',
+  evidence: CODE_EVIDENCE,
   gaps: satisfied ? [] : ['빠진 동작'],
 });
 

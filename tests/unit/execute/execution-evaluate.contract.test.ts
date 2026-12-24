@@ -1,12 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi, beforeAll } from 'vitest';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
 import { isOk, isErr } from '#core/core/result.js';
 import { normalizeAcceptanceCriteria } from '#core/core/acceptance-criteria.js';
 import { existsSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type {
+  EvidenceItemInput,
   Spec,
   FigureGroundResult,
   ClosureResult,
@@ -19,10 +21,18 @@ import type {
 import { asRequested } from '../../helpers/structural.js';
 import { handleEvaluate } from '../../../src/mcp/tools/execute/evaluate.js';
 import type { IHostAdapter } from '../../../src/mcp/host-adapter.js';
+import { executeInputSchema, type ExecuteInput } from '../../../src/mcp/schemas.js';
+import {
+  createExecuteFixture,
+  type ExecuteFixture,
+  makeSpec,
+  makeTask,
+} from '../../helpers/execute-fixture.js';
 import { createFakeRepo, cleanupFakeRepos } from '../../helpers/fake-repo.js';
 import { codeGraphEngine } from '#code-graph/code-graph/index.js';
 import type { BlastRadiusResult } from '#code-graph/code-graph/types.js';
 import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
+import { CODE_EVIDENCE } from '../../helpers/evidence.js';
 
 beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
 
@@ -592,20 +602,20 @@ describe('Evaluate Phase (2-Stage Pipeline)', () => {
 
       const evaluationResult: EvaluationResult = {
         verifications: [
-          { acIndex: 0, satisfied: true, evidence: 'Register endpoint implemented', gaps: [] },
+          { acIndex: 0, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
           {
             acIndex: 1,
             satisfied: true,
-            evidence: 'Login endpoint with JWT implemented',
+            evidence: CODE_EVIDENCE,
             gaps: [],
           },
           {
             acIndex: 2,
             satisfied: true,
-            evidence: 'Password reset via email implemented',
+            evidence: CODE_EVIDENCE,
             gaps: [],
           },
-          { acIndex: 3, satisfied: true, evidence: 'OAuth2 Google login implemented', gaps: [] },
+          { acIndex: 3, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
         ],
         overallScore: 1.0,
         goalAlignment: 0.95,
@@ -686,7 +696,7 @@ describe('Evaluate Phase (2-Stage Pipeline)', () => {
         verifications: patchedAcs.map((_, acIndex) => ({
           acIndex,
           satisfied: true,
-          evidence: `AC ${acIndex} verified`,
+          evidence: CODE_EVIDENCE,
           gaps: [],
         })),
         overallScore: 1.0,
@@ -706,7 +716,7 @@ describe('Evaluate Phase (2-Stage Pipeline)', () => {
       advanceToContextual(engine, sessionId);
 
       const evaluationResult: EvaluationResult = {
-        verifications: [{ acIndex: 0, satisfied: true, evidence: 'done', gaps: [] }],
+        verifications: [{ acIndex: 0, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] }],
         overallScore: 0.25,
         goalAlignment: 0.5,
         recommendations: ['Incomplete evaluation'],
@@ -730,10 +740,10 @@ describe('Evaluate Phase (2-Stage Pipeline)', () => {
 
       const evaluationResult: EvaluationResult = {
         verifications: [
-          { acIndex: 0, satisfied: true, evidence: 'done', gaps: [] },
-          { acIndex: 1, satisfied: true, evidence: 'done', gaps: [] },
-          { acIndex: 2, satisfied: true, evidence: 'done', gaps: [] },
-          { acIndex: 3, satisfied: true, evidence: 'done', gaps: [] },
+          { acIndex: 0, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
+          { acIndex: 1, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
+          { acIndex: 2, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
+          { acIndex: 3, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
         ],
         overallScore: 1.5,
         goalAlignment: 0.8,
@@ -771,8 +781,8 @@ describe('Evaluate Phase (2-Stage Pipeline)', () => {
 
       const evaluationResult: EvaluationResult = {
         verifications: [
-          { acIndex: 0, satisfied: true, evidence: 'Register works', gaps: [] },
-          { acIndex: 1, satisfied: true, evidence: 'Login works', gaps: [] },
+          { acIndex: 0, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
+          { acIndex: 1, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
           {
             acIndex: 2,
             satisfied: false,
@@ -892,7 +902,7 @@ describe('Full Pipeline: Planning → Execution → Evaluate', () => {
       verifications: spec.acceptanceCriteria.map((_, i) => ({
         acIndex: i,
         satisfied: true,
-        evidence: `AC ${i} fully satisfied`,
+        evidence: CODE_EVIDENCE,
         gaps: [],
       })),
       overallScore: 1.0,
@@ -1164,5 +1174,264 @@ describe('Evaluate Phase — structural command integrity', () => {
       const test = requestedCommands(sessionId).find((c) => c.name === 'test')!;
       expect(test.command).toBe('pnpm run test');
     });
+  });
+});
+
+describe('틀린 근거를 낸 맥락 평가', { timeout: 30_000 }, () => {
+  const APP = [
+    'export function openDoor(key: string): boolean {',
+    "  return key === 'fixture-only-text';",
+    '}',
+    '',
+  ].join('\n');
+  const GOOD: EvidenceItemInput = {
+    kind: 'code',
+    file: 'src/app.ts',
+    line: 1,
+    excerpt: 'export function openDoor(key: string)',
+  };
+  const WRONG: EvidenceItemInput = { ...GOOD, excerpt: 'export function closeWindow()' };
+  const NOTE: EvidenceItemInput = { kind: 'note', text: '눌러 봤더니 열렸다' };
+
+  interface Reply {
+    status?: string;
+    error?: string;
+    stage?: string;
+    attempt?: number;
+    maxAttempts?: number;
+    message?: string;
+    nextAction?: string;
+    nextActionParams?: Record<string, unknown>;
+    evidenceRoot?: string;
+    rejected?: { acId: string; itemIndex?: number; reason: string; message: string }[];
+    structuralContext?: { commands: { name: string; command: string }[] };
+    evaluationResult?: EvaluationResult;
+  }
+
+  let fx: ExecuteFixture;
+  let root: string;
+
+  beforeEach(() => {
+    fx = createExecuteFixture('evidence-reject');
+    const manifest = JSON.stringify({ scripts: { test: 'x' } });
+    root = createFakeRepo({
+      files: { 'package.json': manifest, 'pnpm-lock.yaml': '', 'src/app.ts': APP },
+    }).root;
+  });
+
+  afterEach(() => {
+    fx.close();
+    cleanupFakeRepos();
+  });
+
+  function call(input: Record<string, unknown>, engine = fx.engine): Promise<Reply> {
+    const parsed = executeInputSchema.parse({ action: 'evaluate', cwd: root, ...input });
+    return handleEvaluate(engine, parsed as ExecuteInput, {} as IHostAdapter).then(
+      (raw) => JSON.parse(raw) as Reply,
+    );
+  }
+
+  async function toContextual(sessionId: string): Promise<void> {
+    const first = await call({ sessionId });
+    const commands = first.structuralContext!.commands.map((c) => ({
+      ...c,
+      exitCode: 0,
+      output: 'ok',
+    }));
+    const second = await call({ sessionId, structuralResult: { commands, allPassed: true } });
+    expect(second.stage).toBe('contextual');
+  }
+
+  /** 맥락 평가를 낼 차례까지 온 세션 */
+  async function contextual(acCount = 2): Promise<string> {
+    const acs = Array.from({ length: acCount }, (_, i) => `기준 ${i}`);
+    const tasks = acs.map((_, i) => makeTask(`task-${i}`, [], i));
+    const { sessionId } = fx.plannedSession(tasks, makeSpec(acs), root);
+    const started = fx.engine.startExecution(sessionId);
+    if (!started.ok) throw started.error;
+    await toContextual(sessionId);
+    return sessionId;
+  }
+
+  type Submitted = EvidenceItemInput[] | string | { unmet: EvidenceItemInput[] };
+
+  /** AC마다 낼 근거를 순서대로 받는다. unmet으로 감싸면 미충족으로 낸다 */
+  function submit(sessionId: string, evidence: Submitted[], over: Record<string, unknown> = {}) {
+    const verifications = evidence.map((e, acIndex) => {
+      const unmet = typeof e === 'object' && !Array.isArray(e);
+      return {
+        acIndex,
+        satisfied: !unmet,
+        evidence: unmet ? e.unmet : e,
+        gaps: unmet ? ['덜 됐다'] : [],
+      };
+    });
+    const evaluationResult = {
+      verifications,
+      overallScore: 1,
+      goalAlignment: 1,
+      recommendations: [],
+      ...over,
+    };
+    return call({ sessionId, evaluationResult });
+  }
+
+  const events = (sessionId: string, type: EventType) =>
+    fx.store.replay('execute', sessionId).filter((e) => e.eventType === type);
+
+  it('첫 제출은 저장하지 않고 고칠 근거의 AC와 순번, 사유를 돌려준다', async () => {
+    const sessionId = await contextual();
+    const res = await submit(sessionId, [[GOOD], [NOTE, WRONG]]);
+
+    expect(res).toMatchObject({
+      status: 'evidence_rejected',
+      sessionId,
+      stage: 'contextual',
+      attempt: 1,
+      maxAttempts: 2,
+      nextAction: 'evaluate',
+      nextActionParams: { sessionId },
+    });
+    expect(res.evidenceRoot).toBeTruthy();
+    expect(res.rejected).toEqual([
+      { acId: 'AC-2', itemIndex: 1, reason: 'excerpt_mismatch', message: expect.any(String) },
+    ]);
+    expect(res).not.toHaveProperty('evaluationResult');
+
+    const session = fx.engine.getSession(sessionId);
+    expect(session).toMatchObject({ status: 'executing', evaluateStage: 'contextual' });
+    expect(session.evaluationResult).toBeUndefined();
+    expect(events(sessionId, EventType.EXECUTE_EVALUATION_COMPLETED)).toEqual([]);
+    expect(events(sessionId, EventType.EXECUTE_EVIDENCE_REJECTED)).toHaveLength(1);
+  });
+
+  it('고쳐서 다시 내면 깎지 않고 끝난다', async () => {
+    const sessionId = await contextual();
+    await submit(sessionId, [[GOOD], [WRONG]]);
+    const res = await submit(sessionId, [[GOOD], [GOOD]]);
+
+    expect(res.status).toBe('completed');
+    expect(res.evaluationResult!.overallScore).toBe(1);
+    expect(res.evaluationResult).not.toHaveProperty('scoreAdjustment');
+  });
+
+  it('맞는 근거는 한 번에 끝나고 밀린 줄은 찾은 줄로 바꿔 기록한다', async () => {
+    const sessionId = await contextual();
+    const res = await submit(sessionId, [[GOOD], [{ ...GOOD, line: 3 }]]);
+
+    expect(res.status).toBe('completed');
+    const [exact, moved] = res.evaluationResult!.verifications;
+    expect(exact!.evidence[0]).toMatchObject({ line: 1, check: { status: 'verified' } });
+    expect(moved!.evidence[0]).toMatchObject({
+      line: 1,
+      check: { status: 'relocated', originalLine: 3, candidates: [1] },
+    });
+    expect(events(sessionId, EventType.EXECUTE_EVIDENCE_REJECTED)).toEqual([]);
+  });
+
+  it('두 번째 제출에서는 새로 틀린 AC까지 미충족으로 내리고 끝낸다', async () => {
+    const sessionId = await contextual(3);
+    await submit(sessionId, [[GOOD], [WRONG], [GOOD]]);
+    const res = await submit(sessionId, [[WRONG], [WRONG], [GOOD]]);
+
+    expect(res.status).toBe('completed');
+    const { verifications, scoreAdjustment, overallScore } = res.evaluationResult!;
+    expect(verifications.map((v) => v.satisfied)).toEqual([false, false, true]);
+    expect(verifications[1]!.gaps.join('\n')).toContain('src/app.ts:1');
+    expect(scoreAdjustment).toMatchObject({
+      overriddenAcIds: ['AC-1', 'AC-2'],
+      reasons: { 'AC-1': ['evidence'], 'AC-2': ['evidence'] },
+    });
+    expect(overallScore).toBeCloseTo(1 / 3);
+    expect(events(sessionId, EventType.EXECUTE_EVALUATION_COMPLETED)).toHaveLength(1);
+  });
+
+  it('AC 열 개 중 둘의 근거가 틀리면 1점으로 내도 0.8점이다', async () => {
+    const sessionId = await contextual(10);
+    const evidence = Array.from({ length: 10 }, (_, i) => [i < 2 ? WRONG : GOOD]);
+    await submit(sessionId, evidence);
+    const res = await submit(sessionId, evidence);
+    expect(res.evaluationResult!.overallScore).toBe(0.8);
+  });
+
+  it('맥락 평가를 새로 시작하면 처음처럼 다시 돌려보낸다', async () => {
+    const sessionId = await contextual();
+    await submit(sessionId, [[WRONG], [GOOD]]);
+    await toContextual(sessionId);
+
+    expect(fx.engine.getSession(sessionId).evidenceRejections).toBeUndefined();
+    const res = await submit(sessionId, [[WRONG], [GOOD]]);
+    expect(res).toMatchObject({ status: 'evidence_rejected', attempt: 1 });
+  });
+
+  it('다른 프로세스에서 이어도 돌려보낸 횟수를 기억해 끝낸다', async () => {
+    const sessionId = await contextual();
+    await submit(sessionId, [[WRONG], [GOOD]]);
+
+    const other = new PassthroughExecuteEngine(fx.store);
+    const res = await call(
+      {
+        sessionId,
+        evaluationResult: {
+          verifications: [
+            { acIndex: 0, satisfied: true, evidence: [WRONG], gaps: [] },
+            { acIndex: 1, satisfied: true, evidence: [GOOD], gaps: [] },
+          ],
+          overallScore: 1,
+          goalAlignment: 1,
+          recommendations: [],
+        },
+      },
+      other,
+    );
+    expect(res.status).toBe('completed');
+    expect(res.evaluationResult!.overallScore).toBe(0.5);
+  });
+
+  it.each<[string, Submitted]>([
+    ['문자열', '눌러 봤더니 열렸다'],
+    ['note', [NOTE]],
+    ['빈 배열', []],
+  ])('manual AC를 %s 근거만으로 충족이라 하면 돌려보낸 뒤 내린다', async (_, evidence) => {
+    const sessionId = await contextual();
+    const first = await submit(sessionId, [[GOOD], evidence]);
+    expect(first.rejected).toEqual([
+      { acId: 'AC-2', reason: 'no_location', message: expect.any(String) },
+    ]);
+
+    const second = await submit(sessionId, [[GOOD], evidence]);
+    expect(second.evaluationResult!.verifications[1]).toMatchObject({ satisfied: false });
+  });
+
+  it('미충족으로 낸 AC의 근거는 확인하지 않는다', async () => {
+    const sessionId = await contextual();
+    const res = await submit(sessionId, [[GOOD], { unmet: [WRONG] }]);
+    expect(res.status).toBe('completed');
+    expect(res.evaluationResult!.verifications[1]!.evidence[0]!.check).toEqual({
+      status: 'unchecked',
+    });
+  });
+
+  it('호스트가 적어 낸 확인 결과와 점수 조정은 버린다', async () => {
+    const sessionId = await contextual();
+    const forged = { ...NOTE, check: { status: 'verified' } } as EvidenceItemInput;
+    const res = await submit(sessionId, [[GOOD, forged], [GOOD]], {
+      scoreAdjustment: { submittedScore: 1, appliedScore: 0.1, overriddenAcIds: ['AC-1'] },
+    });
+    expect(res.status).toBe('completed');
+    const stored = fx.engine.getSession(sessionId).evaluationResult!;
+    expect(stored.verifications[0]!.evidence[1]!.check).toEqual({ status: 'unchecked' });
+    expect(stored).not.toHaveProperty('scoreAdjustment');
+  });
+
+  it('응답과 이벤트에 파일 내용을 싣지 않는다', async () => {
+    const sessionId = await contextual();
+    const nearby = { ...GOOD, line: 2, excerpt: 'return key === somethingElse' };
+    const res = await submit(sessionId, [[nearby], [GOOD]]);
+    await submit(sessionId, [[nearby], [GOOD]]);
+
+    expect(JSON.stringify(res)).not.toContain('fixture-only-text');
+    const stored = JSON.stringify(fx.store.replay('execute', sessionId));
+    expect(stored).not.toContain('fixture-only-text');
   });
 });

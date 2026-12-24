@@ -25,6 +25,9 @@ import { redactSecrets } from '#core/utils/redact-secrets.js';
  * 경로와 줄 번호, 사유만 적는다.
  */
 
+/** 한 맥락 평가에서 근거를 낼 수 있는 횟수. 마지막 제출의 틀린 근거는 돌려보내지 않고 그 AC를 내린다 */
+export const MAX_EVIDENCE_ATTEMPTS = 2;
+
 /** 짧은 excerpt는 닫는 괄호처럼 아무 데나 맞아서 근거가 안 된다 */
 const MIN_EXCERPT_LENGTH = 8;
 

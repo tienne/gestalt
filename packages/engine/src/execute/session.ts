@@ -12,6 +12,7 @@ import type {
   Spec,
   TaskExecutionResult,
   EvaluationResult,
+  EvidenceFailure,
   StructuralResult,
   DriftScore,
   SpecPatch,
@@ -442,6 +443,7 @@ export class ExecuteSessionManager {
     const session = this.get(sessionId);
     session.evaluateStage = 'contextual';
     session.humanEyeCheck = undefined;
+    session.evidenceRejections = undefined;
     session.updatedAt = new Date().toISOString();
 
     this.record(sessionId, EventType.EVALUATE_CONTEXTUAL_STARTED, {
@@ -468,6 +470,18 @@ export class ExecuteSessionManager {
       overallScore: 0,
       shortCircuited: true,
     });
+  }
+
+  /** 틀린 근거가 든 제출을 저장하지 않고 돌려보냈다고 남긴다. 단계는 맥락 평가에 그대로 둔다 */
+  rejectEvidence(
+    sessionId: string,
+    rejection: { attempt: number; failures: EvidenceFailure[] },
+  ): void {
+    const session = this.get(sessionId);
+    session.evidenceRejections = rejection.attempt;
+    session.updatedAt = new Date().toISOString();
+
+    this.record(sessionId, EventType.EXECUTE_EVIDENCE_REJECTED, { ...rejection });
   }
 
   completeEvaluation(

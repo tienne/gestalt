@@ -347,6 +347,11 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
       case EventType.EVALUATE_CONTEXTUAL_STARTED:
         session.evaluateStage = 'contextual';
         session.humanEyeCheck = undefined;
+        session.evidenceRejections = undefined;
+        break;
+
+      case EventType.EXECUTE_EVIDENCE_REJECTED:
+        session.evidenceRejections = payload.attempt as number;
         break;
 
       case EventType.EVALUATE_CONTEXTUAL_COMPLETED:
