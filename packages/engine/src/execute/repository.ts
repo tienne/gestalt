@@ -190,19 +190,20 @@ export interface TaskUnblock {
   blockId: string;
   choice: BlockedTaskChoice;
   resolvedAt: string;
+  /** 답한 명령을 돌린 폴더. 대기 파일에 직접 적은 답이면 없다 */
+  answeredFrom?: string;
 }
 
 /** 사람 답을 세션에 반영한다. 라이브 resolveTaskBlock()과 replay가 같이 쓴다 */
 export function applyTaskUnblocked(session: ExecuteSession, unblock: TaskUnblock): void {
-  const { blockId, choice, resolvedAt } = unblock;
+  const { blockId, choice, resolvedAt, answeredFrom } = unblock;
   const block = session.taskBlocks?.find((b) => b.blockId === blockId && !b.resolution);
   if (!block) return;
 
+  const resolution = { choice, resolvedAt, ...(answeredFrom ? { answeredFrom } : {}) };
   // 실행을 끝내면 이 세션의 다른 막힘에도 더 물을 것이 없다
   const closes = (b: TaskBlock) => !b.resolution && (choice === 'abort' || b.blockId === blockId);
-  session.taskBlocks = session.taskBlocks?.map((b) =>
-    closes(b) ? { ...b, resolution: { choice, resolvedAt } } : b,
-  );
+  session.taskBlocks = session.taskBlocks?.map((b) => (closes(b) ? { ...b, resolution } : b));
 
   const reopens = choice !== 'abort' && hasEvaluated(session);
   session.status = statusAfterUnblock(session, choice);

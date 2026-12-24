@@ -65,8 +65,8 @@ export function syncBlockedTasks(
   attempt('적힌 답을 읽지 못했어요', () => {
     stored = listBlockedTasks().filter((i) => i.sessionId === sessionId);
   });
-  for (const { id, answer } of stored ?? []) {
-    if (answer) manager.resolveTaskBlock(sessionId, id, answer);
+  for (const { id, answer, answeredFrom } of stored ?? []) {
+    if (answer) manager.resolveTaskBlock(sessionId, id, answer, answeredFrom);
   }
 
   const session = manager.get(sessionId);

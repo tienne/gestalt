@@ -359,7 +359,9 @@ describe('컨덕터의 명령 승인 결정', { timeout: 30_000 }, () => {
           sessionId: 's1',
           taskId: 'task-0',
         });
-        expect(listBlockedTasks()).toMatchObject([{ id, answer: choice }]);
+        expect(listBlockedTasks()).toMatchObject([
+          { id, answer: choice, answeredFrom: realpathSync(env.cwd) },
+        ]);
         expect(await tickDecisions()).toBeUndefined();
       },
     );
@@ -375,6 +377,19 @@ describe('컨덕터의 명령 승인 결정', { timeout: 30_000 }, () => {
       expect(listBlockedTasks({ unansweredOnly: true }).map((i) => i.id)).toEqual([id]);
     });
 
+    it.each([['--choose', 'skip'], ['--discard']])(
+      '워커 세션이 %s로 답하면 거절하고 항목을 그대로 둔다',
+      async (...flags) => {
+        const id = addBlocked();
+        const r = await conductor(env, ['decision', 'resolve', id, ...flags], {
+          GESTALT_CONDUCTOR_WORKER_ID: 'w-1',
+        });
+        expect(r.status).not.toBe(0);
+        expect(r.stdout + r.stderr).toContain('w-1');
+        expect(listBlockedTasks({ unansweredOnly: true }).map((i) => i.id)).toEqual([id]);
+      },
+    );
+
     it('--choose는 막힌 태스크가 아닌 결정에 안 먹힌다', async () => {
       const id = addPending(SMOKE);
       expect((await resolveWith(id, '--choose', 'skip')).status).toBe(1);
@@ -383,7 +398,7 @@ describe('컨덕터의 명령 승인 결정', { timeout: 30_000 }, () => {
 
     it('이미 답한 막힘에 늦게 온 답은 앞 답을 안 바꾼다', async () => {
       const id = addBlocked();
-      answerBlockedTask(id, 'skip', '2026-12-01T01:00:00.000Z');
+      answerBlockedTask(id, 'skip', { answeredAt: '2026-12-01T01:00:00.000Z' });
       const late = await resolveWith(id, '--choose', 'abort', '--json');
       expect(late.status).toBe(0);
       expect(JSON.parse(late.stdout)).toEqual({ id, outcome: 'not-pending' });

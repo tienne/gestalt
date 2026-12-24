@@ -58,6 +58,7 @@ import {
   createInitialExecuteSession,
   buildShortCircuitEvaluation,
   type HumanEyeResolution,
+  type TaskUnblock,
 } from './repository.js';
 import {
   countTaskFailure,
@@ -446,14 +447,24 @@ export class ExecuteSessionManager {
   }
 
   /** 사람 답을 기록한다. 이미 풀렸거나 끝난 세션의 막힘이면 아무것도 안 하고 false를 돌려준다 */
-  resolveTaskBlock(sessionId: string, blockId: string, choice: BlockedTaskChoice): boolean {
+  resolveTaskBlock(
+    sessionId: string,
+    blockId: string,
+    choice: BlockedTaskChoice,
+    answeredFrom?: string,
+  ): boolean {
     const session = this.get(sessionId);
     if (!waitingTaskBlocks(session).some((b) => b.blockId === blockId)) return false;
 
-    const unblock = { blockId, choice, resolvedAt: new Date().toISOString() };
+    const unblock: TaskUnblock = {
+      blockId,
+      choice,
+      resolvedAt: new Date().toISOString(),
+      ...(answeredFrom ? { answeredFrom } : {}),
+    };
     applyTaskUnblocked(session, unblock);
     session.updatedAt = unblock.resolvedAt;
-    this.record(sessionId, EventType.EXECUTE_TASK_UNBLOCKED, unblock);
+    this.record(sessionId, EventType.EXECUTE_TASK_UNBLOCKED, { ...unblock });
     logger.info('execute.task_unblocked', { module: 'execute', sessionId, blockId, choice });
     return true;
   }

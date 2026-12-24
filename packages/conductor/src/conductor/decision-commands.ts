@@ -165,7 +165,10 @@ async function resolveBlockedTask(
   opts: DecisionResolveOptions,
 ): Promise<CommandOutput> {
   try {
-    const answered = answerBlockedTask(id, choice, new Date().toISOString());
+    const answered = answerBlockedTask(id, choice, {
+      answeredAt: new Date().toISOString(),
+      answeredFrom: process.cwd(),
+    });
     const { sessionId, taskId } = answered;
     const label = blockedTaskChoiceLabel(choice);
     const { delivered, hostActions, errors } = await notifyWorker(

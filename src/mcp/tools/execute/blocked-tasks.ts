@@ -29,8 +29,29 @@ export function taskAttemptFields(
 export function blockedTaskNote(session: ExecuteSession): string {
   const { blocked, waiting } = unfinishedByBreaker(session);
   if (blocked.length === 0) return '';
-  const held = waiting.length > 0 ? ` 이 태스크에 의존하는 ${waiting.join(', ')}도 멈췄어요.` : '';
-  return ` 연속 실패로 막힌 태스크: ${blocked.join(', ')}.${held} decisions의 질문을 사람에게 보여 주고 답을 기다리세요. 대신 답하거나 막힌 태스크를 다시 내지 마세요.`;
+  const held = waiting.length > 0 ? ` (의존해서 함께 멈춘 태스크: ${waiting.join(', ')})` : '';
+  return ` 연속 실패로 막힌 태스크: ${blocked.join(', ')}${held}. decisions의 질문을 사람에게 보여 주고 답을 기다리세요. 대신 답하거나 막힌 태스크를 다시 내지 마세요.`;
+}
+
+export interface PersonDecidedTask {
+  taskId: string;
+  choice: 'manual' | 'skip';
+  /** 답한 명령을 돌린 폴더. 대기 파일에 직접 적은 답이면 null */
+  answeredFrom: string | null;
+}
+
+/** 사람 답으로 끝난 태스크. 검증 없이 끝난 것이라 평가 응답에 드러낸다. 없으면 칸을 안 만든다 */
+export function personDecidedFields(session: ExecuteSession): {
+  personDecidedTasks?: PersonDecidedTask[];
+} {
+  const decided = session.taskResults.flatMap(({ taskId, personDecision }) => {
+    if (!personDecision) return [];
+    const block = session.taskBlocks?.filter((b) => b.taskId === taskId).at(-1);
+    return [
+      { taskId, choice: personDecision, answeredFrom: block?.resolution?.answeredFrom ?? null },
+    ];
+  });
+  return decided.length > 0 ? { personDecidedTasks: decided } : {};
 }
 
 /** 사람이 실행을 끝낸 세션에서도 부를 수 있는 action. 나머지는 끝낸 실행을 되살릴 수 있다 */

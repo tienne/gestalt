@@ -424,7 +424,12 @@ export interface TaskBlock {
   lastReason: string;
   blockedAt: string;
   /** 사람이 답하기 전에는 없다 */
-  resolution?: { choice: BlockedTaskChoice; resolvedAt: string };
+  resolution?: {
+    choice: BlockedTaskChoice;
+    resolvedAt: string;
+    /** 답한 명령을 돌린 폴더. 대기 파일에 직접 적은 답이면 없다 */
+    answeredFrom?: string;
+  };
 }
 
 /** 실행 시작 시점의 git 작업 트리. 완료 보고된 artifacts가 그 뒤로 바뀌었는지 비교할 기준이다 */

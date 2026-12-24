@@ -17,7 +17,7 @@ import { unmetHumanEyeAcIds } from '#engine/execute/human-eye-checks.js';
 import { humanEyeCheckId } from '#engine/execute/human-eye-pending.js';
 import { unfinishedAcs, waitingTaskBlocks } from '#engine/execute/task-breaker.js';
 import { findAc } from '#core/core/ac-refs.js';
-import { blockedTaskNote } from './blocked-tasks.js';
+import { blockedTaskNote, personDecidedFields } from './blocked-tasks.js';
 import { assertPersonPresent } from './person-present.js';
 import { acCheckRunFields, pendingDecisionFields } from '../pending-decisions.js';
 
@@ -49,6 +49,7 @@ function formatCompletedEvaluation(
       ? { selfGraded: evaluationResult.selfGraded }
       : {}),
     ...acCheckRunFields(session.acCheckRuns),
+    ...personDecidedFields(session),
     ...(warnings ? { warnings } : {}),
   };
   const graderNote = selfGradedNote(evaluationResult);

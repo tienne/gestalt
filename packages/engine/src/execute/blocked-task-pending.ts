@@ -46,9 +46,16 @@ export interface BlockedTaskItem {
   blockedAt: string;
   answer?: BlockedTaskChoice;
   answeredAt?: string;
+  /** 답한 명령을 돌린 폴더. 이 파일에 직접 적은 답이면 없다 */
+  answeredFrom?: string;
 }
 
-export type BlockedTaskInput = Omit<BlockedTaskItem, 'answer' | 'answeredAt'>;
+export type BlockedTaskInput = Omit<BlockedTaskItem, 'answer' | 'answeredAt' | 'answeredFrom'>;
+
+export interface BlockedTaskAnswerOrigin {
+  answeredAt: string;
+  answeredFrom?: string;
+}
 
 export interface BlockedTaskStoreOptions {
   /** `~/.gestalt` 대신 쓸 자리 */
@@ -100,7 +107,8 @@ function isBlockedTaskItem(value: unknown): value is BlockedTaskItem {
     isPlainObject(value) &&
     REQUIRED_TEXT.every((key) => typeof value[key] === 'string') &&
     typeof value['failures'] === 'number' &&
-    (value['answer'] === undefined || isBlockedTaskChoice(value['answer']))
+    (value['answer'] === undefined || isBlockedTaskChoice(value['answer'])) &&
+    (value['answeredFrom'] === undefined || typeof value['answeredFrom'] === 'string')
   );
 }
 
@@ -194,13 +202,13 @@ export function replaceBlockedTasks(
 export function answerBlockedTask(
   id: string,
   answer: BlockedTaskChoice,
-  answeredAt: string,
+  origin: BlockedTaskAnswerOrigin,
   opts: BlockedTaskStoreOptions = {},
 ): BlockedTaskItem {
   return update(opts, (file) => {
     const found = file.items.find((i) => i.id === id);
     if (!found || found.answer !== undefined) throw new BlockedTaskNotFoundError(id);
-    const item: BlockedTaskItem = { ...found, answer, answeredAt };
+    const item: BlockedTaskItem = { ...found, answer, ...origin };
     file.items = file.items
       .filter((i) => i.id === id || answer !== 'abort' || i.sessionId !== found.sessionId)
       .map((i) => (i.id === id ? item : i));

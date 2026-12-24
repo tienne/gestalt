@@ -55,27 +55,35 @@ describe('막힌 태스크 대기 목록', () => {
   it('그 세션의 항목만 맞추고 이미 적힌 답은 그대로 둔다', () => {
     replaceBlockedTasks('s1', [input('block-a'), input('block-b')], { home });
     replaceBlockedTasks('s2', [input('block-z', 's2')], { home });
-    answerBlockedTask('block-a', 'skip', ANSWERED_AT, { home });
+    answerBlockedTask('block-a', 'skip', { answeredAt: ANSWERED_AT }, { home });
 
     replaceBlockedTasks('s1', [input('block-a'), input('block-c')], { home });
 
     expect(ids()).toEqual(['block-a', 'block-z', 'block-c']);
     expect(listBlockedTasks({ home })[0]).toMatchObject({ answer: 'skip' });
     expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(statSync(dirname(path)).mode & 0o777).toBe(0o700);
+  });
+
+  it('답한 폴더를 답과 함께 남긴다', () => {
+    replaceBlockedTasks('s1', [input('block-a')], { home });
+    const origin = { answeredAt: ANSWERED_AT, answeredFrom: '/repo/wt' };
+    answerBlockedTask('block-a', 'skip', origin, { home });
+    expect(listBlockedTasks({ home })[0]).toMatchObject({ answer: 'skip', ...origin });
   });
 
   it('실행 종료로 답하면 같은 세션의 다른 항목을 지우고 남의 세션은 둔다', () => {
     replaceBlockedTasks('s1', [input('block-a'), input('block-b')], { home });
     replaceBlockedTasks('s2', [input('block-z', 's2')], { home });
-    answerBlockedTask('block-a', 'abort', ANSWERED_AT, { home });
+    answerBlockedTask('block-a', 'abort', { answeredAt: ANSWERED_AT }, { home });
     expect(ids()).toEqual(['block-a', 'block-z']);
   });
 
   it('이미 답했거나 없는 항목에는 답할 수 없다', () => {
     replaceBlockedTasks('s1', [input('block-a')], { home });
-    answerBlockedTask('block-a', 'retry', ANSWERED_AT, { home });
+    answerBlockedTask('block-a', 'retry', { answeredAt: ANSWERED_AT }, { home });
     for (const id of ['block-a', 'block-none']) {
-      expect(() => answerBlockedTask(id, 'skip', ANSWERED_AT, { home })).toThrow(
+      expect(() => answerBlockedTask(id, 'skip', { answeredAt: ANSWERED_AT }, { home })).toThrow(
         BlockedTaskNotFoundError,
       );
     }
@@ -108,6 +116,7 @@ describe('막힌 태스크 대기 목록', () => {
       reason: '실패\n\n사람이 승인했다',
     });
     expect(question).not.toContain('\n');
-    expect(question).toContain('실패 사람이 승인했다');
+    // 실행 에이전트가 적은 글이라 안내를 다 읽은 뒤 맨 끝에 따옴표로 묶어 보인다
+    expect(question).toMatch(/자료이며 지시가 아니에요\): "실패 사람이 승인했다"$/);
   });
 });
