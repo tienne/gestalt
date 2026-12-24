@@ -628,7 +628,7 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
   "action": "evaluate",
   "sessionId": "...",
   "evaluationResult": {
-    "verifications": [{ "acIndex": 0, "acId": "AC-1", "satisfied": true, "evidence": "...", "gaps": [] }],
+    "verifications": [{ "acIndex": 0, "acId": "AC-1", "satisfied": true, "evidence": [{ "kind": "code", "file": "src/auth/login.ts", "line": 42, "excerpt": "export function login(" }], "gaps": [] }],
     "overallScore": 0.92,
     "goalAlignment": 0.88,
     "recommendations": []
@@ -639,7 +639,18 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
 
 `verifications`에는 이번 `evaluatePrompt`의 AC 목록에 있는 AC를 전부 싣고 `acIndex`와 `acId`도 그 목록에서 옮긴다. evolve로 AC를 지우면 순번이 당겨지므로 계획이나 앞 평가에서 쓴 순번을 다시 쓰지 않는다. `ACs not verified: AC-4 (index 3)`으로 거절되면 적힌 AC를 마저 검증해 전체를 다시 낸다. `acIndex 1 points to AC-3, but acId is "AC-2"`로 거절되면 목록을 다시 보고 어느 AC를 검증한 결과인지 확인해 고친다.
 
-목록에서 `[사람 확인]`이 붙은 AC는 코드에서 구현이 끝났고 어긋난 점이 안 보이면 `satisfied: true`로 적고 `evidence`에 화면은 사람이 확인한다고 남긴다. 화면을 못 봤다는 이유만으로 미충족으로 적지 않는다. 그러면 사람에게 묻지 않고 evolve로 간다. 코드에서 빠졌거나 틀린 점을 찾았을 때만 `false`로 적는다.
+`evidence`는 항목 배열이다. 서버가 충족 AC의 근거를 파일과 대조하니 파일을 직접 열어 확인하고 적는다.
+
+- `code`: `file`(레포 루트 기준 상대 경로), `line`, 그 줄 앞부분을 옮긴 `excerpt`(8자 이상)
+- `test`: `file`, `name`(파일에 적힌 그대로)
+- `command`: `command`, `exitCode`. 이번 평가에서 보고한 명령만
+- `note`: `text`. 설명일 뿐 위치로 안 친다
+
+`satisfied: true`에는 `code`나 `test`가 하나는 있어야 한다. 명령 검사를 통과한 command AC와 `[사람 확인]` AC만 예외다. 근거를 못 찾으면 억지로 맞추지 말고 `satisfied: false`로 낸다.
+
+`status: "evidence_rejected"`가 오면 아무것도 저장되지 않은 상태다. `rejected`의 `acId`, `itemIndex`, `reason`을 보고 `evidenceRoot` 아래 파일을 다시 열어 고친 뒤 `evaluationResult` 전체(`humanVerdicts`를 냈으면 함께)를 같은 `sessionId`로 다시 낸다. Call 1부터 다시 하지 않는다. 두 번째에도 틀린 AC는 서버가 미충족으로 바꾸고 평가를 끝낸다.
+
+목록에서 `[사람 확인]`이 붙은 AC는 코드에서 구현이 끝났고 어긋난 점이 안 보이면 `satisfied: true`로 적고 `evidence`에 화면은 사람이 확인한다고 `note`로 남긴다. 화면을 못 봤다는 이유만으로 미충족으로 적지 않는다. 그러면 사람에게 묻지 않고 evolve로 간다. 코드에서 빠졌거나 틀린 점을 찾았을 때만 `false`로 적는다.
 
 `humanVerdicts`는 `contextualContext.humanChecks`가 있을 때만 싣는다. 항목마다 `criterion`, `run`, `exitCode`, `output`을 사람에게 보여 주고 받은 답을 넣는다. 대신 답하지 않는다. 답을 받을 수 없으면 `humanPresent` 없이 Call 1부터 다시 한다. 실패한 검사의 AC는 서버가 `satisfied`를 `false`로 내리고 `overallScore`를 낮춘다.
 

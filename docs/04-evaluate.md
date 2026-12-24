@@ -58,7 +58,7 @@ Call 2에서는 `acChecks`로 받은 항목을 `acId`와 `run`을 바꾸지 않�
 
 - 그 AC의 `satisfied`를 `false`로 내려요.
 - `overallScore`가 충족한 AC 비율을 넘지 못하게 막아요.
-- `evaluationResult.scoreAdjustment`에 `{ reportedScore, appliedScore, overriddenAcIds }`를 실어요.
+- `evaluationResult.scoreAdjustment`에 `{ reportedScore, appliedScore, overriddenAcIds, reasons }`를 실어요. `reasons`는 AC별 사유예요. 명령 검사 실패는 `ac_check`, [근거 확인](#근거-확인) 실패는 `evidence`예요.
 
 실패한 AC가 하나라도 있으면 점수가 기준을 넘어도 [성공이 아니에요](#성공-판정-기준).
 
@@ -175,14 +175,107 @@ interface EvaluationResult {
     acIndex: number; // 제출할 때는 acIndex와 acId 가운데 하나만 있어도 돼요
     acId?: string; // 예: "AC-1". 저장할 때 서버가 채워요
     satisfied: boolean;
-    evidence: string; // 충족 근거 또는 미충족 이유
+    evidence: EvidenceItem[]; // 충족 근거 또는 미충족 이유. 문자열을 내면 note 하나로 읽어요
     gaps: string[];
   }[];
   overallScore: number; // 0~1 (AC 충족 비율)
   goalAlignment: number; // 0~1 (Spec.goal과의 정렬도)
   recommendations: string[];
+  // 명령 검사나 근거 확인에 실패한 AC가 있을 때 서버가 채워요
+  scoreAdjustment?: {
+    reportedScore: number;
+    appliedScore: number;
+    overriddenAcIds: string[]; // satisfied를 true에서 false로 바꾼 AC
+    reasons?: Record<string, ('ac_check' | 'evidence')[]>; // 옛 기록에는 없어요
+  };
+}
+
+type EvidenceItem =
+  | { kind: 'code'; file: string; line: number; excerpt?: string } // excerpt가 없으면 확인에서 떨어져요
+  | { kind: 'test'; file?: string; name: string } // file이 없으면 위치로 안 쳐요
+  | { kind: 'command'; command: string; exitCode: number }
+  | { kind: 'note'; text: string };
+```
+
+서버는 저장할 때 항목마다 대조 결과 `check`를 붙여요. 호스트가 보낸 `check`는 버려요.
+
+### 근거 확인
+
+Call 3에서 서버는 `evidence`를 실제 파일과 명령 기록에 대조해요. `satisfied: true`로 낸 AC의 근거만 봐요. 미충족 AC의 근거는 대조하지 않아요.
+
+| `kind`    | 적는 것                                                                             | 서버가 보는 것                                                       |
+| :-------- | :---------------------------------------------------------------------------------- | :------------------------------------------------------------------- |
+| `code`    | `file`(레포 루트 기준 상대 경로), `line`(1부터), 그 줄 앞부분을 옮긴 `excerpt` 8자 이상 | 그 줄이 `excerpt`로 시작하는지. 여러 줄이면 첫 줄이 8자 이상이어야 해요 |
+| `test`    | `file`과 `name`                                                                     | `name`이 파일에 있는지                                               |
+| `command` | `command`와 `exitCode`                                                              | 이번 평가에서 이미 보고한 명령과 종료 코드인지                       |
+| `note`    | `text`                                                                              | 보지 않아요. 설명일 뿐 위치로 안 쳐요                                |
+
+- `code`의 `excerpt`가 적은 줄에 없고 앞뒤 200줄 안의 다른 줄에 있으면 거부하지 않아요. `line`을 가장 가까운 줄로 고쳐 적고 원래 줄은 `check.originalLine`에 남겨요.
+- 절대 경로, 레포 밖 경로, 없는 파일, 2MB를 넘는 파일은 틀린 근거예요.
+- `command`는 `structuralResult`의 `commands`와 `acChecks`에 보고한 것과 맞춰 봐요. 서버가 명령을 새로 돌리지는 않아요.
+
+충족으로 내려면 확인된 `code`나 `test`가 하나는 있어야 해요. `command`와 `note`만으로는 안 돼요. 예외는 명령 검사를 통과한 command AC와 `humanEye` AC예요. 예외인 AC도 적어 낸 근거가 틀리면 똑같이 거부돼요.
+
+#### 근거가 틀렸을 때
+
+첫 제출에 틀린 근거가 있으면 다음 응답이 와요.
+
+```json
+{
+  "status": "evidence_rejected",
+  "sessionId": "exec-456",
+  "stage": "contextual",
+  "attempt": 1,
+  "maxAttempts": 2,
+  "rejected": [
+    {
+      "acId": "AC-1",
+      "itemIndex": 0,
+      "reason": "excerpt_mismatch",
+      "message": "src/auth/login.ts:42: 그 줄과 근처 줄이 excerpt와 다르다"
+    },
+    {
+      "acId": "AC-2",
+      "reason": "no_location",
+      "message": "충족으로 적었는데 파일을 가리키는 code나 test 근거가 없다"
+    }
+  ],
+  "evidenceRoot": "/path/to/repo",
+  "nextAction": "evaluate"
 }
 ```
+
+`message`, `nextActionParams`, `hint`는 줄였어요. `itemIndex`는 그 AC의 `evidence` 배열에서 0부터 센 순번이고 AC에 위치 근거가 없는 `no_location`에는 없어요. 상대 경로는 `evidenceRoot`를 기준으로 풀어요.
+
+| `reason`              | 뜻                                        |
+| :-------------------- | :---------------------------------------- |
+| `missing_file`        | 파일이 없거나 너무 커서 못 읽었어요       |
+| `absolute_path`       | 절대 경로예요                             |
+| `outside_root`        | 레포 밖을 가리켜요                        |
+| `no_excerpt`          | `excerpt`가 없어요                        |
+| `short_excerpt`       | `excerpt` 첫 줄이 8자보다 짧아요          |
+| `excerpt_mismatch`    | 그 줄과 근처 줄이 `excerpt`와 달라요      |
+| `line_out_of_range`   | 줄 번호가 파일 범위 밖이에요              |
+| `test_name_not_found` | 테스트 이름이 파일에 없어요               |
+| `command_not_run`     | 이번 평가에서 보고한 명령이 아니에요      |
+| `exit_code_mismatch`  | 보고한 종료 코드와 달라요                 |
+| `no_location`         | 확인할 `code`나 `test` 근거가 하나도 없어요 |
+
+이때 평가 결과는 저장하지 않아요. 근거를 고쳐 `evaluationResult` 전체를 다시 내요. `humanVerdicts`를 냈으면 그것도 다시 내요.
+
+돌려보내는 건 한 번뿐이에요. 두 번째 제출에서도 근거가 틀린 AC는 이번에 새로 틀린 AC까지 서버가 `satisfied`를 `false`로 바꿔요. `gaps`에 이유를 적고 `overallScore`를 충족한 AC 비율 아래로 낮춘 채 평가를 끝내요. 돌려보낸 횟수는 세션 이벤트에 남아서 다른 프로세스가 이어 받아도 유지돼요. 구조 검사부터 새로 평가하면 처음부터 다시 세요.
+
+근거 실패는 점수 상한에만 반영하고 그 자체로 성공을 막지는 않아요. 낮아진 점수가 [기준](#성공-판정-기준)을 넘으면 성공이에요. `humanEye` AC만 달라요. 근거 때문에 내려가면 미충족이라 성공이 아니고 사람에게 묻지도 않아요.
+
+#### 문자열만 내는 옛 방식
+
+`evidence`를 문자열로 내면 위치 근거가 없는 `note`가 돼요. 명령 검사로 확인된 command AC와 `humanEye` AC는 그대로 충족돼요. 나머지 충족 AC는 첫 제출에서 거부되고 두 번째에도 문자열이면 미충족으로 내려가요. 예전에 저장한 평가 결과는 다시 읽어도 점수와 `satisfied`가 바뀌지 않아요.
+
+#### 막지 않는 것
+
+- 인용한 줄이 실제로 있는지만 봐요. 그 코드가 AC를 충족하는지는 판단하지 않아요.
+- `test` 근거는 이름이 파일에 있는지만 봐요. 테스트가 통과했는지는 안 봐요.
+- 서버는 명령을 새로 돌리지 않아요.
 
 ### 사람 확인 (`humanEye`)
 
@@ -192,7 +285,7 @@ interface EvaluationResult {
 
 Call 3에서 점수와 goalAlignment, 명령 검사가 모두 통과했을 때만 물어요. 어차피 고쳐서 다시 평가할 결과를 사람이 보지 않게 하려는 거예요.
 
-채점할 때 `[사람 확인]`이 붙은 AC는 코드만 보고 판단해요. 구현이 끝났고 어긋난 점이 안 보이면 충족으로 적고 `evidence`에 화면은 사람이 확인한다고 남겨요. 화면을 못 봤다는 이유로 미충족으로 적으면 사람에게 묻지 못하고 Evolve로 가요. 코드에서 빠졌거나 틀린 점을 찾았을 때만 미충족으로 적어요.
+채점할 때 `[사람 확인]`이 붙은 AC는 코드만 보고 판단해요. 구현이 끝났고 어긋난 점이 안 보이면 충족으로 적고 `evidence`에 화면은 사람이 확인한다고 `note`로 적어요. 화면을 못 봤다는 이유로 미충족으로 적으면 사람에게 묻지 못하고 Evolve로 가요. 코드에서 빠졌거나 틀린 점을 찾았을 때만 미충족으로 적어요.
 
 | Call 3 결과                                                    | 응답                                                                |
 | :------------------------------------------------------------- | :------------------------------------------------------------------ |
@@ -313,6 +406,7 @@ ges_execute({
   humanVerdicts: [{ acId: "AC-3", passed: true }]   // humanChecks가 있을 때만
 })
 → 최종 평가 결과 반환 (acCheckRuns, 기다리는 결정이 있으면 decisions)
+  근거가 틀렸으면 첫 번째는 status: evidence_rejected. evaluationResult를 고쳐 Call 3을 다시 낸다
   humanEye AC만 남았으면 status: awaiting_human_check
 
 // 답 반영: awaiting_human_check를 받았을 때만. 평가는 다시 시작하지 않는다
@@ -340,7 +434,7 @@ ges_execute({
 
 조건을 모두 충족하면 `status: 'success'` — Code Review 단계로 진행해요. 하나라도 미달이면 Evolve 단계로 전달해요.
 
-가장 최근 평가의 `acCheckRuns`에 `result: 'failed'`가 하나라도 있으면 점수와 상관없이 성공이 아니에요. AC 10개 중 하나가 실패하면 점수가 0.9까지 나와서 점수만 보면 통과하거든요. `judge: "human"`에서 사람이 실패로 판정한 AC도 똑같이 막아요. `manual`로 남은 AC와 호스트가 검사 없이 `satisfied: false`로 적은 AC는 막지 않고 점수에만 반영해요. `humanEye`로 표시한 AC만 예외예요. 어떤 명령이 실패했는지는 응답의 `hint`와 `acCheckRuns`에서 볼 수 있어요.
+가장 최근 평가의 `acCheckRuns`에 `result: 'failed'`가 하나라도 있으면 점수와 상관없이 성공이 아니에요. AC 10개 중 하나가 실패하면 점수가 0.9까지 나와서 점수만 보면 통과하거든요. `judge: "human"`에서 사람이 실패로 판정한 AC도 똑같이 막아요. `manual`로 남은 AC와 호스트가 검사 없이 `satisfied: false`로 적은 AC는 막지 않고 점수에만 반영해요. `humanEye`로 표시한 AC만 예외예요. [근거 확인](#근거-확인)에서 내려간 AC도 점수에만 반영해요. 어떤 명령이 실패했는지는 응답의 `hint`와 `acCheckRuns`에서 볼 수 있어요.
 
 `humanEye`로 표시한 AC를 채점자가 미충족으로 적었거나 사람에게 물었는데 아직 답이 없거나 사람이 거절했으면 점수와 상관없이 성공이 아니에요([사람 확인](#사람-확인-humaneye)).
 
@@ -354,7 +448,7 @@ ges_execute({
 | :--------------------------------------- | :---------------------------------------------------------- |
 | `evaluate` (Call 1)                      | Evaluate 시작 → structuralContext 반환                      |
 | `evaluate` + `structuralResult` (Call 2) | Structural 결과 제출 → contextualContext 또는 Short-Circuit |
-| `evaluate` + `evaluationResult` (Call 3) | Contextual 결과 제출 → 최종 판정 또는 사람 확인 대기        |
+| `evaluate` + `evaluationResult` (Call 3) | Contextual 결과 제출 → 최종 판정, 사람 확인 대기, 근거 거부 |
 | `evaluate` + `humanVerdicts`만           | 기다리던 사람 확인의 답 반영 → 최종 판정                    |
 
 Call 1의 `humanPresent`, Call 2의 `structuralResult.acChecks`, Call 3의 `humanVerdicts`는 [command AC 검사](#command-ac-검사)에 쓰는 입력이에요. `humanVerdicts`만 보내는 호출은 [사람 확인](#사람-확인-humaneye)에 써요.
@@ -387,6 +481,8 @@ Structural 실패 원인은 명확해요 — 코드 오류, 누락된 의존성,
 | `packages/engine/src/execute/session-manager.ts`          | EvaluateStage 상태 관리                                       |
 | `packages/engine/src/execute/structure-verdict.ts`        | 계획한 구조와 만든 구조 대조                                  |
 | `packages/engine/src/execute/ac-checks.ts`                | command AC 판정, 보고 대조, 점수 반영                         |
+| `packages/engine/src/execute/evidence-check.ts`           | 근거를 파일과 명령 기록에 대조                                |
+| `packages/engine/src/execute/evidence.ts`                 | 문자열 근거를 항목 배열로 맞춤                                |
 | `packages/engine/src/execute/command-trust/`              | 믿는 명령 판정과 승인 대기 목록                               |
 | `packages/engine/src/execute/human-eye-checks.ts`         | 사람에게 물을 AC 고르기, 거절 반영                            |
 | `packages/engine/src/execute/human-eye-pending.ts`        | 사람 확인 대기 목록                                           |
