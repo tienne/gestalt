@@ -434,7 +434,8 @@ describe('근거를 대조할 폴더', () => {
   });
 
   afterEach(() => {
-    // vi.restoreAllMocks()는 child_process 목의 호출 기록까지 지워 바깥 afterEach의 0번 확인이 늘 통과한다
+    // vi.restoreAllMocks()를 쓰면 child_process 목의 호출 기록까지 지워져 바깥 afterEach의 0번 확인이 늘 통과한다.
+    // 그래서 console.error 스파이만 되돌린다
     consoleError.mockRestore();
   });
 
