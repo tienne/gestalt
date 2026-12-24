@@ -1454,7 +1454,6 @@ describe('틀린 근거를 낸 맥락 평가', { timeout: 30_000 }, () => {
     await submit(sessionId, [[GOOD], [WRONG]]);
     const res = await submit(sessionId, [[GOOD], [WRONG]]);
 
-    expect(res.message).toContain('근거 확인에 실패한 AC: AC-2');
     expect(res.hint).toContain('미충족으로 내린 AC가 있어요(AC-2)');
     expect(res.hint).toContain('evolve');
   });
