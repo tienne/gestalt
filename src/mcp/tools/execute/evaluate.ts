@@ -125,11 +125,12 @@ async function refusePersonAnswer(
 ): Promise<string | undefined> {
   if (!humanVerdicts?.length) return undefined;
   const id = humanEyeCheckId(sessionId!);
+  const flag = humanVerdicts.some((v) => !v.passed) ? '--reject' : '--approve';
   try {
     await assertPersonPresent(
       engine.getSession(sessionId!),
       cwd,
-      `gestalt conductor decision resolve ${id} --approve`,
+      `gestalt conductor decision resolve ${id} ${flag}`,
     );
     return undefined;
   } catch (e) {

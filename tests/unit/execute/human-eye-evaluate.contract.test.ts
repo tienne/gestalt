@@ -464,15 +464,20 @@ describe('사람이 눈으로 볼 AC의 평가', { timeout: 30_000 }, () => {
       expect(listHumanEyeChecks({ unansweredOnly: true })).toHaveLength(1);
     });
 
-    it('봇 채팅에서 보낸 판정은 안 받고 운영자 터미널로 안내한다', async () => {
+    it.each([
+      [true, '--approve'],
+      [false, '--reject'],
+    ])('봇 채팅에서 보낸 판정(%s)은 안 받고 %s로 답하라고 안내한다', async (passed, flag) => {
       const sessionId = await executing();
       await evaluate(sessionId);
       for (const [name, value] of Object.entries(botChatEnv(home))) vi.stubEnv(name, value);
-      const res = await answer(sessionId, { 'AC-2': true });
+      const res = await answer(sessionId, { 'AC-2': passed });
 
       expect(res.status).toBe('awaiting_human_check');
       expect(res.warnings![0]).toContain('봇 채팅');
-      expect(res.warnings![0]).toContain('운영자 터미널');
+      expect(res.warnings![0]).toContain(
+        `운영자 터미널에서 \`gestalt conductor decision resolve ${humanEyeCheckId(sessionId)} ${flag}\``,
+      );
       expect(res.warnings![0]).not.toContain('commands pending');
       expect(succeeded(sessionId)).toBe(false);
     });
