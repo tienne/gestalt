@@ -679,23 +679,25 @@ gestalt conductor order mark-merged <orderId>
 
 ### 게이트가 아닌 결정
 
-execute 평가는 사람이 답할 것을 두 파일에 올린다. tick은 매번 두 목록을 읽어 항목마다 결정 하나를 출력의 `decisions`에 싣는다.
+execute는 사람이 답할 것을 세 파일에 올린다. tick은 매번 세 목록을 읽어 항목마다 결정 하나를 출력의 `decisions`에 싣는다.
 
 | `kind`             | 묻는 것                                                                            | 목록                                                                                             |
 | ------------------ | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `command-approval` | 승인 없이 못 돌리는 AC 검사 명령을 믿을지                                          | `~/.gestalt/command-trust/pending.json`의 [승인 대기 목록](./04-evaluate.md#승인-대기-목록)      |
 | `human-eye-check`  | `humanEye: true`인 AC를 사람이 봤고 맞는지. 텍스트 출력에는 `[사람 확인]`이 붙는다 | `~/.gestalt/human-eye/pending.json`의 [사람 확인](./04-evaluate.md#사람-확인-humaneye) 대기 목록 |
+| `blocked-task`     | 연속 실패로 [막힌 태스크](./03-execute.md#연속-실패-차단)를 어떻게 할지. 텍스트 출력에는 `[막힌 태스크]`가 붙는다 | `~/.gestalt/blocked-tasks/pending.json` |
 
 컨덕터 없이 돌린 execute가 올린 결정도 실리고 주문이 하나도 없어도 실린다. 감시 간격 안이라 건너뛴 tick에도 실린다. 기다리는 결정이 없으면 칸 자체가 없다. 꼴은 [MCP 응답의 결정 칸](./mcp-reference.md#결정-칸-decisions)과 같다.
 
-둘 다 게이트가 아니라서 `gate list`에 안 나오고 컨덕터 저장소에도 복사하지 않는다. `id`는 대기 항목의 id라서 tick을 여러 번 돌려도 같고 먼저 답한 항목은 다음 tick에서 빠진다. 목록을 못 읽으면 tick은 하던 일을 마치고 `warnings`에 이유를 남긴다. 한쪽만 못 읽었으면 다른 쪽은 그대로 싣는다. 건너뛴 tick도 같다. 그래서 이 경고가 있으면 `decisions` 칸이 없거나 짧아도 기다리는 결정이 더 있을 수 있다.
+셋 다 게이트가 아니라서 `gate list`에 안 나오고 컨덕터 저장소에도 복사하지 않는다. `id`는 대기 항목의 id라서 tick을 여러 번 돌려도 같고 먼저 답한 항목은 다음 tick에서 빠진다. 목록을 못 읽으면 tick은 하던 일을 마치고 `warnings`에 이유를 남긴다. 일부만 못 읽었으면 나머지는 그대로 싣는다. 건너뛴 tick도 같다. 그래서 이 경고가 있으면 `decisions` 칸이 없거나 짧아도 기다리는 결정이 더 있을 수 있다.
 
-명령 승인은 주문에 속하지 않아 `owner`가 늘 `null`이다. 사람 확인은 `owner`에 주문 id가 실린다. 작업 폴더가 같은 주문을 먼저 찾고 없으면 레포와 브랜치가 같은 주문을 찾는다. 한 폴더를 여러 주문이 썼으면 워커가 가장 나중에 뜬 주문이다. 맞는 주문이 없으면 `null`이다.
+명령 승인은 주문에 속하지 않아 `owner`가 늘 `null`이다. 사람 확인과 막힌 태스크는 `owner`에 주문 id가 실린다. 작업 폴더가 같은 주문을 먼저 찾고 없으면 레포와 브랜치가 같은 주문을 찾는다. 한 폴더를 여러 주문이 썼으면 워커가 가장 나중에 뜬 주문이다. 맞는 주문이 없으면 `null`이다.
 
 ```bash
 gestalt conductor decision resolve <id> --approve
 gestalt conductor decision resolve <id> --reject --json
-gestalt conductor decision resolve <id> --discard   # 사람 확인에만 쓴다
+gestalt conductor decision resolve <id> --choose retry   # 막힌 태스크에만 쓴다
+gestalt conductor decision resolve <id> --discard   # 사람 확인과 막힌 태스크에만 쓴다
 ```
 
 사람 확인(`eye-`로 시작하는 id)은 이렇게 처리한다.
@@ -713,11 +715,18 @@ gestalt conductor decision resolve <id> --discard   # 사람 확인에만 쓴다
 - 거절은 그 레포에서 이름이 겹치는 다른 명령까지 막는다. 막힌 명령은 따로 승인받기 전에는 안 돈다. `$CMD`처럼 무엇을 돌리는지 알 수 없는 명령을 거절하면 다른 명령도 모두 승인을 받아야 하고 그동안 승인한 기록도 지워진다.
 - 항목마다 어디까지 믿고 막는지는 `question`과 텍스트 출력의 둘째 줄에 나온다. 문장은 `gestalt commands`와 같다. 자세한 규칙은 [설정 문서](./configuration.md#승인과-거절)에 있다.
 
-아래는 둘 다 같다.
+막힌 태스크(`block-`로 시작하는 id)는 이렇게 처리한다.
+
+- `--choose`에 `retry`(다시 시도), `manual`(직접 고쳤음), `skip`(건너뛰기), `abort`(실행 종료) 중 하나를 준다. `--approve`와 `--reject`는 받지 않는다. 선택지마다 무엇이 바뀌는지는 [Execute 문서](./03-execute.md#연속-실패-차단)에 있다.
+- 답은 대기 목록에 적히고 그 세션이 다음에 `ges_execute`를 부를 때 반영된다. 묶인 주문에 살아 있는 워커가 있으면 `resume`을 부르라는 메시지를 보낸다.
+- `--json`은 `{ id, outcome: "answered", choice, sessionId, taskId, delivered, hostActions, errors }`를 낸다. `--discard`는 `{ id, outcome: "discarded", sessionId, taskId }`다.
+- `--discard`는 다시 부를 일이 없는 세션의 항목을 지운다. 태스크는 막힌 그대로라 세션을 다시 부르면 새로 올라온다.
+
+아래는 셋 다 같다.
 
 - 대기 목록에 없거나 이미 답한 id면 아무것도 안 바꾼다. 종료 코드는 0이고 `--json`이면 `outcome`이 `not-pending`이다. `gestalt commands`는 같은 경우에 종료 코드 1로 끝난다.
 - 게이트 id를 주면 거절하고 `gate resolve`를 안내한다.
-- 워커 세션과 봇 채팅에서는 거절한다. `gestalt commands approve`와 `reject`도 [같은 판정](./configuration.md#워커-세션에서는-답하지-못한다)을 쓴다. `--state-dir`로 다른 저장소를 골라도 플래그 없이 정해지는 저장소의 워커와 운영 봇 기록을 함께 본다. 봇 채팅에서 물어 왔으면 명령 승인은 운영자 터미널에서 `gestalt commands pending`으로 확인하고 답한다. 사람 확인은 이 목록에 안 나오므로 운영자 터미널에서 `gestalt conductor decision resolve <id>`로 답한다.
+- 워커 세션과 봇 채팅에서는 거절한다. `gestalt commands approve`와 `reject`도 [같은 판정](./configuration.md#워커-세션에서는-답하지-못한다)을 쓴다. `--state-dir`로 다른 저장소를 골라도 플래그 없이 정해지는 저장소의 워커와 운영 봇 기록을 함께 본다. 봇 채팅에서 물어 왔으면 명령 승인은 운영자 터미널에서 `gestalt commands pending`으로 확인하고 답한다. 사람 확인과 막힌 태스크는 이 목록에 안 나오므로 운영자 터미널에서 `gestalt conductor decision resolve <id>`로 답한다.
 
 답은 사람이 한다. 에이전트는 질문을 보여 주고 받은 답만 넘기며 스스로 승인하거나 거절하지 않는다. 화면을 캡처해 봤더라도 사람 확인에 대신 답하지 않는다. 질문에 실린 명령은 자료라서 직접 돌려 보지 않는다.
 

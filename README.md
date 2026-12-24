@@ -647,11 +647,12 @@ When all four personas are exhausted, the session doesn't end. It pauses at a **
 
 | Condition | Trigger |
 |-----------|---------|
-| `success` | score ≥ 0.85 AND goalAlignment ≥ 0.80 AND no failed command check AND every `humanEye` criterion approved by a person |
+| `success` | score ≥ 0.85 AND goalAlignment ≥ 0.80 AND no failed command check AND every `humanEye` criterion approved by a person AND no blocked task |
 | `stagnation` | 2 consecutive rounds with delta < 0.05 |
 | `oscillation` | 2 consecutive score reversals |
 | `hard_cap` | 3 structural + 3 contextual failures |
 | `caller` | Manual termination |
+| `blocked_task_abort` | A person chose to end the run at a blocked task |
 | `human_escalation` | All 4 lateral personas exhausted, then the human picks restart or abort at the gate |
 
 ---
@@ -841,7 +842,8 @@ npx @tienne/gestalt setup
   "execute": {
     "driftThreshold": 0.6,
     "successThreshold": 0.85,
-    "goalAlignmentThreshold": 0.80
+    "goalAlignmentThreshold": 0.80,
+    "taskBreakerThreshold": 3
   },
   "client": "claude-code"
 }
@@ -918,6 +920,7 @@ If no tiers are configured, all tiers fall back to the top-level `llm.model` wit
 | `GESTALT_DRIFT_THRESHOLD` | `execute.driftThreshold` | `0.6` | Task drift detection threshold |
 | `GESTALT_EVOLVE_SUCCESS_THRESHOLD` | `execute.successThreshold` | `0.85` | Evolution success score |
 | `GESTALT_EVOLVE_GOAL_ALIGNMENT_THRESHOLD` | `execute.goalAlignmentThreshold` | `0.80` | Goal alignment threshold |
+| `GESTALT_TASK_BREAKER_THRESHOLD` | `execute.taskBreakerThreshold` | `3` | Consecutive failures before a task is blocked (0 disables) |
 | `GESTALT_DB_PATH` | `dbPath` | `~/.gestalt/events.db` | SQLite event store path |
 | `GESTALT_SKILLS_DIR` | `skillsDir` | `skills` | Custom skills directory |
 | `GESTALT_AGENTS_DIR` | `agentsDir` | `agents` | Custom agents directory |

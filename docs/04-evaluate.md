@@ -58,7 +58,7 @@ Call 2에서는 `acChecks`로 받은 항목을 `acId`와 `run`을 바꾸지 않�
 
 - 그 AC의 `satisfied`를 `false`로 내려요.
 - `overallScore`가 충족한 AC 비율을 넘지 못하게 막아요.
-- `evaluationResult.scoreAdjustment`에 `{ reportedScore, appliedScore, overriddenAcIds, reasons }`를 실어요. `reasons`는 AC별 사유예요. 명령 검사 실패는 `ac_check`, [근거 확인](#근거-확인) 실패는 `evidence`예요.
+- `evaluationResult.scoreAdjustment`에 `{ reportedScore, appliedScore, overriddenAcIds, reasons }`를 실어요. `reasons`는 AC별 사유예요. 명령 검사 실패는 `ac_check`, [근거 확인](#근거-확인) 실패는 `evidence`, [막힌 태스크](./03-execute.md#연속-실패-차단) 때문에 못 끝낸 것은 `unfinished_task`예요.
 
 실패한 AC가 하나라도 있으면 점수가 기준을 넘어도 [성공이 아니에요](#성공-판정-기준).
 
@@ -102,7 +102,7 @@ gestalt commands reject <id>      # 계속 manual, 다시 안 올라옴
 
 대기 목록 파일이 깨졌으면 `gestalt commands`는 비었다고 하지 않고 종료 코드 1로 끝나요. 다음 평가가 깨진 파일을 옆에 옮겨 두고 목록을 새로 만들어요.
 
-기다리는 명령이 있으면 성공으로 끝난 평가의 완료 응답에 `decisions`가 실려요. 답을 기다리는 [사람 확인](#사람-확인-humaneye)도 같은 칸에 함께 실리고 사람 확인을 기다린다는 응답에도 이 칸이 있어요. 점수 미달이나 Short-Circuit처럼 Evolve로 이어지는 응답에서는 묻지 않아요. 두 가지를 합쳐 최근 평가에 나온 것부터 다섯 개까지 싣고 남은 수는 `decisionsOmitted`에 적어요. 둘 중 한쪽 목록을 못 읽었으면 `decisionsError`에 이유가 실리고 읽은 쪽은 `decisions`에 그대로 실려요. 형태와 실리는 자리는 [MCP 레퍼런스의 결정 칸](./mcp-reference.md#결정-칸-decisions)을 보세요.
+기다리는 명령이 있으면 성공으로 끝난 평가의 완료 응답에 `decisions`가 실려요. 답을 기다리는 [사람 확인](#사람-확인-humaneye)과 [막힌 태스크](./03-execute.md#연속-실패-차단)도 같은 칸에 함께 실리고 사람 확인을 기다린다는 응답에도 이 칸이 있어요. 점수 미달이나 Short-Circuit처럼 Evolve로 이어지는 응답에서는 묻지 않아요. 막힌 태스크가 있는 세션은 예외라 모든 응답에 실려요. 세 가지를 합쳐 최근에 올라온 것부터 다섯 개까지 싣고 남은 수는 `decisionsOmitted`에 적어요. 일부 목록을 못 읽었으면 `decisionsError`에 이유가 실리고 읽은 것은 `decisions`에 그대로 실려요. 형태와 실리는 자리는 [MCP 레퍼런스의 결정 칸](./mcp-reference.md#결정-칸-decisions)을 보세요.
 
 #### 계획한 구조와 만든 구조 대조
 
@@ -491,7 +491,7 @@ ges_execute({
 ## 성공 판정 기준
 
 ```
-성공 조건: overallScore ≥ 0.85 AND goalAlignment ≥ 0.80 AND 실패한 명령 검사 없음 AND humanEye AC 모두 충족 AND 남은 사람 확인 없음
+성공 조건: overallScore ≥ 0.85 AND goalAlignment ≥ 0.80 AND 실패한 명령 검사 없음 AND humanEye AC 모두 충족 AND 남은 사람 확인 없음 AND 막힌 태스크 없음
 ```
 
 | 조건                          |   값   | 환경변수                                  |
@@ -504,6 +504,8 @@ ges_execute({
 가장 최근 평가의 `acCheckRuns`에 `result: 'failed'`가 하나라도 있으면 점수와 상관없이 성공이 아니에요. AC 10개 중 하나가 실패하면 점수가 0.9까지 나와서 점수만 보면 통과하거든요. `judge: "human"`에서 사람이 실패로 판정한 AC도 똑같이 막아요. `manual`로 남은 AC와 호스트가 검사 없이 `satisfied: false`로 적은 AC는 막지 않고 점수에만 반영해요. `humanEye`로 표시한 AC만 예외예요. [근거 확인](#근거-확인)에서 내려간 AC도 점수에만 반영해요. 어떤 명령이 실패했는지는 응답의 `hint`와 `acCheckRuns`에서 볼 수 있어요.
 
 `humanEye`로 표시한 AC를 채점자가 미충족으로 적었거나 사람에게 물었는데 아직 답이 없거나 사람이 거절했으면 점수와 상관없이 성공이 아니에요([사람 확인](#사람-확인-humaneye)).
+
+[막힌 태스크](./03-execute.md#연속-실패-차단)가 남아 있으면 점수가 기준을 넘어도 성공이 아니에요. 막힌 태스크와 거기에 의존해 기다리던 태스크, 사람이 건너뛴 태스크의 AC는 채점자가 충족이라 해도 서버가 미충족으로 내리고 점수도 낮춰요. 미충족이 이 AC들뿐이고 막힌 태스크가 남아 있으면 `nextAction`이 `resume`이에요. `evolve`를 부르지 말고 사람의 답을 기다려요. 다른 미충족이 있으면 `evolve`로 가요.
 
 소스: `packages/core/src/core/constants.ts`
 

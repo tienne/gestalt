@@ -550,11 +550,12 @@ Spec 패치 범위: AC와 constraints는 자유롭게 수정할 수 있어요. o
 
 | 조건 | 트리거 |
 |-----------|---------|
-| `success` | score ≥ 0.85 AND goalAlignment ≥ 0.80 AND 실패한 명령 검사 없음 AND `humanEye` AC는 모두 사람이 승인 |
+| `success` | score ≥ 0.85 AND goalAlignment ≥ 0.80 AND 실패한 명령 검사 없음 AND `humanEye` AC는 모두 사람이 승인 AND 막힌 태스크 없음 |
 | `stagnation` | 2회 연속 delta < 0.05 |
 | `oscillation` | 2회 연속 점수 역전 |
 | `hard_cap` | structural 3회 + contextual 3회 실패 |
 | `caller` | 수동 종료 |
+| `blocked_task_abort` | 막힌 태스크에서 사람이 실행 종료를 선택 |
 | `human_escalation` | 4개 lateral persona 소진 후 게이트에서 재시작이나 중단을 고름 |
 
 ---
@@ -732,7 +733,8 @@ npx @tienne/gestalt setup
   "execute": {
     "driftThreshold": 0.3,
     "successThreshold": 0.85,
-    "goalAlignmentThreshold": 0.80
+    "goalAlignmentThreshold": 0.80,
+    "taskBreakerThreshold": 3
   }
 }
 ```
@@ -796,6 +798,7 @@ Anthropic(standard/frontier)과 Ollama(frugal)를 혼합하는 예시예요:
 | `GESTALT_DRIFT_THRESHOLD` | `execute.driftThreshold` | `0.3` | 태스크 drift 감지 임계값 |
 | `GESTALT_EVOLVE_SUCCESS_THRESHOLD` | `execute.successThreshold` | `0.85` | Evolution 성공 점수 |
 | `GESTALT_EVOLVE_GOAL_ALIGNMENT_THRESHOLD` | `execute.goalAlignmentThreshold` | `0.80` | Goal alignment 임계값 |
+| `GESTALT_TASK_BREAKER_THRESHOLD` | `execute.taskBreakerThreshold` | `3` | 태스크를 막는 연속 실패 횟수 (0이면 끔) |
 | `GESTALT_DB_PATH` | `dbPath` | `~/.gestalt/events.db` | SQLite 이벤트 스토어 경로 |
 | `GESTALT_SKILLS_DIR` | `skillsDir` | `skills` | 커스텀 스킬 디렉토리 |
 | `GESTALT_AGENTS_DIR` | `agentsDir` | `agents` | 커스텀 에이전트 디렉토리 |
