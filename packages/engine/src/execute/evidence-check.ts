@@ -375,7 +375,7 @@ export function resolveEvidenceRoot(
   if (planned && !plannedGone && !sharedGitDir(planned)) return ok(planned);
 
   const started = session.workingTreeBaseline?.repoRoot;
-  // git 레포가 아닌 폴더에서 시작했으면 세션을 연 레포와 다른 프로젝트일 수 있어 기준으로 삼지 않는다
+  // 실행을 시작한 경로에서 git 레포를 찾지 못했으면 어느 레포에서 작업했는지 알 수 없어 세션을 연 체크아웃을 기준으로 삼지 않는다
   const originDirs =
     session.workingTreeBaselineSkipped === 'no_baseline'
       ? []

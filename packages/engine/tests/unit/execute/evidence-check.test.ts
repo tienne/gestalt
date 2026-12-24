@@ -552,7 +552,7 @@ describe('근거를 대조할 폴더', () => {
     expect(stderr.join('')).toContain('without a check');
   });
 
-  describe('git 레포가 아닌 폴더에서 실행을 시작했을 때', () => {
+  describe('실행을 시작한 경로에서 git 레포를 찾지 못했을 때', () => {
     const plain = (name: string) => {
       mkdirSync(join(root, name));
       return join(root, name);
