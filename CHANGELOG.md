@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.201.0] - 2026-12-24
+
+### Added
+
+- **`evaluate`가 충족 AC의 근거를 실제 파일과 대조해요.** `evidence`는 `code`, `test`, `command`, `note` 항목의 배열이 됐고 충족으로 내려면 확인되는 `code`나 `test`가 하나는 있어야 해요. 명령 검사의 결과가 나온 command AC와 `humanEye` AC는 예외예요.
+  - 틀린 근거가 있으면 한 번은 저장하지 않고 `evidence_rejected`로 돌려보내요. 두 번째 제출에서도 틀린 AC는 미충족으로 바꾸고 점수 상한을 낮춰요. 사유는 `scoreAdjustment.reasons`에 남아요.
+  - 줄 번호만 밀린 `code` 근거는 거부하지 않고 서버가 `line`을 고쳐 적어요.
+  - 인용한 줄과 테스트 이름이 있는지만 봐요. AC를 충족하는지와 테스트가 통과했는지는 판단하지 않고 명령도 새로 돌리지 않아요.
+  - 문자열 `evidence`도 받지만 설명으로만 읽어요. 옛 스킬과 새 서버를 섞어 쓰면 평가마다 한 번씩 거부를 받으니 플러그인과 서버를 같이 올려 주세요. 예전에 저장한 평가 결과는 점수가 그대로예요.
+- **`evaluate`가 채점자에게 건넬 `evaluatorPacket`을 돌려줘요.** 구조 검사를 통과한 Call 2 응답에 스펙 목표와 제약, AC 목록, 바뀐 파일, 검사 결과, 채점 규칙이 모여 있어요. execute 스킬은 이것만 서브에이전트에 건네 채점을 맡겨요.
+  - 구현한 쪽이 보고한 `taskResults`는 `contextualContext`와 평가 프롬프트에서 빠졌어요. 응답의 `contextualContext.taskResults`를 읽던 코드가 있으면 고쳐 주세요.
+  - 바뀐 파일은 200개까지 실어요. 실행을 시작한 커밋 기록이 없으면 직전 커밋과 작업 트리의 파일만 싣고 `changedFilesError`에 일부만 담겼다는 이유를 적어요. git을 쓸 수 없거나 시작 커밋과 비교할 수 없으면 목록을 비우고 이유를 적어요. 어느 쪽이든 Call 2는 성공해요.
+- **누가 채점했는지 평가 결과에 남아요.** Call 3의 `evaluationResult.grader`에 `subagent`나 `same_session`을 적으면 서버가 `selfGraded`를 정해 응답과 `ges_status`에 실어요. `same_session`에는 이유를 적어야 해요.
+  - `grader` 없이 부르는 옛 호출도 오류 없이 되고 `selfGraded: true`로 남아요. 이 칸이 생기기 전의 평가는 `ges_status`에서 `null`이에요.
+  - 서버는 선언을 그대로 기록하고 정말 따로 채점했는지는 확인하지 않아요. 점수와 성공 여부에도 영향을 주지 않아요.
+  - `evidence_rejected`를 받고 다시 낼 때는 `grader`도 다시 실어야 해요.
+- **사람이 직접 봐야 하는 AC를 `humanEye: true`로 표시할 수 있게 했어요.** 다른 조건을 다 채워도 사람이 봤다고 답하기 전에는 `evaluate`가 성공 대신 `awaiting_human_check`를 돌려줘요. `manual` AC에만 쓸 수 있어요.
+  - 답은 평가한 세션에서 `humanVerdicts`로 내거나 `gestalt conductor decision resolve <id> --approve|--reject`로 내요. 거절하면 그 AC가 미충족으로 바뀌고 Evolve로 이어져요. 컨덕터에서 답하면 워커에 답을 반영하라고 알려요.
+  - 평가에서 `humanEye` AC가 하나라도 미충족이면 점수를 채웠어도 성공으로 치지 않고 Evolve로 가요. 사람이 승인하지 않은 AC는 Evolve 패치로 빼거나 표시를 없앨 수 없어요.
+  - 고쳐서 다시 평가하면 앞서 받은 답은 무효가 되고 새로 물어요. 커밋만 늘었으면 답을 그대로 두고 확인한 커밋을 기록해요.
+  - 응답과 컨덕터 tick의 `decisions`에 `human-eye-check`이 명령 승인과 함께 실려요. tick에서는 `owner`로 어느 주문의 확인인지 볼 수 있어요.
+  - 컨덕터는 답이 없거나 거절된 주문의 머지 승인을 막아요. PR 올리기와 리뷰는 그대로 진행돼요. 버린 평가 세션의 확인은 `decision resolve <id> --discard`로 지워요.
+
 ## [0.200.1] - 2026-12-24
 
 ### Changed
