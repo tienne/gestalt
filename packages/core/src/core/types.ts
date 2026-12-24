@@ -528,12 +528,65 @@ export interface AcCheckRun {
   result?: 'passed' | 'failed' | 'manual';
 }
 
+/** 서버가 근거를 대조한 기록. 파일 내용은 담지 않는다 */
+export interface EvidenceCheck {
+  /**
+   * verified: 적은 자리에 그대로 있다. relocated: 줄이 밀려서 서버가 line을 고쳤다.
+   * supported: 이미 돌린 명령의 기록과 맞는다. unchecked: 대조할 게 없어 안 봤다
+   */
+  status: 'verified' | 'relocated' | 'supported' | 'failed' | 'unchecked';
+  /** test 근거에서 이름을 찾은 줄 */
+  line?: number;
+  /** relocated일 때 호스트가 적었던 줄 */
+  originalLine?: number;
+  /** relocated일 때 excerpt가 맞는 줄. 가까운 순 */
+  candidates?: number[];
+  /** failed일 때 사유 코드 */
+  reason?: EvidenceFailureReason;
+}
+
+export type EvidenceFailureReason =
+  | 'missing_file'
+  | 'absolute_path'
+  | 'outside_root'
+  | 'no_excerpt'
+  | 'short_excerpt'
+  | 'excerpt_mismatch'
+  | 'line_out_of_range'
+  | 'test_name_not_found'
+  | 'command_not_run'
+  | 'exit_code_mismatch'
+  /** 충족으로 적은 AC에 확인된 code나 test 위치가 하나도 없다 */
+  | 'no_location';
+
+export type EvidenceItemInput =
+  /** file은 레포 기준 상대 경로, line은 1부터 */
+  | { kind: 'code'; file: string; line: number; excerpt?: string }
+  | { kind: 'test'; file?: string; name: string }
+  | { kind: 'command'; command: string; exitCode: number }
+  | { kind: 'note'; text: string };
+
+/** check는 서버만 채운다. 호스트가 보낸 값은 버린다 */
+export type EvidenceItem = EvidenceItemInput & { check?: EvidenceCheck };
+
+export interface EvidenceFailure {
+  acId: string;
+  /** 틀린 근거의 순번(0부터). AC 단위 실패(no_location)면 없다 */
+  itemIndex?: number;
+  reason: EvidenceFailureReason;
+  /** 사람이 읽을 사유. 파일 내용과 excerpt는 담지 않는다 */
+  message: string;
+}
+
+/** AC를 서버가 내린 사유 */
+export type ScoreAdjustmentReason = 'ac_check' | 'evidence';
+
 export interface ACVerification {
   acIndex: number;
   /** 평가한 시점의 AC id. 옛 평가 결과에는 없어서 optional이다. 없으면 순번으로 찾는다 */
   acId?: string;
   satisfied: boolean;
-  evidence: string;
+  evidence: EvidenceItem[];
   gaps: string[];
 }
 
@@ -542,18 +595,23 @@ export interface EvaluationResult {
   overallScore: number; // 0.0-1.0
   goalAlignment: number; // 0.0-1.0, Spec goal과의 정합성
   recommendations: string[];
-  /** 실패한 AC 검사가 있어 서버가 호스트의 제출을 고쳤을 때만 있다 */
+  /** 명령 검사나 근거 대조에 실패한 AC가 있어 서버가 호스트의 제출을 고쳤을 때만 있다 */
   scoreAdjustment?: {
     reportedScore: number;
     appliedScore: number;
     /** satisfied를 true에서 false로 바꾼 AC */
     overriddenAcIds: string[];
+    /** AC id별로 서버가 내린 사유. 명령 검사 실패만 내리던 옛 기록에는 없다 */
+    reasons?: Record<string, ScoreAdjustmentReason[]>;
   };
 }
 
-/** 호스트가 낸 평가. AC를 순번과 id 중 하나로만 가리켜도 된다 */
+/** 호스트가 낸 평가. AC를 순번과 id 중 하나로만 가리켜도 된다. evidence는 옛 호스트가 보내던 문자열도 받는다 */
 export type EvaluationInput = Omit<EvaluationResult, 'verifications'> & {
-  verifications: (Omit<ACVerification, 'acIndex'> & { acIndex?: number })[];
+  verifications: (Omit<ACVerification, 'acIndex' | 'evidence'> & {
+    acIndex?: number;
+    evidence: string | EvidenceItem[];
+  })[];
 };
 
 // ─── Drift Detection ───────────────────────────────────────────

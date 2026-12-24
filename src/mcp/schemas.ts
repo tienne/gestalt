@@ -222,6 +222,37 @@ function normalizeContinuityVerdict(value: unknown): unknown {
 }
 
 // ─── Execute Tool ───────────────────────────────────────────────
+// 값이 틀린 근거(없는 줄 번호 등)는 여기서 막지 않는다. 서버가 AC별로 대조해 사유를 돌려준다.
+// check는 서버만 채우는 칸이라 스키마에 없고 파싱하면서 떨어진다
+const evidenceItemSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('code'),
+    file: z.string().describe('Path relative to the repo root'),
+    line: z.number().describe('1-based line number'),
+    excerpt: z
+      .string()
+      .optional()
+      .describe('Text copied from that line, at least 8 characters. Rejected when missing'),
+  }),
+  z.object({
+    kind: z.literal('test'),
+    file: z.string().optional().describe('Test file path relative to the repo root'),
+    name: z.string().describe('Test name exactly as written in the file'),
+  }),
+  z.object({
+    kind: z.literal('command'),
+    command: z.string().describe('A command already reported in structuralResult'),
+    exitCode: z.number(),
+  }),
+  z.object({ kind: z.literal('note'), text: z.string() }),
+]);
+
+const evidenceSchema = z
+  .union([z.string(), z.array(evidenceItemSchema)])
+  .describe(
+    'Evidence items checked by the server. A satisfied AC needs at least one code or test location that matches the file; note and command items do not count as a location. A plain string is read as a single note',
+  );
+
 export const executeInputSchema = guardObject(
   z.object({
     action: z.enum([
@@ -373,7 +404,7 @@ export const executeInputSchema = guardObject(
                 'AC id such as AC-1. Rejected when it points to a different AC than acIndex',
               ),
             satisfied: z.boolean(),
-            evidence: z.string(),
+            evidence: evidenceSchema,
             gaps: z.array(z.string()),
           }),
         ),

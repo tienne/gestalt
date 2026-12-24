@@ -30,6 +30,7 @@ import type {
 import { EventType } from '#core/events/types.js';
 import { EventSourcedSessionRepository } from '#core/events/event-sourced-session.js';
 import { computeReadyTaskIds } from './parallel-groups.js';
+import { normalizeEvidence } from './evidence.js';
 import { classifyDrift } from './drift-detector.js';
 import { originField, readSessionOrigin } from '#core/utils/session-origin.js';
 import { DRIFT_THRESHOLD } from '#core/core/constants.js';
@@ -43,7 +44,7 @@ export function buildShortCircuitEvaluation(spec: Spec, reason: string): Evaluat
       acIndex: i,
       acId: ac.id,
       satisfied: false,
-      evidence: 'Short-circuited due to structural failure',
+      evidence: normalizeEvidence('Short-circuited due to structural failure'),
       gaps: [reason],
     })),
     overallScore: 0,
@@ -65,11 +66,17 @@ function restoreStepAcIds(spec: Spec, step: PlanningStepResult): PlanningStepRes
   return step;
 }
 
-/** 순번이 그 시점의 스펙에 없어 못 채운 항목은 acId 없이 두고 읽는 쪽이 순번으로 찾는다 */
-function restoreEvaluationAcIds(spec: Spec, result: EvaluationResult): EvaluationResult {
+/**
+ * 순번이 그 시점의 스펙에 없어 못 채운 항목은 acId 없이 두고 읽는 쪽이 순번으로 찾는다.
+ * 문자열 근거가 든 옛 이벤트도 여기서 배열로 바꾼다
+ */
+function restoreEvaluation(spec: Spec, result: EvaluationResult): EvaluationResult {
   return {
     ...result,
-    verifications: result.verifications.map((v) => (v.acId === undefined ? withAcId(spec, v) : v)),
+    verifications: result.verifications.map((v) => ({
+      ...(v.acId === undefined ? withAcId(spec, v) : v),
+      evidence: normalizeEvidence(v.evidence),
+    })),
   };
 }
 
@@ -92,7 +99,7 @@ export function applyHumanEyeResolved(
   ];
   session.rejectedHumanEyeAcIds = rejected.length > 0 ? rejected : undefined;
   if (evaluationResult) {
-    session.evaluationResult = restoreEvaluationAcIds(session.spec, evaluationResult);
+    session.evaluationResult = restoreEvaluation(session.spec, evaluationResult);
   }
 }
 
@@ -355,7 +362,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
         // 이전 이벤트에는 evaluationResult가 없어 라이브와 같은 함수로 다시 만든다
         const shortCircuited = payload.evaluationResult as EvaluationResult | undefined;
         session.evaluationResult = shortCircuited
-          ? restoreEvaluationAcIds(session.spec, shortCircuited)
+          ? restoreEvaluation(session.spec, shortCircuited)
           : buildShortCircuitEvaluation(session.spec, (payload.reason as string | undefined) ?? '');
         session.evaluatedGeneration = session.currentGeneration;
         break;
@@ -364,7 +371,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
       case EventType.EXECUTE_EVALUATION_COMPLETED: {
         const evaluationResult = payload.evaluationResult as EvaluationResult | undefined;
         if (evaluationResult) {
-          session.evaluationResult = restoreEvaluationAcIds(session.spec, evaluationResult);
+          session.evaluationResult = restoreEvaluation(session.spec, evaluationResult);
           session.evaluateStage = 'complete';
         }
         if (Array.isArray(payload.acCheckRuns)) {
@@ -447,7 +454,9 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
           session.evaluateStage = resetState.evaluateStage ?? undefined;
           session.structuralResult = resetState.structuralResult ?? undefined;
           session.acCheckRuns = undefined;
-          session.evaluationResult = resetState.evaluationResult ?? undefined;
+          session.evaluationResult = resetState.evaluationResult
+            ? restoreEvaluation(session.spec, resetState.evaluationResult)
+            : undefined;
           session.humanEyeCheck = undefined;
           session.status = resetState.status;
         }

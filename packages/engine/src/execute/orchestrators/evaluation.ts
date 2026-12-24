@@ -23,6 +23,7 @@ import { type Result, ok, err } from '#core/core/result.js';
 import { findAc, missingAcs, resolveAcRef, type AcRef } from '#core/core/ac-refs.js';
 import { EventStore } from '#core/events/store.js';
 import { ExecuteSessionManager } from '../session.js';
+import { normalizeEvidence } from '../evidence.js';
 import { EXECUTE_EVALUATION_SYSTEM_PROMPT, buildContextualEvaluationPrompt } from '../prompts.js';
 import type { AgentRegistry } from '../../agent/registry.js';
 import { mergeSystemPrompt } from '../../agent/prompt-resolver.js';
@@ -535,7 +536,7 @@ export class EvaluationOrchestrator {
       for (const [i, v] of submitted.verifications.entries()) {
         const ref = resolveAcRef(session.spec, v);
         if (!ref.ok) return err(new EvaluationError(`verifications[${i}]: ${ref.error}`));
-        verifications.push({ ...v, ...ref.value });
+        verifications.push({ ...v, ...ref.value, evidence: normalizeEvidence(v.evidence) });
       }
       const missing = missingAcs(session.spec, verifications);
       if (missing.length > 0) {

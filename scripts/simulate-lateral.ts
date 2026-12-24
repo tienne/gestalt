@@ -26,7 +26,7 @@ import {
   type ProximityResult,
   type ContinuityResult,
   type StructuralResult,
-  type EvaluationResult,
+  type EvaluationInput,
 } from '#core/core/types.js';
 
 // ─── Styling ─────────────────────────────────────────────────
@@ -251,7 +251,7 @@ function runEvaluationStart(engine: PassthroughExecuteEngine, sessionId: string)
   };
 }
 
-function makeLowEval(score = 0.5): EvaluationResult {
+function makeLowEval(score = 0.5): EvaluationInput {
   return {
     verifications: [
       { acIndex: 0, satisfied: true, evidence: '회원가입 구현됨', gaps: [] },
