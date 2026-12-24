@@ -622,7 +622,19 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
 `acChecks`는 요청받은 항목을 `acId`와 `run` 그대로 전부 싣는다. 빠지거나 다르면 거절된다. 검사가 실패해도 종료 코드를 그대로 보고하고 다음 단계로 간다.
 
 → structural 실패 시 `{ stage: "complete", shortCircuited: true, nextAction: "evolve_fix" }` → Evolve Flow A 진입
-→ structural 통과 시 `{ stage: "contextual", contextualContext }` — AC별 LLM 검증 지시
+→ structural 통과 시 `{ stage: "contextual", contextualContext, evaluatorPacket }` → 아래 절차로 채점
+
+### 채점 맡기고 제출하기
+
+채점은 구현 과정을 모르는 범용 서브에이전트에 맡긴다. 모델과 프롬프트에 넣을 입력 가드는 [`../_shared/agent-delegation.md`](../_shared/agent-delegation.md)를 따른다.
+
+1. `evaluatorPacket`만 그대로 건넨다. 구현 대화나 태스크 보고, 자기 의견은 건네지 않는다.
+2. 채점자가 `repoRoot` 아래 파일을 직접 열어 보고 `evaluationResult` 모양의 JSON만 돌려주게 한다. 파일은 고치지 않게 한다.
+3. 돌려받은 결과를 고치지 않고 `grader: { "mode": "subagent" }`를 붙여 Call 3으로 낸다. 서버가 거절하면 거절 내용을 같은 채점자에게 돌려줘 고치게 한다.
+
+서브에이전트를 못 띄우는 런타임이면 `contextualContext`로 직접 채점하고 `grader`에 `{ "mode": "same_session", "reason": "<못 맡긴 이유>" }`를 싣는다. 귀찮거나 빨리 끝내려는 이유로 직접 채점하지 않는다.
+
+`contextualContext.humanChecks`의 답은 채점자에게 맡기지 않고 메인 세션이 사람에게 받는다.
 
 **Call 3 — Contextual 결과 제출**
 
@@ -635,28 +647,29 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
     "verifications": [{ "acIndex": 0, "acId": "AC-1", "satisfied": true, "evidence": [{ "kind": "code", "file": "src/auth/login.ts", "line": 42, "excerpt": "export function login(" }], "gaps": [] }],
     "overallScore": 0.92,
     "goalAlignment": 0.88,
-    "recommendations": []
+    "recommendations": [],
+    "grader": { "mode": "subagent" }
   },
   "humanVerdicts": [{ "acId": "AC-3", "passed": true }]
 }
 ```
 
-`verifications`에는 이번 `evaluatePrompt`의 AC 목록에 있는 AC를 전부 싣고 `acIndex`와 `acId`도 그 목록에서 옮긴다. evolve로 AC를 지우면 순번이 당겨지므로 계획이나 앞 평가에서 쓴 순번을 다시 쓰지 않는다. `ACs not verified: AC-4 (index 3)`으로 거절되면 적힌 AC를 마저 검증해 전체를 다시 낸다. `acIndex 1 points to AC-3, but acId is "AC-2"`로 거절되면 목록을 다시 보고 어느 AC를 검증한 결과인지 확인해 고친다.
+`verifications`에는 이번 AC 목록에 있는 AC를 전부 싣고 `acIndex`와 `acId`도 그 목록에서 옮긴다. 목록은 패킷의 `acceptanceCriteria`이고 직접 채점하면 `evaluatePrompt`에 있다. evolve로 AC를 지우면 순번이 당겨지므로 계획이나 앞 평가에서 쓴 순번을 다시 쓰지 않는다. `ACs not verified: AC-4 (index 3)`으로 거절되면 적힌 AC를 마저 검증해 전체를 다시 낸다. `acIndex 1 points to AC-3, but acId is "AC-2"`로 거절되면 목록을 다시 보고 어느 AC를 검증한 결과인지 확인해 고친다.
 
 `evidence`는 항목 배열이다. 서버가 충족 AC의 근거를 파일과 대조하니 파일을 직접 열어 확인하고 적는다.
 
-- `code`: `file`(`contextualContext.evidenceRoot` 기준 상대 경로), `line`, 그 줄 앞부분을 옮긴 `excerpt`(8자 이상)
+- `code`: `file`(`contextualContext.evidenceRoot` 기준 상대 경로. 패킷의 `repoRoot`와 같은 폴더다), `line`, 그 줄 앞부분을 옮긴 `excerpt`(8자 이상)
 - `test`: `file`, `name`(파일에 적힌 그대로)
 - `command`: `command`, `exitCode`. 이번 평가에서 보고한 명령만
 - `note`: `text`. 설명일 뿐 위치로 안 친다
 
 `satisfied: true`에는 `code`나 `test`가 하나는 있어야 한다. 명령 검사의 결과가 나온 command AC와 `[사람 확인]` AC만 예외다. 근거를 못 찾으면 억지로 맞추지 말고 `satisfied: false`로 낸다.
 
-서버는 인용한 줄과 테스트 이름이 있는지만 본다. AC를 충족하는지와 테스트가 통과했는지는 판단하지 않으니 평가하는 쪽이 확인한다. 문자열로 낸 `evidence`는 `note` 하나로만 읽혀서 위 예외가 아닌 충족 AC는 한 번 거부되고 두 번째에도 문자열이면 미충족으로 내려간다.
+서버는 인용한 줄과 테스트 이름이 있는지만 본다. AC를 충족하는지와 테스트가 통과했는지는 판단하지 않으니 채점하는 쪽이 확인한다. 문자열로 낸 `evidence`는 `note` 하나로만 읽혀서 위 예외가 아닌 충족 AC는 한 번 거부되고 두 번째에도 문자열이면 미충족으로 내려간다.
 
-`status: "evidence_rejected"`가 오면 아무것도 저장되지 않은 상태다. `rejected`의 `acId`, `itemIndex`, `reason`을 보고 `evidenceRoot` 아래 파일을 다시 열어 고친 뒤 `evaluationResult` 전체(`humanVerdicts`를 냈으면 함께)를 같은 `sessionId`로 다시 낸다. Call 1부터 다시 하지 않는다. 두 번째에도 틀린 AC는 서버가 미충족으로 바꾸고 평가를 끝낸다.
+`status: "evidence_rejected"`가 오면 아무것도 저장되지 않은 상태다. `rejected`를 같은 채점 서브에이전트에 돌려줘 `acId`, `itemIndex`, `reason`을 보고 `evidenceRoot` 아래 파일을 다시 열어 고치게 한다. 직접 채점했으면 직접 고친다. 고친 `evaluationResult` 전체를 같은 `sessionId`로 한 번 더 낸다. `grader`도 다시 싣고 `humanVerdicts`를 냈으면 함께 싣는다. `grader`를 빠뜨리면 서브에이전트가 채점했어도 `selfGraded: true`로 남는다. Call 1부터 다시 하지 않는다. 두 번째에도 틀린 AC는 서버가 미충족으로 바꾸고 평가를 끝낸다.
 
-목록에서 `[사람 확인]`이 붙은 AC는 코드에서 구현이 끝났고 어긋난 점이 안 보이면 `satisfied: true`로 적고 `evidence`에 화면은 사람이 확인한다고 `note`로 남긴다. 화면을 못 봤다는 이유만으로 미충족으로 적지 않는다. 그러면 사람에게 묻지 않고 evolve로 간다. 코드에서 빠졌거나 틀린 점을 찾았을 때만 `false`로 적는다.
+`[사람 확인]`이 붙은 AC(패킷에서는 `humanEye: true`)는 코드에서 구현이 끝났고 어긋난 점이 안 보이면 `satisfied: true`로 적고 `evidence`에 화면은 사람이 확인한다고 `note`로 남긴다. 화면을 못 봤다는 이유만으로 미충족으로 적지 않는다. 그러면 사람에게 묻지 않고 evolve로 간다. 코드에서 빠졌거나 틀린 점을 찾았을 때만 `false`로 적는다.
 
 `humanVerdicts`는 `contextualContext.humanChecks`가 있을 때만 싣는다. 항목마다 `criterion`, `run`, `exitCode`, `output`을 사람에게 보여 주고 받은 답을 넣는다. 대신 답하지 않는다. 답을 받을 수 없으면 `humanPresent` 없이 Call 1부터 다시 한다. 실패한 검사의 AC는 서버가 `satisfied`를 `false`로 내리고 `overallScore`를 낮춘다.
 
@@ -754,7 +767,9 @@ Call 1~3을 위와 같이 하되 `sessionId`는 UUID로 싣고 `cwd`는 이 절�
 
 사람이 결과를 보고 답할 수 있으면 Phase 3 Call 1처럼 `"humanPresent": true`도 싣는다.
 
-contextual 단계의 태스크 결과에는 파일 목록 대신 `(noCodeChange)` 표시와 PR 주소가 있다. AC마다 근거는 받아 온 코드에서 찾는다. PR이 바꾼 파일은 `gh pr diff <PR URL> --name-only`로 보고 지금 코드에서 연다. 태스크 결과의 문장만 보고 충족으로 적지 않는다.
+채점 절차는 [채점 맡기고 제출하기](#채점-맡기고-제출하기)와 같다. 구현하지 않은 세션이 이어 받았어도 서브에이전트에 맡긴다.
+
+패킷의 `changedFiles`와 `diffCommands`는 실행을 시작한 커밋을 기준으로 잡아서 머지된 PR의 변경이 들어 있고 그 사이 머지된 다른 PR의 변경도 섞인다. 맡기기 전에 미룬 기록의 PR마다 `gh pr diff <PR URL> --name-only`의 파일이 `changedFiles`에 있는지 본다. 빠졌으면 그 PR까지 받았는지 이 절의 3단계대로 다시 확인하고 받았으면 그대로 맡긴다. `omittedCount`나 `changedFilesError`가 있으면 목록이 다 실리지 않은 것이라 이 비교는 건너뛴다.
 
 Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리킬 때만 지워진다. 그 사이 같은 자리에서 다른 실행을 시작했으면 그 기록은 남는다.
 
@@ -787,7 +802,7 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
   ]
 }
 
-// 3. Re-evaluate (Phase 3 반복)
+// 3. Re-evaluate (Phase 3 반복). 채점도 Phase 3의 "채점 맡기고 제출하기"대로 한다
 // 사람이 결과를 보고 답할 수 있으면 Phase 3 Call 1처럼 "humanPresent": true도 싣는다
 { "action": "evaluate", "sessionId": "..." }
 ```
@@ -832,7 +847,7 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
   "reExecuteTaskResult": { "taskId": "task-3", "status": "completed", "output": "...", "artifacts": ["src/auth/oauth.ts"] }
 }
 
-// 4. Re-evaluate
+// 4. Re-evaluate. 채점도 Phase 3의 "채점 맡기고 제출하기"대로 한다
 // 사람이 결과를 보고 답할 수 있으면 Phase 3 Call 1처럼 "humanPresent": true도 싣는다
 { "action": "evaluate", "sessionId": "..." }
 ```
