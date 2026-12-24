@@ -1,0 +1,331 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import * as childProcess from 'node:child_process';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { normalizeAcceptanceCriteria } from '#core/core/acceptance-criteria.js';
+import type { AcCheckRun, AcceptanceCriterionInput, EvidenceItem, Spec } from '#core/core/types.js';
+import { redactSecrets } from '#core/utils/redact-secrets.js';
+import { checkEvidence, type CheckEvidenceInput } from '#engine/execute/evidence-check.js';
+
+vi.mock('node:child_process', () => {
+  const blocked = () =>
+    vi.fn(() => {
+      throw new Error('근거 확인은 프로세스를 띄우지 않는다');
+    });
+  return {
+    exec: blocked(),
+    execSync: blocked(),
+    execFile: blocked(),
+    execFileSync: blocked(),
+    spawn: blocked(),
+    spawnSync: blocked(),
+    fork: blocked(),
+  };
+});
+
+const SOURCE = [
+  'import { readFileSync } from "node:fs";',
+  '',
+  'export function loadConfig(path: string) {',
+  '  return JSON.parse(readFileSync(path, "utf-8"));',
+  '}',
+  '',
+  'const SECRET_MARKER = "파일에만 있는 줄";',
+].join('\n');
+
+let root: string;
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'gestalt-evidence-'));
+  write('src/config.ts', SOURCE);
+  write(
+    'tests/config.test.ts',
+    'describe("설정", () => {\n  it("경로로 읽는다", () => {});\n});\n',
+  );
+});
+
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+  // 어느 테스트에서든 프로세스를 띄웠으면 실패한다
+  for (const fn of Object.values(childProcess)) {
+    if (vi.isMockFunction(fn)) expect(fn).toHaveBeenCalledTimes(0);
+  }
+});
+
+function write(path: string, content: string): void {
+  mkdirSync(join(root, path, '..'), { recursive: true });
+  writeFileSync(join(root, path), content);
+}
+
+const MANUAL: AcceptanceCriterionInput = '설정을 읽는다';
+const COMMAND: AcceptanceCriterionInput = {
+  id: 'AC-1',
+  criterion: '테스트가 통과한다',
+  verifyBy: 'command',
+  check: { run: 'pnpm test', judge: 'exit-code' },
+};
+
+function check(
+  evidence: EvidenceItem[],
+  opts: {
+    ac?: AcceptanceCriterionInput;
+    satisfied?: boolean;
+    structuralCommands?: CheckEvidenceInput['structuralCommands'];
+    acCheckRuns?: AcCheckRun[];
+  } = {},
+) {
+  const spec = {
+    acceptanceCriteria: normalizeAcceptanceCriteria([opts.ac ?? MANUAL]),
+  } as Spec;
+  const result = checkEvidence({
+    spec,
+    verifications: [
+      { acIndex: 0, acId: 'AC-1', satisfied: opts.satisfied ?? true, evidence, gaps: [] },
+    ],
+    repoRoot: root,
+    structuralCommands: opts.structuralCommands ?? [],
+    acCheckRuns: opts.acCheckRuns ?? [],
+  });
+  return { ...result, items: result.verifications[0]!.evidence };
+}
+
+const code = (over: Partial<Extract<EvidenceItem, { kind: 'code' }>> = {}): EvidenceItem => ({
+  kind: 'code',
+  file: 'src/config.ts',
+  line: 3,
+  excerpt: 'export function loadConfig',
+  ...over,
+});
+const note: EvidenceItem = { kind: 'note', text: '눈으로 봤다' };
+const reasons = (failures: { reason: string; itemIndex?: number }[]) =>
+  failures.map((f) => [f.reason, f.itemIndex]);
+
+describe('code 근거', () => {
+  it('그 줄이 excerpt와 맞으면 확인됨이다', () => {
+    const { items, failures } = check([code()]);
+    expect(items).toEqual([{ ...code(), check: { status: 'verified' } }]);
+    expect(failures).toEqual([]);
+  });
+
+  it('줄이 밀렸으면 가장 가까운 줄로 바꾸고 원래 줄과 후보를 남긴다', () => {
+    write(
+      'src/dup.ts',
+      ['// a', 'const value = 1;', '// b', '// c', 'const value = 1;'].join('\n'),
+    );
+    const { items, failures } = check([
+      code({ line: 1 }),
+      code({ file: 'src/dup.ts', line: 4, excerpt: 'const value = 1;' }),
+    ]);
+    expect(items).toEqual([
+      code({ line: 3, check: { status: 'relocated', originalLine: 1, candidates: [3] } }),
+      code({
+        file: 'src/dup.ts',
+        line: 5,
+        excerpt: 'const value = 1;',
+        check: { status: 'relocated', originalLine: 4, candidates: [5, 2] },
+      }),
+    ]);
+    expect(failures).toEqual([]);
+  });
+
+  it('파일이 짧아져 줄 번호가 끝을 넘어도 근처에 있으면 고친다', () => {
+    const { items, failures } = check([code({ line: 40 })]);
+    expect(items[0]).toMatchObject({ line: 3, check: { status: 'relocated', originalLine: 40 } });
+    expect(failures).toEqual([]);
+  });
+
+  it.each([
+    ['없는 파일', code({ file: 'src/none.ts' }), 'missing_file'],
+    ['절대 경로', code({ file: '/etc/hosts' }), 'absolute_path'],
+    ['레포 밖 경로', code({ file: '../outside.ts' }), 'outside_root'],
+    ['excerpt 불일치', code({ excerpt: 'export function saveConfig' }), 'excerpt_mismatch'],
+    ['excerpt 없음', code({ excerpt: undefined }), 'no_excerpt'],
+    ['빈 excerpt', code({ excerpt: ' \n ' }), 'no_excerpt'],
+    ['첫 줄이 8자 미만', code({ line: 5, excerpt: '}\n\nconst SECRET' }), 'short_excerpt'],
+    ['끝을 넘고 못 찾은 줄', code({ line: 99, excerpt: 'nothing here' }), 'line_out_of_range'],
+    ['0번 줄', code({ line: 0 }), 'line_out_of_range'],
+  ])('%s이면 틀림이다', (_name, item, reason) => {
+    const { items, failures } = check([item]);
+    expect(failures).toEqual([{ acId: 'AC-1', itemIndex: 0, reason, message: expect.any(String) }]);
+    expect(items[0]!.check).toEqual({ status: 'failed', reason });
+  });
+
+  it('첫 줄이 딱 8자면 받는다', () => {
+    write('src/short.ts', 'let a=1;\n');
+    const { failures } = check([code({ file: 'src/short.ts', line: 1, excerpt: 'let a=1;' })]);
+    expect(failures).toEqual([]);
+  });
+});
+
+describe('test 근거', () => {
+  it('파일에 이름이 있으면 확인됨이고 줄을 적는다', () => {
+    const { items, failures } = check([
+      { kind: 'test', file: 'tests/config.test.ts', name: '경로로 읽는다' },
+    ]);
+    expect(items[0]!.check).toEqual({ status: 'verified', line: 2 });
+    expect(failures).toEqual([]);
+  });
+
+  it.each([
+    ['없는 파일', { file: 'tests/none.test.ts', name: '경로로 읽는다' }, 'missing_file'],
+    ['없는 이름', { file: 'tests/config.test.ts', name: '없는 이름' }, 'test_name_not_found'],
+    ['빈 이름', { file: 'tests/config.test.ts', name: ' ' }, 'test_name_not_found'],
+    ['레포 밖 파일', { file: '../a.test.ts', name: '경로로 읽는다' }, 'outside_root'],
+  ])('%s이면 틀림이다', (_name, item, reason) => {
+    const { failures } = check([{ kind: 'test', ...item }]);
+    expect(reasons(failures)).toEqual([[reason, 0]]);
+  });
+
+  it('파일을 안 적으면 틀림은 아니지만 위치로도 안 친다', () => {
+    const { items, failures } = check([{ kind: 'test', name: '경로로 읽는다' }]);
+    expect(items[0]!.check).toEqual({ status: 'unchecked' });
+    expect(reasons(failures)).toEqual([['no_location', undefined]]);
+  });
+});
+
+describe('command 근거', () => {
+  const structuralCommands = [{ command: 'pnpm lint', exitCode: 0 }];
+  const command = (cmd: string, exitCode = 0): EvidenceItem => ({
+    kind: 'command',
+    command: cmd,
+    exitCode,
+  });
+
+  it('구조 평가 기록이나 AC 검사 기록과 명령, 종료 코드가 같으면 뒷받침됨이다', () => {
+    const acCheckRuns: AcCheckRun[] = [
+      {
+        acId: 'AC-9',
+        run: 'pnpm e2e',
+        effectiveVerifyBy: 'command',
+        exitCode: 1,
+        result: 'failed',
+      },
+    ];
+    const { items, failures } = check([code(), command(' pnpm lint\n'), command('pnpm e2e', 1)], {
+      structuralCommands,
+      acCheckRuns,
+    });
+    expect(items.map((i) => i.check!.status)).toEqual(['verified', 'supported', 'supported']);
+    expect(failures).toEqual([]);
+  });
+
+  it('돌린 적이 없거나 종료 코드가 다르면 틀림이다', () => {
+    const { failures } = check([code(), command('pnpm build'), command('pnpm lint', 1)], {
+      structuralCommands,
+    });
+    expect(reasons(failures)).toEqual([
+      ['command_not_run', 1],
+      ['exit_code_mismatch', 2],
+    ]);
+  });
+
+  it('아직 안 돌린 AC 검사와 명령이 비어 있는 옛 기록은 맞는 것으로 안 친다', () => {
+    const { failures } = check([code(), command('pnpm e2e'), command('')], {
+      structuralCommands: [{ command: '', exitCode: 0 }],
+      acCheckRuns: [{ acId: 'AC-9', run: 'pnpm e2e', effectiveVerifyBy: 'command' }],
+    });
+    expect(reasons(failures)).toEqual([
+      ['command_not_run', 1],
+      ['command_not_run', 2],
+    ]);
+  });
+
+  it('이벤트에서 되살려 토큰이 가려진 기록과도 맞춰 본다', () => {
+    const token = `ghp_${'a'.repeat(36)}`;
+    const masked = check([code(), command(`TOKEN=${token} pnpm lint`)], {
+      structuralCommands: [{ command: redactSecrets(`TOKEN=${token} pnpm lint`), exitCode: 0 }],
+    });
+    expect(masked.failures).toEqual([]);
+  });
+
+  it('뒷받침된 command 근거만으로는 위치 요건을 못 채운다', () => {
+    const { failures } = check([command('pnpm lint')], { structuralCommands });
+    expect(reasons(failures)).toEqual([['no_location', undefined]]);
+  });
+});
+
+describe('위치 요건', () => {
+  it('note만 있거나 근거가 비어 있으면 AC 단위 실패다', () => {
+    for (const evidence of [[note], []]) {
+      const { failures } = check(evidence);
+      expect(failures).toEqual([
+        { acId: 'AC-1', reason: 'no_location', message: expect.any(String) },
+      ]);
+    }
+  });
+
+  it('확인 방법이 test인 AC도 위치가 있어야 한다', () => {
+    const { failures } = check([note], {
+      ac: { id: 'AC-1', criterion: '테스트로 본다', verifyBy: 'test' } as AcceptanceCriterionInput,
+    });
+    expect(reasons(failures)).toEqual([['no_location', undefined]]);
+  });
+
+  it('밀린 줄을 고친 code 근거도 위치로 친다', () => {
+    expect(check([note, code({ line: 1 })]).failures).toEqual([]);
+  });
+
+  it('틀린 위치 근거가 있으면 위치가 없다는 실패를 겹쳐 내지 않는다', () => {
+    expect(reasons(check([code({ file: 'src/none.ts' })]).failures)).toEqual([['missing_file', 0]]);
+  });
+
+  it('틀린 command 근거뿐이면 위치가 없다는 것도 함께 알린다', () => {
+    const { failures } = check([{ kind: 'command', command: 'pnpm x', exitCode: 0 }]);
+    expect(reasons(failures)).toEqual([
+      ['command_not_run', 0],
+      ['no_location', undefined],
+    ]);
+  });
+
+  it('humanEye AC는 note만 있어도 되지만 틀린 근거는 잡는다', () => {
+    const ac: AcceptanceCriterionInput = {
+      id: 'AC-1',
+      criterion: '화면이 시안과 같다',
+      verifyBy: 'manual',
+      humanEye: true,
+    };
+    expect(check([note], { ac }).failures).toEqual([]);
+    expect(reasons(check([code({ file: 'src/none.ts' })], { ac }).failures)).toEqual([
+      ['missing_file', 0],
+    ]);
+  });
+
+  it('command AC는 그 검사가 passed일 때만 위치를 면제받는다', () => {
+    const run = (result: AcCheckRun['result']): AcCheckRun => ({
+      acId: 'AC-1',
+      run: 'pnpm test',
+      effectiveVerifyBy: result === 'manual' ? 'manual' : 'command',
+      ...(result ? { result } : {}),
+    });
+    expect(check([note], { ac: COMMAND, acCheckRuns: [run('passed')] }).failures).toEqual([]);
+    for (const result of ['manual', 'failed', undefined] as const) {
+      const { failures } = check([note], { ac: COMMAND, acCheckRuns: [run(result)] });
+      expect(reasons(failures)).toEqual([['no_location', undefined]]);
+    }
+  });
+});
+
+describe('확인 범위', () => {
+  it('미충족으로 적힌 AC의 근거는 보지 않고 호스트가 보낸 check는 버린다', () => {
+    const { items, failures } = check(
+      [code({ file: 'src/none.ts', check: { status: 'verified' } }), note],
+      { satisfied: false },
+    );
+    expect(items.map((i) => i.check)).toEqual([{ status: 'unchecked' }, { status: 'unchecked' }]);
+    expect(failures).toEqual([]);
+  });
+
+  it('실패 목록과 확인 기록에 파일 내용과 excerpt 원문이 없다', () => {
+    const { items, failures } = check([
+      code({ excerpt: 'export function 틀린발췌문' }),
+      code({ line: 1 }),
+      { kind: 'test', file: 'src/config.ts', name: '없는 테스트 이름' },
+      code({ line: 99, excerpt: 'export function 틀린발췌문' }),
+    ]);
+    const written = JSON.stringify([failures, items.map((i) => i.check)]);
+    for (const secret of ['SECRET_MARKER', '파일에만 있는 줄', 'loadConfig', '틀린발췌문']) {
+      expect(written).not.toContain(secret);
+    }
+  });
+});
