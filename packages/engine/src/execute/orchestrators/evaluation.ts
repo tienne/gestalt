@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import type {
   ACVerification,
@@ -202,7 +202,7 @@ function evaluatedRoot(session: ExecuteSession, cwd?: string): string {
   return sessionRepoRoot(session, cwd ?? session.origin?.worktreePath);
 }
 
-/** 근거 확인 중에는 명령을 안 돌리므로 git을 부르지 않고 .git이 있는 폴더까지 올라간다 */
+/** .git이 있는 폴더까지 올라간다. git 레포가 아니면 받은 폴더를 그대로 쓴다 */
 function enclosingRepoRoot(start: string): string {
   for (let dir = resolve(start); ; dir = dirname(dir)) {
     if (existsSync(join(dir, '.git'))) return dir;
@@ -210,28 +210,58 @@ function enclosingRepoRoot(start: string): string {
   }
 }
 
-/**
- * 근거의 상대 경로를 풀 레포 루트. 하위 폴더에서 불러도 형제 패키지의 파일을 읽을 수 있게 최상위로 올린다.
- * 세션에 레포가 적혀 있으면 다른 체크아웃으로 바꿔 읽지 않는다. 엉뚱한 폴더에 대조하면 맞는 근거가 틀린 것으로 내려간다
- */
-function resolveEvidenceRoot(session: ExecuteSession, cwd?: string): Result<string, ExecuteError> {
-  const worktree = session.assignedWorktree;
-  if (worktree && existsSync(worktree)) return ok(enclosingRepoRoot(worktree));
-  if (session.codeGraphRepoRoot) {
-    const root = resolveProjectRoot({ ...session, assignedWorktree: undefined }, cwd);
-    return root.ok ? ok(enclosingRepoRoot(root.value)) : root;
+/** 워크트리끼리 같이 쓰는 .git 폴더. 근거를 대조할 때는 명령을 안 돌리려고 git 대신 파일로 읽는다 */
+function sharedGitDir(dir: string): string | undefined {
+  const root = enclosingRepoRoot(dir);
+  const dotGit = join(root, '.git');
+  try {
+    if (statSync(dotGit).isDirectory()) return realpathSync(dotGit);
+    const pointer = readFileSync(dotGit, 'utf8').replace(/^gitdir:\s*/, '');
+    const gitDir = resolve(root, pointer.trim());
+    const common = join(gitDir, 'commondir');
+    if (!existsSync(common)) return realpathSync(gitDir);
+    return realpathSync(resolve(gitDir, readFileSync(common, 'utf8').trim()));
+  } catch {
+    return undefined;
   }
-  const known = [cwd, session.workingTreeBaseline?.repoRoot, session.origin?.worktreePath];
-  const found = known.find((dir) => dir && existsSync(dir));
-  if (found) return ok(enclosingRepoRoot(found));
-  const gone = worktree ?? known.find(Boolean);
-  if (!gone) return ok(enclosingRepoRoot(process.cwd()));
+}
+
+function missingEvidenceRoot(dir: string): Result<never, ExecuteError> {
   return err(
     new PlanRepositoryError(
-      `근거를 대조할 폴더 ${gone}이 없어요`,
+      `근거를 대조할 폴더가 없어요: ${dir}`,
       '같은 레포를 체크아웃한 경로를 cwd로 실어 evaluate를 다시 불러 주세요',
     ),
   );
+}
+
+/**
+ * 근거의 상대 경로를 풀 레포 루트. 하위 폴더에서 불러도 형제 패키지의 파일을 읽을 수 있게 최상위로 올린다.
+ * 계획은 메인 체크아웃에서 세우고 구현은 워크트리에서 할 수 있어 cwd와 실행을 시작한 체크아웃을 계획 체크아웃보다 먼저 본다.
+ * 다른 레포의 cwd는 건너뛴다. 엉뚱한 폴더에 대조하면 맞는 근거가 틀린 것으로 내려간다
+ */
+function resolveEvidenceRoot(session: ExecuteSession, cwd?: string): Result<string, ExecuteError> {
+  const { assignedWorktree: worktree, codeGraphRepoRoot: planned } = session;
+  if (worktree && existsSync(worktree)) return ok(enclosingRepoRoot(worktree));
+  if (planned && !existsSync(planned)) {
+    const root = resolveProjectRoot({ ...session, assignedWorktree: undefined }, cwd);
+    if (!root.ok) return root;
+    if (!existsSync(root.value)) return missingEvidenceRoot(root.value);
+    return ok(enclosingRepoRoot(root.value));
+  }
+
+  const started = session.workingTreeBaseline?.repoRoot;
+  const recorded = planned ?? started;
+  const repo = recorded && sharedGitDir(recorded);
+  if (planned && !repo) return ok(planned);
+
+  const known = [cwd, started, planned, session.origin?.worktreePath];
+  const found = known.find(
+    (dir) => dir && existsSync(dir) && (!repo || sharedGitDir(dir) === repo),
+  );
+  if (found) return ok(enclosingRepoRoot(found));
+  const gone = worktree ?? known.find(Boolean);
+  return gone ? missingEvidenceRoot(gone) : ok(enclosingRepoRoot(process.cwd()));
 }
 
 /** 대기 중인 AC 전부에 답이 하나씩 있는지 본다 */
