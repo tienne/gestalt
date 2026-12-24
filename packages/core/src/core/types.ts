@@ -532,14 +532,15 @@ export interface AcCheckRun {
 export interface EvidenceCheck {
   /**
    * verified: 적은 자리에 그대로 있다. relocated: 줄이 밀려서 서버가 line을 고쳤다.
-   * supported: 이미 돌린 명령의 기록과 맞는다. unchecked: 대조할 게 없어 안 봤다
+   * supported: 이미 돌린 명령의 기록과 맞는다.
+   * unchecked: 안 봤다. 미충족으로 적은 AC의 근거이거나 note, 파일 없는 test처럼 대조할 게 없는 항목이다
    */
   status: 'verified' | 'relocated' | 'supported' | 'failed' | 'unchecked';
   /** test 근거에서 이름을 찾은 줄 */
   line?: number;
   /** relocated일 때 호스트가 적었던 줄 */
   originalLine?: number;
-  /** relocated일 때 excerpt가 맞는 줄. 가까운 순 */
+  /** relocated일 때 excerpt가 맞는 줄. 가까운 순, 최대 3개 */
   candidates?: number[];
   /** failed일 때 사유 코드 */
   reason?: EvidenceFailureReason;
