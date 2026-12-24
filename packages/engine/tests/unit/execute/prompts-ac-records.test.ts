@@ -97,6 +97,27 @@ describe('AC 레코드를 싣는 프롬프트', () => {
     }
   });
 
+  it.each(['evaluation', 'contextual evaluation'])(
+    '%s 프롬프트는 근거를 kind별 항목 배열로 보여 준다',
+    (name) => {
+      const prompt = prompts[name]!();
+      const examples = [...prompt.matchAll(/"evidence": (\[[\s\S]*?\n? *\]),\n/g)].map((m) =>
+        JSON.parse(m[1]!),
+      );
+      expect(examples[0]).toMatchObject([
+        { kind: 'code' },
+        { kind: 'test' },
+        { kind: 'command' },
+        { kind: 'note' },
+      ]);
+      expect(prompt).not.toMatch(/"evidence": "/);
+      for (const kind of ['code', 'test', 'command', 'note']) {
+        expect(prompt).toContain(`  - ${kind}: `);
+      }
+      expect(prompt).toContain('satisfied=true needs at least one code or test item');
+    },
+  );
+
   it('acText에는 문장만 적으라고 알린다', () => {
     expect(prompts['figure-ground']!()).toContain('without the [n] AC-x (method) prefix');
   });
