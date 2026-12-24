@@ -471,7 +471,6 @@ For MANUAL, judge the AC from the code and task results. Do not run its command:
 `;
 }
 
-/** humanEye AC가 없으면 빈 문자열 */
 function humanEyeNote(spec: Spec): string {
   if (!spec.acceptanceCriteria.some((ac) => ac.humanEye)) return '';
   return `
