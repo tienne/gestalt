@@ -4,6 +4,7 @@ import {
   activeAt,
   autoCells,
   boundsOf,
+  boxDistance,
   cellToFloor,
   depthOf,
   isoFromNodeGraph,
@@ -26,7 +27,13 @@ import {
   type IsoWhen,
   type PlacedNode,
 } from '#design-system/visual/iso-scene/index.js';
-import { together } from '#design-system/visual/iso-scene/layout.js';
+import {
+  BADGE_PAIR_GAP,
+  BADGE_R,
+  coversTrack,
+  TOKEN_R,
+  together,
+} from '#design-system/visual/iso-scene/layout.js';
 import { VISUAL_STEP_JS } from '#design-system/visual/runtime.js';
 
 const small = (flavor: 'dts' | 'wks'): IsoSceneData => ({
@@ -244,6 +251,117 @@ describe('배치', () => {
     const { shapes, tagBoxes } = layoutScene(d);
     const bb = boundsOf(shapes.get('l')!.outline);
     expect(tagBoxes.get('l')![0]!.x).not.toBeCloseTo(bb.x + bb.w + 6);
+  });
+});
+
+describe('라벨과 배지, 패킷', () => {
+  const flow = (over: Partial<NonNullable<IsoSceneData['links']>[number]> = {}): IsoSceneData => ({
+    flavor: 'wks',
+    nodes: [
+      { id: 'a', at: { col: 0, row: 3 } },
+      { id: 'b', at: { col: 6, row: 0 } },
+    ],
+    links: [{ from: 'a', to: 'b', label: '요청 보내기', tokens: ['envelope'], ...over }],
+  });
+
+  it('boxDistance는 상자 안이면 0, 밖이면 가장 가까운 변이나 꼭짓점까지 거리다', () => {
+    const box = { x: 0, y: 0, w: 10, h: 10 };
+    expect(boxDistance(box, [5, 5])).toBe(0);
+    expect(boxDistance(box, [14, 5])).toBe(4);
+    expect(boxDistance(box, [13, 14])).toBe(5);
+  });
+
+  it('패킷이 흐르는 선의 라벨은 패킷이 온전히 지나갈 만큼 비켜선다', () => {
+    const { links, tracks } = layoutScene(flow());
+    const gap = Math.min(...tracks[0]!.points.map((p) => boxDistance(links[0]!.label!, p)));
+    expect(gap).toBeGreaterThanOrEqual(TOKEN_R);
+    expect(lintIsoScene(flow())).toEqual([]);
+  });
+
+  it('패킷이 없는 선의 라벨은 선에 붙어 있다', () => {
+    const { links } = layoutScene(flow({ tokens: undefined }));
+    const { pts, label } = links[0]!;
+    const mid = [(pts[0]![0] + pts[1]![0]) / 2, (pts[0]![1] + pts[1]![1]) / 2] as const;
+    expect(boxDistance(label!, mid)).toBeCloseTo(6);
+  });
+
+  it('먼저 적은 연결의 라벨도 나중에 적은 연결의 패킷을 피한다', () => {
+    const d: IsoSceneData = {
+      ...flow({ tokens: undefined }),
+      links: [
+        { from: 'a', to: 'b', label: '요청 보내기' },
+        { from: 'b', to: 'a', tokens: ['envelope'] },
+      ],
+    };
+    const { links, tracks } = layoutScene(d);
+    expect(coversTrack(links[0]!.label!, tracks[0]!)).toBe(false);
+  });
+
+  // 이름표는 자리가 고정이라 이름표 밑으로 패킷이 지나가면 lint만 알릴 수 있다
+  const underName = (linkWhen?: IsoWhen, nameWhen?: IsoWhen): IsoSceneData => ({
+    flavor: 'wks',
+    steps: ['1', '2'],
+    nodes: [
+      { id: 'a', at: { col: 0, row: 0 } },
+      { id: 'b', at: { col: 8, row: 0 } },
+      { id: 'm', shape: 'ghost', label: '가운데', at: { col: 4, row: -1.5 }, when: nameWhen },
+    ],
+    links: [{ from: 'a', to: 'b', tokens: ['envelope'], when: linkWhen }],
+  });
+
+  it('패킷 가운데가 라벨 밑으로 지나가면 경고하고 같은 단계에 안 보이면 넘어간다', () => {
+    expect(lintIsoScene(underName())).toEqual([
+      expect.objectContaining({
+        code: 'packet-overlap',
+        severity: 'warning',
+        path: 'nodes[2].label',
+      }),
+    ]);
+    expect(lintIsoScene(underName([1, 1], [2, 2]))).toEqual([]);
+  });
+
+  it('라벨이 패킷 가장자리만 스치면 가린 것으로 보지 않는다', () => {
+    const track = { index: 0, r: TOKEN_R, points: [[0, 0] as const], when: [] };
+    expect(coversTrack({ x: 1, y: -5, w: 10, h: 10 }, track)).toBe(false);
+    expect(coversTrack({ x: -1, y: -5, w: 10, h: 10 }, track)).toBe(true);
+  });
+
+  const lockedUnderName = (lock: IsoWhen, nameWhen: IsoWhen): IsoSceneData => {
+    const d = underName(undefined, nameWhen);
+    return { ...d, links: [{ from: 'a', to: 'b', lock }] };
+  };
+
+  it('라벨이 연결 자물쇠를 가리면 경고하고 같은 단계에 안 켜지면 넘어간다', () => {
+    expect(lintIsoScene(lockedUnderName(1, 1))).toEqual([
+      expect.objectContaining({
+        code: 'badge-overlap',
+        severity: 'warning',
+        path: 'nodes[2].label',
+      }),
+    ]);
+    expect(lintIsoScene(lockedUnderName([1, 1], [2, 2]))).toEqual([]);
+  });
+
+  it('배지가 켜지는 노드의 태그는 배지를 가리지 않는다', () => {
+    const d: IsoSceneData = {
+      flavor: 'dts',
+      nodes: [{ id: 'a', state: { warn: true }, tags: [{ text: '느림' }] }],
+    };
+    const { badges, tagBoxes } = layoutScene(d);
+    expect(boxDistance(tagBoxes.get('a')![0]!, badges[0]!.at)).toBeGreaterThanOrEqual(BADGE_R);
+    expect(lintIsoScene(d)).toEqual([]);
+  });
+
+  it('방패와 자물쇠가 함께 켜지는 단계에는 비켜난 자물쇠 자리도 배지로 본다', () => {
+    const { badges, badgeAt } = layoutScene({
+      flavor: 'dts',
+      steps: ['1', '2'],
+      nodes: [{ id: 'a', state: { shield: 2, lock: 1 } }],
+    });
+    const [x, y] = badgeAt.get('a')!;
+    expect(badges).toContainEqual(
+      expect.objectContaining({ at: [x - BADGE_PAIR_GAP, y], when: [2, 1] }),
+    );
   });
 });
 

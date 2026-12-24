@@ -1,3 +1,4 @@
+import { TOKEN_FADE } from './layout.js';
 import { ISO_STATE_WORDS } from './scene.js';
 
 /**
@@ -90,8 +91,8 @@ export const ISO_SCENE_JS = `(function(){
         var f = (o.f + t / p) % 1;
         var pt = o.path.getPointAtLength(f * o.len);
         o.el.setAttribute('transform', 'translate(' + pt.x.toFixed(2) + ' ' + pt.y.toFixed(2) + ')');
-        // 선 끝에서 갑자기 튀어나오지 않게 양 끝 12% 구간에서 흐려진다
-        o.el.style.opacity = String(Math.max(0, Math.min(1, f / 0.12, (1 - f) / 0.12)));
+        // 선 끝에서 갑자기 튀어나오지 않게 양 끝 구간에서 흐려진다
+        o.el.style.opacity = String(Math.max(0, Math.min(1, f / ${TOKEN_FADE}, (1 - f) / ${TOKEN_FADE})));
       });
     });
     requestAnimationFrame(frame);
