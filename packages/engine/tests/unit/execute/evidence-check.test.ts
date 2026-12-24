@@ -404,11 +404,12 @@ describe('근거를 대조할 폴더', () => {
   }
 
   function resolved(
-    recorded: { planned?: string; started?: string; target?: string },
+    recorded: { planned?: string; started?: string; target?: string; opened?: string },
     cwd?: string,
   ) {
     const session = {
       codeGraphRepoRoot: recorded.planned,
+      origin: recorded.opened ? { worktreePath: recorded.opened } : undefined,
       workingTreeBaseline: recorded.started ? { repoRoot: recorded.started } : undefined,
       targetRepository: recorded.target ? { name: recorded.target } : undefined,
     } as ExecuteSession;
@@ -416,8 +417,8 @@ describe('근거를 대조할 폴더', () => {
   }
 
   let stderr: string[];
-
   let consoleError: MockInstance<typeof console.error>;
+
   beforeEach(() => {
     stderr = [];
     consoleError = vi.spyOn(console, 'error').mockImplementation((...args) => {
@@ -483,6 +484,8 @@ describe('근거를 대조할 폴더', () => {
     ['호스트가 다르면', 'https://git.example.com/a/b', 'https://git.example.org/a/b'],
     ['포트가 다르면', 'https://git.example.com:8443/a/b', 'https://git.example.com:9443/a/b'],
     ['상대 경로면', '../kit.git', '../kit.git'],
+    ['한쪽만 GitHub이면', HTTPS, 'https://gitlab.example.com/acme/widget-kit'],
+    ['점 없는 https 호스트면', HTTPS, 'https://gitserver/acme/widget-kit'],
   ])('%s 다른 레포로 본다', (_, mine, theirs) => {
     const planned = withOrigin('plan', mine);
     expect(resolved({ planned }, withOrigin('second', theirs))).toEqual({
@@ -508,6 +511,21 @@ describe('근거를 대조할 폴더', () => {
     const planned = clone('plan');
     resolved({ planned }, clone('other', null));
     expect(stderr.join('')).toContain(join(realpathSync(root), 'other/.git'));
+  });
+
+  it('계획한 체크아웃이 지워지고 대상 레포를 모르면 세션을 연 체크아웃에서 찾지 않는다', () => {
+    const res = resolved({ planned: join(root, 'gone'), opened: clone('opened') });
+    expect(res.ok ? res.value : res.error.message).toContain('근거를 대조할 폴더가 없어요');
+  });
+
+  it('.git 없이 남은 폴더는 상위 레포로 올려 비교하지 않는다', () => {
+    const left = join(withOrigin('outer', 'https://github.com/acme/other.git'), 'left');
+    mkdirSync(left);
+    const cwd = clone('second');
+    expect(resolved({ planned: join(root, 'gone'), started: left }, cwd)).toEqual({
+      ok: true,
+      value: cwd,
+    });
   });
 
   it('비교할 체크아웃이 하나도 안 남았으면 cwd를 확인 없이 쓰고 로그로 알린다', () => {
