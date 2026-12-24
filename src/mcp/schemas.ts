@@ -4,7 +4,7 @@ import {
   acceptanceCriterionInputSchema,
 } from '#engine/spec/acceptance-criteria.js';
 import { z } from 'zod';
-import { guardObject } from './input-guard.js';
+import { guardObject, verboseErrorMap } from './input-guard.js';
 import { ARCHITECTURE_VIEWS } from '#viewer/architecture/types.js';
 import { NAME_REF_MATCHERS } from '#viewer/architecture/name-ref-match.js';
 import { AUDIENCES, type Audience } from '#engine/explain/audience.js';
@@ -232,7 +232,9 @@ const evidenceItemSchema = z.discriminatedUnion('kind', [
     excerpt: z
       .string()
       .optional()
-      .describe('Text copied from that line, at least 8 characters. Rejected when missing'),
+      .describe(
+        'Text copied from the start of that line, at least 8 characters. Rejected when missing',
+      ),
   }),
   z.object({
     kind: z.literal('test'),
@@ -247,10 +249,29 @@ const evidenceItemSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('note'), text: z.string() }),
 ]);
 
+const MAX_EVIDENCE_ISSUES = 3;
+
+/** union 이슈에는 Invalid input만 남는다. 배열로 냈으면 어느 항목의 어느 칸이 틀렸는지 꺼내 보인다 */
+const evidenceErrorMap: z.ZodErrorMap = (issue, ctx) => {
+  if (issue.code !== z.ZodIssueCode.invalid_union || !Array.isArray(ctx.data)) {
+    return verboseErrorMap(issue, ctx);
+  }
+  const itemIssues = issue.unionErrors
+    .flatMap((error) => error.issues)
+    .filter((i) => i.path.length > issue.path!.length);
+  if (itemIssues.length === 0) return verboseErrorMap(issue, ctx);
+  return {
+    message: itemIssues
+      .slice(0, MAX_EVIDENCE_ISSUES)
+      .map((i) => i.message)
+      .join('; '),
+  };
+};
+
 const evidenceSchema = z
-  .union([z.string(), z.array(evidenceItemSchema)])
+  .union([z.string(), z.array(evidenceItemSchema)], { errorMap: evidenceErrorMap })
   .describe(
-    'Evidence items checked by the server. A satisfied AC needs at least one code or test location that matches the file; note and command items do not count as a location. A plain string is read as a single note',
+    'Evidence items checked by the server. A satisfied AC needs at least one code or test location that matches the file, except a command AC whose check already ran or a manual humanEye AC; note and command items do not count as a location. A plain string is read as a single note',
   );
 
 export const executeInputSchema = guardObject(

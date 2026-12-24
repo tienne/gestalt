@@ -62,6 +62,21 @@ describe('MCP schema exports', () => {
       expect(parse([{ kind: 'code', file: 'src/a.ts' }]).success).toBe(false);
     });
 
+    it.each([
+      ['줄 번호가 문자열', { kind: 'code', file: 'a.ts', line: '42' }, 'evidence[0].line'],
+      ['파일 칸 이름이 다름', { kind: 'code', path: 'a.ts', line: 1 }, 'evidence[0].file'],
+      ['모르는 kind', { kind: 'file' }, 'evidence[0].kind'],
+    ])('%s이면 틀린 칸을 메시지로 알린다', (_name, item, path) => {
+      const parsed = parse([item]);
+      expect(parsed.error!.issues[0]!.message).toContain(path);
+    });
+
+    it('틀린 항목이 많으면 앞의 세 개만 알린다', () => {
+      const message = parse(Array(5).fill({ kind: 'file' })).error!.issues[0]!.message;
+      expect(message).toContain('evidence[2].kind');
+      expect(message).not.toContain('evidence[3]');
+    });
+
     it('호스트가 보낸 check 칸은 떨어진다', () => {
       expect(
         parsedEvidence([{ kind: 'note', text: '설명', check: { status: 'verified' } }]),
