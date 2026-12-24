@@ -157,7 +157,7 @@ TS 내보내기 가운데 `export { x as "Planned#y" }`, `export { x as "foo-bar
 
 LLM이 Spec의 AcceptanceCriteria를 하나씩 검증해요.
 
-평가 프롬프트와 `evaluatorPacket`의 AC 목록은 **현재 스펙** 기준이에요. Evolve 패치로 AC가 바뀌었으면 패치된 목록을 그대로 보여줘요. 분류 정보(figure/ground, priority)는 계획 때 분류한 AC에서 id로 찾아 가져와요. 그래서 문장을 고친 AC도 분류가 남아요. 패치로 새로 생겨 분류가 없는 AC는 프롬프트에 `(unclassified)`로 표시하고 `evaluatorPacket`에서는 `classification`과 `priority`를 빼요. 두 목록의 인덱스와 서버의 커버리지 검증이 같은 목록을 봐요.
+평가 프롬프트와 `evaluatorPacket`의 AC 목록은 **현재 스펙** 기준이에요. Evolve 패치로 AC가 바뀌었으면 패치된 목록을 그대로 보여줘요. 분류 정보(figure/ground, priority)는 계획 때 분류한 AC에서 id로 찾아 가져와요. 그래서 문장을 고친 AC도 분류가 남아요. 패치로 새로 생겨 분류가 없는 AC는 프롬프트에 `(unclassified)`로 표시하고 `evaluatorPacket`에서는 `classification`과 `priority`를 빼요. 프롬프트와 `evaluatorPacket`의 인덱스, 서버의 커버리지 검증은 모두 같은 AC 목록을 기준으로 해요.
 
 검증 결과는 `acIndex`나 `acId`로 AC를 가리켜요. 서버는 제출을 받을 때 현재 스펙으로 나머지 한쪽을 채워 둘 다 저장해요. Evolve로 AC를 지우면 뒤쪽 AC의 순번이 당겨지지만 id는 그대로라 이후 단계는 id로 AC를 찾아요.
 
@@ -206,20 +206,20 @@ type EvidenceItem =
 
 채점은 구현한 세션이 아닌 서브에이전트에 맡겨요. Call 2 응답의 `evaluatorPacket`에 채점에 필요한 자료가 모여 있어서 이것만 건네면 돼요. 채점자는 `repoRoot`의 파일을 직접 열어 판단해요. 구현한 쪽이 보고한 태스크 결과는 패킷과 `contextualContext`, 평가 프롬프트 어디에도 없어요.
 
-| 칸                    | 담긴 것                                                                                                                    |
-| :-------------------- | :------------------------------------------------------------------------------------------------------------------------- |
-| `instructions`        | 채점 규칙과 돌려줄 JSON 모양                                                                                               |
-| `goal`, `constraints` | 스펙의 목표와 제약                                                                                                         |
-| `acceptanceCriteria`  | AC마다 `acIndex`, `acId`, `criterion`, `verifyBy`. 값이 있으면 `check`, `humanEye`, `classification`, `priority`도 있어요  |
-| `repoRoot`            | 근거를 찾을 폴더. 서버가 [근거를 대조하는 폴더](#근거-확인)와 같아요. 폴더를 정하지 못했으면 없어요                        |
-| `changedFiles`        | 실행을 시작한 커밋부터 HEAD까지, 직전 커밋, 작업 트리에서 바뀐 파일. `repoRoot` 기준 상대 경로로 200개까지 실어요          |
-| `omittedCount`        | 200개를 넘어 뺀 파일 수. 다 실었으면 없어요                                                                                |
-| `changedFilesError`   | 바뀐 파일을 못 뽑은 이유. git을 쓸 수 없거나 시작 커밋과 비교할 수 없을 때 와요. `changedFiles`는 비지만 Call 2는 성공해요 |
-| `diffCommands`        | 채점자가 `repoRoot`에서 돌려 변경을 볼 명령. 서버는 돌리지 않아요                                                          |
-| `structuralChecks`    | 구조 검사마다 `name`, `command`, `exitCode`, `passed`                                                                      |
-| `acCheckRuns`         | command AC 검사마다 `acId`, `run`, `status`. 종료 코드가 있으면 `exitCode`도 있어요                                        |
+| 칸                    | 담긴 것                                                                                                                                                                        |
+| :-------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `instructions`        | 채점 규칙과 돌려줄 JSON 모양                                                                                                                                                   |
+| `goal`, `constraints` | 스펙의 목표와 제약                                                                                                                                                             |
+| `acceptanceCriteria`  | AC마다 `acIndex`, `acId`, `criterion`, `verifyBy`. 값이 있으면 `check`, `humanEye`, `classification`, `priority`도 있어요                                                      |
+| `repoRoot`            | 근거를 찾을 폴더. 서버가 [근거를 대조하는 폴더](#근거-확인)와 같아요. 폴더를 정하지 못했으면 없어요                                                                            |
+| `changedFiles`        | 실행을 시작한 커밋부터 HEAD까지, 직전 커밋, 작업 트리에서 바뀐 파일. 시작 커밋 기록이 없으면 직전 커밋과 작업 트리의 파일만 실려요. `repoRoot` 기준 상대 경로로 200개까지예요  |
+| `omittedCount`        | 200개를 넘어 뺀 파일 수. 다 실었으면 없어요                                                                                                                                    |
+| `changedFilesError`   | `changedFiles`가 비었거나 일부만 담긴 이유. 시작 커밋 기록이 없으면 일부만 담기고 git을 쓸 수 없거나 시작 커밋과 비교할 수 없으면 목록이 비어요. Call 2는 어느 쪽이든 성공해요 |
+| `diffCommands`        | 채점자가 `repoRoot`에서 돌려 변경을 볼 명령. 서버는 돌리지 않아요                                                                                                              |
+| `structuralChecks`    | 구조 검사마다 `name`, `command`, `exitCode`, `passed`                                                                                                                          |
+| `acCheckRuns`         | command AC 검사마다 `acId`, `run`, `status`. 종료 코드가 있으면 `exitCode`도 있어요                                                                                            |
 
-파일 내용과 diff 본문, 명령 출력은 싣지 않아요. 서브에이전트를 띄울 수 없으면 `contextualContext`의 프롬프트로 직접 채점해요. `humanChecks`의 답은 어느 쪽이든 사람에게 받아요.
+파일 내용과 diff 본문, 명령 출력은 싣지 않아요. 명령에 `***`가 있으면 토큰을 가린 것이라 서버가 못 맞춰 볼 수 있어서 채점자는 그 명령을 `command` 근거로 인용하지 않고 `note`에 적어요. 서브에이전트를 띄울 수 없으면 `contextualContext`의 프롬프트로 직접 채점해요. `humanChecks`의 답은 어느 쪽이든 사람에게 받아요.
 
 #### 누가 채점했는지 남기기
 

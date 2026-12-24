@@ -708,7 +708,7 @@ ges_execute({
 | Call 2 | `structuralResult` | 구조 검사를 통과하면 `contextualContext`와 `evaluatorPacket` |
 | Call 3 | `evaluationResult.grader?: { mode: "subagent", reason? } \| { mode: "same_session", reason }`. `same_session`인데 `reason`이 비면 스키마 오류 | 평가를 저장했으면 `selfGraded`. `true`면 `hint`에도 한 줄 나온다 |
 
-`evaluatorPacket`은 서브에이전트에 채점을 맡길 때 건네는 자료다. 칸은 `instructions`, `goal`, `constraints`, `acceptanceCriteria`, `repoRoot`, `changedFiles`, `diffCommands`, `structuralChecks`, `acCheckRuns`다. `repoRoot`는 서버가 근거를 대조하는 폴더이고 정하지 못했으면 없다. `changedFiles`는 200개까지 싣고 넘으면 뺀 수가 `omittedCount`에 온다. git을 쓸 수 없거나 시작 커밋과 비교할 수 없으면 목록이 비고 `changedFilesError`에 이유가 온다. 이때도 Call 2는 성공한다. `execute_task`로 낸 태스크 결과는 `evaluatorPacket`에도 `contextualContext`에도 싣지 않는다.
+`evaluatorPacket`은 서브에이전트에 채점을 맡길 때 건네는 자료다. 칸은 `instructions`, `goal`, `constraints`, `acceptanceCriteria`, `repoRoot`, `changedFiles`, `diffCommands`, `structuralChecks`, `acCheckRuns`다. `repoRoot`는 서버가 근거를 대조하는 폴더이고 정하지 못했으면 없다. `changedFiles`는 200개까지 싣고 넘으면 뺀 수가 `omittedCount`에 온다. 실행을 시작한 커밋 기록이 없으면 직전 커밋과 작업 트리의 파일만 싣고 `changedFilesError`에 일부만 담겼다는 이유가 함께 온다. git을 쓸 수 없거나 시작 커밋과 비교할 수 없으면 목록이 비고 `changedFilesError`에 이유가 온다. 어느 쪽이든 Call 2는 성공한다. `execute_task`로 낸 태스크 결과는 `evaluatorPacket`에도 `contextualContext`에도 싣지 않는다.
 
 `selfGraded`는 서버가 정한다. `mode`가 `subagent`면 `false`, `same_session`이거나 `grader`가 없으면 `true`다. 호스트가 보낸 `selfGraded`는 버린다. 서버는 선언을 그대로 기록할 뿐 정말 따로 채점했는지는 확인하지 않는다. 점수와 AC별 `satisfied`, 성공 여부, 근거 확인에는 영향을 주지 않는다. 칸마다 담긴 값은 [Evaluate 문서의 채점 맡기기](./04-evaluate.md#채점-맡기기-evaluatorpacket)에 있다.
 
