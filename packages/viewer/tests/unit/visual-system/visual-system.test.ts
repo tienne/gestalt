@@ -124,9 +124,19 @@ describe('아이소메트릭 장면 예시', () => {
     ISO_TOKEN_FLOW,
   };
 
-  it.each(Object.entries(data))('%s는 lint 오류가 없다', (_, d) => {
-    expect(lintIsoScene(d).filter((i) => i.severity === 'error')).toEqual([]);
+  it.each(Object.entries(data))('%s는 lint 오류와 경고가 없다', (_, d) => {
+    expect(lintIsoScene(d)).toEqual([]);
   });
+
+  // 1200px 창에서 문서 본문 783px 중 장면이 쓰는 폭이다
+  const DOCS_STAGE_WIDTH = 749;
+  it.each(isoExamples().map((e) => [e.title, e.html]))(
+    '%s 예시는 문서 본문 폭에서 가로로 스크롤되지 않는다',
+    (_, html) => {
+      const min = Number(/min-width:(\d+)px/.exec(html)![1]);
+      expect(min).toBeLessThanOrEqual(DOCS_STAGE_WIDTH);
+    },
+  );
 
   it('예시를 더하면 위 lint 목록에도 데이터를 더한다', () => {
     expect(Object.keys(data)).toHaveLength(isoExamples().length);
