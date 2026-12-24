@@ -200,11 +200,11 @@ ges_execute({
 
 같은 태스크가 `completed`로 기록되면 0으로 돌아가요. Spec 패치로 다시 돌게 된 태스크도 0부터 세요. `serverError: true`가 계속 나도 `failed`로 내면 실패로 세니 내지 말고 사람에게 오류를 알려요.
 
-아직 안 막힌 `failed` 태스크는 착수 목록에 남아 다시 받고 거기에 의존하는 태스크는 기다려요. `skipped`는 끝난 것으로 쳐서 뒤 태스크가 이어져요. 기준을 `0`으로 두면 `execute_task`는 실패한 태스크를 끝난 것으로 치고 넘어가요.
+아직 안 막힌 `failed` 태스크는 착수 목록에 남아 다시 나오고 거기에 의존하는 태스크는 기다려요. `skipped`는 끝난 것으로 쳐서 뒤 태스크가 이어져요. 기준을 `0`으로 두면 `execute_task`는 실패한 태스크를 끝난 것으로 치고 넘어가요.
 
 ### 막힌 뒤
 
-막힌 태스크가 있어도 세션은 `executing`이에요. lateral persona를 다 써서 멈추는 `awaiting_human`과 달라서 `gate_resolve`를 부르지 않아요. 응답에 실리는 칸은 [MCP 레퍼런스](./mcp-reference.md#막힌-태스크-blockedtasks-taskattempts)를 보세요. 답은 사람이 CLI로 해요.
+막힌 태스크가 있어도 평가 전의 세션은 `executing`이에요. 평가를 마치면 `completed`가 돼요. 그 뒤에 사람이 `abort`가 아닌 답을 했다면 `resume`을 불러 답을 반영해야 다시 `executing`이 돼요. `abort`로 답하면 세션이 끝나요. lateral persona를 다 써서 멈추는 `awaiting_human`과 달라서 `gate_resolve`를 부르지 않아요. 응답에 실리는 칸은 [MCP 레퍼런스](./mcp-reference.md#막힌-태스크-blockedtasks-taskattempts)를 보세요. 답은 사람이 CLI로 해요. 질문에 실리는 마지막 실패 사유는 저장하기 전에 비밀 값을 가리고 길면 줄여요.
 
 ```bash
 gestalt conductor decision resolve <id> --choose <retry|manual|skip|abort>
@@ -219,7 +219,11 @@ gestalt conductor decision resolve <id> --choose <retry|manual|skip|abort>
 
 답은 대기 목록(`~/.gestalt/blocked-tasks/pending.json`)에 적히고 그 세션이 다음에 `ges_execute`를 부를 때(예: `resume`) 반영돼요. 답은 그 막힘 하나에만 먹혀서 다시 막히면 새 id로 다시 물어요. 워커 세션과 봇 채팅에서는 [답할 수 없어요](./configuration.md#워커-세션에서는-답하지-못한다).
 
-막힌 태스크가 남았는데 돌릴 태스크가 없으면 `nextAction: "evaluate"`로 넘어가요. 그 평가가 어떻게 달라지는지는 [Evaluate의 성공 판정 기준](./04-evaluate.md#성공-판정-기준)을 보세요. 평가한 뒤에 `abort`가 아닌 답이 반영되면 세션이 `executing`으로 돌아가고 끝나면 다시 평가해요.
+사람이 `manual`이나 `skip`으로 정한 태스크는 평가 완료 응답과 사람 확인을 기다리는 응답의 `personDecidedTasks: [{ taskId, choice, answeredFrom }]`에 실려요. `answeredFrom`은 답한 명령을 부른 폴더이고 기록이 없으면 `null`이에요. 사람은 이 칸을 보고 자기가 답한 게 맞는지 확인할 수 있어요.
+
+건너뛴 태스크는 evolve의 재실행 대상에도 다시 들지 않아요. Spec 패치가 그 태스크의 AC를 고쳐도 사람의 결정이 먼저예요.
+
+막힌 태스크가 남았는데 돌릴 태스크가 없으면 `nextAction: "evaluate"`로 넘어가요. 그 평가가 어떻게 달라지는지는 [Evaluate의 성공 판정 기준](./04-evaluate.md#성공-판정-기준)을 보세요. 평가 뒤에 답이 반영돼 다시 `executing`이 된 세션은 남은 태스크를 끝내고 다시 평가해요.
 
 소스: `packages/engine/src/execute/task-breaker.ts`, `packages/engine/src/execute/blocked-task-pending.ts`
 

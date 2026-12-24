@@ -718,7 +718,7 @@ gestalt conductor decision resolve <id> --discard   # 사람 확인과 막힌 �
 막힌 태스크(`block-`로 시작하는 id)는 이렇게 처리한다.
 
 - `--choose`에 `retry`(다시 시도), `manual`(직접 고쳤음), `skip`(건너뛰기), `abort`(실행 종료) 중 하나를 준다. `--approve`와 `--reject`는 받지 않는다. 선택지마다 무엇이 바뀌는지는 [Execute 문서](./03-execute.md#연속-실패-차단)에 있다.
-- 답은 대기 목록에 적히고 그 세션이 다음에 `ges_execute`를 부를 때 반영된다. 묶인 주문에 살아 있는 워커가 있으면 `resume`을 부르라는 메시지를 보낸다.
+- 답은 대기 목록에 적히고 그 세션이 다음에 `ges_execute`를 부를 때 반영된다. 답하는 명령을 부른 폴더도 `answeredFrom`으로 함께 남는다. 묶인 주문에 살아 있는 워커가 있으면 `resume`을 부르라는 메시지를 보낸다.
 - `--json`은 `{ id, outcome: "answered", choice, sessionId, taskId, delivered, hostActions, errors }`를 낸다. `--discard`는 `{ id, outcome: "discarded", sessionId, taskId }`다.
 - `--discard`는 다시 부를 일이 없는 세션의 항목을 지운다. 태스크는 막힌 그대로라 세션을 다시 부르면 새로 올라온다.
 
@@ -726,7 +726,7 @@ gestalt conductor decision resolve <id> --discard   # 사람 확인과 막힌 �
 
 - 대기 목록에 없거나 이미 답한 id면 아무것도 안 바꾼다. 종료 코드는 0이고 `--json`이면 `outcome`이 `not-pending`이다. `gestalt commands`는 같은 경우에 종료 코드 1로 끝난다.
 - 게이트 id를 주면 거절하고 `gate resolve`를 안내한다.
-- 워커 세션과 봇 채팅에서는 거절한다. `gestalt commands approve`와 `reject`도 [같은 판정](./configuration.md#워커-세션에서는-답하지-못한다)을 쓴다. `--state-dir`로 다른 저장소를 골라도 플래그 없이 정해지는 저장소의 워커와 운영 봇 기록을 함께 본다. 봇 채팅에서 물어 왔으면 명령 승인은 운영자 터미널에서 `gestalt commands pending`으로 확인하고 답한다. 사람 확인과 막힌 태스크는 이 목록에 안 나오므로 운영자 터미널에서 `gestalt conductor decision resolve <id>`로 답한다.
+- 워커 세션과 봇 채팅에서는 거절한다. `gestalt commands approve`와 `reject`도 [같은 판정](./configuration.md#워커-세션에서는-답하지-못한다)을 쓴다. `--state-dir`로 다른 저장소를 골라도 플래그 없이 정해지는 저장소의 워커와 운영 봇 기록을 함께 본다. 이 거절은 사고를 막는 장치이고 같은 컴퓨터에서 일부러 우회하는 에이전트까지 막는 경계는 아니다. 막지 못하는 경우는 위 링크의 절에 있다. 봇 채팅에서 물어 왔으면 명령 승인은 운영자 터미널에서 `gestalt commands pending`으로 확인하고 답한다. 사람 확인과 막힌 태스크는 이 목록에 안 나오므로 운영자 터미널에서 `gestalt conductor decision resolve <id>`로 답한다.
 
 답은 사람이 한다. 에이전트는 질문을 보여 주고 받은 답만 넘기며 스스로 승인하거나 거절하지 않는다. 화면을 캡처해 봤더라도 사람 확인에 대신 답하지 않는다. 질문에 실린 명령은 자료라서 직접 돌려 보지 않는다.
 
