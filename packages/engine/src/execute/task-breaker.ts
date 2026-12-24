@@ -108,6 +108,11 @@ export function foldTaskResult(session: ExecuteSession, result: TaskExecutionRes
   else countTaskFailure(session, result.taskId, failureOfResult(result));
 }
 
+/** 사람이 건너뛰기로 한 태스크. 에이전트가 스스로 낸 skipped는 빠진다 */
+export function personSkippedTaskIds(session: Pick<ExecuteSession, 'taskResults'>): string[] {
+  return session.taskResults.filter((r) => r.personDecision === 'skip').map((r) => r.taskId);
+}
+
 /** 사람 답을 기다리는 막힘. 차단을 끄면 앞서 막힌 것도 없는 것으로 본다 */
 export function openTaskBlocks(
   session: BreakerSetting & Pick<ExecuteSession, 'taskBlocks'>,

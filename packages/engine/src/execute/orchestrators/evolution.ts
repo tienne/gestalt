@@ -37,7 +37,13 @@ import { computeAcIdFloor, mergeCriteriaPatch } from '../../spec/acceptance-crit
 import { findUnclaimedAcIds, identifyImpactedTasks } from '../impact-identifier.js';
 import { findUnmetAcs, type UnmetAcs } from '../unmet-acs.js';
 import { findPlanTask } from '../parallel-groups.js';
-import { openTaskBlocks, refusedSubmission, sessionNextTask } from '../task-breaker.js';
+import {
+  openTaskBlocks,
+  personSkippedTaskIds,
+  refusedSubmission,
+  sessionNextTask,
+  unfinishedAcs,
+} from '../task-breaker.js';
 import { hasFailedAcCheck } from '../ac-checks.js';
 import { blockedByHumanEye, humanEyeAcIds, waitingHumanEye } from '../human-eye-checks.js';
 import { pendingRejections, readStoredCheck } from '../human-eye-sync.js';
@@ -223,17 +229,21 @@ export class EvolutionOrchestrator {
       const changes = this.changesSinceEvaluation(patched);
       const unmet = this.unmetAcs(patched);
       const driftThreshold = this.executeConfig?.driftThreshold ?? DRIFT_THRESHOLD;
+      const skipped = personSkippedTaskIds(patched);
       const impactedTaskIds = identifyImpactedTasks(
         plan.atomicTasks,
         patched.driftHistory,
         changes,
         driftThreshold,
         unmet.toFix.map((ac) => ac.acId),
-      );
+      ).filter((id) => !skipped.includes(id));
+      const heldAcIds = new Set(unfinishedAcs(patched).map((ac) => ac.acId));
       const acFields = {
         unclaimedAcIds: this.reExecutionAcs(patched).unclaimedIds,
-        // 패치로 고친 AC는 승인을 기다리던 검사와 상관없이 재실행 대상에 든다
-        waitingAcIds: unmet.waitingAcIds.filter((id) => !changes.acChanges?.modified.includes(id)),
+        // 패치로 고친 AC는 승인을 기다리던 검사와 상관없이 재실행 대상에 든다. 막혔거나 건너뛴 태스크의 AC는 아니다
+        waitingAcIds: unmet.waitingAcIds.filter(
+          (id) => heldAcIds.has(id) || !changes.acChanges?.modified.includes(id),
+        ),
       };
 
       if (impactedTaskIds.length === 0) {

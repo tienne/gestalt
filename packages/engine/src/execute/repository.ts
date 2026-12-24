@@ -37,6 +37,7 @@ import {
   findOpenTaskBlock,
   foldTaskResult,
   isTaskBreakerOn,
+  personSkippedTaskIds,
   refreshReadyTasks,
   resetTaskFailures,
   type VerificationFailureRecord,
@@ -160,12 +161,17 @@ export function applyEvolveTaskResult(
   refreshWhenBreakerOn(session);
 }
 
-/** 재실행 대상의 앞 결과와 연속 실패를 지운다. 막힘은 사람만 풀 수 있어서 막힌 태스크의 실패 수도 둔다 */
+/**
+ * 재실행 대상의 앞 결과와 연속 실패를 지운다. 막힘은 사람만 풀 수 있어서 막힌 태스크의 실패 수도 둔다.
+ * 사람이 건너뛴 태스크는 대상에 들어와도 다시 열지 않는다
+ */
 export function applyReExecutionStarted(session: ExecuteSession, taskIds: readonly string[]): void {
-  session.taskResults = session.taskResults.filter((r) => !taskIds.includes(r.taskId));
+  const skipped = personSkippedTaskIds(session);
+  const reopened = taskIds.filter((id) => !skipped.includes(id));
+  session.taskResults = session.taskResults.filter((r) => !reopened.includes(r.taskId));
   resetTaskFailures(
     session,
-    taskIds.filter((id) => !findOpenTaskBlock(session, id)),
+    reopened.filter((id) => !findOpenTaskBlock(session, id)),
   );
   refreshWhenBreakerOn(session);
 }
