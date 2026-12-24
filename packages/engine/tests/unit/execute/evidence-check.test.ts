@@ -404,13 +404,20 @@ describe('근거를 대조할 폴더', () => {
   }
 
   function resolved(
-    recorded: { planned?: string; started?: string; target?: string; opened?: string },
+    recorded: {
+      planned?: string;
+      started?: string;
+      target?: string;
+      opened?: string;
+      skipped?: ExecuteSession['workingTreeBaselineSkipped'];
+    },
     cwd?: string,
   ) {
     const session = {
       codeGraphRepoRoot: recorded.planned,
       origin: recorded.opened ? { worktreePath: recorded.opened } : undefined,
       workingTreeBaseline: recorded.started ? { repoRoot: recorded.started } : undefined,
+      workingTreeBaselineSkipped: recorded.skipped,
       targetRepository: recorded.target ? { name: recorded.target } : undefined,
     } as ExecuteSession;
     return resolveEvidenceRoot(session, cwd);
@@ -533,5 +540,38 @@ describe('근거를 대조할 폴더', () => {
     const gone = join(root, 'gone');
     expect(resolved({ planned: gone, started: gone }, cwd)).toEqual({ ok: true, value: cwd });
     expect(stderr.join('')).toContain('without a check');
+  });
+
+  describe('git 레포가 아닌 폴더에서 실행을 시작했을 때', () => {
+    const plain = (name: string) => {
+      mkdirSync(join(root, name));
+      return join(root, name);
+    };
+    const recorded = () => ({ opened: clone('opened'), skipped: 'no_baseline' as const });
+
+    it.each<[string, () => string]>([
+      ['다른 레포', () => withOrigin('other', 'https://github.com/acme/other.git')],
+      ['git 레포가 아닌 폴더', () => plain('work')],
+      ['git init만 한 폴더', () => clone('work', '[core]\n\tbare = false\n')],
+    ])('%s를 cwd로 주면 그대로 믿고 로그로 알린다', (_name, make) => {
+      const cwd = make();
+      expect(resolved(recorded(), cwd)).toEqual({ ok: true, value: cwd });
+      expect(resolved({ ...recorded(), planned: join(root, 'gone') }, cwd)).toEqual({
+        ok: true,
+        value: cwd,
+      });
+      expect(stderr.filter((line) => line.includes('without a check'))).toHaveLength(2);
+    });
+
+    it('cwd가 없으면 세션을 연 체크아웃에서 찾는다', () => {
+      const session = recorded();
+      expect(resolved(session)).toEqual({ ok: true, value: session.opened });
+    });
+
+    it('계획한 체크아웃이 있으면 다른 레포의 cwd는 건너뛴다', () => {
+      const planned = clone('plan');
+      const other = withOrigin('other', 'https://github.com/acme/other.git');
+      expect(resolved({ ...recorded(), planned }, other)).toEqual({ ok: true, value: planned });
+    });
   });
 });

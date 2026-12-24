@@ -358,7 +358,7 @@ function sameRepository(dir: string, reference: string): boolean {
  * 근거의 상대 경로를 풀 레포 루트. 하위 폴더에서 불러도 형제 패키지의 파일을 읽을 수 있게 최상위로 올린다.
  * 계획은 메인 체크아웃에서 세우고 구현은 워크트리에서 할 수 있어 cwd와 실행을 시작한 체크아웃을 계획 체크아웃보다 먼저 본다.
  * 세션에 적힌 레포와 다른 폴더는 건너뛴다. 엉뚱한 폴더에 대조하면 맞는 근거가 틀린 것으로 내려간다.
- * 계획 폴더가 git 레포가 아니면 그 폴더를 그대로 쓴다. 비교할 기록이 하나도 안 남았으면 cwd를 확인 없이 쓰고 로그를 남긴다
+ * 계획 폴더가 git 레포가 아니면 그 폴더를 그대로 쓴다. 비교할 기준 폴더가 없는 세션은 받은 cwd를 그대로 믿고 로그를 남긴다
  */
 export function resolveEvidenceRoot(
   session: ExecuteSession,
@@ -371,6 +371,7 @@ export function resolveEvidenceRoot(
   if (planned && !plannedGone && !sharedGitDir(planned)) return ok(planned);
 
   const started = session.workingTreeBaseline?.repoRoot;
+  // git 레포가 아닌 폴더에서 시작했으면 세션을 연 레포와 다른 프로젝트일 수 있어 기준으로 삼지 않는다
   const originDirs =
     session.workingTreeBaselineSkipped === 'no_baseline'
       ? []
