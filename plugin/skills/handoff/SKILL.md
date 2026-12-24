@@ -116,12 +116,12 @@ haiku에는 effort를 줄 수 없다. `Agent claude model haiku does not support
 2. 완료 조건
 3. 건드릴 파일과 건드리면 안 되는 범위
 4. 검증 명령
-5. 보고 형식. 끝이 PR이면 리뷰를 실제로 돌렸는지와 그 근거(로컬 PR id, 라운드 수, 마지막 판정)를 `worker_done` 본문과 인계 문서에 적게 한다. 못 돌렸으면 못 돌렸다는 사실과 이유를 적게 한다
+5. 보고 형식. 끝이 PR이면 리뷰를 실제로 돌렸는지와 그 근거를 `worker_done` 본문과 인계 문서에 적게 한다. ship이면 근거는 로컬 PR id, 라운드 수, 마지막 판정이고 다른 경로면 아래에서 정한 것이다. 라운드 수는 로컬 리뷰를 돌린 횟수이고 `gestalt pr --json show <로컬 PR id>`의 `reviews` 개수로 센다. 못 돌렸으면 못 돌렸다는 사실과 이유를 적게 한다
 6. 끝나는 자리. 끝이 PR이면 리뷰 경로를 함께 적는다. 어떤 리뷰를 거쳐 어디서 끝나는지가 드러나야 한다. "`ship`으로 로컬 리뷰를 수렴시킨 뒤 GitHub PR 하나를 draft로 올리고 인계 문서를 쓴 뒤 `worker_done`으로 멈춘다. 다음 PR로 이어가지 않는다" 같은 꼴이고 인계 문서 경로도 준다. 앞 PR에 의존하는 PR이면 앞 PR이 남긴 인계 문서의 경로를 적고 먼저 읽게 한다
 
 리뷰 경로는 사용자가 따로 말하지 않으면 [`ship`](../ship/SKILL.md)으로 적는다. 사용자가 다른 경로를 말했으면 그 경로를 적는다. "PR을 올린다"고만 적으면 워커가 리뷰 없이 PR만 올리고 끝낼 수 있다.
 
-- **ship으로 보내면 ready 전환 답을 미리 적는다.** ship은 draft를 ready로 바꾸기 전에 꼭 묻는데 워커에게는 답할 사람이 없다. 사용자가 정한 게 없으면 "draft로 둔다"로 적는다. ready로 바꾸면 리뷰어에게 알림이 가니 사용자가 정한다. Copilot 리뷰를 빼라는 말이 있었으면 그것도 적는다.
+- **ship으로 보내면 ready로 바꿀지를 미리 적는다.** ship은 draft를 ready로 바꾸기 전에 꼭 묻는데 워커에게는 답할 사람이 없다. 사용자가 정한 게 없으면 "draft로 둔다"로 적는다. ready로 바꾸면 리뷰어에게 알림이 가니 사용자가 정한다. 사용자가 Copilot 리뷰를 빼라고 직접 말했으면 지시서에 적고 시작 프롬프트에도 "사용자가 Copilot 리뷰를 빼라고 했다" 한 줄을 지시서 경로 옆에 붙인다. ship은 파일이 아니라 부를 때의 메시지를 근거로 본다. 프롬프트에 경로만 넘기는 규칙의 예외는 이 한 줄뿐이다. 사용자가 말하지 않았으면 적지 않는다.
 - **ship이 아닌 경로면 근거를 그 경로에 맞게 정한다.** 로컬 PR이 안 생기는 경로라면 리뷰가 달린 GitHub PR URL처럼 맡긴 쪽이 열어 볼 수 있는 것을 5번에 적는다. 사용자가 리뷰를 빼라고 했으면 "리뷰 없음(사용자 지정)"이라고 적는다.
 - PR로 끝나지 않는 위임(조사, 커밋까지만 하는 일)에는 리뷰 경로와 리뷰 근거를 적지 않는다.
 
@@ -138,7 +138,7 @@ haiku에는 effort를 줄 수 없다. `Agent claude model haiku does not support
 ### 감독형
 
 1. 묶인 Run이 있는지 `orca orchestration run-current`로 먼저 본다. 있으면 재사용하고 없을 때만 `orca orchestration run-create --objective <text>`로 만든다.
-2. `worker-start`로 워커를 띄운다. 하위 워크트리는 `--worktree new-child`, 독립 워크트리는 `--worktree new-top-level`을 쓴다. `new-top-level`은 부모 없는 독립 워크트리를 만든다. 직접 돌려 확인했다. 지시는 `--spec`에 지시서 경로를 읽고 시작하라는 문장을 넣는다. 형태는 아래와 같고 나머지 플래그는 `orca skills get orchestration`을 본다.
+2. `worker-start`로 워커를 띄운다. 하위 워크트리는 `--worktree new-child`, 독립 워크트리는 `--worktree new-top-level`을 쓴다. `new-top-level`은 부모 없는 독립 워크트리를 만든다. 직접 돌려 확인했다. 지시는 `--spec`에 지시서 경로를 읽고 시작하라는 문장을 넣는다. Copilot 리뷰를 빼라는 말이 있었으면 3단계의 한 줄도 여기 붙인다. 형태는 아래와 같고 나머지 플래그는 `orca skills get orchestration`을 본다.
 
 ```bash
 orca orchestration worker-start --spec "<지시서 경로를 읽고 시작>" --worktree new-child --agent claude --model <별칭|전체ID> --effort <low|medium|high|xhigh> --json
@@ -148,10 +148,11 @@ orca orchestration worker-start --spec "<지시서 경로를 읽고 시작>" --w
 
 3. 접수증의 `result.launch.requested`와 `result.launch.effective`를 비교한다. 같으면 model과 effort가 먹힌 것이다. 다르면 완료 보고에 그대로 적는다.
 4. 워커가 끝나면 `worker_done` 메시지가 Run 메일함에 온다. `orca orchestration check --run <id>`로 읽는다.
-5. 끝이 PR인 일이면 사용자에게 끝났다고 알리기 전에 리뷰 근거를 확인한다. 보고에 적힌 id로 같은 레포에서 `gestalt pr show <로컬 PR id>`를 돌려 보고 내용과 맞춰 본다. 근거가 없거나 기록에 판정이 없으면 리뷰가 빠졌다고 사용자에게 알린다.
-   - 로컬 PR이 그 워커의 브랜치에서 나왔는지, 라운드 수와 마지막 판정이 보고와 같은지 본다. 다르면 다른 점을 그대로 알린다. ship이 닫은 로컬 PR도 기록은 남아 있다.
-   - id만으로는 근거가 안 된다. 리뷰를 안 돌려도 로컬 PR은 만들 수 있다. 라운드에 판정이 하나도 없으면 리뷰가 빠진 것이다.
-   - 마지막 판정이 `approve`가 아니면 리뷰가 수렴하지 않은 채 끝난 것이다. 남은 의견과 함께 알린다.
+5. 끝이 PR인 일이면 사용자에게 끝났다고 알리기 전에 리뷰 근거를 확인한다. ship으로 보냈으면 같은 레포에서 `gestalt pr --json show <로컬 PR id>`를 돌려 그 출력을 워커의 보고와 맞춰 본다. 근거가 없거나 기록에 판정이 없으면 리뷰가 빠졌다고 사용자에게 알린다.
+   - 그 워커의 로컬 PR인지는 커밋으로 본다. `headSha`가 워커 브랜치 이력에 있고(`git merge-base --is-ancestor <headSha> <워커 브랜치>`가 0) 워커가 올린 PR의 base 브랜치 이력에는 없어야 한다. 쌓은 PR이면 앞 PR의 로컬 PR도 워커 브랜치 이력에 들어 있으니 base까지 본다. `headRef`는 ship이 head를 옮기면 sha로 바뀌니 이름으로 맞추지 않는다. 워커 브랜치 이력에 없으면 리베이스나 amend로 떨어졌을 수 있으니 확인하지 못했다고 알린다.
+   - `reviews` 개수와 마지막 항목의 `verdict`가 보고한 라운드 수, 마지막 판정과 같은지 본다. 다르면 다른 점을 그대로 알린다. `rounds`의 번호는 `request_changes`일 때만 올라가니 쓰지 않는다. ship이 닫은 로컬 PR도 기록은 남아 있다.
+   - id만으로는 근거가 안 된다. 리뷰를 안 돌려도 로컬 PR은 만들 수 있다. `reviews`가 비어 있으면 리뷰가 빠진 것이다.
+   - 마지막 판정이 `approve`가 아니면 리뷰가 수렴하지 않은 채 끝난 것이다. `comments`에서 `resolved`가 false인 의견도 함께 알린다.
    - 원격 머신에서 돈 워커의 로컬 PR은 이 머신에서 안 보인다. 워커가 보고한 값을 전하고 직접 확인하지 못했다고 알린다.
    - ship이 아닌 경로면 지시서에 정한 근거(예: GitHub PR에 달린 리뷰)를 열어 본다. 지시서에 "리뷰 없음(사용자 지정)"이라고 적었으면 확인을 건너뛰고 그 사실만 적는다.
    - 리뷰를 다시 돌릴지는 사용자가 정한다.
@@ -160,7 +161,7 @@ dispatch는 `worker-start` 대신 `terminal create`와 `orchestration task-creat
 
 ### full handoff
 
-소유권을 넘기고 원래 에이전트는 멈춘다. 새 워크트리 id와 에이전트 핸들을 보고하고 전송 영수증이 `accepted: true`면 끝이다. 받는 쪽이 끝나기를 기다리지 않는다. 끝이 PR인 일이면 지시서에 적은 리뷰 경로와 함께 결과를 기다리지 않아 리뷰를 확인하지 못했다고 알린다.
+소유권을 넘기고 원래 에이전트는 멈춘다. 새 워크트리 id와 에이전트 핸들을 보고하고 전송 영수증이 `accepted: true`면 끝이다. 받는 쪽이 끝나기를 기다리지 않는다. 끝이 PR인 일이면 결과를 기다리지 않아 리뷰를 확인하지 못했다고 알린다. 지시서에 적은 리뷰 경로도 함께 알린다.
 
 `worktree create --agent`는 오르카가 설정한 런처를 쓰고 model과 effort 플래그가 없다. 쌍을 실으려면 우회한다.
 
@@ -223,7 +224,7 @@ Agent { subagent_type: "general-purpose", model: "<표에서 고른 tier의 모�
 - 쓴 model과 effort
 - 오르카를 썼다면 접수증의 `launch.requested`와 `effective` 비교 결과
 - 지시서 경로
-- 끝이 PR인 일이면 지시서에 적은 리뷰 경로와 리뷰 확인 결과: 로컬 PR id, 라운드 수, 마지막 판정. 리뷰가 빠졌거나 확인하지 못했으면 이유와 함께 맨 앞에 적는다
+- 끝이 PR인 일이면 지시서에 적은 리뷰 경로와 리뷰 확인 결과: 3단계 5번에서 정한 근거와 맞춰 본 결과. 리뷰가 빠졌거나 확인하지 못했으면 이유와 함께 맨 앞에 적는다
 - 정리한 워크트리와 남은 Run
 - 값이 먹혔다는 근거: 감독형은 접수증, full handoff 우회는 터미널 머리글
 - 원격으로 보냈다면 서버 이름, 원격 레포 선택자, 원격 워크트리 경로와 정리 여부, 워커가 보고한 기준 커밋
@@ -252,7 +253,7 @@ Agent { subagent_type: "general-purpose", model: "<표에서 고른 tier의 모�
 | `invalid_argument`로 거절 | 워크트리는 안 만들어졌다. model과 effort 쌍을 고쳐서 다시 한다. 같은 명령을 그대로 반복하지 않는다 |
 | `launch.requested`와 `effective`가 다름 | 값이 안 먹힌 것이다. 완료 보고에 적고 사용자에게 알린다 |
 | `terminal wait`의 `wait.satisfied`가 `false` | 더 큰 `--timeout-ms`로 한 번 다시 기다린다. 그래도 아니면 시작 안 한 것으로 보고하고 보내지 않는다 |
-| PR은 올라왔는데 리뷰 근거가 없거나 로컬 PR에 판정이 없음 | 리뷰가 빠졌다고 사용자에게 알리고 다시 돌릴지 묻는다. 끝난 일로 보고하지 않는다 |
+| 리뷰를 거치기로 한 PR인데 리뷰 근거가 없거나 로컬 PR에 판정이 없음 | 리뷰가 빠졌다고 사용자에게 알리고 다시 돌릴지 묻는다. 끝난 일로 보고하지 않는다 |
 | 오르카 감지 실패 | 사용자에게 알리고 Agent 도구의 `isolation: "worktree"`로 내려간다 |
 | 빈 셸 탭이 먼저 생김 | 지시를 보내기 전에 올바른 터미널 핸들인지 확인한다 |
 | `nested_worker_depth_exceeded` | 디스패치된 워커가 하위 워커를 띄우려 한 것이다. 아무것도 안 만들어졌다. 메인 세션이 띄우거나 코디네이터에게 `ask`로 올린다 |
