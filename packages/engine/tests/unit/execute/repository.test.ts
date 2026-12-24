@@ -354,6 +354,42 @@ describe('ExecuteSessionRepository', () => {
     ]);
   });
 
+  it('문자열 근거가 든 옛 사람 확인 거절과 수정 초기화 이벤트도 note로 읽는다', () => {
+    const legacy = {
+      verifications: [{ acIndex: 0, acId: 'AC-1', satisfied: false, evidence: '봤음', gaps: [] }],
+      overallScore: 0.9,
+      goalAlignment: 0.85,
+      recommendations: [],
+    };
+    const note = [{ kind: 'note', text: '봤음' }];
+
+    const asked = manager.create(createTestSpec()).sessionId;
+    store.append('execute', asked, EventType.EXECUTE_HUMAN_EYE_RESOLVED, {
+      acIds: ['AC-1'],
+      requestedAt: 't1',
+      status: 'rejected',
+      failedAcIds: ['AC-1'],
+      answeredAt: 't2',
+      evaluationResult: legacy,
+    });
+    const rejected = repo.reconstruct(asked)!;
+    expect(rejected.humanEyeCheck).toMatchObject({ status: 'rejected', failedAcIds: ['AC-1'] });
+    expect(rejected.evaluationResult!.verifications[0]!.evidence).toEqual(note);
+
+    const reset = manager.create(createTestSpec()).sessionId;
+    store.append('execute', reset, EventType.EVOLVE_STRUCTURAL_FIX_COMPLETED, {
+      resetState: {
+        evaluateStage: null,
+        structuralResult: null,
+        evaluationResult: legacy,
+        status: 'executing',
+      },
+    });
+    const result = repo.reconstruct(reset)!.evaluationResult!;
+    expect(result).toMatchObject({ overallScore: 0.9, goalAlignment: 0.85 });
+    expect(result.verifications[0]).toMatchObject({ satisfied: false, evidence: note });
+  });
+
   it('사유가 없는 옛 scoreAdjustment는 명령 검사 실패로 읽는다', () => {
     const { sessionId } = manager.create(createTestSpec());
     const scoreAdjustment = { reportedScore: 1, appliedScore: 0.9, overriddenAcIds: ['AC-1'] };
