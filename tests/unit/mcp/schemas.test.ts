@@ -78,6 +78,12 @@ describe('MCP schema exports', () => {
       expect(message).toMatch(/; and 2 more$/);
     });
 
+    it('틀린 항목이 세 개면 나머지 개수를 붙이지 않는다', () => {
+      const message = parse(Array(3).fill({ kind: 'file' })).error!.issues[0]!.message;
+      expect(message).toContain('evidence[2].kind');
+      expect(message).not.toContain('more');
+    });
+
     it('호스트가 보낸 check 칸은 떨어진다', () => {
       expect(
         parsedEvidence([{ kind: 'note', text: '설명', check: { status: 'verified' } }]),
