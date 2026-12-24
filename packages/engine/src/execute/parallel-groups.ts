@@ -65,7 +65,7 @@ function heldTaskIds(tasks: AtomicTask[], hold: TaskHold | undefined): ReadonlyS
  *
  * doneTaskIds에 failed를 넣지 않는다. 실패한 태스크는 같은 taskId로 다시 낼 수 있어 착수 가능한
  * 것으로 남아야 하고, 끝난 것으로 보면 깨진 상태 위에서 의존 태스크를 권하게 된다.
- * 무엇을 끝난 것으로 볼지는 taskSelection(task-breaker.ts)이 정한다.
+ * 무엇을 끝난 것으로 볼지는 task-breaker.ts의 sessionReadyTaskIds와 sessionNextTask가 정한다.
  *
  * hold가 없으면 `computeReadyTaskIds(...)[0] ?? null`은 topologicalOrder의 첫 미완료 항목과 같다.
  * 그 항목의 의존성은 모두 앞에 오므로 이미 끝나 있다.

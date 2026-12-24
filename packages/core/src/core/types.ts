@@ -400,7 +400,6 @@ export interface TaskExecutionResult {
   personDecision?: 'manual' | 'skip';
 }
 
-// ─── Task Breaker ───────────────────────────────────────────────
 /** 연속 실패로 센 사유의 종류. 실패를 세는 자리를 늘리면 여기에 더한다 */
 export type TaskFailureKind = 'reported_failed' | 'verification_failed';
 
@@ -643,7 +642,7 @@ export interface EvaluationResult {
    * 기록과 채점 없이 구조 검사에서 끝난 평가에는 없다. 점수와 성공 여부에는 쓰지 않는다
    */
   selfGraded?: boolean;
-  /** 명령 검사나 근거 대조에 실패한 AC가 있어 서버가 호스트의 제출을 고쳤을 때만 있다 */
+  /** 명령 검사나 근거 대조에 실패했거나 막히거나 건너뛰어 못 끝낸 태스크의 AC가 있어 서버가 호스트의 제출을 고쳤을 때만 있다 */
   scoreAdjustment?: {
     reportedScore: number;
     appliedScore: number;
