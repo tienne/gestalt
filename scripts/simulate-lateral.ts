@@ -254,7 +254,14 @@ function runEvaluationStart(engine: PassthroughExecuteEngine, sessionId: string)
 function makeLowEval(score = 0.5): EvaluationInput {
   return {
     verifications: [
-      { acIndex: 0, satisfied: true, evidence: '회원가입 구현됨', gaps: [] },
+      {
+        acIndex: 0,
+        satisfied: true,
+        evidence: [
+          { kind: 'code', file: 'package.json', line: 2, excerpt: '"name": "@tienne/gestalt"' },
+        ],
+        gaps: [],
+      },
       { acIndex: 1, satisfied: false, evidence: '부분 구현', gaps: ['JWT 토큰 생성 미완성'] },
       { acIndex: 2, satisfied: false, evidence: '미구현', gaps: ['리프레시 엔드포인트 없음'] },
     ],

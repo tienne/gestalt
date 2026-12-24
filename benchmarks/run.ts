@@ -1,6 +1,10 @@
 import 'dotenv/config';
 import { Command } from 'commander';
-import { PassthroughBenchmarkRunner, type BenchmarkStepContext, type BenchmarkAdvanceResult } from './runners/passthrough-benchmark-runner.js';
+import {
+  PassthroughBenchmarkRunner,
+  type BenchmarkStepContext,
+  type BenchmarkAdvanceResult,
+} from './runners/passthrough-benchmark-runner.js';
 import { MetricsCollector } from './runners/metrics-collector.js';
 import { ReportGenerator } from './runners/report-generator.js';
 import { authSystemScenario } from './scenarios/auth-system.scenario.js';
@@ -45,7 +49,9 @@ function generateResponse(step: BenchmarkStepContext, scenario: BenchmarkScenari
             acText: ac,
             classification: i < 3 ? 'figure' : 'ground',
             priority: i < 2 ? 'critical' : i < 3 ? 'high' : 'medium',
-            reasoning: scenario.planningSteps.figureGround.classifiedACs[i]?.reasoning ?? 'Classified by relevance',
+            reasoning:
+              scenario.planningSteps.figureGround.classifiedACs[i]?.reasoning ??
+              'Classified by relevance',
           })),
         });
       }
@@ -94,7 +100,17 @@ function generateResponse(step: BenchmarkStepContext, scenario: BenchmarkScenari
     }
 
     case 'evaluate-contextual':
-      return JSON.stringify(scenario.evaluationResult);
+      // 시나리오는 파일을 만들지 않는다. 근거 대조를 통과하도록 레포에 늘 있는 줄을 함께 낸다
+      return JSON.stringify({
+        ...scenario.evaluationResult,
+        verifications: scenario.evaluationResult.verifications.map((v) => ({
+          ...v,
+          evidence: [
+            { kind: 'note', text: v.evidence },
+            { kind: 'code', file: 'package.json', line: 2, excerpt: '"name": "@tienne/gestalt"' },
+          ],
+        })),
+      });
 
     default:
       return '{}';
@@ -141,8 +157,8 @@ program
             collector.add(result.metrics);
             console.log(
               `${result.metrics.evaluate.overallScore.toFixed(2)} score, ` +
-              `${result.metrics.totalDurationMs}ms, ` +
-              `${result.metrics.llmMetrics.totalCalls} calls`,
+                `${result.metrics.totalDurationMs}ms, ` +
+                `${result.metrics.llmMetrics.totalCalls} calls`,
             );
             break;
           }
