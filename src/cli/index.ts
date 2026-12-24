@@ -1992,14 +1992,21 @@ export function createCli(): Command {
 
   conductor
     .command('decision')
-    .description('게이트가 아닌 결정. 명령 승인과 사람 확인')
+    .description('게이트가 아닌 결정. 명령 승인과 사람 확인, 막힌 태스크')
     .command('resolve <decisionId>')
     .description(
-      'tick이 띄운 명령 승인이나 사람 확인에 답한다. 명령 승인은 gestalt commands approve, reject와 결과가 같다',
+      'tick이 띄운 명령 승인이나 사람 확인, 막힌 태스크에 답한다. 명령 승인은 gestalt commands approve, reject와 결과가 같다',
     )
     .option('--approve', '승인')
     .option('--reject', '거절')
-    .option('--discard', '버린 평가 세션의 사람 확인을 지운다. 명령 승인에는 못 쓴다')
+    .option(
+      '--choose <choice>',
+      '막힌 태스크를 어떻게 할지. retry(다시 시도), manual(직접 고쳤음), skip(건너뛰기), abort(실행 종료)',
+    )
+    .option(
+      '--discard',
+      '다시 안 부를 세션의 사람 확인이나 막힌 태스크를 목록에서 지운다. 명령 승인에는 못 쓴다',
+    )
     .addOption(stateDir())
     .option('--json', '에이전트가 파싱할 JSON으로')
     .action(conductorDecisionResolveCommand);
