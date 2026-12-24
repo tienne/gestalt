@@ -354,6 +354,25 @@ describe('ExecuteSessionRepository', () => {
     ]);
   });
 
+  it('채점자 선언과 selfGraded를 되살리고 칸이 없는 옛 이벤트는 비워 둔다', () => {
+    const base = { verifications: [], overallScore: 1, goalAlignment: 1, recommendations: [] };
+    const restore = (extra: Partial<EvaluationResult>) => {
+      const { sessionId } = manager.create(createTestSpec());
+      store.append('execute', sessionId, EventType.EXECUTE_EVALUATION_COMPLETED, {
+        evaluationResult: { ...base, ...extra },
+      });
+      return repo.reconstruct(sessionId)!.evaluationResult!;
+    };
+    const declared: Partial<EvaluationResult> = {
+      grader: { mode: 'same_session', reason: '서브에이전트 도구가 없다' },
+      selfGraded: true,
+    };
+    expect(restore(declared)).toMatchObject(declared);
+    expect(restore({ grader: { mode: 'subagent' }, selfGraded: false }).selfGraded).toBe(false);
+    expect(restore({})).not.toHaveProperty('selfGraded');
+    expect(restore({})).not.toHaveProperty('grader');
+  });
+
   it('문자열 근거가 든 옛 사람 확인 거절과 수정 초기화 이벤트도 note로 읽는다', () => {
     const legacy = {
       verifications: [{ acIndex: 0, acId: 'AC-1', satisfied: false, evidence: '봤음', gaps: [] }],

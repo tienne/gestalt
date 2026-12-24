@@ -237,4 +237,20 @@ describe('ges_status 응답 하나로 맞추기', () => {
     expect(result.error).toBeDefined();
     expect(result.reasoningModel).toBeNull();
   });
+
+  it('직접 채점했는지를 목록과 상세에 싣고 칸이 없는 옛 평가는 null로 둔다', () => {
+    const base = { verifications: [], overallScore: 1, goalAlignment: 1, recommendations: [] };
+    for (const [extra, expected] of [
+      [{ selfGraded: true }, true],
+      [{ selfGraded: false }, false],
+      [{}, null],
+    ] as const) {
+      const session = executeSession({ evaluationResult: { ...base, ...extra } });
+      const from = sources([session]);
+      const list = buildStatusResponse(from, { sessionType: 'execute' });
+      const detail = buildStatusResponse(from, { sessionId: session.sessionId });
+      expect(JSON.parse(list).executeSessions[0].selfGraded).toBe(expected);
+      expect(JSON.parse(detail).session.selfGraded).toBe(expected);
+    }
+  });
 });

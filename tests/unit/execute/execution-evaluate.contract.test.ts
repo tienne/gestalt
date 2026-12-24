@@ -1211,6 +1211,7 @@ describe('틀린 근거를 낸 맥락 평가', { timeout: 30_000 }, () => {
     contextualContext?: { evidenceRoot?: string; evaluatePrompt: string };
     evaluatorPacket?: EvaluatorPacket;
     hint?: string;
+    selfGraded?: boolean;
     evaluationResult?: EvaluationResult;
   }
 
@@ -1473,6 +1474,96 @@ describe('틀린 근거를 낸 맥락 평가', { timeout: 30_000 }, () => {
 
     expect(res.hint).toContain('미충족으로 내린 AC가 있어요(AC-2)');
     expect(res.hint).toContain('evolve');
+  });
+
+  describe('채점자 선언', () => {
+    const SUBAGENT = { mode: 'subagent' };
+    const SAME_SESSION = { mode: 'same_session', reason: '서브에이전트 도구가 없다' };
+    const DECLARATIONS = [
+      ['서브에이전트', { grader: SUBAGENT }, false],
+      ['직접 채점', { grader: SAME_SESSION }, true],
+      ['선언 없음', {}, true],
+    ] as const;
+
+    it.each(DECLARATIONS)(
+      '%s이면 selfGraded를 응답에 싣고 다른 프로세스에서도 되살린다',
+      async (_name, over, selfGraded) => {
+        const sessionId = await contextual();
+        const res = await submit(sessionId, [[GOOD], [GOOD]], over);
+
+        expect(res).toMatchObject({ status: 'completed', selfGraded });
+        expect(res.hint!.includes('구현한 세션이 직접')).toBe(selfGraded);
+        const restored = new PassthroughExecuteEngine(fx.store).getSession(sessionId);
+        for (const result of [res.evaluationResult!, restored.evaluationResult!]) {
+          expect(result.selfGraded).toBe(selfGraded);
+          expect(result.grader).toEqual('grader' in over ? over.grader : undefined);
+        }
+      },
+    );
+
+    it('선언만 바꿔 내면 점수와 AC별 판정, 성공 여부가 같다', async () => {
+      const outcomes = [];
+      for (const [, over] of DECLARATIONS) {
+        const sessionId = await contextual();
+        const evidence: Submitted[] = [[GOOD], { unmet: [NOTE] }];
+        const res = await submit(sessionId, evidence, { ...over, overallScore: 0.9 });
+        outcomes.push({
+          status: res.status,
+          nextAction: res.nextAction,
+          score: res.evaluationResult!.overallScore,
+          verifications: res.evaluationResult!.verifications,
+          success: fx.engine.meetsSuccessCondition(fx.engine.getSession(sessionId)),
+        });
+      }
+      expect(outcomes[0]).toMatchObject({ score: 0.9, success: true });
+      expect(outcomes[1]).toEqual(outcomes[0]);
+      expect(outcomes[2]).toEqual(outcomes[0]);
+    });
+
+    it.each(DECLARATIONS)(
+      '%s이어도 틀린 근거는 똑같이 돌려보내고 grader를 다시 실으라고 알린다',
+      async (_name, over) => {
+        const sessionId = await contextual();
+        const res = await submit(sessionId, [[GOOD], [WRONG]], over);
+
+        expect(res).toMatchObject({ status: 'evidence_rejected', attempt: 1 });
+        expect(res.rejected).toMatchObject([{ acId: 'AC-2', reason: 'excerpt_mismatch' }]);
+        expect(res.hint).toContain('grader');
+        expect(res.message).toContain('grader');
+        expect(res).not.toHaveProperty('selfGraded');
+      },
+    );
+
+    it('돌려보낸 뒤에는 마지막 제출의 선언만 남는다', async () => {
+      const sessionId = await contextual();
+      await submit(sessionId, [[GOOD], [WRONG]], { grader: SUBAGENT });
+      const res = await submit(sessionId, [[GOOD], [GOOD]]);
+      expect(res.selfGraded).toBe(true);
+      expect(res.evaluationResult).not.toHaveProperty('grader');
+    });
+
+    it('미달로 끝나도 직접 채점했다는 안내가 evolve 안내와 함께 나온다', async () => {
+      const sessionId = await contextual();
+      const over = { grader: SAME_SESSION, overallScore: 0.5 };
+      const res = await submit(sessionId, [[GOOD], [GOOD]], over);
+      expect(res).toMatchObject({ nextAction: 'evolve', selfGraded: true });
+      expect(res.hint).toContain('구현한 세션이 직접');
+      expect(res.hint).toContain('evolve');
+    });
+
+    it('엔진에 바로 넘긴 selfGraded는 버리고 선언으로 다시 정한다', async () => {
+      const sessionId = await contextual(1);
+      const forged = {
+        verifications: [{ acIndex: 0, satisfied: true, evidence: [GOOD], gaps: [] }],
+        overallScore: 1,
+        goalAlignment: 1,
+        recommendations: [],
+        selfGraded: false,
+      };
+      const res = fx.engine.submitEvaluation(sessionId, forged, [], root);
+      if (!res.ok) throw res.error;
+      expect(res.value.evaluationResult!.selfGraded).toBe(true);
+    });
   });
 
   describe('근거를 대조할 폴더', () => {

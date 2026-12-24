@@ -553,7 +553,11 @@ export class EvaluationOrchestrator {
       if (missing.length > 0) {
         return err(new EvaluationError(`ACs not verified: ${missing.join(', ')}`));
       }
-      const evaluationResult: EvaluationResult = { ...submitted, verifications };
+      const evaluationResult: EvaluationResult = {
+        ...submitted,
+        verifications,
+        selfGraded: submitted.grader?.mode !== 'subagent',
+      };
 
       // Validate score ranges
       if (evaluationResult.overallScore < 0 || evaluationResult.overallScore > 1) {
