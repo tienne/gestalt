@@ -5,7 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-  # matrix-full을 main push 말고도 하루 한 번 돌린다. 한국 시간 새벽 3시
+  # matrix-full을 main push 말고도 하루 한 번 돌린다. macOS 전체 테스트는 이때만 돈다. 한국 시간 새벽 3시
   schedule:
     - cron: '0 18 * * *'
 
@@ -274,7 +274,7 @@ jobs:
         with:
           json-summary-path: coverage/coverage-summary.json
 
-  # PR에서 아키텍처와 Node 버전마다 네이티브 모듈이 깨지는지만 본다. 전체 테스트는 matrix-full이 main에서 돈다
+  # PR에서 아키텍처와 Node 버전마다 네이티브 모듈이 깨지는지만 본다. 전체 테스트는 matrix-full이 main push와 nightly에서 돈다
   # ubuntu 칸은 전체를 돌거나 src, packages/*/src, bin, benchmarks의 코드가 바뀔 때 돈다.
   # macOS 두 칸은 러너를 못 받아 실패하는 일이 잦아서 의존성이나 Node 버전, 네이티브 모듈을 쓰는 코드, tests/native,
   # CI 설정이 바뀔 때만 돈다. 칸과 기준은 scripts/ci-plan.ts에 있다
@@ -311,7 +311,8 @@ jobs:
       - name: Native smoke test
         run: pnpm vitest run tests/native
 
-  # PR에서 뺀 macos와 Node 22 전체 테스트를 main push와 nightly에서 돈다. 여기서 깨지면
+  # PR에서 뺀 Node 22 전체 테스트를 main push와 nightly에서, macOS 전체 테스트를 nightly에서만 돈다.
+  # macOS는 러너를 못 받아 코드와 상관없이 실패하는 일이 잦아서 main push에서 뺐다. 여기서 깨지면
   # PR의 native 잡이 놓친 것이므로 그 케이스를 tests/native에 더한다. macOS 칸이 안 돌아서 놓쳤으면
   # scripts/ci-plan.ts의 macosReasons 기준을 넓힌다
   matrix-full:
@@ -320,7 +321,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'schedule' && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
         node-version: ['22', '24']
 
     steps:
@@ -339,7 +340,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # 까닭은 test 잡의 같은 단계에 적었다. 모델 파일은 OS와 상관없어서 네 칸과 test 잡이 캐시 하나를 같이 쓴다
+      # 까닭은 test 잡의 같은 단계에 적었다. 모델 파일은 OS와 상관없어서 이 잡의 모든 칸과 test 잡이 캐시 하나를 같이 쓴다
       - name: Restore embedding model
         id: embedding-cache
         uses: actions/cache/restore@v6

@@ -450,6 +450,17 @@ describe('ci.yml', () => {
     expect(block).toContain('run: pnpm test\n');
   });
 
+  it('matrix-full은 nightly에서만 macOS를 돈다', () => {
+    const block = workflow.slice(workflow.indexOf('\n  matrix-full:'));
+    expect(block).toContain("if: github.event_name == 'push' || github.event_name == 'schedule'\n");
+    const [, nightly, push] =
+      /os: \$\{\{ fromJSON\(github\.event_name == 'schedule' && '(.+?)' \|\| '(.+?)'\) \}\}/.exec(
+        block,
+      )!;
+    expect(JSON.parse(nightly!)).toEqual(['ubuntu-latest', 'macos-latest']);
+    expect(JSON.parse(push!)).toEqual(['ubuntu-latest']);
+  });
+
   it('임베딩 모델은 테스트를 도는 두 잡에서 다 받았을 때만 저장한다', () => {
     const blocks = [
       workflow.slice(workflow.indexOf('\n  test:'), workflow.indexOf('\n  test-report:')),
