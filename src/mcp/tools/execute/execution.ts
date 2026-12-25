@@ -310,7 +310,7 @@ function failureMessage(verification: ArtifactVerification): string {
   }
   if (verification.reasonGaps) {
     messages.push(
-      'reasonRequired의 파일은 보고에 빠졌거나(unreported) 계획의 files에 없는데(unplanned) 바뀌었습니다. 이 태스크에 필요한 변경이면 path를 그대로 artifacts에 넣고 fileReasons에 파일마다 바꾼 이유를 한 줄씩 적어 다시 제출하세요. 필요 없는 변경이면 되돌리고 제출하세요. 사람이 바꾼 파일일 수 있으면 되돌리기 전에 확인하세요.',
+      'reasonRequired의 파일은 바뀌었는데 보고에 빠졌거나(unreported) 계획의 files에 없습니다(unplanned). 이 태스크에 필요한 변경이면 path를 그대로 artifacts에 넣고 fileReasons에 파일마다 바꾼 이유를 한 줄씩 적어 다시 제출하세요. 내가 바꿨는데 필요 없는 변경이면 되돌리고 제출하세요. 다른 태스크나 사람이 바꾼 파일은 되돌리지 말고 이유에 내가 바꾸지 않았다고 적으세요.',
     );
   }
   return messages.join(' ');

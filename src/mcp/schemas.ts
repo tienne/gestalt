@@ -514,7 +514,7 @@ export const executeInputSchema = guardObject(
         artifacts: z
           .array(z.string())
           .describe(
-            'Every file this re-execution changed. Checked like taskResult.artifacts, against the working tree at the start of the re-execution',
+            'Every file this re-execution changed. Checked like taskResult.artifacts, against the working tree when this task became ready in the re-execution',
           ),
         noCodeChange: z
           .boolean()
