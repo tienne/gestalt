@@ -612,7 +612,16 @@ ges_execute({
     "dimensions": [
       { "name": "goal", "score": 0.05, "detail": "Goal-output Jaccard: 0.95" }
     ],
-    "thresholdExceeded": false
+    "thresholdExceeded": false,
+    "code": {
+      "status": "measured",
+      "score": 0.5,
+      "baselineScope": "task",
+      "attribution": "exclusive",
+      "counts": { "changed": 4, "unreported": 1, "unplanned": 2, "shared": 0, "drifted": 2 },
+      "unreportedFiles": ["src/auth/session.ts"],
+      "unplannedFiles": ["src/auth/session.ts", "src/auth/token.ts"]
+    }
   },
   "suggestedFiles": ["src/auth/oauth.ts", "src/middleware/auth.ts"],
   "message": "Task recorded. Use taskContext.taskPrompt to implement the next task."
@@ -631,6 +640,9 @@ ges_execute({
   - `worktree_missing`: 계획을 세운 작업 폴더가 지워져 견줄 곳이 없어 대조 없이 받은 경우. `evolve_re_execute`의 `completed`에서만 나온다. `execute_task`는 이때 `serverError: true`로 돌아온다
 - `baselineScope`: 무엇과 견줬는지. `task`면 태스크 기준점이고 `session`이면 실행 시작 시점이다. `execute.taskBaseline`이 `session`이거나 태스크 기준점이 없을 때(이전 버전에서 시작한 세션, 태스크 기준점의 커밋 안 된 파일이 2000개를 넘었고 그 기준점을 다른 프로세스가 불러온 경우 등) `session`이 온다. 돌려보낸 응답에도 붙고 대조하지 않은 응답에는 없다
 - `attribution: "shared"`, `sharedFiles`(20개까지), `sharedFileCount`: 보고에 없는 파일 중 형제 태스크가 바꿨을 수 있어 이유를 묻지 않고 통과시킨 파일. 형제는 동시에 열려 있거나 이 태스크가 시작한 뒤 끝난 태스크다. 형제의 `files`나 이미 기록된 `artifacts`에 있는 파일이 여기 들고 `files`가 없는 형제가 있으면 보고에 없는 파일이 전부 든다
+- `driftScore.code`: 바뀐 파일이 보고와 계획에서 벗어난 정도. `completed`가 기록되면 붙고 `EXECUTE_DRIFT_MEASURED` 이벤트의 `driftScore`에도 실린다. 옛 이벤트에는 없다. 기록만 하는 값이라 `overall`, `status`, `thresholdExceeded`, 대조 통과 여부, 재실행 대상 선별에 안 쓰고 `retrospectiveContext`에도 안 넣는다. 호스트가 이 값 때문에 할 일은 없다
+  - `status: "measured"`: 잰 경우. `score`(0~1)는 `counts.drifted`를 `counts.changed`로 나눈 값이고 바뀐 파일이 없으면 0이다. `drifted`는 보고에 없었거나(`unreported`) 계획에 없는(`unplanned`) 파일 수다. 양쪽에 다 든 파일은 한 번만 세고 이유를 적어 받은 파일도 센다. 다른 태스크가 바꿨을 수 있는 파일(`shared`)은 `changed`에만 든다. `files`가 없는 옛 계획이면 `unreported`만 센다. `unreportedFiles`와 `unplannedFiles`는 레포 루트 기준 경로로 각각 20개까지 싣고 잘렸으면 `truncated: true`가 붙는다. `counts`는 자르기 전 개수다
+  - `status: "skipped"`: 못 잰 경우. 점수 0은 안 벗어났다는 뜻이라 0으로 적지 않고 `skipped`에 사유를 남긴다. `no_baseline`, `baseline_failed`, `baseline_truncated`는 `artifactCheck`의 같은 값과 뜻이 같다. `task_baseline_off`는 `execute.taskBaseline`이 `session`이라 바뀐 파일을 대조하지 않은 경우다. `error`는 계산하다 예외가 난 경우이고 `error` 칸에 내용이 붙는다
 
 `completed` 보고는 태스크 기준점 뒤로 실제로 바뀐 파일 전부와 견준다. 기준점은 그 태스크가 처음 착수 가능해진 때의 작업 트리다. `evolve_patch`와 `evolve_lateral_result`로 재실행을 시작하면 새로 잡고 앞 태스크를 기다리던 태스크는 열릴 때 잡는다. 수정, 새로 만듦, 커밋, 삭제 모두 바뀐 것으로 친다. `evolve_re_execute`의 `completed`도 똑같이 대조한다. `failed`와 `skipped`, `evolve_fix`로 낸 결과는 대조하지 않는다.
 

@@ -302,7 +302,18 @@ Ontology:   1 - Jaccard(task.entities, spec.ontologySchema.entities)
 
 `driftScore > driftThreshold(기본 0.6)`이면 `retrospectiveContext`를 반환해요. Caller는 태스크를 수정하거나, 이후 Evolve 단계에서 Spec을 패치할 수 있어요.
 
-소스: `packages/engine/src/execute/drift-detector.ts`, `packages/core/src/core/constants.ts`
+### 바뀐 파일로 낸 이탈 점수
+
+`execute_task`에 낸 `completed`가 기록되면 `driftScore.code`에 점수가 하나 더 붙어요. [대조](#완료-보고-대조)에서 찾은 바뀐 파일 중 보고에 없었거나 계획에 없는 파일의 비율이에요. 0이면 안 벗어난 것이고 1이면 전부 벗어난 거예요.
+
+- 보고와 계획 양쪽에 없는 파일은 한 번만 세요. 이유를 적어 받은 파일도 세요.
+- 다른 태스크가 바꿨을 수 있는 파일은 바뀐 파일 수에만 넣고 벗어난 것으로 치지 않아요.
+- `files`가 없는 옛 계획이면 보고에 없던 파일만 세요.
+- 못 쟀으면 0으로 적지 않고 `status: "skipped"`와 사유를 남겨요.
+
+기록만 하는 값이라 이 점수 때문에 할 일은 없어요. 위 계산식의 점수나 경고를 바꾸지 않고 대조를 통과시킬지, 어떤 태스크를 재실행할지 정할 때도 쓰지 않아요. `evolve_re_execute`는 드리프트를 재지 않아서 이 점수도 없어요. 응답 칸은 [MCP 레퍼런스](./mcp-reference.md#execute_task--example-request--response)를 보세요.
+
+소스: `packages/engine/src/execute/drift-detector.ts`, `packages/engine/src/execute/code-drift.ts`, `packages/core/src/core/constants.ts`
 
 ---
 

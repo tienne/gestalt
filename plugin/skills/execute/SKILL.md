@@ -515,9 +515,9 @@ role_match/role_consensus로 얻은 `roleGuidance`를 참조해 태스크를 수
 }
 ```
 
-→ `{ status, nextTaskId?, allTasksCompleted, artifactCheck?, baselineScope?, attribution?, sharedFiles?, sharedFileCount?, driftResult?, taskAttempts?, blockedTasks? }`
+→ `{ status, nextTaskId?, allTasksCompleted, artifactCheck?, baselineScope?, attribution?, sharedFiles?, sharedFileCount?, driftScore?, taskAttempts?, blockedTasks? }`
 
-`driftResult`가 반환되면 Spec과의 drift 경고 — 계속 진행하되 다음 태스크에서 방향 보정.
+`driftScore.thresholdExceeded`가 `true`면 Spec과의 drift 경고 — 계속 진행하되 다음 태스크에서 방향 보정. `driftScore.code`는 바뀐 파일이 보고와 계획에서 벗어난 비율을 남긴 기록이다. 이 값을 보고 따로 할 일은 없다.
 
 **artifacts 대조.** `status: "completed"`로 보고하면 서버가 보고를 태스크 기준점 뒤로 실제로 바뀐 파일 전부와 견준다. 기준점은 그 태스크가 처음 착수 가능해진 때의 작업 트리다. 수정하거나 새로 만들거나 커밋하거나 지운 파일은 모두 바뀐 것으로 친다. 상대 경로는 `execute_start`의 `cwd` 기준이다. 디렉토리나 gitignore에 걸린 경로는 확인할 수 없으니 바꾼 소스 파일을 하나씩 적는다. `evolve_re_execute`의 `completed`도 똑같이 대조한다. `failed`와 `skipped`, `evolve_fix`로 낸 결과는 대조하지 않는다.
 
