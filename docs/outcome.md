@@ -1,0 +1,83 @@
+# 실행 기록 (`.gestalt/outcomes.json`)
+
+`ges_execute`로 실행할 때마다 목표, 해상도 점수, evolve 횟수, 첫 점수와 최종 점수를 레포마다 파일 하나에 남긴다. 워크트리 여럿이 이 파일을 같이 쓰므로 워크트리를 지워도 거기서 돌린 기록은 남는다. 배경은 [설계 제안서](./proposals/outcome-feedback.md)에 있고 이 문서는 지금 들어간 것만 적는다.
+
+## 어디에 남나
+
+| 부른 폴더                     | 기록 파일                                                                     |
+| ----------------------------- | ----------------------------------------------------------------------------- |
+| 일반 레포, 그 레포의 워크트리 | 본체 작업 폴더의 `.gestalt/outcomes.json`                                     |
+| bare 레포, 그 레포의 워크트리 | git 공용 디렉토리(`git rev-parse --git-common-dir`)의 `gestalt/outcomes.json` |
+| 서브모듈                      | 그 서브모듈 git 디렉토리의 `gestalt/outcomes.json`                            |
+| git 레포가 아닌 폴더          | 남기지 않는다                                                                 |
+
+어느 레포의 실행인지는 세션에 배정한 워크트리(`assignedWorktree`), 호출할 때 준 `cwd`, 세션을 시작한 워크트리(`origin.worktreePath`) 순으로 보고 처음으로 실제 있는 폴더를 쓴다. 셋 다 없으면 기록을 건너뛴다. MCP 서버를 띄운 폴더는 다른 레포일 수 있어서 쓰지 않는다.
+
+기록에 실패해도 도구 응답은 달라지지 않는다. 서버 로그(stderr)에 `[outcome]`으로 시작하는 줄만 남는다.
+
+## 언제 쓰나
+
+| 시점                                                                     | 기록의 `status`                                |
+| ------------------------------------------------------------------------ | ---------------------------------------------- |
+| `execute_start`가 성공했을 때                                            | `running`                                      |
+| `evaluate`로 점수를 냈을 때, 사람 확인(`humanVerdicts`)만 따로 받았을 때 | `evaluated`, 종료 조건에 걸렸으면 `terminated` |
+| `evolve`나 `evolve_lateral`이 실행을 끝냈을 때                           | `terminated`                                   |
+| `gate_resolve`에서 사람이 그만두기를 골랐을 때                           | `terminated`                                   |
+| 막힌 태스크의 답이 실행 종료일 때                                        | `terminated`                                   |
+
+시작할 때 먼저 적으므로 평가를 안 받은 실행도 `running`으로 남는다. 구조 검사(lint, build, test)에서 막혀 점수를 못 낸 `evaluate`는 기록을 고치지 않는다.
+
+같은 세션을 다시 적으면 그 세션의 기록을 새 스냅샷으로 바꾼다. 처음 적은 `startedAt`과 `baselineHead`는 유지하고 파일에 있는 것보다 `snapshotAt`이 이른 스냅샷은 버린다.
+
+## 무엇이 들어가나
+
+```json
+{
+  "schemaVersion": 1,
+  "executions": {
+    "<executeSessionId>": {
+      "executeSessionId": "…",
+      "specId": "…",
+      "goal": "로그인 화면에 비밀번호 재설정 추가",
+      "resolutionScore": 0.86,
+      "startedAt": "2026-12-25T01:00:00.000Z",
+      "status": "evaluated",
+      "evolveGenerations": 1,
+      "firstScore": 0.6,
+      "finalScore": 0.92,
+      "goalAlignment": 0.9,
+      "terminationReason": null,
+      "completedTaskCount": 4,
+      "failedTaskCount": 0,
+      "worktreePath": "/path/to/worktree",
+      "branch": "feature/reset-password",
+      "baselineHead": "…",
+      "files": ["src/login.ts"],
+      "snapshotAt": "2026-12-25T02:00:00.000Z"
+    }
+  }
+}
+```
+
+- `goal`은 한 줄로 접어 200자까지만 남긴다.
+- `resolutionScore`는 스펙의 해상도 점수다. 점수 없이 만든 텍스트 스펙이면 `null`이다.
+- `firstScore`는 첫 평가의 점수이고 `finalScore`는 마지막 평가의 점수다. 한 번만 평가했으면 둘이 같고 평가를 안 받았으면 둘 다 `null`이다.
+- `branch`는 detached HEAD면 `null`이다. `baselineHead`는 실행을 시작할 때의 커밋이다.
+- `files`는 태스크가 바꿨다고 보고한 파일이다. 레포 상대 경로로 200개까지 남긴다.
+
+여러 프로세스가 동시에 써도 잠금 파일로 차례를 지켜 기록이 빠지지 않는다. 파일이 깨져 있으면 옆으로 옮겨 두고 새로 쓴다. 이 버전이 모르는 칸은 고쳐 쓸 때 그대로 둔다.
+
+`.gestalt/memory.json`의 `executionHistory`는 그대로 따로 쌓인다. 이 파일은 팀에 공유하는 메모리가 아니라 내 머신의 기록이다([메모리 팀 공유 가이드](./memory-team-sharing.md#outcomesjson은-공유하지-않습니다)).
+
+## 테스트가 실제 기록에 못 쓰게 막기
+
+테스트 설정(`tests/env-setup.ts`와 패키지마다 있는 `packages/*/tests/env-setup.ts`)이 `GESTALT_TEST_WRITE_GUARD=1`을 켠다. 켜져 있으면 `outcomes.json`과 `memory.json`을 쓰는 함수가 경로를 먼저 보고 OS 임시 폴더나 `.gestalt-test` 아래가 아니면 예외를 던진다. 심링크는 풀어서 본다. 환경 변수라 테스트가 띄운 하위 프로세스에도 그대로 걸린다.
+
+예외로 여는 스위치는 없다. 새 테스트가 막히면 이렇게 고친다.
+
+- 세션을 돌리는 테스트는 `cwd`나 `assignedWorktree`로 임시 폴더를 넘긴다. `process.cwd()`만 바꾸면 세션을 시작한 레포를 따라가 실제 경로에 쓰려 할 수 있다.
+- `ProjectMemoryStore`를 직접 만드는 테스트는 임시 폴더를 인자로 준다.
+- 하위 프로세스에 `env`를 새로 만들어 넘기면 `GESTALT_TEST_WRITE_GUARD`도 같이 넘긴다.
+- 패키지를 새로 만들면 그 패키지의 `env-setup.ts`에서도 켠다. 빠뜨리면 `tests/unit/outcome/test-isolation.contract.test.ts`가 실패한다.
+
+MCP 도구는 기록 실패를 로그로만 남기므로 가드에 막혀도 테스트가 바로 실패하지는 않는다. 파일을 읽어 확인하는 테스트에서만 드러난다.

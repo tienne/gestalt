@@ -127,6 +127,19 @@ git은 `%O`(공통 조상), `%A`(현재 브랜치, ours), `%B`(머지해 들어�
 
    어느 쪽이든 memory.json은 git 인덱스에 아직 충돌로 남아 있습니다. `git add .gestalt/memory.json`으로 해결했다고 표시한 뒤 `git merge --continue`로 머지를 마칩니다. rebase 중이었다면 `git rebase --continue`를 실행합니다.
 
+## outcomes.json은 공유하지 않습니다
+
+`.gestalt/outcomes.json`은 실행마다 점수와 evolve 횟수를 남기는 내 머신의 기록입니다. 워크트리의 절대 경로가 들어 있고 merge driver도 없으니 커밋하지 마세요.
+
+레포의 `.gitignore`가 `.gestalt` 전체를 무시하지 않는다면 아래 줄을 추가합니다. 뒤의 별표는 쓰는 동안 잠깐 생기는 잠금 파일과 깨진 파일을 옮겨 둔 사본까지 무시하기 위해서입니다.
+
+```gitignore
+# .gitignore
+.gestalt/outcomes.json*
+```
+
+기록 위치와 항목은 [실행 기록](./outcome.md) 문서에 있습니다.
+
 ## 관련 파일
 
 - `packages/core/src/memory/memory-merge.ts` — `mergeMemory()` 순수 함수와 merge driver 구현
