@@ -440,7 +440,7 @@ export interface TaskBlock {
   };
 }
 
-/** 실행 시작 시점의 git 작업 트리. 완료 보고된 artifacts가 그 뒤로 바뀌었는지 비교할 기준이다 */
+/** 기준점(실행 시작이나 태스크별)에서 잡은 git 작업 트리. 완료 보고된 artifacts가 그 뒤로 바뀌었는지 비교한다 */
 export interface WorkingTreeBaseline {
   /** git 최상위 디렉토리 */
   repoRoot: string;
@@ -448,7 +448,7 @@ export interface WorkingTreeBaseline {
   cwd: string;
   /** 커밋이 하나도 없는 레포면 null */
   head: string | null;
-  /** 시작 시점에 이미 HEAD와 달랐던 파일의 blob 해시. 지워진 상태였으면 null */
+  /** 기준점을 잡을 때 이미 HEAD와 달랐던 파일의 blob 해시. 지워진 상태였으면 null */
   dirty: Record<string, string | null>;
   capturedAt: string;
 }
@@ -540,7 +540,7 @@ export interface BaselineCapture {
 
 export interface ArtifactVerification {
   verified: boolean;
-  /** 확인을 건너뛴 이유. 건너뛰었으면 verified는 true다 */
+  /** artifacts 확인을 건너뛴 이유. no_code_change는 바뀐 파일 대조에 걸리면 verified가 false일 수 있다 */
   skipped?: BaselineSkipReason | 'no_code_change' | 'worktree_missing';
   /** artifacts가 비었는데 noCodeChange 선언도 없을 때 */
   missingArtifacts?: boolean;

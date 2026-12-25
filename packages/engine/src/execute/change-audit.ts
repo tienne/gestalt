@@ -17,7 +17,7 @@ import {
 import { errorMessage } from '#core/core/errors.js';
 import { log } from '#core/core/log.js';
 import {
-  linkPathOf,
+  linkPathsOf,
   listChangedFiles,
   matchesPathEntry,
   readChangeCheckIgnore,
@@ -37,7 +37,7 @@ import { siblingTaskIds, taskBaselineOf, usesTaskBaseline } from './task-checkpo
 function coveredPaths(baseline: WorkingTreeBaseline, paths: readonly string[]): Set<string> {
   return new Set(
     paths
-      .flatMap((p) => [toRepoRelative(baseline, p), linkPathOf(baseline, p)])
+      .flatMap((p) => [toRepoRelative(baseline, p), ...linkPathsOf(baseline, p)])
       .filter((p) => p !== null),
   );
 }

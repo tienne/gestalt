@@ -5,6 +5,7 @@ import type { ArtifactCheck, ArtifactVerification, WorkingTreeBaseline } from '#
 import { ARTIFACT_GIT_TIMEOUT_MS, LOCK_FILE_NAMES } from '#core/core/constants.js';
 import { changeCheckIgnoreSchema } from '#core/core/config.js';
 import { isPlainObject } from '#core/core/json-file.js';
+import { log } from '#core/core/log.js';
 import {
   AGENTS_FILE,
   CLAUDE_RULE_FILE,
@@ -13,7 +14,7 @@ import {
 } from './rule-writer.js';
 
 // Passthrough라 파일을 바꾸는 건 호스트다. 서버가 볼 수 있는 건 호스트가 남긴 git 작업 트리뿐이라
-// 완료 보고를 받으면 그 트리를 실행 시작 시점과 대조한다.
+// 완료 보고를 받으면 그 트리를 기준점(태스크별 또는 실행 시작)과 대조한다.
 
 // MCP 서버는 한 프로세스에서 모든 도구 호출을 받으므로 git을 기다리는 동안 다른 호출을 막지 않게 비동기로 부른다.
 // core.fsmonitor는 레포 설정이 외부 명령을 돌리게 하는 자리라 끈다.
@@ -65,29 +66,56 @@ function splitLines(raw: string, expected: number, what: string): string[] {
 }
 
 function lstatOrNull(abs: string) {
-  return lstatSync(abs, { throwIfNoEntry: false }) ?? null;
+  try {
+    return lstatSync(abs, { throwIfNoEntry: false }) ?? null;
+  } catch (e) {
+    // 폴더가 파일로 바뀌면 그 아래 경로는 ENOENT가 아니라 ENOTDIR로 실패한다
+    if ((e as NodeJS.ErrnoException).code === 'ENOTDIR') return null;
+    throw e;
+  }
+}
+
+/** 상위 폴더가 심볼릭 링크인지. git은 링크 너머를 추적하지 않아 check-ignore가 거절하고 blob도 없다 */
+function isBehindSymlink(repoRoot: string, rel: string): boolean {
+  for (let dir = dirname(rel); dir !== '.'; dir = dirname(dir)) {
+    if (lstatOrNull(resolve(repoRoot, dir))?.isSymbolicLink()) return true;
+  }
+  return false;
+}
+
+/** 서버가 파일을 쓰는 폴더의 접두어. 레포 루트와 실행 폴더다 */
+function serverPrefixes(repoRoot: string, cwd: string): string[] {
+  const rel = relative(repoRoot, cwd).split(sep).join('/');
+  return rel && !rel.startsWith('..') ? ['', `${rel}/`] : [''];
+}
+
+function isServerAgentsFile(repoRoot: string, cwd: string, path: string): boolean {
+  return serverPrefixes(repoRoot, cwd).some((prefix) => path === prefix + AGENTS_FILE);
 }
 
 /**
  * 서버가 AGENTS.md에 쓰는 활성 세션 구간을 뺀 내용. 태스크가 넘어갈 때마다 서버가 그 구간을 고쳐서
- * 그대로 견주면 태스크가 바꾼 것처럼 보인다. 구간이 없으면 undefined, 구간뿐이면 파일이 없는 것과 같은 null이다
+ * 그대로 견주면 태스크가 바꾼 것처럼 보인다. 구간을 넣고 빼면 파일 끝 빈 줄도 달라져서 구간이 없어도 끝을 맞춘다.
+ * 남는 내용이 없으면 파일이 없는 것과 같은 null이다
  */
-function agentsWithoutSection(repoRoot: string, path: string): string | null | undefined {
-  if (basename(path) !== AGENTS_FILE) return undefined;
-  const text = readFileSync(resolve(repoRoot, path), 'utf-8');
-  const stripped = stripAgentsSection(text);
-  if (stripped === null) return undefined;
-  return stripped.trim() ? stripped : null;
+function normalizeAgents(text: string): string | null {
+  const stripped = stripAgentsSection(text) ?? text;
+  return stripped.trim() ? stripped.trimEnd() + '\n' : null;
 }
 
 /** 상대 경로들의 현재 blob 해시. 없거나 일반 파일이 아니면 null */
-async function hashFiles(repoRoot: string, paths: string[]): Promise<Map<string, string | null>> {
+async function hashFiles(
+  repoRoot: string,
+  cwd: string,
+  paths: string[],
+): Promise<Map<string, string | null>> {
   const result = new Map<string, string | null>();
   for (const p of paths) result.set(p, null);
 
   const batch: string[] = [];
   const single: string[] = [];
   for (const p of paths) {
+    if (isBehindSymlink(repoRoot, p)) continue;
     const abs = resolve(repoRoot, p);
     const st = lstatOrNull(abs);
     if (st?.isSymbolicLink()) {
@@ -97,10 +125,10 @@ async function hashFiles(repoRoot: string, paths: string[]): Promise<Map<string,
       continue;
     }
     if (!st?.isFile()) continue;
-    const stripped = agentsWithoutSection(repoRoot, p);
-    if (stripped !== undefined) {
-      if (stripped !== null) {
-        const out = await git(repoRoot, ['hash-object', '--stdin', '--path', p], stripped);
+    if (isServerAgentsFile(repoRoot, cwd, p)) {
+      const text = normalizeAgents(readFileSync(abs, 'utf-8'));
+      if (text !== null) {
+        const out = await git(repoRoot, ['hash-object', '--stdin', '--path', p], text);
         result.set(p, out.trim());
       }
       continue;
@@ -142,6 +170,12 @@ async function headBlobs(
   return result;
 }
 
+/** 커밋에 든 AGENTS.md를 hashFiles와 같은 모양으로 맞춘 해시 */
+async function normalizedAgentsBlob(repoRoot: string, sha: string): Promise<string | null> {
+  const text = normalizeAgents(await git(repoRoot, ['cat-file', 'blob', sha]));
+  return text === null ? null : (await git(repoRoot, ['hash-object', '--stdin'], text)).trim();
+}
+
 /** `git status -z` 출력에서 경로만 뽑는다. rename은 새 경로와 옛 경로가 둘 다 나온다 */
 function parseStatusPaths(raw: string): string[] {
   const entries = raw.split('\0').filter(Boolean);
@@ -160,7 +194,7 @@ function parseStatusPaths(raw: string): string[] {
 }
 
 /**
- * 실행 시작 시점의 작업 트리를 잡아둔다. git 레포가 아니면 null이다.
+ * 지금 작업 트리를 기준점으로 잡아둔다. git 레포가 아니면 null이다.
  * 레포인데 git 호출이 실패하면 예외를 던진다. 부르는 쪽이 두 경우를 나눠 응답에 드러낸다.
  */
 export async function captureWorkingTreeBaseline(cwd: string): Promise<WorkingTreeBaseline | null> {
@@ -174,11 +208,12 @@ export async function captureWorkingTreeBaseline(cwd: string): Promise<WorkingTr
     await git(repoRoot, ['status', '--porcelain=v1', '-z', '--untracked-files=all']),
   );
 
+  const realCwd = realpathSync(cwd);
   return {
     repoRoot,
-    cwd: realpathSync(cwd),
+    cwd: realCwd,
     head,
-    dirty: Object.fromEntries(await hashFiles(repoRoot, dirtyPaths)),
+    dirty: Object.fromEntries(await hashFiles(repoRoot, realCwd, dirtyPaths)),
     capturedAt: new Date().toISOString(),
   };
 }
@@ -212,20 +247,30 @@ export function toArtifactPath(baseline: WorkingTreeBaseline, path: string): str
   return relative(baseline.cwd, resolve(baseline.repoRoot, path)).split(sep).join('/');
 }
 
-/** 산출물이 심볼릭 링크일 때 링크 자신의 레포 기준 경로. 링크가 아니거나 레포 밖이면 null */
-export function linkPathOf(baseline: WorkingTreeBaseline, artifact: string): string | null {
+/**
+ * 링크를 따라가면 놓치는 산출물의 레포 기준 경로. 산출물이 심볼릭 링크면 링크 자신이고
+ * 상위 폴더가 링크로 바뀌었으면 적은 그대로의 경로(이제 없는 옛 파일)다
+ */
+export function linkPathsOf(baseline: WorkingTreeBaseline, artifact: string): string[] {
   const abs = resolve(baseline.cwd, artifact);
-  if (!lstatOrNull(abs)?.isSymbolicLink()) return null;
-  return relativeToRoot(baseline, resolve(toRealPath(dirname(abs)), basename(abs)));
+  const paths: Array<string | null> = [];
+  if (lstatOrNull(abs)?.isSymbolicLink()) {
+    paths.push(relativeToRoot(baseline, resolve(toRealPath(dirname(abs)), basename(abs))));
+  }
+  const written = relativeToRoot(baseline, abs);
+  if (written && isBehindSymlink(baseline.repoRoot, written)) paths.push(written);
+  return paths.filter((p) => p !== null);
 }
 
 /** gitignore에 걸리는 경로. check-ignore는 걸린 게 없으면 exit 1이다 */
 async function ignoredPaths(repoRoot: string, rels: string[]): Promise<Set<string>> {
-  if (rels.length === 0) return new Set();
+  // 링크 너머의 경로가 하나라도 섞이면 check-ignore가 전체를 거절한다
+  const inputs = rels.filter((rel) => !isBehindSymlink(repoRoot, rel));
+  if (inputs.length === 0) return new Set();
   // -z가 없으면 비ASCII 경로가 따옴표와 8진수 이스케이프로 나와 이름이 안 맞는다
   const args = ['check-ignore', '-z', '--stdin'];
   try {
-    const out = await git(repoRoot, args, rels.join('\0') + '\0');
+    const out = await git(repoRoot, args, inputs.join('\0') + '\0');
     return new Set(out.split('\0').filter(Boolean));
   } catch (e) {
     const cause = e instanceof Error ? (e.cause as { code?: unknown } | undefined) : undefined;
@@ -239,14 +284,21 @@ async function compareWithBaseline(
   baseline: WorkingTreeBaseline,
   rels: string[],
 ): Promise<{ changed: Set<string>; missing: Set<string> }> {
-  const current = await hashFiles(baseline.repoRoot, rels);
+  const { repoRoot, cwd } = baseline;
+  const current = await hashFiles(repoRoot, cwd, rels);
   const fromHead = baseline.head
     ? await headBlobs(
-        baseline.repoRoot,
+        repoRoot,
         baseline.head,
         rels.filter((r) => !Object.hasOwn(baseline.dirty, r)),
       )
     : new Map<string, string | null>();
+  for (const [rel, sha] of fromHead) {
+    if (!sha || !isServerAgentsFile(repoRoot, cwd, rel)) continue;
+    // 링크로 커밋된 AGENTS.md는 blob이 경로 문자열이라 본문처럼 맞추면 해시가 어긋난다
+    if (lstatOrNull(resolve(repoRoot, rel))?.isSymbolicLink()) continue;
+    fromHead.set(rel, await normalizedAgentsBlob(repoRoot, sha));
+  }
 
   const changed = new Set<string>();
   const missing = new Set<string>();
@@ -271,18 +323,17 @@ export async function verifyArtifacts(
 ): Promise<ArtifactVerification> {
   const files: ArtifactCheck[] = [];
   const candidates: Array<{ path: string; rel: string }> = [];
-  const links = new Map<string, string>();
+  const links = new Map<string, string[]>();
 
   for (const path of new Set(artifacts)) {
     if (UNSAFE_PATH.test(path)) {
       files.push({ path, status: 'invalid_path' });
       continue;
     }
-    const link = linkPathOf(baseline, path);
-    if (link) links.set(path, link);
+    links.set(path, linkPathsOf(baseline, path));
   }
   // 링크를 새로 걸거나 바꾼 산출물은 가리키는 파일이 그대로여도 바뀐 것이다
-  const linkRels = [...new Set(links.values())];
+  const linkRels = [...new Set([...links.values()].flat())];
   const changedLinks =
     linkRels.length > 0
       ? (await compareWithBaseline(baseline, linkRels)).changed
@@ -290,8 +341,8 @@ export async function verifyArtifacts(
 
   for (const path of new Set(artifacts)) {
     if (UNSAFE_PATH.test(path)) continue;
-    const link = links.get(path);
-    if (link && changedLinks.has(link)) {
+    const link = links.get(path)?.find((l) => changedLinks.has(l));
+    if (link) {
       candidates.push({ path, rel: link });
       continue;
     }
@@ -351,13 +402,18 @@ export async function readChangeCheckIgnore(
   try {
     parsed = JSON.parse(text);
   } catch {
+    log(`gestalt.json at ${commit} is not valid JSON, so execute.changeCheckIgnore is empty`);
     return [];
   }
   const execute = isPlainObject(parsed) ? parsed['execute'] : undefined;
-  const list = changeCheckIgnoreSchema.safeParse(
-    isPlainObject(execute) ? execute['changeCheckIgnore'] : undefined,
-  );
-  return list.success ? list.data : [];
+  const raw = isPlainObject(execute) ? execute['changeCheckIgnore'] : undefined;
+  if (raw === undefined) return [];
+  const list = changeCheckIgnoreSchema.safeParse(raw);
+  if (!list.success) {
+    log(`execute.changeCheckIgnore at ${commit} is invalid and ignored: ${list.error.message}`);
+    return [];
+  }
+  return list.data;
 }
 
 /** 실행하는 동안 서버와 훅이 스스로 쓰는 자리. 태스크가 바꾼 게 아니다 */
@@ -368,9 +424,9 @@ function isAlwaysExcluded(baseline: WorkingTreeBaseline, path: string): boolean 
   if ((LOCK_FILE_NAMES as readonly string[]).includes(path.slice(path.lastIndexOf('/') + 1))) {
     return true;
   }
-  const cwd = relative(baseline.repoRoot, baseline.cwd).split(sep).join('/');
-  const prefixes = cwd && !cwd.startsWith('..') ? ['', `${cwd}/`] : [''];
-  return prefixes.some((prefix) => SERVER_WRITTEN.some((e) => matchesPathEntry(path, prefix + e)));
+  return serverPrefixes(baseline.repoRoot, baseline.cwd).some((prefix) =>
+    SERVER_WRITTEN.some((e) => matchesPathEntry(path, prefix + e)),
+  );
 }
 
 /** 바뀐 파일 대조에서 빼는 경로인지. 잠금 파일, 서버가 쓰는 파일, 설정한 제외 목록이 여기 든다 */
