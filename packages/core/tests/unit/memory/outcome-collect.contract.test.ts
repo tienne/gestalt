@@ -232,6 +232,100 @@ describe('collectOutcomes', () => {
     expect(saved()?.countedAt).toBe(day(102).toISOString());
   });
 
+  it('expired가 되기 전에 센 스펙은 expired가 된 뒤 한 번 더 센다', async () => {
+    record(SPEC_A);
+    await collect(day(3));
+
+    await collect(day(100));
+
+    expect(saved()).toMatchObject({ status: 'expired', countedAt: day(100).toISOString() });
+  });
+
+  it('확정한 스펙에 실행이 늘면 봤다는 시각만 옮긴다', async () => {
+    record(SPEC_A);
+    repo.commit(day(1), `feat(a): 작업\n\n${TRAILER_A}`, ['a.ts']);
+    await collect(day(20));
+    const settled = saved()!;
+
+    record(SPEC_A, { executeSessionId: 'exec-2', snapshotAt: day(25).toISOString() });
+    await collect(day(26));
+
+    expect(saved()).toEqual({
+      ...settled,
+      executeSessionIds: [`exec-${SPEC_A}`, 'exec-2'],
+      collectedAt: day(26).toISOString(),
+    });
+  });
+
+  describe('추정한 작업을 48시간 안에 되돌렸을 때', () => {
+    beforeEach(() => record(SPEC_A, { files: ['a.ts'] }));
+
+    const revert = (at: Date, sha: string, subject = 'Revert "작업"') =>
+      repo.commit(at, `${subject}\n\nThis reverts commit ${sha}.`, ['a.ts']);
+
+    it.each([
+      ['한 번에 모으면', false],
+      ['나눠 모으면', true],
+    ])('%s 되돌림은 안 잇고 되돌림으로 센다', async (_, split) => {
+      const work = repo.commit(day(1.5), 'feat(a): 작업', ['a.ts']);
+      if (split) await collect(day(1.6));
+      revert(day(2), work);
+
+      await collect(day(20));
+
+      expect(linkedShas()).toEqual([work]);
+      expect(saved()).toMatchObject({ status: 'final', rework: { reverts: 1, fixCandidates: 0 } });
+    });
+
+    it.each([
+      ['한 번에 모아도', false],
+      ['나눠 모아도', true],
+    ])('%s 되돌림을 다시 되돌린 커밋은 작업으로 잇는다', async (_, split) => {
+      const work = repo.commit(day(1.5), 'feat(a): 작업', ['a.ts']);
+      const reverted = revert(day(2), work);
+      if (split) await collect(day(2.1));
+      const again = revert(day(2.5), reverted, 'Reapply "작업"');
+
+      await collect(day(20));
+
+      expect(linkedShas()?.sort()).toEqual([work, again].sort());
+      expect(saved()?.rework).toEqual({ reverts: 1, fixCandidates: 0 });
+    });
+
+    it('머지 커밋을 되돌려도 되돌림으로 센다', async () => {
+      repo.git(['checkout', '-q', '-b', 'feature']);
+      const work = repo.commit(day(1.2), 'feat(a): 작업', ['a.ts']);
+      const merged = repo.merge(day(1.5), 'feature');
+      repo.git(['revert', '--no-edit', '-m', '1', merged], day(2));
+
+      await collect(day(20));
+
+      expect(linkedShas()).toEqual([work]);
+      expect(saved()?.rework?.reverts).toBe(1);
+    });
+
+    it('이 스펙의 커밋이 아닌 것을 되돌린 작업은 그대로 잇는다', async () => {
+      const before = revert(day(1.2), base);
+      const other = repo.commit(day(1.3), 'chore: 딴 작업', ['a.ts', 'x.ts', 'y.ts']);
+      const after = revert(day(1.5), other);
+
+      await collect(day(3));
+
+      expect(linkedShas()?.sort()).toEqual([before, after].sort());
+    });
+
+    it('실행 뒤에 다른 스펙이 확실하게 이은 커밋을 되돌린 커밋은 안 잇는다', async () => {
+      record(SPEC_B);
+      const other = repo.commit(day(1.3), `feat(b): 작업\n\n${TRAILER_B}`, ['a.ts']);
+      revert(day(1.5), other);
+
+      await collect(day(3));
+
+      expect(saved(SPEC_A)?.link).toBeNull();
+      expect(saved(SPEC_B)?.rework?.reverts).toBe(1);
+    });
+  });
+
   describe('여러 스펙이 같은 커밋을 고친 것처럼 보일 때', () => {
     let work: string;
 
@@ -279,6 +373,41 @@ describe('collectOutcomes', () => {
 
       expect(linkedShas(SPEC_A)).toEqual([work]);
       expect(saved(SPEC_B)).toMatchObject({ status: 'unmerged', link: null });
+    });
+
+    it('로컬 PR 기록이 없어져도 앞서 이은 커밋은 다른 스펙이 추정으로 안 잇는다', async () => {
+      await collect(day(3), { localPrs: () => [localPr(SPEC_A, work)] });
+
+      record(SPEC_B, { files: ['a.ts'] });
+      await collect(day(4), { localPrs: () => [] });
+
+      expect(linkedShas(SPEC_A)).toEqual([work]);
+      expect(saved(SPEC_B)).toMatchObject({ status: 'unmerged', link: null });
+    });
+
+    it('다른 스펙만 모아도 스스로 더 확실하게 잡은 커밋은 연결에서 안 뺀다', async () => {
+      await collect(day(3));
+      expect(saved(SPEC_A)?.link?.method).toBe('time_and_files');
+
+      // 새 스펙이 있어야 이미 훑은 구간을 다시 읽는다
+      record(SPEC_B, { files: ['z.ts'] });
+      const localPrs = () => [localPr(SPEC_A, work)];
+      await collect(day(4), { specId: SPEC_B, localPrs });
+      expect(linkedShas(SPEC_A)).toEqual([work]);
+
+      await collect(day(5), { localPrs });
+      expect(linkedShas(SPEC_A)).toEqual([work]);
+    });
+
+    it('확정한 추정 연결은 다른 스펙만 모아도 안 푼다', async () => {
+      await collect(day(20));
+      const settled = saved(SPEC_A);
+      expect(settled?.status).toBe('final');
+
+      record(SPEC_B, { files: ['a.ts'] });
+      await collect(day(21), { specId: SPEC_B });
+
+      expect(saved(SPEC_A)).toEqual(settled);
     });
 
     it('추정으로 이은 커밋을 다른 스펙의 로컬 PR이 가져가면 연결을 푼다', async () => {
@@ -391,6 +520,49 @@ describe('collectOutcomes', () => {
     });
   });
 
+  it('스펙 하나만 모아도 겹치지 않는 다른 스펙의 수치는 그대로다', async () => {
+    record(SPEC_A);
+    record(SPEC_B);
+    repo.commit(day(1), `feat(a): 작업\n\n${TRAILER_A}`, ['a.ts']);
+    repo.commit(day(1.1), `feat(b): 작업\n\n${TRAILER_B}`, ['b.ts']);
+    await collect(day(3));
+    const before = saved(SPEC_B);
+
+    await collect(day(4), { specId: SPEC_A });
+
+    expect(saved(SPEC_B)).toEqual(before);
+  });
+
+  it('로컬 PR이 여럿이어도 git은 두 번만 부르고 새 커밋이 없으면 안 부른다', async () => {
+    record(SPEC_A);
+    record(SPEC_B);
+    repo.git(['checkout', '-q', '-b', 'feature']);
+    const one = repo.commit(day(1.2), 'feat: 1', ['a.ts']);
+    const two = repo.commit(day(1.3), 'feat: 2', ['b.ts']);
+    repo.git(['checkout', '-q', 'main']);
+    repo.commit(day(1.5), 'chore: other', ['z.ts']);
+    const localPrs = () => [localPr(SPEC_A, one), localPr(SPEC_B, two)];
+    const prReads = () =>
+      git.mock.calls.filter(([, args]) => args.includes('--no-walk') || args.includes('--parents'));
+
+    await collect(day(3), { localPrs });
+    expect(prReads()).toHaveLength(2);
+
+    git.mockClear();
+    await collect(day(4), { localPrs });
+    expect(prReads()).toHaveLength(0);
+  });
+
+  it('로컬 PR의 head가 sha 꼴이 아니면 git에 안 넘긴다', async () => {
+    record(SPEC_A);
+    repo.commit(day(1.5), 'chore: other', ['z.ts']);
+
+    await collect(day(3), { localPrs: () => [localPr(SPEC_A, '--all')] });
+
+    expect(git.mock.calls.flatMap(([, args]) => args)).not.toContain('--all');
+    expect(saved()?.link).toBeNull();
+  });
+
   it('refresh는 끝낸 결과도 새 기간으로 다시 센다', async () => {
     record(SPEC_A);
     repo.commit(day(1), `feat(a): 작업\n\n${TRAILER_A}`, ['a.ts']);
@@ -436,6 +608,21 @@ describe('collectOutcomes', () => {
     expect(git.mock.calls.flatMap(([, args]) => args)).not.toContain(planted);
     expect(existsSync(join(repo.root, 'planted'))).toBe(false);
     expect(linkedShas()).toEqual([work]);
+  });
+
+  it('저장된 머지 커밋이 sha 꼴이 아니면 git에 안 넘긴다', async () => {
+    record(SPEC_A);
+    repo.commit(day(1), `feat(a): 작업\n\n${TRAILER_A}`, ['a.ts']);
+    await collect(day(3));
+    const planted = '--since=2001-01-01';
+    updateOutcomeFile(path, (file) => {
+      file.outcomes![SPEC_A]!.link!.commits[0]!.mergeSha = planted;
+    });
+
+    git.mockClear();
+    await collect(day(5));
+
+    expect(git.mock.calls.flatMap(([, args]) => args).join(' ')).not.toContain(planted);
   });
 
   it('관찰 중에 연결이 바뀌면 옛 연결로 센 수치를 비운다', async () => {

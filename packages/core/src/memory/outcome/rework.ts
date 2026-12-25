@@ -74,11 +74,11 @@ function landingsByFile(log: CommitLog, link: OutcomeLink): Map<string, Landing>
   return found;
 }
 
-function revertedShas(commit: LoggedCommit): string[] {
+/** 커밋 본문이 되돌렸다고 적은 sha. `git revert --reference`는 줄여 적으니 앞자리로 비교한다 */
+export function revertedShas(commit: LoggedCommit): string[] {
   return [...commit.message.matchAll(REVERTED_SHA)].map((m) => m[1]!);
 }
 
-// `git revert --reference`는 sha를 줄여 적는다
 function findBySha(landings: Map<string, Landing>, prefix: string): Landing | undefined {
   return [...landings].find(([sha]) => sha.startsWith(prefix))?.[1];
 }

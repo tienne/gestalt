@@ -1,7 +1,14 @@
 import type { CommitLog, GitReader, LoggedCommit } from './commit-log.js';
 import { isCommitSha, isMerge, MS_PER_SEC } from './commit-log.js';
+import { revertedShas } from './rework.js';
 import { parseSpecTrailers } from './spec-trailer.js';
-import type { ExecutionRecord, LocalPrOutcome, OutcomeLink, OutcomeLinkMethod } from './types.js';
+import type {
+  ExecutionRecord,
+  LinkedCommit,
+  LocalPrOutcome,
+  OutcomeLink,
+  OutcomeLinkMethod,
+} from './types.js';
 
 const INFER_GRACE_MS = 48 * 60 * 60 * MS_PER_SEC;
 const INFER_FILE_RATIO = 0.5;
@@ -65,9 +72,9 @@ export async function linkCommits(
 
   const exact = [...links.values(), ...targets.flatMap((t) => t.known ?? [])]
     .filter((link) => link.confidence === 'exact')
-    .flatMap((link) => link.commits.map((c) => c.sha));
-  const notInferable = new Set(exact);
-  const claims = await inferredClaims(git, log, open('time_and_files'), notInferable);
+    .flatMap((link) => link.commits);
+  const notInferable = new Set(exact.map((c) => c.sha));
+  const claims = await inferredClaims(git, log, open('time_and_files'), exact);
   for (const [sha, by] of claims) if (by.length > 1) notInferable.add(sha);
   linkAll(
     'time_and_files',
@@ -203,18 +210,23 @@ function ownCommits(
   });
 }
 
-/** 시각과 파일로 추정한 커밋마다 그 커밋을 잡은 스펙들 */
+/** 시각과 파일로 추정한 커밋마다 그 커밋을 잡은 스펙들. `exact`는 다른 스펙이 확실한 근거로 이은 커밋이다 */
 async function inferredClaims(
   git: GitReader,
   log: CommitLog,
   targets: readonly LinkTarget[],
-  skip: ReadonlySet<string>,
+  exact: readonly LinkedCommit[],
 ): Promise<Map<string, string[]>> {
   const claims = new Map<string, string[]>();
-  const commits = [...log.commits.values()].filter((c) => !skip.has(c.sha));
+  const skip = new Set(exact.map((c) => c.sha));
+  const exactShas = shasOf(exact);
+  const orderOf = (sha: string): number => log.landingOf(sha)?.order ?? -1;
+  const commits = [...log.commits.values()]
+    .filter((c) => !skip.has(c.sha))
+    .sort((a, b) => orderOf(a.sha) - orderOf(b.sha));
   const landedAfter = new Map<string, ReadonlySet<string>>();
-  for (const { specId, executions } of targets) {
-    const found = new Set<string>();
+  for (const { specId, executions, known } of targets) {
+    const runs: { candidates: ReadonlySet<LoggedCommit>; others: string[] }[] = [];
     for (const execution of executions) {
       const { baselineHead } = execution;
       const candidates = commits.filter((c) => looksLikeWorkOf(c, execution));
@@ -224,11 +236,39 @@ async function inferredClaims(
         landedAfter.set(baselineHead, new Set(after?.split('\n')));
       }
       const landed = landedAfter.get(baselineHead)!;
-      for (const { sha } of candidates) if (landed.has(sha)) found.add(sha);
+      runs.push({
+        candidates: new Set(candidates.filter((c) => landed.has(c.sha))),
+        others: exactShas.filter((sha) => landed.has(sha)),
+      });
     }
-    for (const sha of found) claims.set(sha, [...(claims.get(sha) ?? []), specId]);
+
+    const own = shasOf(known?.commits ?? []);
+    for (const commit of commits) {
+      // 이은 작업을 되돌린 커밋까지 이으면 되돌림으로 못 센다. 뺀 커밋은 own에 없으니 그걸 다시 되돌린 커밋은 잇는다
+      const isWork = runs.some(
+        ({ candidates, others }) =>
+          candidates.has(commit) && !revertsEarlier(log, commit, [...own, ...others]),
+      );
+      if (!isWork) continue;
+      own.push(commit.sha, log.landingOf(commit.sha)!.sha);
+      claims.set(commit.sha, [...(claims.get(commit.sha) ?? []), specId]);
+    }
   }
   return claims;
+}
+
+function shasOf(commits: readonly LinkedCommit[]): string[] {
+  return commits.flatMap((c) => [c.sha, c.mergeSha]);
+}
+
+/** `shas` 가운데 이 커밋보다 먼저 기본 브랜치에 들어온 것을 되돌렸는지. 같은 머지로 들어왔으면 아니다 */
+function revertsEarlier(log: CommitLog, commit: LoggedCommit, shas: readonly string[]): boolean {
+  const { order } = log.landingOf(commit.sha)!;
+  // 읽은 구간에 없는 커밋은 앞서 들어온 것이다
+  const isEarlier = (sha: string): boolean => (log.landingOf(sha)?.order ?? -1) < order;
+  return revertedShas(commit).some((prefix) =>
+    shas.some((sha) => sha.startsWith(prefix) && isEarlier(sha)),
+  );
 }
 
 function looksLikeWorkOf(commit: LoggedCommit, execution: ExecutionRecord): boolean {

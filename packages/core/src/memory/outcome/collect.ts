@@ -41,7 +41,7 @@ export interface CollectOptions {
   now?: Date;
   /**
    * 이 스펙만 모은다. 다른 스펙은 겹치는 커밋을 가리는 데만 쓰고 새로 잇지 않으니 훑은 자리는 옮기지 않는다.
-   * 겹친 커밋을 추정으로 잡아 둔 관찰 중인 스펙에서는 그 커밋을 뺀다
+   * 다른 스펙이 관찰 중이고 겹친 커밋을 추정으로 잡아 뒀으면 그 연결에서도 해당 커밋을 뺀다
    */
   specId?: string;
   /** 이 실행 세션만 있는 스펙은 대상에서 뺀다 */
@@ -83,7 +83,8 @@ interface Scan extends LinkResult {
  * 실행 기록이 있는 스펙마다 기본 브랜치의 커밋을 잇고 상태를 갱신하고 수치를 센다. 대상이 없으면 git을 안 부른다.
  *
  * git을 부르는 동안은 파일 잠금을 쥐지 않는다. 연결을 저장하기 전에 멈추거나 던지면 다음 수집이
- * 같은 커밋부터 다시 읽는다. 수치를 세다 실패하면 연결과 훑은 자리는 남고 못 센 스펙의 수치만 다음에 센다.
+ * 같은 커밋부터 다시 읽는다. 그 뒤 수치를 세다 실패하면 저장한 연결은 남는다. 관찰 중인 스펙은 이번에 셌더라도
+ * 다음에 셀 때 다시 센다.
  * 전체 수집(specId와 dryRun 없음)이 실패하면 그때까지 센 수치와 이유 한 줄을 기록 파일에 남기고 던진다
  */
 export async function collectOutcomes(options: CollectOptions): Promise<CollectResult> {
@@ -165,7 +166,7 @@ async function collect(
   return { branch, outcomes: targets.flatMap((t) => done.outcomes?.[t.specId] ?? []) };
 }
 
-/** 더 셀 게 없는 스펙. 90일이 지나 expired가 된 뒤에 한 번 셌으면 다시 세도 같은 값이다 */
+/** 더는 세지 않는 스펙. expired는 90일이 지난 뒤 한 번만 세고 그 뒤에 바뀐 로컬 PR 수치는 --refresh로 다시 센다 */
 function isSettled(target: Target, { status, countedAt }: SpecOutcome): boolean {
   if (status !== 'expired') return status === 'final';
   return countedAt !== null && unlinkedStatus(target, new Date(countedAt)) === 'expired';
@@ -326,7 +327,10 @@ function relink(
 /** 다른 스펙의 것으로 밝혀진 커밋을 뺀다. 확정한 스펙과 바뀔 게 없는 스펙은 그대로 둔다 */
 function releaseCommits(target: Target, stored: SpecOutcome, scan: Scan, now: Date): SpecOutcome {
   if (stored.status === 'final') return stored;
-  const link = withoutCommits(stored.link, scan.notInferable);
+  // 이 스펙이 더 강한 근거로 다시 잡은 커밋도 notInferable에 들어 있다
+  const own = new Set(scan.links.get(target.specId)?.commits.map((c) => c.sha));
+  const taken = new Set([...scan.notInferable].filter((sha) => !own.has(sha)));
+  const link = withoutCommits(stored.link, taken);
   if (isSameLink(link, stored.link)) return stored;
   const { windowDays, collectedAt } = stored;
   // 이 스펙의 커밋은 새로 안 찾았으니 다시 훑을지 정하는 시각은 옮기지 않는다
@@ -437,7 +441,9 @@ async function countOutcomes(
 
 async function readLogSince(git: GitReader, tip: string, link: OutcomeLink): Promise<CommitLog> {
   const first = link.commits[0]!.mergeSha;
-  const parent = await git.tryRun(['rev-parse', '--verify', '-q', `${first}^1`]);
+  const parent = isCommitSha(first)
+    ? await git.tryRun(['rev-parse', '--verify', '-q', `${first}^1`])
+    : null;
   return readCommitLog(git, tip, parent?.trim() ?? null);
 }
 
