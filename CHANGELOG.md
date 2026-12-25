@@ -5,6 +5,51 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.202.0] - 2026-12-25
+
+### Added
+
+- **`execute_task`로 완료를 보고하면 바뀐 파일이 보고와 계획에서 얼마나 벗어났는지 점수로 남겨요.** 응답과 `EXECUTE_DRIFT_MEASURED` 이벤트의 `driftScore.code`에서 볼 수 있어요.
+  - 점수는 바뀐 파일 중 보고에 없었거나 계획에 없는 파일의 비율(0~1)이에요. 이유를 적어 받은 파일도 세요.
+  - 못 쟀으면 0으로 적지 않고 `status: "skipped"`와 사유를 남겨요.
+  - 기록만 해요. 완료 보고를 받을지, 드리프트 경고를 띄울지, 어떤 태스크를 다시 돌릴지는 그대로예요.
+- **같은 태스크가 연속으로 실패하면 서버가 막고 사람에게 물어요.** 기본 3번이에요. 거기에 의존하는 태스크는 기다리고 상관없는 태스크는 계속 돌아요.
+  - `execute_task`의 `failed`와 `verification_failed`, `evolve_re_execute`의 `failed`를 세요. 서버의 git 오류(`serverError: true`)는 안 세요. 같은 태스크가 `completed`로 기록되면 0으로 돌아가요.
+  - 응답에 `taskAttempts`, `blockedTasks`, `waitingOnBlockedTaskIds`가 실리고 `decisions`에 `blocked-task`가 올라와요. 답은 `gestalt conductor decision resolve <id> --choose <retry|manual|skip|abort>`로 해요.
+  - 막힌 태스크가 남아 있으면 평가 점수가 넘어도 성공이 아니에요.
+  - 막힌 태스크에 받은 답은 평가 응답과 종료 사유가 정해진 세션의 모든 응답에서 `personDecidedTasks`에 태스크, 선택, 답한 폴더와 함께 실려요. `status`에는 세션의 차단 기준 `taskBreakerThreshold`가 실려요.
+  - 알림 이벤트 `task_blocked`를 더했어요.
+  - 기준은 `execute.taskBreakerThreshold`나 `GESTALT_TASK_BREAKER_THRESHOLD`로 바꾸고 `0`이면 꺼요.
+
+### Changed
+
+- **완료 보고를 태스크마다 잡은 기준점과 견주고 보고나 계획에 없는 변경은 이유를 물어요.** 기준점은 태스크가 처음 착수 가능해진 때의 git 작업 트리예요.
+  - 앞 태스크가 바꾼 파일만 `artifacts`에 내던 호스트는 이제 `unchanged`로 돌려보내져요. 지금 태스크가 바꾼 파일을 적고 바꾼 파일이 없으면 `noCodeChange: true`로 내세요.
+  - `evolve_re_execute`의 `completed`도 대조해요. 재실행에 맞지 않는 `artifacts`를 내던 호스트는 빈 목록까지 포함해 돌려보내져요. 바꿀 파일이 없던 재실행은 `noCodeChange: true`로 내세요.
+  - `artifacts`나 계획의 `files`에 없는 파일이 바뀌었으면 `reasonRequired`로 돌려줘요. 그 파일을 `artifacts`에 넣고 `fileReasons`에 이유를 한 줄씩 적어 다시 내면 받아요. 사람 승인은 필요 없어요.
+  - 함께 열려 있던 다른 태스크가 바꿨을 수 있는 파일은 이유를 묻지 않고 `attribution: "shared"`로 알려요.
+  - 이유가 빠져 돌려보낸 것도 연속 실패로 한 번 세요.
+  - 견주지 않을 경로는 `execute.changeCheckIgnore`에 적어 커밋해 두세요.
+  - 예전처럼 실행 시작 시점 하나와만 견주고 이유를 안 물으려면 `execute.taskBaseline`이나 `GESTALT_TASK_BASELINE`을 `session`으로 두세요. 이때도 재실행에 빈 `artifacts`만 내면 돌려보내요.
+- **실패한 태스크에 의존하는 태스크는 이제 기다려요.** 아직 안 막힌 `failed` 태스크는 착수 목록에 남아 다시 나오고 뒤 태스크는 그게 끝난 뒤에 나와요.
+  - `skipped`는 끝난 것으로 쳐서 뒤 태스크가 이어져요.
+  - `execute.taskBreakerThreshold`를 `0`으로 두면 예전처럼 골라요.
+- **handoff가 PR로 끝나는 일을 맡길 때 지시서에 리뷰 경로를 적어요.** 따로 말하지 않으면 `ship`으로 적어서 워커가 리뷰 없이 PR만 올리고 끝내지 않게 했어요.
+  - 워커는 리뷰를 실제로 돌렸는지와 근거(로컬 PR id, 라운드 수, 마지막 판정)를 함께 보고해요.
+  - 맡긴 쪽은 그 근거를 `gestalt pr --json show`로 확인하고 리뷰가 빠졌으면 먼저 알려줘요.
+
+### Fixed
+
+- **아이소메트릭 장면에서 라벨이 움직이는 패킷과 배지를 가리지 않아요.** 패킷이 흐르는 선의 라벨은 선 옆으로 비켜 놓고 태그는 같은 노드의 상태 배지와 띄워요.
+  - 장면 lint가 라벨이 배지를 가리면 `badge-overlap`, 패킷을 가리면 `packet-overlap` 경고를 내요. 온보딩에서는 패킷을 가릴 때 `ISO_SCENE_PACKET_OVERLAP` 경고로 나오고 생성은 막지 않아요.
+  - 문서 사이트의 장애 회고 예제는 1200px 창에서 가로로 스크롤되지 않아요.
+  - 문서 사이트의 로컬 PR 예제는 범례에만 있던 조회 점을 그림에도 보여주고 세션 공유 예제는 열쇠가 라벨에 가려지지 않아요.
+- **PR이 고친 `REVIEW.md`를 정합 판정의 기준으로 쓰지 않아요.** `/review`에서 결함을 보는 리뷰어에게는 이미 막아 뒀는데 변경 전체를 보는 `continuity-judge`에는 그 지시가 없었어요. 이 에이전트는 변경 파일을 전부 읽어서 PR이 자기 리뷰 기준을 고치면 판정이 흔들릴 수 있었어요. `REVIEW.md` 변경 자체는 다른 파일처럼 봐요.
+- **오류 문구와 실패 사유에 섞인 접속 주소의 비밀번호도 가려요.** `postgres://user:pass@host` 꼴이 대상이고 아키텍처 그림에서 쓰는 가림도 같은 규칙이에요. 비밀번호나 사용자 이름에 `@`가 있으면 마지막 `@` 앞까지 가려서 `http://localhost:8080?to=a@b.com`처럼 경로 없이 쿼리에 `@`가 있는 주소는 포트부터 가려져요. 인코딩하지 않은 `/`나 따옴표가 든 비밀번호는 못 가려요.
+- **전체 테스트를 돌릴 때 viewer 테스트 두 개가 가끔 실패하던 문제를 고쳤어요.** 제품 코드는 바꾸지 않았고 테스트의 시간 제한도 그대로예요. 인라인 프레임 합계 단언은 더 엄격하게 바꿨어요.
+  - 브라우저로 여는 UI 문서 테스트는 크롬을 `--disable-best-effort-tasks`로 띄워요. 코어가 꽉 차면 페이지가 통째로 멎을 때가 있었는데 급하지 않은 작업을 끄니 멎지 않았기 때문이에요(크롬이 우선순위 낮은 작업을 기다리다 멎는 것으로 추정해요).
+  - 인라인 프레임 합계 테스트는 몇 MB짜리 base64를 정규식 반복으로 잡지 않아요. 정규식 코드가 많이 쌓인 프로세스에서는 그 반복이 스택을 넘기기 때문이에요(V8이 정규식 최적화를 끄는 것으로 추정해요).
+
 ## [0.201.0] - 2026-12-24
 
 ### Added
