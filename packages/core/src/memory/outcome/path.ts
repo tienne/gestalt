@@ -14,7 +14,8 @@ const GIT_TIMEOUT_MS = 3_000;
  *
  * git 공용 디렉토리가 본체 작업 폴더의 `.git`이면 그 폴더의 `.gestalt/outcomes.json`이다.
  * bare 레포나 서브모듈처럼 그렇지 않은 레포는 공용 디렉토리 안의 `gestalt/outcomes.json`이다.
- * 부모에 두면 서브모듈 여럿이 `.git/modules` 아래 한 파일을 같이 쓴다. 다른 레포 안에 놓인 bare 레포는 기록이 바깥 레포에 섞인다.
+ * 부모에 두면 서브모듈 여럿이 `.git/modules` 아래 한 파일을 같이 쓰고
+ * 다른 레포 안에 놓인 bare 레포는 기록이 바깥 레포에 섞이기 때문이다.
  *
  * @returns git 레포가 아니거나 git을 못 부르면 null
  */

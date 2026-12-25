@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -13,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runGit } from '#core/utils/git.js';
 import { excludeOutcomeFile, outcomeFilePath } from '#core/memory/outcome/path.js';
+import { updateOutcomeFile } from '#core/memory/outcome/store.js';
 
 const IDENTITY = { 'user.name': 'test', 'user.email': 'test@example.com' };
 
@@ -120,9 +122,26 @@ describe('outcomeFilePath', () => {
 
       expect(readFileSync(exclude, 'utf8')).toBe(`mine.txt\n${LINE}\n`);
       mkdirSync(join(main, '.gestalt'));
-      writeFileSync(path, '{}');
+      writeFileSync(path, '{');
+      updateOutcomeFile(path, () => {});
+      expect(readdirSync(join(main, '.gestalt')).join()).toContain('.corrupt-');
+      writeFileSync(`${path}.123.abc.tmp`, '');
       writeFileSync(`${path}.lock`, '');
       expect(runGit(main, ['status', '--porcelain'])).toBe('');
+    });
+
+    it('레포의 .gitignore가 다시 보이게 해도 같은 줄을 한 번만 적는다', () => {
+      const main = initRepo('main');
+      const exclude = join(main, '.git', 'info', 'exclude');
+      mkdirSync(join(main, '.git', 'info'), { recursive: true });
+      writeFileSync(exclude, 'mine.txt');
+      writeFileSync(join(main, '.gitignore'), `!${LINE}\n`);
+      const path = outcomeFilePath(main)!;
+
+      excludeOutcomeFile(path);
+      excludeOutcomeFile(path);
+
+      expect(readFileSync(exclude, 'utf8')).toBe(`mine.txt\n${LINE}\n`);
     });
 
     it('이미 무시되는 레포와 bare 레포에서는 아무것도 안 적는다', () => {
