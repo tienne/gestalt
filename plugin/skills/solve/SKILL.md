@@ -27,7 +27,7 @@ outputs:
 > `ges_*` 도구가 없거나 호출이 실패하면 직접 흉내내 진행하지 않고 무엇이 왜 안 되는지 말하고 멈춥니다.
 
 - **인터뷰**: 사람이 직접 답변 (큰 관점 정리 포함, 자동화하지 않음)
-- **스펙 생성 이후**: AI가 자율로 드라이빙 — 사람 개입 없이 루프를 돌린다. lateral persona를 다 써서 `awaiting_human`으로 멈췄을 때만 사람에게 묻는다. 승인을 기다리는 명령과 `humanEye` AC의 사람 확인은 루프가 끝난 뒤에 한 번 묻는다([무인 구간](#무인-구간))
+- **스펙 생성 이후**: AI가 자율로 드라이빙 — 사람 개입 없이 루프를 돌린다. lateral persona를 다 써서 `awaiting_human`으로 멈췄을 때만 사람에게 묻는다. 승인을 기다리는 명령과 `humanEye` AC의 사람 확인, 막힌 태스크의 답은 루프가 끝난 뒤에 한 번 묻는다([무인 구간](#무인-구간))
 
 ---
 
@@ -124,7 +124,7 @@ description: "Phase 1/3 — 인터뷰 완료 | 해상도: {finalScore}"
 Phase 2부터 루프가 끝날 때까지는 무인으로 본다. 사용자가 채팅을 보고 있어도 같다.
 
 - evaluate Call 1에서 `humanPresent`를 뺀다. 재평가도 같다.
-- `ges_generate_spec`, `start`, evaluate, evolve 계열 응답에 `decisions`나 `decisionsError`가 실려도 멈추거나 묻지 않고 넘어간다.
+- `ges_generate_spec`, `start`, `execute_task`, `resume`, evaluate, evolve 계열 응답에 `decisions`나 `decisionsError`가 실려도 멈추거나 묻지 않고 넘어간다. 실행 도중 태스크가 막혀도 그 자리에서 묻지 않고 남은 태스크를 계속한다.
 - 루프가 끝나면 [완료 보고](#완료-보고)에서 마지막 응답의 `decisions`를 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 한 번만 묻는다. `decisionsError`가 있으면 대기 목록을 못 읽었다고 한 번만 알린다.
 - evaluate가 `awaiting_human_check`를 돌려주면 스펙의 `humanEye` AC를 사람이 봐야 끝난다. `evolve`를 부르지 않고 루프를 끝낸 뒤 [완료 보고](#완료-보고)에서 묻는다. 답을 받기 전에는 성공으로 보고하거나 머지하지 않는다.
 - evaluate가 `nextAction: "resume"`을 돌려주면 [막힌 태스크](../execute/SKILL.md#막힌-태스크)의 답을 기다려야 한다. `evolve`를 부르지 않고 루프를 끝낸 뒤 [완료 보고](#완료-보고)에서 묻는다. 답이 나기 전에는 `resume`을 부르지 않고 성공으로 보고하지 않는다.
@@ -225,6 +225,7 @@ lateral persona 4개를 다 써도 점수가 안 오르면 세션은 끝나지 �
 - 성공이 아니라 막힌 태스크의 답을 기다린다고 적는다
 - 막힌 태스크와 미충족 AC
 - `blockedTaskWarnings`가 있으면 그대로 알린다
+- `personDecidedTasks`가 있으면 태스크, 선택, `answeredFrom`을 그대로 보여 주고 직접 답한 것이 맞는지 확인받는다
 - 마지막 응답의 `decisions`. 보고 끝에 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 묻는다. 처리 절차는 execute 스킬의 [막힌 태스크](../execute/SKILL.md#막힌-태스크)를 따른다
 - 대기 목록을 못 읽은 이유(마지막 응답의 `decisionsError`). 있을 때만
 
@@ -239,6 +240,7 @@ lateral persona 4개를 다 써도 점수가 안 오르면 세션은 끝나지 �
 - 막힌 지점
 - 시도한 Lateral Persona 목록
 - 현재까지의 최고 점수
+- `personDecidedTasks`가 있으면 태스크, 선택, `answeredFrom`을 그대로 보여 주고 직접 답한 것이 맞는지 확인받는다
 - 사람이 힌트를 줄 수 있는 포인트 제시
 - 사람 답을 기다리는 결정(마지막 응답의 `decisions`). 있으면 보고 끝에 묻는다
 - 대기 목록을 못 읽은 이유(마지막 응답의 `decisionsError`). 있을 때만
@@ -254,6 +256,18 @@ description: "완료 | score: {overallScore} | alignment: {goalAlignment} | gene
 ```
 status: "completed"
 description: "에스컬레이션 | 최고 점수: {bestScore} | {시도한 persona 목록}"
+```
+
+막힌 태스크의 답을 기다릴 때:
+```
+status: "completed"
+description: "미완료, 답 대기 | 막힌 태스크: {taskId 목록}"
+```
+
+건너뛴 태스크나 실행 종료로 끝났을 때:
+```
+status: "completed"
+description: "실패 | {caller 또는 blocked_task_abort} | {건너뛰었거나 막힌 taskId 목록}"
 ```
 
 ---
