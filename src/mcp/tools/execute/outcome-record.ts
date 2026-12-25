@@ -4,7 +4,7 @@ import { errorMessage } from '#core/core/errors.js';
 import { log } from '#core/core/log.js';
 import { excludeOutcomeFile, outcomeFilePath } from '#core/memory/outcome/path.js';
 import { buildExecutionRecord } from '#core/memory/outcome/snapshot.js';
-import { upsertExecutionRecord } from '#core/memory/outcome/store.js';
+import { readOutcomeFile, upsertExecutionRecord } from '#core/memory/outcome/store.js';
 import type { ExecutionRecord } from '#core/memory/outcome/types.js';
 import { resolveSessionOrigin } from '#core/utils/session-origin.js';
 import { toRepoRelative } from '#engine/execute/artifact-verifier.js';
@@ -15,15 +15,28 @@ import { toRepoRelative } from '#engine/execute/artifact-verifier.js';
  * 서버 프로세스의 cwd는 다른 레포일 수 있어서 여기서 대신 쓰지 않는다
  */
 export function sessionRecordFolder(session: ExecuteSession, cwd?: string): string | undefined {
-  // 세션이 레포를 모르면 기준점을 서버 프로세스의 cwd에서 잡았을 수 있다
-  const knowsRepo = Boolean(session.origin?.worktreePath ?? session.codeGraphRepoRoot);
   // 지워진 워크트리를 그대로 돌려주면 메모리를 쓰면서 그 자리에 폴더가 다시 생긴다
   return [
     session.assignedWorktree,
     cwd,
-    knowsRepo ? session.workingTreeBaseline?.repoRoot : undefined,
+    trustedBaselineFolder(session),
     session.origin?.worktreePath,
   ].find((dir) => dir !== undefined && existsSync(dir));
+}
+
+/**
+ * 실행을 시작한 레포. 레포를 모르는 세션은 기준점을 서버 프로세스의 cwd에서 잡았을 수 있어서
+ * 그 레포에 이 세션의 기록이 있을 때만 믿는다. 기록은 호출하는 쪽이 폴더를 줬을 때만 남는다
+ */
+function trustedBaselineFolder(session: ExecuteSession): string | undefined {
+  const folder = session.workingTreeBaseline?.repoRoot;
+  if (!folder || knowsRepo(session)) return folder;
+  const path = outcomeFilePath(folder);
+  return path && readOutcomeFile(path).executions[session.sessionId] ? folder : undefined;
+}
+
+function knowsRepo(session: ExecuteSession): boolean {
+  return Boolean(session.origin?.worktreePath ?? session.codeGraphRepoRoot);
 }
 
 /** 실행 세션의 지금 상태를 기록 파일에 적는다. 실패하면 로그만 남긴다 */
@@ -42,7 +55,7 @@ export function recordExecutionOutcome(session: ExecuteSession, cwd?: string): v
       return;
     }
     hideFromGit(path);
-    const { record, keep } = snapshotSession(session, folder);
+    const { record, keep } = snapshotSession(session, folder, path);
     upsertExecutionRecord(path, record, { keep });
   } catch (e) {
     log(`[outcome] execution record failed for ${session.sessionId}: ${errorMessage(e)}`);
@@ -63,8 +76,9 @@ interface SessionSnapshot {
   keep: ('branch' | 'worktreePath')[];
 }
 
-function snapshotSession(session: ExecuteSession, folder: string): SessionSnapshot {
-  const { spec, workingTreeBaseline: baseline } = session;
+function snapshotSession(session: ExecuteSession, folder: string, path: string): SessionSnapshot {
+  const { spec } = session;
+  const baseline = isForeignBaseline(session, path) ? undefined : session.workingTreeBaseline;
   const where = resolveSessionOrigin(baseline?.repoRoot ?? folder);
   const worktreePath = baseline?.repoRoot ?? where.worktreePath ?? folder;
   const pathBase = baseline ?? {
@@ -83,7 +97,7 @@ function snapshotSession(session: ExecuteSession, folder: string): SessionSnapsh
     specId: session.specId,
     goal: spec.goal,
     resolutionScore: spec.metadata.resolutionScore,
-    startedAt: pathBase.capturedAt,
+    startedAt: session.workingTreeBaseline?.capturedAt ?? session.createdAt,
     evolveGenerations: session.currentGeneration,
     previousScores: session.evolutionHistory.filter(wasScored).map((g) => g.evaluationScore),
     evaluation: hasUnscoredZero(session) ? undefined : session.evaluationResult,
@@ -98,6 +112,13 @@ function snapshotSession(session: ExecuteSession, folder: string): SessionSnapsh
   // 워크트리를 지운 뒤에는 git에서 브랜치를 못 읽는다
   if (!baseline) return { record, keep: ['branch', 'worktreePath'] };
   return { record, keep: where.worktreePath ? [] : ['branch'] };
+}
+
+/** 기준점 폴더가 지워졌으면 어느 레포였는지 알 수 없어 그대로 쓴다. 버리면 files가 비워진다 */
+function isForeignBaseline(session: ExecuteSession, path: string): boolean {
+  if (!session.workingTreeBaseline || knowsRepo(session)) return false;
+  const baselinePath = outcomeFilePath(session.workingTreeBaseline.repoRoot);
+  return baselinePath !== null && baselinePath !== path;
 }
 
 /**
