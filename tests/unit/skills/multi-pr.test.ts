@@ -189,6 +189,7 @@ describe('PR 여러 개로 나뉘는 일', () => {
     expect(body).toContain('| `true` | `fix` |');
     expect(body).toContain('| `false` | `fix` |');
     expect(body).toContain('| `true` | `re_executing` |');
+    expect(body).toContain('status의 `taskBreakerThreshold`부터 본다');
     expect(body).toContain('status의 `taskResults` 개수를 `resumeContext.totalTasks`와 비교한다');
     // 표 밖 조합에서는 멈춘다. 표 뒤에 빈 줄이 있어야 다음 불릿이 표 행으로 안 읽힌다
     expect(body).toMatch(/\| 그 밖의 조합 \|[^\n]*보고하고 멈춘다 \|\n\n- 세션 기록은/);
