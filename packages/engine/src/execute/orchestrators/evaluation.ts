@@ -644,7 +644,8 @@ export class EvaluationOrchestrator {
       currentScore: evaluationResult.overallScore,
       currentGoalAlignment: evaluationResult.goalAlignment,
       hasFailedAcCheck: hasFailedAcCheck({ acCheckRuns, evaluationResult }),
-      hasBlockedTask: openTaskBlocks(session).length > 0,
+      // 지금이 재평가라 unblockedSinceEvaluation은 안 본다
+      breakerHoldsSuccess: openTaskBlocks(session).length > 0,
       successThreshold: this.thresholds.success,
       goalAlignmentThreshold: this.thresholds.goalAlignment,
     });

@@ -38,7 +38,7 @@ import { findUnclaimedAcIds, identifyImpactedTasks } from '../impact-identifier.
 import { findUnmetAcs, type UnmetAcs } from '../unmet-acs.js';
 import { findPlanTask } from '../parallel-groups.js';
 import {
-  openTaskBlocks,
+  breakerHoldsSuccess,
   personSkippedTaskIds,
   refusedSubmission,
   sessionNextTask,
@@ -596,7 +596,7 @@ export class EvolutionOrchestrator {
       currentGoalAlignment: evaluationResult.goalAlignment,
       hasFailedAcCheck: hasFailedAcCheck(session),
       blockedByHumanEye: blockedByHumanEye(session),
-      hasBlockedTask: openTaskBlocks(session).length > 0 || session.unblockedSinceEvaluation,
+      breakerHoldsSuccess: breakerHoldsSuccess(session),
       structuralFixCount: this.countStructuralFixes(session),
       contextualCount: session.evolutionHistory.length,
       successThreshold: this.executeConfig?.successThreshold,

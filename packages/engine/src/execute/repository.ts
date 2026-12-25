@@ -220,7 +220,7 @@ export function applyTaskUnblocked(session: ExecuteSession, unblock: TaskUnblock
   refreshReadyTasks(session);
 }
 
-/** 끝났거나 도는 중인 평가가 있는지. 그 평가는 이제 풀린 태스크를 못 본 것이다 */
+/** 이 답으로 버려야 하는 평가가 있는지. 재실행 중에 남아 있는 앞 평가는 여기 안 들고 unblockedSinceEvaluation으로 표시한다 */
 function hasEvaluated(session: ExecuteSession): boolean {
   return (
     session.status === 'completed' ||

@@ -24,7 +24,7 @@ import {
   TASK_BREAKER_THRESHOLD,
 } from '#core/core/constants.js';
 import { EventStore } from '#core/events/store.js';
-import { openTaskBlocks } from './task-breaker.js';
+import { breakerHoldsSuccess } from './task-breaker.js';
 import { hasFailedAcCheck } from './ac-checks.js';
 import { blockedByHumanEye } from './human-eye-checks.js';
 import { ExecuteSessionManager } from './session.js';
@@ -170,7 +170,7 @@ export class PassthroughExecuteEngine {
       currentGoalAlignment: session.evaluationResult.goalAlignment,
       hasFailedAcCheck: hasFailedAcCheck(session),
       blockedByHumanEye: blockedByHumanEye(session),
-      hasBlockedTask: openTaskBlocks(session).length > 0 || session.unblockedSinceEvaluation,
+      breakerHoldsSuccess: breakerHoldsSuccess(session),
       successThreshold: this.evaluateThresholds.success,
       goalAlignmentThreshold: this.evaluateThresholds.goalAlignment,
     });

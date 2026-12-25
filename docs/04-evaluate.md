@@ -491,7 +491,7 @@ ges_execute({
 ## 성공 판정 기준
 
 ```
-성공 조건: overallScore ≥ 0.85 AND goalAlignment ≥ 0.80 AND 실패한 명령 검사 없음 AND humanEye AC 모두 충족 AND 남은 사람 확인 없음 AND 막힌 태스크 없음
+성공 조건: overallScore ≥ 0.85 AND goalAlignment ≥ 0.80 AND 실패한 명령 검사 없음 AND humanEye AC 모두 충족 AND 남은 사람 확인 없음 AND 막힌 태스크 없음 AND 막힘이 풀린 뒤 재평가를 안 한 상태가 아님
 ```
 
 | 조건                          |   값   | 환경변수                                  |

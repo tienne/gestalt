@@ -40,7 +40,7 @@ export interface TaskAttempts {
 
 type BreakerSetting = Pick<ExecuteSession, 'taskBreakerThreshold'>;
 
-function breakerThreshold(session: BreakerSetting): number {
+export function breakerThreshold(session: BreakerSetting): number {
   return session.taskBreakerThreshold ?? TASK_BREAKER_THRESHOLD;
 }
 
@@ -249,10 +249,15 @@ export function unfinishedByBreaker(session: ExecuteSession): {
   const waiting = [
     ...dependentTaskIds(session.executionPlan?.atomicTasks ?? [], new Set(blocked)),
   ].filter((id) => !done.has(id));
-  const skipped = session.taskResults
-    .filter((r) => r.personDecision === 'skip')
-    .map((r) => r.taskId);
+  const skipped = personSkippedTaskIds(session);
   return { blocked, waiting, skipped };
+}
+
+/** 점수가 넘어도 막힘 때문에 성공으로 끝내면 안 되는지. 막힘이 풀려도 다시 평가하기 전에는 끝낼 수 없다 */
+export function breakerHoldsSuccess(
+  session: BreakerSetting & Pick<ExecuteSession, 'taskBlocks' | 'unblockedSinceEvaluation'>,
+): boolean {
+  return openTaskBlocks(session).length > 0 || session.unblockedSinceEvaluation === true;
 }
 
 export type UnfinishedState = 'blocked' | 'waiting' | 'skipped';
