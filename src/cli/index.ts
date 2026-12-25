@@ -1417,7 +1417,7 @@ export function createCli(): Command {
       '--window <days>',
       '마지막 머지 뒤 되돌림과 재작업 후보를 세는 기간(1~90일). 없으면 outcome.reworkWindowDays',
     )
-    .option('--refresh', '관찰이 끝난 결과도 처음부터 다시 잇고 센다')
+    .option('--refresh', '관찰이 끝났거나 만료된(final, expired) 결과도 처음부터 다시 잇고 센다')
     .option('--dry-run', '무엇을 어떤 근거로 이었는지만 보여주고 기록 파일은 안 바꾼다')
     .option('--json', '에이전트가 파싱할 JSON으로')
     .action(async (o) => {

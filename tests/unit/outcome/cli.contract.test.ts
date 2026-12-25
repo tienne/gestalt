@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { FILE_LIMIT } from '#core/memory/outcome/snapshot.js';
 import {
   readOutcomeFile,
   updateOutcomeFile,
@@ -125,12 +126,16 @@ describe('gestalt outcome', () => {
   });
 
   it('파일 목록이 잘린 실행이 연결을 못 찾았으면 show가 알려 준다', async () => {
-    record(SPEC_A, { files: ['a.ts'], fileCount: 201 });
+    record(SPEC_A, { files: ['a.ts'], fileCount: FILE_LIMIT + 1 });
     record(SPEC_B, { files: ['b.ts'], fileCount: 1 });
     await outcome('collect');
 
-    expect((await outcome('show', SPEC_A)).stdout).toContain('파일 목록이 200개에서 잘려');
-    expect((await outcome('show', SPEC_B)).stdout).not.toContain('파일 목록이 200개에서 잘려');
+    expect((await outcome('show', SPEC_A)).stdout).toContain(
+      `파일 목록이 ${FILE_LIMIT}개에서 잘려`,
+    );
+    expect((await outcome('show', SPEC_B)).stdout).not.toContain(
+      `파일 목록이 ${FILE_LIMIT}개에서 잘려`,
+    );
   });
 
   it('--spec은 그 스펙만 모으고 show는 안 모은 스펙을 알려 준다', async () => {

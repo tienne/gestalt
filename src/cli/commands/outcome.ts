@@ -3,6 +3,7 @@ import { errorMessage } from '#core/core/errors.js';
 import { collectOutcomes } from '#core/memory/outcome/collect.js';
 import { isCommitSha } from '#core/memory/outcome/commit-log.js';
 import { outcomeFilePath } from '#core/memory/outcome/path.js';
+import { FILE_LIMIT } from '#core/memory/outcome/snapshot.js';
 import { readOutcomeFile } from '#core/memory/outcome/store.js';
 import type {
   ExecutionRecord,
@@ -180,7 +181,7 @@ function printDetail(
   if (outcome) printOutcome(outcome, { withCommits: true });
   else print('  아직 결과를 안 모았어요');
   if (outcome && !outcome.link && executions.some((e) => e.fileCount > e.files.length)) {
-    print('  실행 기록의 파일 목록이 200개에서 잘려 추정에서 빠졌을 수 있어요');
+    print(`  실행 기록의 파일 목록이 ${FILE_LIMIT}개에서 잘려 추정에서 빠졌을 수 있어요`);
   }
   print(`  실행 ${executions.length}번`);
   for (const e of executions) {
