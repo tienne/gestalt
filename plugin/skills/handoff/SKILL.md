@@ -121,7 +121,7 @@ haiku에는 effort를 줄 수 없다. `Agent claude model haiku does not support
 
 리뷰 경로는 사용자가 따로 말하지 않으면 [`ship`](../ship/SKILL.md)으로 적는다. 사용자가 다른 경로를 말했으면 그 경로를 적는다. "PR을 올린다"고만 적으면 워커가 리뷰 없이 PR만 올리고 끝낼 수 있다.
 
-- **ship으로 보내면 ready로 바꿀지를 미리 적는다.** ship은 draft를 ready로 바꾸기 전에 꼭 묻는데 워커에게는 답할 사람이 없다. 사용자가 정한 게 없으면 "draft로 둔다"로 적는다. ready로 바꾸면 리뷰어에게 알림이 가니 사용자가 정한다. 사용자가 Copilot 리뷰를 빼라고 직접 말했으면 지시서에 적고 시작 프롬프트에도 "사용자가 Copilot 리뷰를 빼라고 했다" 한 줄을 지시서 경로 옆에 붙인다. ship은 파일이 아니라 부를 때의 메시지를 근거로 본다. 프롬프트에 경로만 넘기는 규칙의 예외는 이 한 줄뿐이다. 사용자가 말하지 않았으면 적지 않는다.
+- **ship으로 보내면 ready로 바꿀지를 미리 적는다.** ship은 draft를 ready로 바꾸기 전에 꼭 묻는데 워커에게는 답할 사람이 없다. 사용자가 정한 게 없으면 "draft로 둔다"로 적는다. ready로 바꾸면 리뷰어에게 알림이 가니 사용자가 정한다. 사용자가 Copilot 리뷰를 빼라고 직접 말했으면 지시서에 적고 시작 프롬프트에도 "사용자가 Copilot 리뷰를 빼라고 했다" 한 줄을 지시서 경로 옆에 붙인다. ship은 Copilot 리뷰를 뺄 근거를 지시서 파일이 아니라 부를 때의 메시지에서 찾기 때문이다. 프롬프트에 경로만 넘기는 규칙의 예외는 이 한 줄뿐이다. 사용자가 말하지 않았으면 적지 않는다.
 - **ship이 아닌 경로면 근거를 그 경로에 맞게 정한다.** 로컬 PR이 안 생기는 경로라면 리뷰가 달린 GitHub PR URL처럼 맡긴 쪽이 열어 볼 수 있는 것을 5번에 적는다. 사용자가 리뷰를 빼라고 했으면 "리뷰 없음(사용자 지정)"이라고 적는다.
 - PR로 끝나지 않는 위임(조사, 커밋까지만 하는 일)에는 리뷰 경로와 리뷰 근거를 적지 않는다.
 
@@ -138,7 +138,7 @@ haiku에는 effort를 줄 수 없다. `Agent claude model haiku does not support
 ### 감독형
 
 1. 묶인 Run이 있는지 `orca orchestration run-current`로 먼저 본다. 있으면 재사용하고 없을 때만 `orca orchestration run-create --objective <text>`로 만든다.
-2. `worker-start`로 워커를 띄운다. 하위 워크트리는 `--worktree new-child`, 독립 워크트리는 `--worktree new-top-level`을 쓴다. `new-top-level`은 부모 없는 독립 워크트리를 만든다. 직접 돌려 확인했다. 지시는 `--spec`에 지시서 경로를 읽고 시작하라는 문장을 넣는다. Copilot 리뷰를 빼라는 말이 있었으면 3단계의 한 줄도 여기 붙인다. 형태는 아래와 같고 나머지 플래그는 `orca skills get orchestration`을 본다.
+2. `worker-start`로 워커를 띄운다. 하위 워크트리는 `--worktree new-child`, 독립 워크트리는 `--worktree new-top-level`을 쓴다. `new-top-level`은 부모 없는 독립 워크트리를 만든다. 직접 돌려 확인했다. 지시는 `--spec`에 지시서 경로를 읽고 시작하라는 문장을 넣는다. 사용자가 Copilot 리뷰를 빼라고 직접 말했으면 "사용자가 Copilot 리뷰를 빼라고 했다" 한 줄도 여기 붙인다. 형태는 아래와 같고 나머지 플래그는 `orca skills get orchestration`을 본다.
 
 ```bash
 orca orchestration worker-start --spec "<지시서 경로를 읽고 시작>" --worktree new-child --agent claude --model <별칭|전체ID> --effort <low|medium|high|xhigh> --json
@@ -224,7 +224,7 @@ Agent { subagent_type: "general-purpose", model: "<표에서 고른 tier의 모�
 - 쓴 model과 effort
 - 오르카를 썼다면 접수증의 `launch.requested`와 `effective` 비교 결과
 - 지시서 경로
-- 끝이 PR인 일이면 지시서에 적은 리뷰 경로와 리뷰 확인 결과: 3단계 5번에서 정한 근거와 맞춰 본 결과. 리뷰가 빠졌거나 확인하지 못했으면 이유와 함께 맨 앞에 적는다
+- 끝이 PR인 일이면 지시서에 적은 리뷰 경로와 리뷰 확인 결과: 3단계 5번에서 정한 근거 값과 그 값을 확인한 결과를 함께 적는다. 리뷰가 빠졌거나 확인하지 못했으면 이유와 함께 맨 앞에 적는다
 - 정리한 워크트리와 남은 Run
 - 값이 먹혔다는 근거: 감독형은 접수증, full handoff 우회는 터미널 머리글
 - 원격으로 보냈다면 서버 이름, 원격 레포 선택자, 원격 워크트리 경로와 정리 여부, 워커가 보고한 기준 커밋

@@ -115,15 +115,14 @@ describe('handoff 스킬', () => {
   it('워커 완료 보고에 리뷰 실행 여부와 근거를 요구한다', () => {
     const item = lineWith(section(skill.body, BRIEF), '5. 보고 형식');
     expect(item).toContain('리뷰를 실제로 돌렸는지');
-    for (const evidence of ['로컬 PR id', '라운드 수', '마지막 판정']) {
-      expect(item).toContain(evidence);
-    }
     expect(item).toContain('못 돌렸으면');
   });
 
   it('ship이면 근거가 셋이고 다른 경로면 지시서에서 정한 근거를 쓴다', () => {
     const item = lineWith(section(skill.body, BRIEF), '5. 보고 형식');
-    expect(item).toContain('다른 경로면 아래에서 정한 것');
+    expect(item).toContain(
+      'ship이면 근거는 로컬 PR id, 라운드 수, 마지막 판정이고 다른 경로면 아래에서 정한 것이다',
+    );
     expect(item).toContain('`reviews` 개수로 센다');
     const other = lineWith(section(skill.body, BRIEF), 'ship이 아닌 경로');
     expect(other).toContain('리뷰 없음(사용자 지정)');
@@ -135,7 +134,9 @@ describe('handoff 스킬', () => {
     expect(line).toContain('시작 프롬프트에도 "사용자가 Copilot 리뷰를 빼라고 했다" 한 줄');
     expect(line).toContain('사용자가 말하지 않았으면 적지 않는다');
     const start = lineWith(section(skill.body, '### 감독형'), '지시는 `--spec`에');
-    expect(start).toContain('Copilot 리뷰를 빼라는 말이 있었으면');
+    expect(start).toContain(
+      '사용자가 Copilot 리뷰를 빼라고 직접 말했으면 "사용자가 Copilot 리뷰를 빼라고 했다" 한 줄도 여기 붙인다',
+    );
   });
 
   it('맡긴 쪽이 리뷰 근거를 확인하고 빠지면 사용자에게 알린다', () => {
@@ -154,8 +155,10 @@ describe('handoff 스킬', () => {
     expect(owner).toContain('git merge-base --is-ancestor <headSha> <워커 브랜치>');
     expect(owner).toContain('base 브랜치 이력에는 없어야 한다');
     expect(owner).toContain('이름으로 맞추지 않는다');
+    expect(owner).toContain('확인하지 못했다고 알린다');
     const record = lineWith(supervised, '`reviews` 개수와 마지막 항목의 `verdict`');
     expect(record).toContain('다르면 다른 점을 그대로 알린다');
+    expect(record).toContain('`rounds`의 번호는 `request_changes`일 때만 올라가니 쓰지 않는다');
     expect(lineWith(supervised, 'id만으로는 근거가 안 된다')).toContain(
       '`reviews`가 비어 있으면 리뷰가 빠진 것이다',
     );
@@ -169,11 +172,14 @@ describe('handoff 스킬', () => {
   });
 
   it('감독형이 아닌 경로도 리뷰 확인 결과를 남긴다', () => {
-    expect(section(skill.body, '### full handoff')).toContain('리뷰를 확인하지 못했다고 알린다');
+    const full = section(skill.body, '### full handoff');
+    expect(full).toContain('지시서에 적은 리뷰 경로도 함께 알린다');
+    expect(full).toContain('리뷰를 확인하지 못했다고 알린다');
     const local = lineWith(section(skill.body, '## 5단계: 오르카가 없을 때'), '리뷰 근거');
     expect(local).toContain('감독형 5번과 같은 방법으로 확인한다');
     expect(local).toContain('마지막 메시지에 적으라고 쓴다');
     const report = lineWith(section(skill.body, '## 완료 보고'), '리뷰 확인 결과');
+    expect(report).toContain('3단계 5번에서 정한 근거 값과 그 값을 확인한 결과를 함께 적는다');
     expect(report).toContain('이유와 함께 맨 앞에 적는다');
   });
 
