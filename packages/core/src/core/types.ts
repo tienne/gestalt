@@ -466,7 +466,7 @@ export interface TaskCheckpoint {
   reason: TaskCheckpointReason;
   /** 이 기준점을 잡게 한 결과의 태스크. task_recorded에만 있다 */
   taskId?: string;
-  /** execution_start는 세션의 workingTreeBaseline을 그대로 쓰고, 배정할 태스크가 없는 기준점은 견줄 일이 없어 비어 있다 */
+  /** execution_start는 세션의 workingTreeBaseline을 그대로 쓰고 배정할 태스크가 없는 기준점은 견줄 일이 없어 비어 있다 */
   baseline?: WorkingTreeBaseline;
   /** baseline을 못 쓰는 이유. 있으면 세션 기준점으로 견준다 */
   baselineSkipped?: BaselineSkipReason;

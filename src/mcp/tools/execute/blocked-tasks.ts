@@ -4,6 +4,7 @@ import { errorMessage } from '#core/core/errors.js';
 import { log } from '#core/core/log.js';
 import { syncBlockedTasks } from '#engine/execute/blocked-task-sync.js';
 import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
+import { checkpointUnblockedTasks } from '#engine/execute/task-checkpoint.js';
 import {
   taskAttempts,
   unfinishedByBreaker,
@@ -153,6 +154,17 @@ export function guardBlockedTasks(
     return { refusal, finish };
   }
   return { finish };
+}
+
+/** 방금 반영한 사람 답으로 열린 태스크가 있으면 호스트가 손대기 전의 트리를 기준점으로 잡는다 */
+export async function checkpointAnsweredTasks(
+  engine: PassthroughExecuteEngine,
+  input: ExecuteInput,
+): Promise<void> {
+  const session = findSession(engine, input.sessionId);
+  if (!session) return;
+  const submitting = input.taskResult?.taskId ?? input.reExecuteTaskResult?.taskId;
+  await checkpointUnblockedTasks(engine.getSessionManager(), session.sessionId, submitting);
 }
 
 function blockedTaskFields(session: ExecuteSession, cwd: string): Record<string, unknown> {

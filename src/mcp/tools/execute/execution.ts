@@ -9,10 +9,12 @@ import type {
   ExecuteSession,
   NextActionGuide,
   ProgressInfo,
+  ReasonGap,
 } from '#core/core/types.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
 import { log } from '#core/core/log.js';
-import { COMPRESSION_HINT_TASK_COUNT } from '#core/core/constants.js';
+import { COMPRESSION_HINT_TASK_COUNT, REASON_REQUIRED_REPLY_LIMIT } from '#core/core/constants.js';
+import { clipChangeCheck } from '#engine/execute/change-audit.js';
 import { writeActiveSession, formatRuleContent } from '#engine/execute/rule-writer.js';
 import type { IHostAdapter } from '../../host-adapter.js';
 import {
@@ -126,7 +128,18 @@ export async function handleExecuteTask(
   let { taskContext } = result.value;
 
   if (verification && !verification.verified) {
-    return formatVerificationFailure(result.value, input.taskResult.taskId, verification, verbose);
+    return formatVerificationFailure(result.value, input.taskResult.taskId, verification, {
+      nextAction: 'execute_task',
+      nextFields: taskContext
+        ? {
+            nextTaskIds: session.nextTaskIds,
+            taskContext: applyTaskContextFilters(
+              taskContext as unknown as Record<string, unknown>,
+              verbose,
+            ),
+          }
+        : {},
+    });
   }
   const blockedNote = blockedTaskNote(session);
   const attempts = taskAttemptFields(session, input.taskResult.taskId);
@@ -217,13 +230,31 @@ function taskProgress(session: ExecuteSession): ProgressInfo {
   return { completed, total, percent: total > 0 ? Math.round((completed / total) * 100) : 0 };
 }
 
+/** 받은 결과의 대조 상태. 실행과 재실행 응답이 같이 쓴다 */
+export function artifactCheckFields(verification: ArtifactVerification | undefined) {
+  if (!verification) return {};
+  const { baselineScope, changeCheck } = verification;
+  const shared = changeCheck?.attribution === 'shared' ? clipChangeCheck(changeCheck) : undefined;
+  return {
+    artifactCheck: verification.skipped ?? 'verified',
+    ...(baselineScope ? { baselineScope } : {}),
+    ...(shared
+      ? {
+          attribution: shared.attribution,
+          sharedFiles: shared.sharedFiles,
+          sharedFileCount: shared.counts.shared,
+        }
+      : {}),
+  };
+}
+
 function submittedResultFields({
   verification,
   driftScore,
   retrospectiveContext,
 }: Pick<PassthroughTaskSubmitResult, 'verification' | 'driftScore' | 'retrospectiveContext'>) {
   return {
-    ...(verification ? { artifactCheck: verification.skipped ?? 'verified' } : {}),
+    ...artifactCheckFields(verification),
     ...(driftScore ? { driftScore } : {}),
     ...(retrospectiveContext
       ? {
@@ -237,8 +268,9 @@ function submittedResultFields({
 
 const VERIFICATION_STATUS_HINT: Record<ArtifactCheckStatus, string> = {
   changed: '',
-  missing: '파일이 없고 실행 시작 때도 없었습니다',
-  unchanged: '실행 시작 뒤로 내용이 그대로입니다',
+  missing: '파일이 없고 기준점을 잡을 때도 없었습니다',
+  unchanged:
+    '기준점 뒤로 내용이 그대로입니다. 앞 태스크가 바꾼 파일은 이 태스크의 변경으로 치지 않습니다',
   outside_repo: '작업 트리 밖 경로라 확인할 수 없습니다',
   ignored: 'gitignore에 걸린 경로라 확인할 수 없습니다. 소스 파일을 적어주세요',
   directory: '디렉토리입니다. 바꾼 파일을 하나씩 적어주세요',
@@ -246,11 +278,53 @@ const VERIFICATION_STATUS_HINT: Record<ArtifactCheckStatus, string> = {
   not_regular_file: 'FIFO나 소켓처럼 일반 파일이 아니라 확인할 수 없습니다',
 };
 
-function formatVerificationFailure(
-  { session, taskContext, allTasksCompleted }: PassthroughTaskSubmitResult,
+interface FailureReply {
+  /** 다시 낼 때 부를 action */
+  nextAction: 'execute_task' | 'evolve_re_execute';
+  /** 막혀서 다음 태스크로 넘어갈 때 싣는 맥락 */
+  nextFields: Record<string, unknown>;
+}
+
+function reasonFields(gaps: readonly ReasonGap[]): Record<string, unknown> {
+  if (gaps.length === 0) return {};
+  return {
+    reasonRequired: gaps.slice(0, REASON_REQUIRED_REPLY_LIMIT),
+    reasonRequiredCount: gaps.length,
+    ...(gaps.length > REASON_REQUIRED_REPLY_LIMIT ? { reasonRequiredTruncated: true } : {}),
+  };
+}
+
+function failureMessage(verification: ArtifactVerification): string {
+  if (verification.error) {
+    return `서버가 git으로 작업 트리를 확인하지 못했습니다 (${verification.error}). 보고 내용 문제가 아니라 서버 쪽 실패입니다. 태스크의 연속 실패로 세지 않았습니다. 잠시 뒤 같은 결과를 다시 제출하고, 계속 실패하면 사람에게 이 오류를 알리세요.`;
+  }
+  const messages: string[] = [];
+  if (verification.missingArtifacts) {
+    messages.push(
+      'completed로 보고했지만 artifacts가 비어 있습니다. 바꾼 파일을 artifacts에 적거나, 파일을 바꾸지 않는 태스크(조사, 판단)라면 noCodeChange: true로 다시 제출하세요.',
+    );
+  } else if (verification.files.some((f) => f.status !== 'changed')) {
+    messages.push(
+      '보고한 artifacts 중 기준점 뒤로 바뀌지 않은 파일이 있습니다. 실제로 수정했는지 확인하고, 수정을 마쳤거나 목록을 바로잡은 뒤 다시 제출하세요. 끝내지 못했다면 status를 failed로 제출하세요.',
+    );
+  }
+  if (verification.reasonGaps) {
+    messages.push(
+      'reasonRequired의 파일은 보고에 빠졌거나(unreported) 계획의 files에 없는데(unplanned) 바뀌었습니다. 이 태스크에 필요한 변경이면 path를 그대로 artifacts에 넣고 fileReasons에 파일마다 바꾼 이유를 한 줄씩 적어 다시 제출하세요. 필요 없는 변경이면 되돌리고 제출하세요. 사람이 바꾼 파일일 수 있으면 되돌리기 전에 확인하세요.',
+    );
+  }
+  return messages.join(' ');
+}
+
+/** 완료 보고를 돌려보내는 응답. 실행과 재실행이 같이 쓴다 */
+export function formatVerificationFailure(
+  {
+    session,
+    allTasksCompleted,
+  }: Pick<PassthroughTaskSubmitResult, 'session' | 'allTasksCompleted'>,
   taskId: string,
   verification: ArtifactVerification,
-  verbose: boolean,
+  { nextAction, nextFields }: FailureReply,
 ): string {
   const { sessionId } = session;
   const attempts = taskAttemptFields(session, taskId);
@@ -258,24 +332,10 @@ function formatVerificationFailure(
     .filter((f) => f.status !== 'changed')
     .map((f) => ({ ...f, hint: VERIFICATION_STATUS_HINT[f.status] }));
 
-  let message: string;
-  if (verification.missingArtifacts) {
-    message =
-      'completed로 보고했지만 artifacts가 비어 있습니다. 바꾼 파일을 artifacts에 적거나, 파일을 바꾸지 않는 태스크(조사, 판단)라면 noCodeChange: true로 다시 제출하세요.';
-  } else if (verification.error) {
-    message = `서버가 git으로 작업 트리를 확인하지 못했습니다 (${verification.error}). 보고 내용 문제가 아니라 서버 쪽 실패입니다. 태스크의 연속 실패로 세지 않았습니다. 잠시 뒤 같은 결과를 다시 제출하고, 계속 실패하면 사람에게 이 오류를 알리세요.`;
-  } else {
-    message =
-      '보고한 artifacts 중 실행 시작 뒤로 바뀌지 않은 파일이 있습니다. 실제로 수정했는지 확인하고, 수정을 마쳤거나 목록을 바로잡은 뒤 다시 제출하세요. 끝내지 못했다면 status를 failed로 제출하세요.';
-  }
-
   const blocked = attempts.taskAttempts?.blocked === true;
-  if (blocked) {
-    message = `완료 보고가 작업 트리와 맞지 않는 일이 이어져 태스크 ${taskId}이(가) 막혔습니다. 다시 제출하지 마세요.`;
-  }
   const next = allTasksCompleted ? 'evaluate를 호출하세요.' : '다음 태스크를 계속 실행하세요.';
   const guide: NextActionGuide = {
-    nextAction: allTasksCompleted ? 'evaluate' : 'execute_task',
+    nextAction: allTasksCompleted ? 'evaluate' : nextAction,
     nextActionParams: { sessionId },
     hint: blocked
       ? `${next}${blockedTaskNote(session)}`
@@ -288,18 +348,14 @@ function formatVerificationFailure(
       taskId,
       recorded: false,
       ...(verification.error ? { serverError: true } : {}),
+      ...(verification.baselineScope ? { baselineScope: verification.baselineScope } : {}),
       ...(problems.length > 0 ? { problems } : {}),
+      ...reasonFields(verification.reasonGaps ?? []),
       ...attempts,
-      ...(taskContext
-        ? {
-            nextTaskIds: session.nextTaskIds,
-            taskContext: applyTaskContextFilters(
-              taskContext as unknown as Record<string, unknown>,
-              verbose,
-            ),
-          }
-        : {}),
-      message,
+      ...nextFields,
+      message: blocked
+        ? `완료 보고가 작업 트리와 맞지 않는 일이 이어져 태스크 ${taskId}이(가) 막혔습니다. 다시 제출하지 마세요.`
+        : failureMessage(verification),
       ...guide,
     },
     null,

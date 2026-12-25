@@ -103,6 +103,7 @@ export class PassthroughExecuteEngine {
     this.sessionManager = new ExecuteSessionManager(
       eventStore,
       executeConfig?.taskBreakerThreshold ?? TASK_BREAKER_THRESHOLD,
+      executeConfig?.taskBaseline,
     );
     this.sessionManager.loadFromStore();
     this.evaluateThresholds = {
@@ -320,10 +321,14 @@ export class PassthroughExecuteEngine {
     return this.evolutionOrch.submitSpecPatch(sessionId, patch);
   }
 
+  captureReExecutionBaseline(sessionId: string, taskIds: string[]): Promise<void> {
+    return this.evolutionOrch.captureReExecutionBaseline(sessionId, taskIds);
+  }
+
   submitReExecuteTaskResult(
     sessionId: string,
     taskResult: TaskExecutionResult,
-  ): Result<PassthroughReExecuteResult, ExecuteError> {
+  ): Promise<Result<PassthroughReExecuteResult, ExecuteError>> {
     return this.evolutionOrch.submitReExecuteTaskResult(sessionId, taskResult);
   }
 

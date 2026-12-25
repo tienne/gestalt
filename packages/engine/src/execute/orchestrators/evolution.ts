@@ -39,11 +39,14 @@ import { findUnmetAcs, type UnmetAcs } from '../unmet-acs.js';
 import { findPlanTask } from '../parallel-groups.js';
 import {
   breakerHoldsSuccess,
+  findOpenTaskBlock,
   personSkippedTaskIds,
   refusedSubmission,
   sessionNextTask,
   unfinishedAcs,
 } from '../task-breaker.js';
+import { acceptedResult, verificationFailureRecord, verifyCompletion } from '../change-audit.js';
+import { recordWithCheckpoint, stackTaskCheckpoint } from '../task-checkpoint.js';
 import { hasFailedAcCheck } from '../ac-checks.js';
 import { blockedByHumanEye, humanEyeAcIds, waitingHumanEye } from '../human-eye-checks.js';
 import { pendingRejections, readStoredCheck } from '../human-eye-sync.js';
@@ -274,13 +277,22 @@ export class EvolutionOrchestrator {
     }
   }
 
+  /** 재실행 대상의 기준점을 새로 잡는다. submitSpecPatch와 submitLateralResult가 성공한 뒤, 호스트가 파일을 바꾸기 전에 부른다 */
+  async captureReExecutionBaseline(sessionId: string, taskIds: string[]): Promise<void> {
+    if (taskIds.length === 0) return;
+    await stackTaskCheckpoint(this.sessionManager, sessionId, {
+      reason: 're_execution_start',
+      taskIds,
+    });
+  }
+
   /**
    * evolve_re_execute: Re-execution 중 태스크 결과 제출
    */
-  submitReExecuteTaskResult(
+  async submitReExecuteTaskResult(
     sessionId: string,
     taskResult: TaskExecutionResult,
-  ): Result<PassthroughReExecuteResult, ExecuteError> {
+  ): Promise<Result<PassthroughReExecuteResult, ExecuteError>> {
     try {
       const session = this.sessionManager.get(sessionId);
 
@@ -291,10 +303,32 @@ export class EvolutionOrchestrator {
       const found = findPlanTask(session.executionPlan, taskResult.taskId);
       if (!found.ok) return found;
 
-      const refused = refusedSubmission(session, taskResult.taskId);
+      const verification = await verifyCompletion(session, taskResult);
+      // git을 기다리는 사이에 막히거나 사람이 답했을 수 있어 대조 뒤의 세션으로 본다
+      const refused = refusedSubmission(this.sessionManager.get(sessionId), taskResult.taskId);
       if (refused) return err(new TaskExecutionError(refused));
 
-      this.sessionManager.addEvolveTaskResult(sessionId, taskResult);
+      if (verification && !verification.verified) {
+        this.sessionManager.recordVerificationFailure(
+          sessionId,
+          verificationFailureRecord(taskResult.taskId, verification),
+        );
+        const failedSession = this.sessionManager.get(sessionId);
+        // 막히지 않았으면 같은 태스크를 다시 내야 해서 다음 태스크를 안 준다
+        const blocked = findOpenTaskBlock(failedSession, taskResult.taskId) !== undefined;
+        const reExecuteContext = blocked ? this.buildReExecuteContext(failedSession) : null;
+        return ok({
+          session: failedSession,
+          reExecuteContext: reExecuteContext ?? undefined,
+          allTasksCompleted: blocked && reExecuteContext === null,
+          verification,
+        });
+      }
+
+      const accepted = acceptedResult(taskResult, verification);
+      await recordWithCheckpoint(this.sessionManager, sessionId, taskResult.taskId, () =>
+        this.sessionManager.addEvolveTaskResult(sessionId, accepted),
+      );
 
       const updatedSession = this.sessionManager.get(sessionId);
       const nextContext = this.buildReExecuteContext(updatedSession);
@@ -303,6 +337,7 @@ export class EvolutionOrchestrator {
         session: updatedSession,
         reExecuteContext: nextContext ?? undefined,
         allTasksCompleted: nextContext === null,
+        verification,
       });
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError) return err(e);

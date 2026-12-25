@@ -73,7 +73,7 @@ async function runTasks(sessionId: string, taskIds: string[]) {
     const result = { taskId, status: 'completed' as const, output: 'ok', artifacts: [] };
     const r =
       session(sessionId).evolveStage === 're_executing'
-        ? fx.engine.submitReExecuteTaskResult(sessionId, result)
+        ? await fx.engine.submitReExecuteTaskResult(sessionId, result)
         : await fx.engine.submitTaskResult(sessionId, result);
     if (!r.ok) throw r.error;
   }
@@ -474,7 +474,7 @@ describe('충족되지 않은 AC의 자동 재실행', () => {
     expect(first).not.toContain('AC-3 (manual)');
 
     // 이어 받은 세션도 다음 태스크에 같은 내용을 싣는다
-    const next = new PassthroughExecuteEngine(fx.store).submitReExecuteTaskResult(sessionId, {
+    const next = await new PassthroughExecuteEngine(fx.store).submitReExecuteTaskResult(sessionId, {
       taskId: 'task-0',
       status: 'completed',
       output: 'ok',
@@ -576,12 +576,15 @@ describe('충족되지 않은 AC의 자동 재실행', () => {
       expect(res.impactedTaskIds!.sort()).toEqual(['task-0', 'task-2']);
       expect(res.reExecuteContext!.patchSummary).toBe('Fields changed: acceptanceCriteria');
 
-      const next = new PassthroughExecuteEngine(fx.store).submitReExecuteTaskResult(sessionId, {
-        taskId: 'task-0',
-        status: 'completed',
-        output: 'ok',
-        artifacts: [],
-      });
+      const next = await new PassthroughExecuteEngine(fx.store).submitReExecuteTaskResult(
+        sessionId,
+        {
+          taskId: 'task-0',
+          status: 'completed',
+          output: 'ok',
+          artifacts: [],
+        },
+      );
       if (!next.ok) throw next.error;
       expect(next.value.reExecuteContext!.taskPrompt).toContain(
         '[2] AC-3 (manual) AC2 고침\n    status: changed',

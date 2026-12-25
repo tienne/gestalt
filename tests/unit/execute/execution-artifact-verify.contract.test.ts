@@ -93,6 +93,11 @@ interface TaskResponse {
   recorded?: boolean;
   serverError?: boolean;
   problems?: Array<{ path: string; status: string }>;
+  reasonRequired?: Array<{ path: string; cause: string; reported: boolean }>;
+  baselineScope?: string;
+  attribution?: string;
+  sharedFiles?: string[];
+  taskAttempts?: { consecutiveFailures: number; remaining: number; blocked: boolean };
   artifactCheck?: string;
   message?: string;
   nextAction?: string;
@@ -136,18 +141,18 @@ describe('execute_task 완료 보고 대조', { timeout: 30_000 }, () => {
     rmSync(repo, { recursive: true, force: true });
   });
 
-  function planSession(): string {
+  function planSession(planned = tasks): string {
     const spec = createTestSpec();
     const startResult = engine.start(spec);
     if (!startResult.ok) throw new Error('start failed');
     const { sessionId } = startResult.value.session;
 
-    const groups = makeGroups(tasks);
-    const closure: ClosureResult = { principle: 'closure', atomicTasks: tasks };
+    const groups = makeGroups(planned);
+    const closure: ClosureResult = { principle: 'closure', atomicTasks: planned };
     const proximity: ProximityResult = { principle: 'proximity', taskGroups: groups };
     const continuity: ContinuityResult = {
       principle: 'continuity',
-      dagValidation: validateDAG(tasks, groups),
+      dagValidation: validateDAG(planned, groups),
     };
     engine.planStep(sessionId, figureGround(spec));
     engine.planStep(sessionId, closure);
@@ -157,8 +162,11 @@ describe('execute_task 완료 보고 대조', { timeout: 30_000 }, () => {
     return sessionId;
   }
 
-  async function startRaw(cwd = repo): Promise<{ sessionId: string; res: StartResponse }> {
-    const sessionId = planSession();
+  async function startRaw(
+    cwd = repo,
+    planned = tasks,
+  ): Promise<{ sessionId: string; res: StartResponse }> {
+    const sessionId = planSession(planned);
     const raw = await handleExecutePassthrough(
       engine,
       { action: 'execute_start', sessionId, cwd } as ExecuteInput,
@@ -167,8 +175,8 @@ describe('execute_task 완료 보고 대조', { timeout: 30_000 }, () => {
     return { sessionId, res: JSON.parse(raw) as StartResponse };
   }
 
-  async function startInRepo(cwd = repo): Promise<string> {
-    return (await startRaw(cwd)).sessionId;
+  async function startInRepo(cwd = repo, planned = tasks): Promise<string> {
+    return (await startRaw(cwd, planned)).sessionId;
   }
 
   async function submit(
@@ -433,5 +441,150 @@ describe('execute_task 완료 보고 대조', { timeout: 30_000 }, () => {
     } finally {
       rmSync(outside, { recursive: true, force: true });
     }
+  });
+
+  it('보고에 없는 변경은 artifacts와 이유를 받아야 기록한다', async () => {
+    const sessionId = await startInRepo();
+    writeFileSync(join(repo, 'app.ts'), 'export const v = 2;\n');
+    writeFileSync(join(repo, 'extra.ts'), 'export {};\n');
+
+    const refused = await submit(sessionId, { taskId: 'task-0', artifacts: ['app.ts'] });
+    expect(refused).toMatchObject({
+      status: 'verification_failed',
+      recorded: false,
+      baselineScope: 'task',
+      reasonRequired: [{ path: 'extra.ts', cause: 'unreported', reported: false }],
+      taskAttempts: { consecutiveFailures: 1, remaining: 2 },
+      nextAction: 'execute_task',
+    });
+    expect(refused.problems).toBeUndefined();
+    expect(refused.message).toContain('fileReasons');
+
+    // artifacts에 안 넣고 이유만 적으면 받지 않는다
+    const artifacts = ['app.ts', 'extra.ts'];
+    const noArtifact = await submit(sessionId, {
+      taskId: 'task-0',
+      artifacts: ['app.ts'],
+      fileReasons: [{ path: 'extra.ts', reason: '도우미' }],
+    });
+    expect(noArtifact.recorded).toBe(false);
+    expect(engine.getSession(sessionId).taskResults).toEqual([]);
+
+    const restarted = new PassthroughExecuteEngine(store);
+    const token = `ghp_${'a1B2'.repeat(9)}`;
+    const done = await submit(
+      sessionId,
+      {
+        taskId: 'task-0',
+        artifacts,
+        fileReasons: [{ path: './extra.ts', reason: `공용 도우미를\n뺐다 ${token}` }],
+      },
+      restarted,
+    );
+    expect(done).toMatchObject({ artifactCheck: 'verified', baselineScope: 'task' });
+    const result = restarted.getSession(sessionId).taskResults[0]!;
+    expect(result.changeCheck).toMatchObject({ unreportedFiles: ['extra.ts'] });
+    expect(result.fileReasons![0]!.reason).toContain('공용 도우미를 뺐다');
+    expect(JSON.stringify(store.replay('execute', sessionId))).not.toContain(token);
+  });
+
+  it('한 번 빠뜨렸던 파일은 artifacts에 넣기만 하고 이유가 없으면 다시 돌려보낸다', async () => {
+    const sessionId = await startInRepo();
+    writeFileSync(join(repo, 'app.ts'), 'export const v = 2;\n');
+    writeFileSync(join(repo, 'extra.ts'), 'export {};\n');
+    await submit(sessionId, { taskId: 'task-0', artifacts: ['app.ts'] });
+
+    const again = await submit(
+      sessionId,
+      {
+        taskId: 'task-0',
+        artifacts: ['app.ts', 'extra.ts'],
+        fileReasons: [{ path: 'extra.ts', reason: '  ' }],
+      },
+      new PassthroughExecuteEngine(store),
+    );
+    expect(again).toMatchObject({
+      recorded: false,
+      reasonRequired: [{ path: 'extra.ts', cause: 'unreported', reported: true }],
+      taskAttempts: { consecutiveFailures: 2 },
+    });
+
+    rmSync(join(repo, 'extra.ts'));
+    const reverted = await submit(sessionId, { taskId: 'task-0', artifacts: ['app.ts'] });
+    expect(reverted.artifactCheck).toBe('verified');
+  });
+
+  it('계획 밖 파일은 이유를 요구하고 files가 없으면 판정하지 않는다', async () => {
+    const planned = [
+      { ...tasks[0]!, files: ['app.ts', 'src/ui/'] },
+      { ...tasks[1]!, files: [] },
+    ];
+    const sessionId = await startInRepo(repo, planned);
+    mkdirSync(join(repo, 'src/ui'), { recursive: true });
+    for (const name of ['app.ts', 'src/ui/a.ts', 'other.ts']) {
+      writeFileSync(join(repo, name), 'export const v = 2;\n');
+    }
+    const artifacts = ['app.ts', 'src/ui/a.ts', 'other.ts'];
+
+    const refused = await submit(sessionId, { taskId: 'task-0', artifacts });
+    expect(refused).toMatchObject({
+      status: 'verification_failed',
+      recorded: false,
+      reasonRequired: [{ path: 'other.ts', cause: 'unplanned', reported: true }],
+      taskAttempts: { consecutiveFailures: 1 },
+    });
+    const done = await submit(sessionId, {
+      taskId: 'task-0',
+      artifacts,
+      fileReasons: [{ path: 'other.ts', reason: '타입을 옮겼다' }],
+    });
+    expect(done.artifactCheck).toBe('verified');
+    expect(engine.getSession(sessionId).taskResults[0]).toMatchObject({
+      changeCheck: { unplannedFiles: ['other.ts'], counts: { changed: 3, unplanned: 1 } },
+    });
+
+    const legacy = await startInRepo();
+    writeFileSync(join(repo, 'other.ts'), 'export const v = 3;\n');
+    const passed = await submit(legacy, { taskId: 'task-0', artifacts: ['other.ts'] });
+    expect(passed.artifactCheck).toBe('verified');
+    expect(engine.getSession(legacy).taskResults[0]).toMatchObject({
+      changeCheck: { counts: { unplanned: 0 } },
+    });
+  });
+
+  it('형제의 파일이 섞이면 응답에 귀속 불명 표시와 파일 목록을 싣는다', async () => {
+    const planned = [
+      { ...tasks[0]!, files: ['app.ts'] },
+      { ...tasks[1]!, dependsOn: [], files: ['side.ts'] },
+    ];
+    const sessionId = await startInRepo(repo, planned);
+    writeFileSync(join(repo, 'app.ts'), 'export const v = 2;\n');
+    writeFileSync(join(repo, 'side.ts'), 'export {};\n');
+    expect(await submit(sessionId, { taskId: 'task-0', artifacts: ['app.ts'] })).toMatchObject({
+      artifactCheck: 'verified',
+      attribution: 'shared',
+      sharedFiles: ['side.ts'],
+    });
+  });
+
+  it('하위 폴더에서 시작한 세션은 그 폴더 기준 경로로 이유를 묻고 받는다', async () => {
+    mkdirSync(join(repo, 'pkg'));
+    writeFileSync(join(repo, 'pkg/in.ts'), 'export {};\n');
+    const sessionId = await startInRepo(join(repo, 'pkg'), [
+      { ...tasks[0]!, files: ['in.ts'] },
+      { ...tasks[1]!, files: ['pkg/later.ts'] },
+    ]);
+    writeFileSync(join(repo, 'pkg/in.ts'), 'export const v = 1;\n');
+    writeFileSync(join(repo, 'app.ts'), 'export const v = 2;\n');
+    const refused = await submit(sessionId, { taskId: 'task-0', artifacts: ['in.ts'] });
+    expect(refused.reasonRequired).toEqual([
+      { path: '../app.ts', cause: 'unreported', reported: false },
+    ]);
+    const done = await submit(sessionId, {
+      taskId: 'task-0',
+      artifacts: ['in.ts', '../app.ts'],
+      fileReasons: [{ path: '../app.ts', reason: '부르는 쪽도 고쳤다' }],
+    });
+    expect(done.artifactCheck).toBe('verified');
   });
 });

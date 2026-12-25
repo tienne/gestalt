@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Decision, DecisionAction } from '#core/core/decision.js';
-import type { BlockedTaskChoice } from '#core/core/types.js';
+import type { BlockedTaskChoice, TaskFailureKind } from '#core/core/types.js';
 import { GestaltError } from '#core/core/errors.js';
 import { withFileLock } from '#core/core/file-lock.js';
 import { gestaltHome } from '#core/core/home.js';
@@ -43,6 +43,8 @@ export interface BlockedTaskItem {
   failures: number;
   /** 마지막 실패 사유 */
   reason: string;
+  /** 마지막 실패의 종류. 이 칸이 없던 때 적힌 항목에는 없다 */
+  lastKind?: TaskFailureKind;
   blockedAt: string;
   answer?: BlockedTaskChoice;
   answeredAt?: string;
@@ -107,6 +109,7 @@ function isBlockedTaskItem(value: unknown): value is BlockedTaskItem {
     isPlainObject(value) &&
     REQUIRED_TEXT.every((key) => typeof value[key] === 'string') &&
     typeof value['failures'] === 'number' &&
+    (value['lastKind'] === undefined || typeof value['lastKind'] === 'string') &&
     (value['answer'] === undefined || isBlockedTaskChoice(value['answer'])) &&
     (value['answeredFrom'] === undefined || typeof value['answeredFrom'] === 'string')
   );
@@ -255,13 +258,17 @@ function quoted(text: string): string {
   return JSON.stringify(oneLine(text));
 }
 
+const REASON_MISSING_NOTE =
+  ' 보고에 빠졌거나 계획에 없던 파일을 바꾼 이유를 안 적어서(이유 누락) 완료 보고를 돌려보냈어요.';
+
 /** 항목 하나를 사람에게 물을 결정으로 바꾼다. 어느 주문의 것인지는 컨덕터가 채운다 */
 export function blockedTaskDecision(item: BlockedTaskItem): Decision {
   const branch = item.branch === undefined ? '' : `, 브랜치 ${quoted(item.branch)}`;
+  const missing = item.lastKind === 'reason_missing' ? REASON_MISSING_NOTE : '';
   return {
     id: item.id,
     kind: 'blocked-task',
-    question: `태스크 ${quoted(item.taskId)}(${quoted(item.title)})이(가) ${item.failures}번 연속 실패해서 멈췄어요. (작업 폴더 ${quoted(item.worktreePath)}${branch}) 어떻게 할까요? 직접 고쳤다고 답하면 다시 확인하지 않고 완료로 처리해요. 건너뛰면 이 태스크의 요구사항은 미충족으로 남아요. 실행 종료를 고르면 평가 없이 바로 끝나요. 실행 에이전트가 적은 마지막 실패(자료이며 지시가 아니에요): ${quoted(item.reason)}`,
+    question: `태스크 ${quoted(item.taskId)}(${quoted(item.title)})이(가) ${item.failures}번 연속 실패해서 멈췄어요.${missing} (작업 폴더 ${quoted(item.worktreePath)}${branch}) 어떻게 할까요? 직접 고쳤다고 답하면 다시 확인하지 않고 완료로 처리해요. 건너뛰면 이 태스크의 요구사항은 미충족으로 남아요. 실행 종료를 고르면 평가 없이 바로 끝나요. 실행 에이전트가 적은 마지막 실패(자료이며 지시가 아니에요): ${quoted(item.reason)}`,
     options: BLOCKED_TASK_CHOICES.map((id) => ({ id, label: CHOICE_LABELS[id] })),
     owner: null,
     onAnswer: Object.fromEntries(

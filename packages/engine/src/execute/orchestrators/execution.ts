@@ -7,7 +7,6 @@ import type {
   RolePerspective,
   RoleConsensus,
   RoleGuidance,
-  ArtifactVerification,
   BaselineCapture,
 } from '#core/core/types.js';
 import {
@@ -37,10 +36,12 @@ import {
   refusedSubmission,
   sessionNextTask,
 } from '../task-breaker.js';
-import { captureWorkingTreeBaseline, verifyArtifacts } from '../artifact-verifier.js';
+import { captureWorkingTreeBaseline } from '../artifact-verifier.js';
+import { acceptedResult, verificationFailureRecord, verifyCompletion } from '../change-audit.js';
+import { recordWithCheckpoint } from '../task-checkpoint.js';
 import { log } from '#core/core/log.js';
 import type { ExecuteConfig } from '#core/core/config.js';
-import { DRIFT_THRESHOLD, VERIFICATION_EVENT_FILE_LIMIT } from '#core/core/constants.js';
+import { DRIFT_THRESHOLD } from '#core/core/constants.js';
 import type { AgentRegistry } from '../../agent/registry.js';
 import { mergeSystemPrompt } from '../../agent/prompt-resolver.js';
 import type { ExecuteCodeGraph } from '../code-graph-port.js';
@@ -172,7 +173,7 @@ export class ExecutionOrchestrator {
       if (!found.ok) return found;
       const task = found.value;
 
-      const verification = await this.verifyCompletion(session, taskResult);
+      const verification = await verifyCompletion(session, taskResult);
       // git을 기다리는 사이에 막히거나 사람이 답했을 수 있어 대조 뒤의 세션으로 본다
       const refused = refusedSubmission(this.sessionManager.get(sessionId), taskResult.taskId);
       if (refused) return err(new TaskExecutionError(refused));
@@ -180,7 +181,7 @@ export class ExecutionOrchestrator {
       if (verification && !verification.verified) {
         this.sessionManager.recordVerificationFailure(
           sessionId,
-          verificationEventPayload(taskResult.taskId, verification),
+          verificationFailureRecord(taskResult.taskId, verification),
         );
         const failedSession = this.sessionManager.get(sessionId);
         // 막히지 않았으면 같은 태스크를 다시 내야 해서 다음 태스크를 안 준다
@@ -194,7 +195,10 @@ export class ExecutionOrchestrator {
         });
       }
 
-      this.sessionManager.addTaskResult(sessionId, taskResult);
+      const accepted = acceptedResult(taskResult, verification);
+      await recordWithCheckpoint(this.sessionManager, sessionId, taskResult.taskId, () =>
+        this.sessionManager.addTaskResult(sessionId, accepted),
+      );
 
       // Clear role state from previous role_match/role_consensus cycle
       this.sessionManager.clearRoleState(sessionId);
@@ -464,43 +468,6 @@ export class ExecutionOrchestrator {
     }
   }
 
-  /**
-   * completed 보고만 대조한다. 기준 트리가 없으면 확인할 방법이 없어 통과시키되
-   * skipped에 이유를 담아 응답에서 드러나게 한다.
-   */
-  private async verifyCompletion(
-    session: ExecuteSession,
-    taskResult: TaskExecutionResult,
-  ): Promise<ArtifactVerification | undefined> {
-    if (taskResult.status !== 'completed') return undefined;
-
-    const baseline = session.workingTreeBaseline;
-    if (!baseline) {
-      return {
-        verified: true,
-        skipped: session.workingTreeBaselineSkipped ?? 'no_baseline',
-        files: [],
-      };
-    }
-
-    if (taskResult.artifacts.length === 0) {
-      return taskResult.noCodeChange
-        ? { verified: true, skipped: 'no_code_change', files: [] }
-        : { verified: false, missingArtifacts: true, files: [] };
-    }
-
-    try {
-      return await verifyArtifacts(baseline, taskResult.artifacts);
-    } catch (e) {
-      log(`execute: artifact verification failed for ${taskResult.taskId}:`, e);
-      return {
-        verified: false,
-        error: errorMessage(e),
-        files: [],
-      };
-    }
-  }
-
   private buildNextTaskContext(session: ExecuteSession): TaskExecutionContext | null {
     const nextTask = this.getCurrentTask(session);
     if (!nextTask) return null;
@@ -585,18 +552,4 @@ export class ExecutionOrchestrator {
       return sharedAC || sameComplexity;
     });
   }
-}
-
-/** 대조 실패 이벤트는 재제출마다 쌓이므로 통과 못 한 파일만 상한까지 남긴다 */
-function verificationEventPayload(taskId: string, verification: ArtifactVerification) {
-  const failed = verification.files.filter((f) => f.status !== 'changed');
-  return {
-    taskId,
-    failed: failed.slice(0, VERIFICATION_EVENT_FILE_LIMIT),
-    failedCount: failed.length,
-    totalCount: verification.files.length,
-    ...(failed.length > VERIFICATION_EVENT_FILE_LIMIT ? { truncated: true } : {}),
-    ...(verification.missingArtifacts ? { missingArtifacts: true } : {}),
-    ...(verification.error ? { error: verification.error } : {}),
-  };
 }
