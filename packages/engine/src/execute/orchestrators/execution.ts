@@ -195,7 +195,7 @@ export class ExecutionOrchestrator {
         });
       }
 
-      const accepted = acceptedResult(taskResult, verification);
+      const accepted = acceptedResult(session, taskResult, verification);
       await recordWithCheckpoint(this.sessionManager, sessionId, taskResult.taskId, () =>
         this.sessionManager.addTaskResult(sessionId, accepted),
       );

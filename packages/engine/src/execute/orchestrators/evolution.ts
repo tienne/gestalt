@@ -325,7 +325,7 @@ export class EvolutionOrchestrator {
         });
       }
 
-      const accepted = acceptedResult(taskResult, verification);
+      const accepted = acceptedResult(session, taskResult, verification);
       await recordWithCheckpoint(this.sessionManager, sessionId, taskResult.taskId, () =>
         this.sessionManager.addEvolveTaskResult(sessionId, accepted),
       );

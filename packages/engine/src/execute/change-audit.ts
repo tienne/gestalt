@@ -10,8 +10,8 @@ import type {
   WorkingTreeBaseline,
 } from '#core/core/types.js';
 import {
-  BASELINE_EVENT_DIRTY_LIMIT,
   CHANGED_FILE_LIST_LIMIT,
+  REASON_GAP_EVENT_LIMIT,
   VERIFICATION_EVENT_FILE_LIMIT,
 } from '#core/core/constants.js';
 import { errorMessage } from '#core/core/errors.js';
@@ -94,7 +94,8 @@ export async function auditChangedFiles(
   const reported = coveredPaths(baseline, taskResult.artifacts);
   const isShared = sharedFileTest(session, baseline, siblingTaskIds(session, taskId, scope));
   const shared = changed.filter((p) => !reported.has(p) && isShared(p));
-  const mine = changed.filter((p) => !shared.includes(p));
+  const sharedSet = new Set(shared);
+  const mine = changed.filter((p) => !sharedSet.has(p));
 
   const pending = coveredPaths(baseline, session.reasonPendingFiles?.[taskId] ?? []);
   const unreported = mine.filter((p) => !reported.has(p) || pending.has(p));
@@ -103,17 +104,19 @@ export async function auditChangedFiles(
     ? mine.filter((p) => !isPlannedFile(baseline, plannedFiles, p))
     : [];
 
+  const unreportedSet = new Set(unreported);
+  const unplannedSet = new Set(unplanned);
   const explained = coveredPaths(
     baseline,
     (taskResult.fileReasons ?? []).filter((r) => r.reason.trim()).map((r) => r.path),
   );
   const reasonGaps = mine
-    .filter((p) => unreported.includes(p) || unplanned.includes(p))
+    .filter((p) => unreportedSet.has(p) || unplannedSet.has(p))
     .filter((p) => !reported.has(p) || !explained.has(p))
     .map(
       (p): ReasonGap => ({
         path: toArtifactPath(baseline, p),
-        cause: unreported.includes(p) ? 'unreported' : 'unplanned',
+        cause: unreportedSet.has(p) ? 'unreported' : 'unplanned',
         reported: reported.has(p),
       }),
     );
@@ -237,32 +240,44 @@ export function verificationFailureRecord(
     // 다음 제출에서 이유를 다시 물을 근거라 다른 목록보다 길게 남긴다
     ...(gaps.length > 0
       ? {
-          reasonGaps: gaps.slice(0, BASELINE_EVENT_DIRTY_LIMIT),
+          reasonGaps: gaps.slice(0, REASON_GAP_EVENT_LIMIT),
           reasonGapCount: gaps.length,
         }
       : {}),
   };
 }
 
-function cleanReasons(reasons: readonly FileReason[] | undefined): FileReason[] {
-  return (reasons ?? [])
-    .map(({ path, reason }) => ({ path, reason: clipReason(reason) }))
-    .filter((r) => r.reason);
+/** 이유가 필요했던 파일의 이유만 파일마다 하나씩 남긴다. check는 목록을 자르기 전 값이어야 한다 */
+function neededReasons(
+  baseline: WorkingTreeBaseline,
+  check: ChangeCheck,
+  reasons: readonly FileReason[],
+): FileReason[] {
+  const needed = new Set([...check.unreportedFiles, ...check.unplannedFiles]);
+  const kept = new Map<string, string>();
+  for (const { path, reason } of reasons) {
+    const text = clipReason(reason);
+    if (!text) continue;
+    for (const p of coveredPaths(baseline, [path])) if (needed.has(p)) kept.set(p, text);
+  }
+  return [...kept].map(([p, reason]) => ({ path: toArtifactPath(baseline, p), reason }));
 }
 
-/** 기록할 결과. 이유 글의 비밀 값을 가리고 대조 결과를 붙인다 */
+/** 기록할 결과. 대조 결과를 붙이고 이유는 대조에 걸린 파일 것만 비밀 값을 가려 남긴다 */
 export function acceptedResult(
+  session: ExecuteSession,
   taskResult: TaskExecutionResult,
   verification: ArtifactVerification | undefined,
 ): TaskExecutionResult {
   const { fileReasons, changeCheck: _ignored, ...rest } = taskResult;
-  const reasons = cleanReasons(fileReasons);
+  const check = verification?.changeCheck;
+  const baseline = taskBaselineOf(session, taskResult.taskId)?.baseline;
+  if (!check || !baseline) return rest;
+  const reasons = neededReasons(baseline, check, fileReasons ?? []);
   return {
     ...rest,
     ...(reasons.length > 0 ? { fileReasons: reasons } : {}),
-    ...(verification?.changeCheck
-      ? { changeCheck: clipChangeCheck(verification.changeCheck) }
-      : {}),
+    changeCheck: clipChangeCheck(check),
   };
 }
 
