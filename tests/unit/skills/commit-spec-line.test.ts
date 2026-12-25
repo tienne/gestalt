@@ -35,15 +35,23 @@ function specLineGuides(text: string): string[] {
 
 describe('커밋 스펙 줄 안내', () => {
   it('스킬 문서와 워커 지시서에 스펙 줄 안내가 있다', () => {
-    const sources = [
-      ...DOCS.map((path) => [path, readFileSync(resolve(path), 'utf-8')] as const),
+    const prompts = [
       ['워커 지시서', buildWorkerPrompt(order(), worker())] as const,
       ['계획 자식 지시서', buildWorkerPrompt(order(PLAN_CHILD), worker())] as const,
+    ];
+    const sources = [
+      ...DOCS.map((path) => [path, readFileSync(resolve(path), 'utf-8')] as const),
+      ...prompts,
     ];
 
     for (const [name, text] of sources) {
       expect(specLineGuides(text), name).not.toEqual([]);
       expect(text, name).not.toContain('Gestalt-Session');
+    }
+
+    for (const [name, prompt] of prompts) {
+      expect(prompt, name).toContain('마지막 문단이 이미 트레일러면');
+      expect(prompt, name).toContain('다른 작업의 커밋에는');
     }
   });
 });
