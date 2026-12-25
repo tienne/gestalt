@@ -25,6 +25,7 @@ import {
 } from './utils.js';
 import { formatError } from '../tool-failure.js';
 import { blockedTaskNote, taskAttemptFields } from './blocked-tasks.js';
+import { recordExecutionOutcome } from './outcome-record.js';
 
 export async function handleExecuteStart(
   engine: PassthroughExecuteEngine,
@@ -49,6 +50,8 @@ export async function handleExecuteStart(
 
   const { session, allTasksCompleted } = result.value;
   let { taskContext } = result.value;
+  // 평가를 안 받고 머지되는 실행도 남도록 시작할 때 먼저 적는다
+  recordExecutionOutcome(session, input.cwd);
 
   if (allTasksCompleted) {
     const execStartDoneGuide: NextActionGuide = {

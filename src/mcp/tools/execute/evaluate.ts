@@ -18,6 +18,7 @@ import { humanEyeCheckId } from '#engine/execute/human-eye-pending.js';
 import { unfinishedAcs, waitingTaskBlocks } from '#engine/execute/task-breaker.js';
 import { findAc } from '#core/core/ac-refs.js';
 import { blockedTaskNote, personDecidedFields, personDecidedNote } from './blocked-tasks.js';
+import { recordExecutionOutcome } from './outcome-record.js';
 import { assertPersonPresent } from './person-present.js';
 import { acCheckRunFields, pendingDecisionFields } from '../pending-decisions.js';
 
@@ -290,6 +291,7 @@ export async function handleEvaluate(
       });
       if (!resolved.ok) return formatPlanError(resolved.error, sessionId);
       const { value } = resolved;
+      recordExecutionOutcome(value.session, cwd);
       return formatCompletedEvaluation(
         engine,
         input,
@@ -340,6 +342,8 @@ export async function handleEvaluate(
       // 메모리 갱신이 실패해도 평가 응답은 돌려준다
       log(`[evaluate] project memory update failed: ${errorMessage(e)}`);
     }
+
+    recordExecutionOutcome(completedSession, input.cwd);
 
     if (input.cwd) {
       try {

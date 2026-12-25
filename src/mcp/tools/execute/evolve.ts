@@ -11,6 +11,7 @@ import { formatRuleContent } from '#engine/execute/rule-writer.js';
 import type { IHostAdapter } from '../../host-adapter.js';
 import { logger } from '#core/core/logger.js';
 import { asMemoryNote, releaseActiveSession } from './utils.js';
+import { recordExecutionOutcome } from './outcome-record.js';
 import { formatError } from '../tool-failure.js';
 import { artifactCheckFields, formatVerificationFailure } from './execution.js';
 import { blockedTaskNote, taskAttemptFields } from './blocked-tasks.js';
@@ -104,6 +105,7 @@ export function handleEvolve(
   }
 
   if (evolveResult.value.terminated) {
+    recordExecutionOutcome(evolveResult.value.session, input.cwd);
     if (input.cwd) {
       try {
         releaseActiveSession(adapter, input.cwd, evolveResult.value.session.sessionId);
@@ -406,6 +408,7 @@ export function handleEvolveLateral(
   }
 
   if (lateralResult.value.terminated) {
+    recordExecutionOutcome(lateralResult.value.session, input.cwd);
     if (input.cwd) {
       try {
         releaseActiveSession(adapter, input.cwd, lateralResult.value.session.sessionId);
@@ -532,6 +535,7 @@ export function handleGateResolve(
     });
   }
 
+  if (!resumes) recordExecutionOutcome(session, input.cwd);
   if (!resumes && input.cwd) {
     try {
       releaseActiveSession(adapter, input.cwd, session.sessionId);
