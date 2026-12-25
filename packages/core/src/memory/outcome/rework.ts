@@ -37,9 +37,12 @@ export function countRework(input: ReworkInput): ReworkSummary {
     const isAfter = (earlier: Landing | undefined): boolean =>
       earlier !== undefined && earlier.order < landing.order;
 
-    if (revertedShas(commit).some((sha) => isAfter(findBySha(revertable, sha)))) {
+    const reverted = revertedShas(commit).flatMap((sha) => findBySha(revertable, sha) ?? []);
+    if (reverted.some(isAfter)) {
       summary.reverts++;
     } else if (
+      // 같은 머지 안에서 되돌린 커밋은 머지 전에 고친 것이라 후보로도 안 센다
+      reverted.length === 0 &&
       FIX_SUBJECT.test(commit.message) &&
       commit.files.some((file) => isAfter(touched.get(file)))
     ) {

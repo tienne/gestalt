@@ -321,6 +321,36 @@ describe('collectOutcomes', () => {
       expect(saved()?.rework?.reverts).toBe(0);
     });
 
+    it('한 머지 안에서 되돌린 커밋은 앞서 머지한 작업의 재작업 후보로도 안 센다', async () => {
+      const first = repo.commit(day(1.1), 'feat(a): 첫 작업', ['a.ts']);
+      repo.git(['checkout', '-q', '-b', 'feature']);
+      const work = repo.commit(day(1.2), 'feat(a): 작업', ['a.ts']);
+      revert(day(1.3), work);
+      repo.commit(day(1.4), 'fix(a): 딴 버그', ['a.ts', 'x.ts', 'y.ts']);
+      repo.merge(day(1.5), 'feature');
+
+      await collect(day(20));
+
+      expect(linkedShas()).toEqual([first, work]);
+      expect(saved()?.rework).toEqual({ reverts: 0, fixCandidates: 1 });
+    });
+
+    it('다른 스펙의 작업으로 이어 둔 커밋이 되돌림으로 밝혀지면 연결을 푼다', async () => {
+      const work = repo.commit(day(1.2), 'feat(a): 작업', ['a.ts']);
+      record(SPEC_A, { files: [], snapshotAt: day(1.4).toISOString() });
+      record(SPEC_B, { files: ['a.ts'], startedAt: day(1.3).toISOString(), baselineHead: work });
+      const reverted = revert(day(1.5), work);
+      await collect(day(2.1));
+      expect(linkedShas(SPEC_B)).toEqual([reverted]);
+
+      record(SPEC_A, { files: ['a.ts'], snapshotAt: day(2.2).toISOString() });
+      await collect(day(2.3));
+
+      expect(linkedShas()).toEqual([work]);
+      expect(saved(SPEC_B)?.link).toBeNull();
+      expect(saved()?.rework?.reverts).toBe(1);
+    });
+
     it('커밋 시각이 앞선 커밋보다 이르게 찍혀도 되돌림은 안 잇는다', async () => {
       repo.git(['checkout', '-q', '-b', 'feature']);
       const work = repo.commit(day(1.3), 'feat(a): 작업', ['a.ts']);
@@ -389,6 +419,17 @@ describe('collectOutcomes', () => {
 
       expect(linkedShas()).toEqual([reverted]);
       expect(saved(SPEC_B)?.rework?.reverts).toBe(1);
+    });
+
+    it('다른 스펙의 커밋 위에서 다시 실행해 되돌린 커밋은 작업으로 잇는다', async () => {
+      record(SPEC_B);
+      const other = repo.commit(day(1.1), `feat(b): 작업\n\n${TRAILER_B}`, ['a.ts']);
+      record(SPEC_A, { files: ['a.ts'], executeSessionId: 'exec-2', baselineHead: other });
+      const reverted = revert(day(1.5), other);
+
+      await collect(day(3));
+
+      expect(linkedShas()).toEqual([reverted]);
     });
   });
 
