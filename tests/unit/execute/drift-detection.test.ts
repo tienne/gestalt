@@ -573,6 +573,20 @@ describe('바뀐 파일로 내는 이탈 점수', { timeout: 30_000 }, () => {
     expect(measuredEvents(started)[0]!.code).toEqual(reply.driftScore!.code);
   });
 
+  it('계획에 files가 있으면 옆 태스크 몫이 섞여도 점수를 낸다', async () => {
+    const started = await startIn(repo, {}, [
+      { ...makeTask('task-0', [], 0), files: ['a.ts'] },
+      makeTask('task-1', [], 1),
+    ]);
+    for (const name of ['a.ts', 'b.ts']) writeFileSync(join(repo, name), 'export {};\n');
+    const reply = await submit(started, { artifacts: ['a.ts'] });
+    expect(reply.driftScore!.code).toMatchObject({
+      status: 'measured',
+      score: 0,
+      counts: { changed: 2, shared: 1, drifted: 0 },
+    });
+  });
+
   it('git 레포가 아니면 0점이 아니라 건너뛴 사유를 남기고 태스크는 기록한다', async () => {
     const outside = mkdtempSync(join(tmpdir(), 'gestalt-code-drift-nogit-'));
     try {
