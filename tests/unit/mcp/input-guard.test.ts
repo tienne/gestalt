@@ -298,6 +298,7 @@ function sampleForPattern(pattern: RegExp): string {
   if (pattern.source.includes('PRIVATE KEY')) {
     return `-----BEGIN RSA PRIVATE KEY-----${'A'.repeat(40)}-----END RSA PRIVATE KEY-----`;
   }
+  if (pattern.source.includes(':\\/\\/')) return 'postgres://user:pass@host';
   // 접두어를 패턴에서 직접 뽑아 그 뒤에 넉넉한 본문을 붙인다. 표본을 손으로 고르면
   // 접두어별 하한을 올릴 때 조용히 안 걸리게 된다.
   const group = /^\(([^)]*)\)/.exec(pattern.source)?.[1] ?? '';
