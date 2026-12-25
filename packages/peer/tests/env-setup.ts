@@ -7,6 +7,9 @@ const home = resolve('.gestalt-test', `home-${process.env['VITEST_POOL_ID'] ?? '
 mkdirSync(home, { recursive: true });
 process.env['GESTALT_HOME'] = home;
 
+// 테스트가 실제 레포의 memory.json과 outcomes.json에 못 쓰게 막는다. 하위 프로세스도 물려받는다
+process.env['GESTALT_TEST_WRITE_GUARD'] = '1';
+
 // 워커를 재사용하면 두 번째 파일부터 진짜 process.exit이 불려 같은 워커의 테스트가 함께 끊긴다
 process.exit = ((code?: number | string | null) => {
   throw new Error(`process.exit unexpectedly called with "${code ?? process.exitCode ?? 0}"`);

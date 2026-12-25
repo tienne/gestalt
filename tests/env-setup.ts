@@ -19,6 +19,9 @@ const home = resolve('.gestalt-test', `home-${process.env['VITEST_POOL_ID'] ?? '
 mkdirSync(home, { recursive: true });
 process.env['GESTALT_HOME'] = home;
 
+// 테스트가 실제 레포의 memory.json과 outcomes.json에 못 쓰게 막는다. 하위 프로세스도 물려받는다
+process.env['GESTALT_TEST_WRITE_GUARD'] = '1';
+
 // 인프라 그림의 벤더 아이콘은 auto면 네트워크로 받으러 간다. 테스트는 캐시만 보고 받지 않는다
 process.env['GESTALT_ARCH_ICONS'] = 'offline';
 
