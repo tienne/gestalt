@@ -31,7 +31,8 @@ const codes = (issues: DigestIssue[]) => issues.map((i) => i.code);
 
 /**
  * 인라인 JPEG의 base64만 뽑는다. `[A-Za-z0-9+/=]+`로 한 번에 잡으면 안 된다.
- * 재사용한 워커에 정규식 코드가 쌓이면 V8이 정규식 최적화를 꺼서 몇 MB짜리 반복이 스택을 넘긴다
+ * 재사용한 워커에 정규식 코드가 쌓이면 새로 컴파일한 정규식이 몇 MB짜리 문자열을 반복으로 잡다가
+ * 스택을 넘기기 때문이다(V8이 정규식 최적화를 끄는 것으로 추정)
  */
 const inlineJpegs = (html: string) =>
   html
