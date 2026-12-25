@@ -50,6 +50,8 @@ function readOwner(ownerPath: string): LockOwner | null {
 export interface FileLockOptions {
   /** 기다리다 포기할 때 던질 에러 메시지 */
   busyMessage?: string;
+  /** 남이 쥔 잠금을 기다리는 상한. 기본 2초 */
+  waitMs?: number;
 }
 
 /**
@@ -125,7 +127,7 @@ export function withFileLock<T>(
         if (same) rmSync(lockPath, { recursive: true, force: true });
         continue;
       }
-      if (Date.now() - start > LOCK_WAIT_MS) {
+      if (Date.now() - start > (options.waitMs ?? LOCK_WAIT_MS)) {
         throw new Error(options.busyMessage ?? `잠겨 있어서 못 고쳤어요: ${lockPath}`, {
           cause: e,
         });

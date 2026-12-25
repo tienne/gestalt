@@ -7,7 +7,8 @@ import { OUTCOME_SCHEMA_VERSION, type ExecutionRecord, type OutcomeFile } from '
 function isOutcomeFile(value: unknown): boolean {
   return (
     isPlainObject(value) &&
-    (value['executions'] === undefined || isPlainObject(value['executions']))
+    (value['executions'] === undefined || isPlainObject(value['executions'])) &&
+    (value['outcomes'] === undefined || isPlainObject(value['outcomes']))
   );
 }
 
@@ -41,6 +42,7 @@ export function readOutcomeFile(path: string): OutcomeFile {
 export function updateOutcomeFile(
   path: string,
   mutate: (file: OutcomeFile) => void | false,
+  { lockWaitMs }: { lockWaitMs?: number } = {},
 ): OutcomeFile {
   // 잠금이 부모 폴더부터 만들어서 그 전에 확인한다
   assertTestWritable(path);
@@ -53,7 +55,10 @@ export function updateOutcomeFile(
       writeJsonAtomic(path, file);
       return file;
     },
-    { busyMessage: '기록 파일이 잠겨 있어서 못 고쳤어요' },
+    {
+      busyMessage: '기록 파일이 잠겨 있어서 못 고쳤어요',
+      ...(lockWaitMs === undefined ? {} : { waitMs: lockWaitMs }),
+    },
   );
 }
 
