@@ -7,7 +7,7 @@ import { readLocalPrsForOutcome } from '#local-pr/local-pr/outcome-lookup.js';
 import type { RecordedAt } from './outcome-record.js';
 
 // 비동기 git은 2.5초에 끊어 실패를 적는 시간까지 3초 안에 끝나게 잡았다. 잠금 대기 같은 동기 구간과
-// 수집 전의 실행 기록 저장은 이 상한에 안 든다. 로컬 PR 조회는 타이머 대신 PR마다 deadline을 봐서 그만큼 넘칠 수 있다
+// 수집 전의 실행 기록 저장은 이 상한에 안 든다. 로컬 PR 조회는 타이머 대신 PR마다 deadline을 봐서 PR 하나를 읽는 시간만큼 넘칠 수 있다
 const COLLECT_TIMEOUT_MS = 2_500;
 /** 잠금 대기는 동기라 타이머가 못 끊는다. 저장 두 번과 실패 기록 한 번을 합쳐 최대 세 번 기다린다 */
 const LOCK_WAIT_MS = 200;
