@@ -154,6 +154,21 @@ describe('실행 기록', () => {
     expect(done['status']).toBe(endsAs);
   }
 
+  /** start부터 불러 계획까지 마친다. 세션이 아는 레포는 start에 준 값으로만 정해진다 */
+  async function plannedByStart(folders: Partial<ExecuteInput>): Promise<string> {
+    const spec = makeSpec(['AC0']);
+    const { sessionId } = await fx.call<{ sessionId: string }>({
+      action: 'start',
+      spec,
+      ...folders,
+    });
+    for (const step of planningSteps(spec, [makeTask('task-0', [], 0)])) {
+      expect(fx.engine.planStep(sessionId, step).ok).toBe(true);
+    }
+    expect(fx.engine.planComplete(sessionId).ok).toBe(true);
+    return sessionId;
+  }
+
   /** 스펙 패치로 한 세대를 넘기고 태스크를 다시 실행한다 */
   async function reExecuted(sessionId: string): Promise<void> {
     const cwd = worktree;
@@ -347,6 +362,19 @@ describe('실행 기록', () => {
     });
   });
 
+  it('채점해서 받은 0점은 점수로 적는다', async () => {
+    const sessionId = await started(worktree);
+    await finishTask(sessionId, worktree);
+    await evaluated(sessionId, 0, worktree);
+
+    expect(recordOf(sessionId)).toMatchObject({
+      status: 'evaluated',
+      firstScore: 0,
+      finalScore: 0,
+      goalAlignment: 0,
+    });
+  });
+
   it('구조 검사에서 막힌 세대는 첫 점수로 치지 않는다', async () => {
     const sessionId = await started(worktree);
     await finishTask(sessionId, worktree);
@@ -450,14 +478,7 @@ describe('실행 기록', () => {
   });
 
   it('start에만 cwd를 줬으면 서버를 띄운 폴더가 아니라 그 레포에서 시작한 것으로 적는다', async () => {
-    const task = makeTask('task-0', [], 0);
-    const spec = makeSpec(['AC0']);
-    const begun = await fx.call<{ sessionId: string }>({ action: 'start', spec, cwd: worktree });
-    const { sessionId } = begun;
-    for (const step of planningSteps(spec, [task])) {
-      expect(fx.engine.planStep(sessionId, step).ok).toBe(true);
-    }
-    expect(fx.engine.planComplete(sessionId).ok).toBe(true);
+    const sessionId = await plannedByStart({ cwd: worktree });
     expect(fx.engine.getSession(sessionId).codeGraphRepoRoot).toBeUndefined();
 
     const res = await fx.call({ action: 'execute_start', sessionId });
@@ -471,6 +492,44 @@ describe('실행 기록', () => {
       worktreePath: worktree,
       files: ['src/a.ts'],
     });
+  });
+
+  it('start에 codeGraphRepoRoot와 cwd를 다 줬으면 codeGraphRepoRoot에서 시작한 것으로 본다', async () => {
+    const sessionId = await plannedByStart({ cwd: repo.root, codeGraphRepoRoot: worktree });
+
+    await fx.call({ action: 'execute_start', sessionId });
+
+    expect(fx.engine.getSession(sessionId).workingTreeBaseline?.repoRoot).toBe(worktree);
+  });
+
+  it('서버가 레포의 하위 폴더에 떠 있으면 상대 경로 산출물을 그 폴더 기준으로 읽는다', async () => {
+    const serverDir = join(worktree, 'packages', 'app');
+    mkdirSync(serverDir, { recursive: true });
+    vi.spyOn(process, 'cwd').mockReturnValue(serverDir);
+    const sessionId = await plannedByStart({});
+    await fx.call({ action: 'execute_start', sessionId });
+    writeFileSync(join(serverDir, 'a.ts'), 'export {};\n');
+
+    const res = await fx.call({
+      action: 'execute_task',
+      sessionId,
+      taskResult: { taskId: 'task-0', status: 'completed', output: 'done', artifacts: ['a.ts'] },
+    });
+
+    expect(res).toMatchObject({ artifactCheck: 'verified' });
+  });
+
+  it('세션이 레포를 모르면 서버를 띄운 레포에 적지 않는다', async () => {
+    const plain = mkdtempSync(join(tmpdir(), 'gestalt-outcome-plain-'));
+    extraDirs.push(plain);
+    vi.spyOn(process, 'cwd').mockReturnValue(repo.root);
+    const sessionId = await plannedByStart({ cwd: plain });
+
+    const res = await fx.call({ action: 'execute_start', sessionId });
+
+    expect(res).toMatchObject({ status: 'executing' });
+    expect(fx.engine.getSession(sessionId).workingTreeBaseline?.repoRoot).toBe(repo.root);
+    expect(existsSync(outcomesPath())).toBe(false);
   });
 
   it('cwd를 execute_start에만 넘겼어도 평가를 같은 레포에 적는다', async () => {
