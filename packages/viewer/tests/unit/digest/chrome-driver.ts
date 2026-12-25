@@ -59,6 +59,9 @@ export class Chrome {
         '--disable-renderer-backgrounding',
         '--disable-backgrounding-occluded-windows',
         '--disable-background-timer-throttling',
+        // 코어가 꽉 차면 macOS가 우선순위 낮은 스레드에 차례를 안 준다. 크롬이 그 스레드의 작업을 기다리다
+        // 페이지가 통째로 멎어서 급하지 않은 작업은 아예 돌리지 않는다
+        '--disable-best-effort-tasks',
         '--window-size=1400,1000',
         'about:blank',
       ],
