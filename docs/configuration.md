@@ -25,7 +25,7 @@
   "$schema": "./node_modules/@tienne/gestalt/schemas/gestalt.schema.json",
   "llm": { "apiKey": "", "model": "claude-sonnet-5" },
   "interview": { "resolutionThreshold": 0.8, "maxRounds": 10, "rescore": "record" },
-  "execute": { "driftThreshold": 0.6, "successThreshold": 0.85, "goalAlignmentThreshold": 0.8, "taskBreakerThreshold": 3 },
+  "execute": { "driftThreshold": 0.6, "successThreshold": 0.85, "goalAlignmentThreshold": 0.8, "taskBreakerThreshold": 3, "taskBaseline": "per_task", "changeCheckIgnore": [] },
   "reasoningModel": "fable",
   "reasoningModelFallback": "opus",
   "tierModels": { "frugal": "haiku", "standard": "sonnet", "frontier": "opus" },
@@ -54,6 +54,8 @@ interface GestaltConfig {
     successThreshold: number;
     goalAlignmentThreshold: number;
     taskBreakerThreshold: number; // 0 이상 정수, 0이면 끔
+    taskBaseline: 'per_task' | 'session'; // 완료 보고를 견줄 기준점, 기본 per_task
+    changeCheckIgnore: string[]; // 바뀐 파일 대조에서 뺄 경로, 기본 []
   };
   reasoningModel: string;
   reasoningModelFallback: string;
@@ -136,6 +138,7 @@ interface GestaltConfig {
 | `GESTALT_EVOLVE_SUCCESS_THRESHOLD`        | number (0–1)                                         | `0.85`                      | Evolve 성공 판정 기준 점수                                                                                                                                                                                                                    |
 | `GESTALT_EVOLVE_GOAL_ALIGNMENT_THRESHOLD` | number (0–1)                                         | `0.80`                      | 목표 정렬도 최소 임계값. 미달 시 재실행 트리거                                                                                                                                                                                                |
 | `GESTALT_TASK_BREAKER_THRESHOLD` | number (0 이상 정수) | `3` | 같은 태스크가 이만큼 연속으로 실패하면 막고 사람에게 묻는다. `0`이면 안 막는다. 세션을 시작할 때의 값이 세션에 기록돼서 바꿔도 이미 시작한 세션에는 적용되지 않는다(이 기록이 없는 예전 세션만 지금 설정을 쓴다). 동작은 [연속 실패 차단](./03-execute.md#연속-실패-차단) |
+| `GESTALT_TASK_BASELINE` | `"per_task"` \| `"session"` | `"per_task"` | 완료 보고를 견줄 기준점. 세션을 시작할 때의 값이 세션에 기록돼서 바꿔도 이미 시작한 세션에는 적용되지 않는다(이 기록이 없는 예전 세션만 지금 설정을 쓴다). 동작은 [완료 보고 대조](#완료-보고-대조-executetaskbaseline-executechangecheckignore) |
 | `GESTALT_REASONING_MODEL`                 | `"fable"` \| `"opus"` \| `"sonnet"` \| `"haiku"`     | `"fable"`                   | 스펙 생성과 실행 플래닝의 깊은 추론에 쓸 Agent 서브에이전트 모델. Interview는 대상이 아님                                                                                                                                                     |
 | `GESTALT_REASONING_MODEL_FALLBACK`        | `"fable"` \| `"opus"` \| `"sonnet"` \| `"haiku"`     | `"opus"`                    | 위 모델을 Agent 도구가 지원하지 않을 때 쓸 폴백 모델                                                                                                                                                                                          |
 | `GESTALT_NOTIFICATIONS`                   | boolean                                              | `false`                     | 완료/실패 시 OS 알림 전송 여부 (`"true"` 문자열로 설정)                                                                                                                                                                                       |
@@ -169,6 +172,7 @@ interface GestaltConfig {
 | `GESTALT_EVOLVE_SUCCESS_THRESHOLD`        | `execute.successThreshold`       |
 | `GESTALT_EVOLVE_GOAL_ALIGNMENT_THRESHOLD` | `execute.goalAlignmentThreshold` |
 | `GESTALT_TASK_BREAKER_THRESHOLD` | `execute.taskBreakerThreshold` |
+| `GESTALT_TASK_BASELINE` | `execute.taskBaseline` |
 | `GESTALT_REASONING_MODEL`                 | `reasoningModel`                 |
 | `GESTALT_REASONING_MODEL_FALLBACK`        | `reasoningModelFallback`         |
 | `GESTALT_TIER_MODEL_FRUGAL`               | `tierModels.frugal`              |
@@ -186,6 +190,27 @@ interface GestaltConfig {
 | `GESTALT_RESEARCH_SOURCES_DIR`            | `researchSourcesDir`             |
 | `GESTALT_LOG_LEVEL`                       | `logLevel`                       |
 | `GESTALT_CLIENT`                          | `client`                         |
+
+---
+
+## 완료 보고 대조 (`execute.taskBaseline`, `execute.changeCheckIgnore`)
+
+`completed` 보고를 git 작업 트리와 견주는 방식을 정한다. 흐름은 [Execute 문서](./03-execute.md#완료-보고-대조)에 있다.
+
+| `taskBaseline` | 동작 |
+| --- | --- |
+| `per_task` (기본) | 태스크가 처음 착수 가능해진 때의 작업 트리와 견준다. 보고나 계획에 없는 파일이 바뀌었으면 이유를 요구한다 |
+| `session` | 실행 시작 시점 하나와만 견주고 이유를 요구하지 않는다. 앞 태스크가 바꾼 파일을 적어도 통과한다. `evolve_re_execute`도 이 기준으로 견줘서 `noCodeChange: true` 없이 빈 `artifacts`를 내면 돌려보낸다 |
+
+`changeCheckIgnore`에는 바뀐 파일을 셀 때 뺄 경로를 적는다. 생성물처럼 명령이 알아서 고치는 파일을 넣는 자리다.
+
+```json
+{ "execute": { "changeCheckIgnore": ["src/generated/", "docs/api.md"] } }
+```
+
+- 레포 루트 기준 경로다. `/`로 끝나면 그 폴더 아래 전부고 아니면 그 파일 하나다. 글롭은 안 된다.
+- 실행을 시작한 커밋의 레포 루트 `gestalt.json`에서 읽는다. 커밋해 두어야 적용되고 실행 도중 고쳐도 적용되지 않는다. 환경변수는 없다.
+- 적지 않아도 늘 빠지는 것이 있다. 잠금 파일(`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `bun.lockb`, `bun.lock`), `.gestalt/` 아래, 서버가 쓰는 규칙 파일(`AGENTS.md`는 gestalt 구간만), gitignore에 걸린 파일이다. `package.json`은 빠지지 않는다.
 
 ---
 
