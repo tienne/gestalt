@@ -150,13 +150,23 @@ describe('countRework', () => {
       repo.commit(day(1), `feat(a): 작업\n\n${TRAILER}`, ['a.ts']);
     });
 
-    it('같은 머지로 들어온 커밋만 되돌렸으면 재작업 후보로 안 센다', async () => {
+    it('같은 머지로 들어온 커밋을 되돌렸어도 앞서 머지한 작업의 파일을 고쳤으면 재작업 후보로 센다', async () => {
       repo.git(['checkout', '-q', '-b', 'feature']);
       const other = repo.commit(day(2), feat, ['a.ts']);
-      repo.commit(day(2.1), revertOf('Revert "feat(b)"', other.slice(0, 9)), ['a.ts']);
+      repo.commit(day(2.1), revertOf('Revert "feat(b)"', other), ['a.ts']);
       repo.merge(day(3), 'feature');
 
-      expect(await count()).toEqual({ reverts: 0, fixCandidates: 0 });
+      expect(await count()).toEqual({ reverts: 0, fixCandidates: 1 });
+    });
+
+    it('브랜치로 가져온 기본 브랜치를 되돌려 작업이 사라졌으면 재작업 후보로 센다', async () => {
+      repo.git(['checkout', '-q', '-b', 'feature', 'main~1']);
+      repo.commit(day(1.5), 'feat(b): 딴 작업', ['b.ts']);
+      repo.git(['merge', '-q', '--no-ff', '-m', 'Merge main', 'main'], day(2));
+      repo.git(['revert', '--no-edit', '-m', '1', 'HEAD'], day(2.1));
+      repo.merge(day(3), 'feature');
+
+      expect(await count()).toEqual({ reverts: 0, fixCandidates: 1 });
     });
 
     it('앞서 머지한 커밋을 되돌렸으면 재작업 후보로 센다', async () => {

@@ -37,13 +37,11 @@ export function countRework(input: ReworkInput): ReworkSummary {
     const isAfter = (earlier: Landing | undefined): boolean =>
       earlier !== undefined && earlier.order < landing.order;
 
-    const targets = revertedShas(commit);
-    if (targets.some((sha) => isAfter(findBySha(revertable, sha)))) {
+    if (revertedShas(commit).some((sha) => isAfter(findBySha(revertable, sha)))) {
       summary.reverts++;
     } else if (
       FIX_SUBJECT.test(commit.message) &&
-      commit.files.some((file) => isAfter(touched.get(file))) &&
-      !revertsOnlyWithin(log, targets, landing)
+      commit.files.some((file) => isAfter(touched.get(file)))
     ) {
       summary.fixCandidates++;
     }
@@ -79,15 +77,6 @@ function landingsByFile(log: CommitLog, link: OutcomeLink): Map<string, Landing>
 /** 커밋 본문이 되돌렸다고 적은 sha. `git revert --reference`는 줄여 적으니 앞자리로 비교한다 */
 export function revertedShas(commit: LoggedCommit): string[] {
   return [...commit.message.matchAll(REVERTED_SHA)].map((m) => m[1]!);
-}
-
-/** 같은 머지로 들어온 커밋만 되돌렸는지. 머지 전에 고친 것이라 어느 스펙의 커밋이든 재작업이 아니다 */
-function revertsOnlyWithin(log: CommitLog, targets: readonly string[], landing: Landing): boolean {
-  if (targets.length === 0) return false;
-  const landedTogether = [...log.commits.keys()].filter(
-    (sha) => log.landingOf(sha)?.order === landing.order,
-  );
-  return targets.every((target) => landedTogether.some((sha) => sha.startsWith(target)));
 }
 
 function findBySha(landings: Map<string, Landing>, prefix: string): Landing | undefined {

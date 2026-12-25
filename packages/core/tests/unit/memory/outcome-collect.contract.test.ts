@@ -321,7 +321,7 @@ describe('collectOutcomes', () => {
       expect(saved()?.rework?.reverts).toBe(0);
     });
 
-    it('한 머지 안에서 되돌린 커밋은 앞서 머지한 작업의 재작업 후보로도 안 센다', async () => {
+    it('한 머지 안에서 되돌린 커밋도 앞서 머지한 작업의 파일을 고쳤으면 재작업 후보로 센다', async () => {
       const first = repo.commit(day(1.1), 'feat(a): 첫 작업', ['a.ts']);
       repo.git(['checkout', '-q', '-b', 'feature']);
       const work = repo.commit(day(1.2), 'feat(a): 작업', ['a.ts']);
@@ -332,7 +332,7 @@ describe('collectOutcomes', () => {
       await collect(day(20));
 
       expect(linkedShas()).toEqual([first, work]);
-      expect(saved()?.rework).toEqual({ reverts: 0, fixCandidates: 1 });
+      expect(saved()?.rework).toEqual({ reverts: 0, fixCandidates: 2 });
     });
 
     it('다른 스펙의 작업으로 이어 둔 커밋이 되돌림으로 밝혀지면 연결을 푼다', async () => {
