@@ -105,6 +105,28 @@ describe('spec-inputs.md 슬랙 스레드', () => {
     );
   });
 
+  it('최신 답글부터 오는 도구 순서에 맞춰 정렬하고 못 받은 쪽을 바르게 적는다', () => {
+    const slack = slackSection();
+    expect(slack).toContain('`slack_read_thread`는 최신 답글이 든 묶음부터 줍니다');
+    expect(slack).toContain('받은 개수가 아니라 `cursor`가 있는지로 끝을 판단합니다');
+    expect(slack).toContain('메시지 ts로 중복을 빼고 오래된 것부터 정렬해');
+    expect(slack).toContain('"(오래된 답글을 다 못 받음)"을 적습니다');
+    expect(slack).not.toContain('뒤 메시지를 다 못 받음');
+    const block = codeBlockContaining(specInputs, '## 블록 꼴', '<spec-inputs>');
+    expect(block).toMatch(/\[1\] .*\n {4}\(오래된 답글을 다 못 받음/);
+  });
+
+  it('본문에서 리액션과 첨부 줄, 슬랙 주소, 이메일을 뺀다', () => {
+    const slack = slackSection();
+    expect(slack).toContain('도구가 덧붙인 것은 싣지 않고 글자 수에도 넣지 않습니다');
+    expect(slack).toContain(
+      '`Reactions:`, `Files:`, `Thread:` 줄과 `App notification`으로 시작하는 앱 미리보기',
+    );
+    expect(slack).toContain('본문에 적힌 이메일은 `(이메일)`로 바꿉니다');
+    expect(slack).toMatch(/본문에 적힌 슬랙 주소\(.*\)는 `\(슬랙 링크\)`로 바꿉니다/);
+    expect(slack).toContain('이메일과 사용자 ID는 뺍니다');
+  });
+
   it('블록 꼴에 슬랙 스레드 줄과 길이 상한, 태그 치환이 있다', () => {
     const block = codeBlockContaining(specInputs, '## 블록 꼴', '<spec-inputs>');
     expect(block).toMatch(/^ {2}슬랙 스레드 <번호>: /m);
