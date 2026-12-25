@@ -14,7 +14,7 @@
 
 git 디렉토리를 따로 둔 레포에는 두 경우가 들어간다. `git init --separate-git-dir`로 만든 레포와 `.bare` 폴더에 git 디렉토리를 두고 워크트리만 펼쳐 쓰는 레포다. 본체 작업 폴더를 확실히 알 수 없어서 bare 레포와 같은 자리에 둔다.
 
-어느 레포의 실행인지는 세션에 배정한 워크트리(`assignedWorktree`), 호출할 때 준 `cwd`, `execute_start`가 실행을 시작한 레포(`workingTreeBaseline.repoRoot`), 세션을 만든 워크트리(`origin.worktreePath`) 순으로 보고 처음으로 실제 있는 폴더를 쓴다. 넷 다 없으면 기록을 건너뛴다. `start`에 git 레포가 아닌 폴더를 줘서 세션이 레포를 모르면 실행을 시작한 레포에 이 세션의 기록이 이미 있을 때만 그 기록에 적힌 워크트리를 본다. 그 워크트리가 지워졌으면 실행을 시작한 레포를 쓴다. 기록이 없으면 그 값이 서버를 띄운 폴더에서 나왔을 수 있어서다. 이런 세션도 `execute_start`에 `cwd`를 줬으면 `evaluate`를 `cwd` 없이 불러도 같은 레포에 기록한다. `assignedWorktree`가 없고 그 뒤 호출에도 `cwd`를 안 줬으면 기록하지 않는다.
+어느 레포의 실행인지는 세션에 배정한 워크트리(`assignedWorktree`), 호출할 때 준 `cwd`, `execute_start`가 실행을 시작한 레포(`workingTreeBaseline.repoRoot`), 세션을 만든 워크트리(`origin.worktreePath`) 순으로 보고 처음으로 실제 있는 폴더를 쓴다. 넷 다 없으면 기록을 건너뛴다. `start`에 git 레포가 아닌 폴더를 줘서 세션이 레포를 모르면 실행을 시작한 레포에 이 세션의 기록이 이미 있을 때만 그 기록에 적힌 워크트리를 본다. 기록이 없으면 실행을 시작한 레포가 서버를 띄운 폴더에서 나온 값일 수 있어서 쓰지 않는다. 적힌 워크트리가 지워졌으면 실행을 시작한 레포를 쓴다. 이런 세션도 `execute_start`에 `cwd`를 줬으면 `evaluate`를 `cwd` 없이 불러도 같은 레포에 기록한다. `assignedWorktree`가 없고 `start` 뒤의 어느 호출에도 `cwd`를 안 줬으면 기록하지 않는다.
 
 MCP 서버를 띄운 폴더는 다른 레포일 수 있어서 대신 쓰지 않는다. `execute_start`를 `cwd` 없이 불러도 `start`에 준 `codeGraphRepoRoot`나 `cwd`의 레포에서 시작한 것으로 본다. 다만 `start`에서도 `codeGraphRepoRoot`와 `cwd`를 둘 다 안 줬다면 서버를 띄운 폴더가 세션을 만든 폴더로 남아서 그 레포에 기록한다.
 
@@ -39,7 +39,7 @@ MCP 서버를 띄운 폴더는 다른 레포일 수 있어서 대신 쓰지 않�
 - `startedAt`과 `baselineHead`, `firstScore`는 처음 적은 값을 유지한다.
 - 막힌 태스크에 답하거나 `evolve_fix`로 고치면 세션의 평가가 지워진다. 그 상태로 다시 적어도 `finalScore`와 `goalAlignment`는 마지막으로 받은 값을 유지한다.
 - 워크트리를 지워 브랜치를 못 읽으면 앞서 적은 `branch`를 유지한다.
-- 실행 기준점이 없는 세션은 앞서 적은 `branch`와 `worktreePath`를 유지한다. `execute_start`에서 기준점을 못 잡았거나 시작할 때 커밋 안 된 파일이 2000개를 넘은 세션을 다른 서버 프로세스가 불러온 경우다. 레포를 모르는 세션은 기준점이 잡힌 워크트리가 앞서 적은 `worktreePath`와 다를 때도 같다.
+- 실행 기준점이 없는 세션은 앞서 적은 `branch`와 `worktreePath`를 유지하고 `files`도 그 워크트리 기준으로 적는다. `execute_start`에서 기준점을 못 잡았거나 시작할 때 커밋 안 된 파일이 2000개를 넘은 세션을 다른 서버 프로세스가 불러온 경우다. 레포를 모르는 세션은 기준점이 잡힌 워크트리가 앞서 적은 `worktreePath`와 다를 때도 같다.
 
 파일에 있는 것보다 `snapshotAt`이 이른 스냅샷은 버린다.
 
