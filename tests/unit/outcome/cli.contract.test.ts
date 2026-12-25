@@ -91,6 +91,48 @@ describe('gestalt outcome', () => {
     }
   });
 
+  it('dry-run의 --json은 연결만 싣는다', async () => {
+    record(SPEC_A);
+    repo.commit(ago(34), `feat(a): 작업\n\nGestalt-Spec: ${SPEC_A}`, ['a.ts']);
+
+    const { dryRun, outcomes } = JSON.parse(
+      (await outcome('collect', '--dry-run', '--json')).stdout,
+    );
+
+    expect(dryRun).toBe(true);
+    expect(outcomes).toEqual([
+      { specId: SPEC_A, link: expect.objectContaining({ method: 'trailer' }) },
+    ]);
+  });
+
+  it('show는 기록에 든 제어 문자와 git 옵션을 그대로 안 쓴다', async () => {
+    record(SPEC_A, { goal: '목표\u001b[2J끝' });
+    repo.commit(ago(34), `feat(a): 작업\n\nGestalt-Spec: ${SPEC_A}`, ['a.ts']);
+    await outcome('collect');
+    const planted = join(repo.root, 'planted');
+    updateOutcomeFile(path, (file) => {
+      file.scannedTip = `--output=${planted}`;
+      Object.assign(file.outcomes![SPEC_A]!.link!, { confidence: 'exact\u001b[31m' });
+    });
+
+    const show = await outcome('show', SPEC_A);
+
+    expect(show.status).toBe(0);
+    expect(show.stdout).toContain('목표: 목표[2J끝');
+    expect(show.stdout).toContain('(exact[31m)');
+    expect(show.stdout).not.toContain('\u001b');
+    expect(existsSync(planted)).toBe(false);
+  });
+
+  it('파일 목록이 잘린 실행이 연결을 못 찾았으면 show가 알려 준다', async () => {
+    record(SPEC_A, { files: ['a.ts'], fileCount: 201 });
+    record(SPEC_B, { files: ['b.ts'], fileCount: 1 });
+    await outcome('collect');
+
+    expect((await outcome('show', SPEC_A)).stdout).toContain('파일 목록이 200개에서 잘려');
+    expect((await outcome('show', SPEC_B)).stdout).not.toContain('파일 목록이 200개에서 잘려');
+  });
+
   it('--spec은 그 스펙만 모으고 show는 안 모은 스펙을 알려 준다', async () => {
     record(SPEC_A);
     record(SPEC_B);

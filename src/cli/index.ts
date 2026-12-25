@@ -1409,11 +1409,13 @@ export function createCli(): Command {
 
   outcome
     .command('collect')
-    .description('기본 브랜치의 커밋을 스펙에 잇고 리뷰와 재작업을 센다. fetch는 하지 않는다')
+    .description(
+      '기본 브랜치의 커밋을 스펙에 잇고 리뷰 수치, 되돌림, 재작업 후보를 센다. fetch는 하지 않는다',
+    )
     .option('--spec <id>', '이 스펙만 모은다')
     .option(
       '--window <days>',
-      '마지막 머지 뒤 재작업을 세는 기간(1~90일). 없으면 outcome.reworkWindowDays',
+      '마지막 머지 뒤 되돌림과 재작업 후보를 세는 기간(1~90일). 없으면 outcome.reworkWindowDays',
     )
     .option('--refresh', '관찰이 끝난 결과도 처음부터 다시 잇고 센다')
     .option('--dry-run', '무엇을 어떤 근거로 이었는지만 보여주고 기록 파일은 안 바꾼다')

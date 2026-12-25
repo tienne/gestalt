@@ -1,6 +1,7 @@
 import { loadConfig, MAX_REWORK_WINDOW_DAYS } from '#core/core/config.js';
 import { errorMessage } from '#core/core/errors.js';
 import { collectOutcomes } from '#core/memory/outcome/collect.js';
+import { isCommitSha } from '#core/memory/outcome/commit-log.js';
 import { outcomeFilePath } from '#core/memory/outcome/path.js';
 import { readOutcomeFile } from '#core/memory/outcome/store.js';
 import type {
@@ -11,7 +12,7 @@ import type {
   SpecOutcome,
   SpecOutcomeStatus,
 } from '#core/memory/outcome/types.js';
-import { GIT_READ_CONFIG, tryGit } from '#core/utils/git.js';
+import { GIT_OFFLINE_ENV, GIT_READ_CONFIG, tryGit } from '#core/utils/git.js';
 import { readLocalPrsForOutcome } from '#local-pr/local-pr/outcome-lookup.js';
 
 /** `gestalt outcome`. 머지된 뒤의 결과를 모으고 모아 둔 결과를 보여 준다 */
@@ -60,21 +61,24 @@ export async function outcomeCollectCommand(opts: OutcomeCollectOptions): Promis
       return;
     }
     if (outcomes.length === 0) {
-      console.log('모을 실행 기록이 없어요. execute_start로 실행을 시작하면 기록이 생겨요');
+      print('모을 실행 기록이 없어요. execute_start로 실행을 시작하면 기록이 생겨요');
       return;
     }
-    console.log(`기준: ${branch!.ref} ${shortSha(branch!.tip)}`);
+    print(`기준: ${branch!.ref} ${shortSha(branch!.tip)}`);
     if (opts.dryRun) {
       for (const { specId, link } of outcomes) {
-        console.log(`\n${specId}`);
+        print();
+        print(specId);
         if (link) printLink(link, true);
-        else console.log('  이을 커밋이 없어요');
+        else print('  이을 커밋이 없어요');
       }
-      console.log('\n--dry-run이라 기록 파일은 안 바꿨어요');
+      print();
+      print('--dry-run이라 기록 파일은 안 바꿨어요');
       return;
     }
     for (const outcome of outcomes) printSummary(outcome);
-    console.log(`\n스펙 ${outcomes.length}개를 모았어요`);
+    print();
+    print(`스펙 ${outcomes.length}개를 모았어요`);
   } catch (e) {
     exitWithError(e);
   }
@@ -110,10 +114,11 @@ export function outcomeShowCommand(specId: string | undefined, opts: { json?: bo
     printScan(scan);
     for (const outcome of outcomes) printSummary(outcome);
     if (uncollected.length > 0) {
-      console.log(`\n아직 안 모은 스펙 ${uncollected.length}개: ${uncollected.join(', ')}`);
+      print();
+      print(`아직 안 모은 스펙 ${uncollected.length}개: ${uncollected.join(', ')}`);
     }
     if (outcomes.length === 0) {
-      console.log('모은 결과가 없어요. gestalt outcome collect로 모을 수 있어요');
+      print('모은 결과가 없어요. gestalt outcome collect로 모을 수 있어요');
     }
   } catch (e) {
     exitWithError(e);
@@ -132,8 +137,7 @@ interface ScanState {
 function scanState(repoRoot: string, file: OutcomeFile): ScanState {
   const { scannedRef = null, scannedTip = null } = file;
   // 기록 파일은 다른 도구가 고칠 수 있어서 git 인자로 넘기기 전에 모양을 본다
-  const isSha = scannedTip !== null && /^[0-9a-f]{40,64}$/.test(scannedTip);
-  const at = isSha ? committedAt(repoRoot, scannedTip) : null;
+  const at = isCommitSha(scannedTip) ? committedAt(repoRoot, scannedTip) : null;
   return {
     scannedRef,
     scannedTip,
@@ -145,8 +149,7 @@ function scanState(repoRoot: string, file: OutcomeFile): ScanState {
 
 function committedAt(repoRoot: string, sha: string): string | null {
   const args = ['log', '-1', '--no-show-signature', '--format=%cI', sha, '--'];
-  // 부분 클론은 없는 커밋을 읽으려 하면 원격에서 받아 온다
-  const env = { ...process.env, GIT_NO_LAZY_FETCH: '1' };
+  const env = { ...process.env, ...GIT_OFFLINE_ENV };
   const at = tryGit(repoRoot, args, { config: GIT_READ_CONFIG, env })?.trim();
   return at ? new Date(at).toISOString() : null;
 }
@@ -154,14 +157,15 @@ function committedAt(repoRoot: string, sha: string): string | null {
 function printScan(scan: ScanState): void {
   if (scan.scannedRef && scan.scannedTip) {
     const at = scan.scannedTipAt ? ` (${localTime(scan.scannedTipAt)} 커밋)` : '';
-    console.log(`기준: ${scan.scannedRef} ${shortSha(scan.scannedTip)}${at}`);
+    print(`기준: ${scan.scannedRef} ${shortSha(scan.scannedTip)}${at}`);
   }
-  if (scan.lastCollectAt) console.log(`마지막 수집: ${localTime(scan.lastCollectAt)}`);
-  if (scan.lastCollectError) console.log(`마지막 수집 오류: ${scan.lastCollectError}`);
+  if (scan.lastCollectAt) print(`마지막 수집: ${localTime(scan.lastCollectAt)}`);
+  if (scan.lastCollectError) print(`마지막 수집 오류: ${scan.lastCollectError}`);
 }
 
 function printSummary(outcome: SpecOutcome): void {
-  console.log(`\n${outcome.specId}`);
+  print();
+  print(outcome.specId);
   printOutcome(outcome, { withCommits: false });
 }
 
@@ -170,41 +174,45 @@ function printDetail(
   outcome: SpecOutcome | null,
   executions: readonly ExecutionRecord[],
 ): void {
-  console.log(`\n${specId}`);
-  if (executions[0]) console.log(`  목표: ${executions[0].goal}`);
+  print();
+  print(specId);
+  if (executions[0]) print(`  목표: ${executions[0].goal}`);
   if (outcome) printOutcome(outcome, { withCommits: true });
-  else console.log('  아직 결과를 안 모았어요');
-  console.log(`  실행 ${executions.length}번`);
+  else print('  아직 결과를 안 모았어요');
+  if (outcome && !outcome.link && executions.some((e) => e.fileCount > e.files.length)) {
+    print('  실행 기록의 파일 목록이 200개에서 잘려 추정에서 빠졌을 수 있어요');
+  }
+  print(`  실행 ${executions.length}번`);
   for (const e of executions) {
     const scores = `첫 점수 ${score(e.firstScore)}, 마지막 점수 ${score(e.finalScore)}`;
-    console.log(`    ${e.executeSessionId} ${e.status}: ${scores}`);
+    print(`    ${e.executeSessionId} ${e.status}: ${scores}`);
   }
 }
 
 function printOutcome(outcome: SpecOutcome, { withCommits }: { withCommits: boolean }): void {
   const { status, link, lastMergedAt, observeUntil, review, rework } = outcome;
-  console.log(`  상태: ${STATUS_LABEL[status]} (${status})`);
+  print(`  상태: ${STATUS_LABEL[status]} (${status})`);
   if (link) printLink(link, withCommits);
-  if (lastMergedAt) console.log(`  마지막 머지: ${localTime(lastMergedAt)}`);
-  if (observeUntil) console.log(`  관찰 기간: ${localTime(observeUntil)}까지`);
+  if (lastMergedAt) print(`  마지막 머지: ${localTime(lastMergedAt)}`);
+  if (observeUntil) print(`  관찰 기간: ${localTime(observeUntil)}까지`);
   if (review) {
-    console.log(
+    print(
       `  리뷰: 로컬 PR ${review.prCount}개, 라운드 ${review.rounds}, 스레드 ${review.threads}, ` +
         `변경 요청 ${review.changeRequests}, 머지 때 미해결 ${review.unresolvedAtMerge}`,
     );
   }
   if (rework) {
-    console.log(`  되돌림: ${rework.reverts}`);
-    console.log(`  재작업 후보: ${rework.fixCandidates}`);
+    print(`  되돌림: ${rework.reverts}`);
+    print(`  재작업 후보: ${rework.fixCandidates}`);
   }
 }
 
 function printLink(link: OutcomeLink, withCommits: boolean): void {
   const count = `커밋 ${link.commits.length}개`;
-  console.log(`  연결: ${METHOD_LABEL[link.method]} (${link.confidence}), ${count}`);
+  print(`  연결: ${METHOD_LABEL[link.method]} (${link.confidence}), ${count}`);
   if (!withCommits) return;
   for (const { sha, mergedAt } of link.commits) {
-    console.log(`    ${shortSha(sha)} ${localTime(mergedAt)} 머지`);
+    print(`    ${shortSha(sha)} ${localTime(mergedAt)} 머지`);
   }
 }
 
@@ -235,6 +243,11 @@ function windowDays(given: string | undefined): number {
     throw new Error(`--window는 1에서 ${MAX_REWORK_WINDOW_DAYS} 사이 정수여야 해요: ${given}`);
   }
   return days;
+}
+
+/** 기록 파일에서 읽은 글자가 터미널을 조작하지 못하게 제어 문자를 뺀다 */
+function print(line = ''): void {
+  console.log(line.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ''));
 }
 
 function shortSha(sha: string): string {
