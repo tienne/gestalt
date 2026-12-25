@@ -1,11 +1,12 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventStore } from '#core/events/store.js';
 import { LocalPrEngine, PrError } from '#local-pr/local-pr/engine.js';
-import { PullRequestRepository } from '#local-pr/local-pr/repository.js';
+import { PrEvent, PullRequestRepository } from '#local-pr/local-pr/repository.js';
+import { PR_AGGREGATE } from '#local-pr/local-pr/types.js';
 import { unresolvedCount } from '#local-pr/local-pr/policy.js';
 import * as git from '#local-pr/local-pr/git.js';
 
@@ -594,5 +595,113 @@ describe('LocalPrEngine', () => {
     engine.merge(pr.id, 'a');
 
     expect(run(repo, ['log', '-1', '--format=%s', 'main'])).toContain(title);
+  });
+
+  describe('스펙 번호', () => {
+    const SPEC_A = '3f2b8c1e-9d4a-4e6f-8a7b-1c2d3e4f5a6b';
+    const SPEC_B = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d';
+    let warnings: string[];
+
+    beforeEach(() => {
+      warnings = [];
+      vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+        warnings.push(args.map(String).join(' '));
+      });
+    });
+
+    afterEach(() => vi.restoreAllMocks());
+
+    const commitWith = (message: string) =>
+      run(repo, ['commit', '-q', '--allow-empty', '-m', message]);
+    const create = (specId?: string) => engine.create({ title: 't', author: 'a', specId });
+
+    it('스펙 번호를 인자나 커밋 줄에서 받아 PR에 남긴다', () => {
+      // 스펙 줄이 하나도 없으면 비운다
+      expect(create()).not.toHaveProperty('specId');
+      expect(create(SPEC_B).specId).toBe(SPEC_B);
+
+      // 같은 스펙이면 커밋이 여럿이어도 하나로 본다
+      commitWith(`feat(x): 첫 커밋\n\nGestalt-Spec: ${SPEC_A}`);
+      commitWith(`fix(x): 둘째 커밋\n\nGestalt-Spec: ${SPEC_A}\n\n이어지는 본문`);
+      const filled = create();
+      expect(filled.specId).toBe(SPEC_A);
+      expect(engine.get(filled.id)?.specId).toBe(SPEC_A);
+      expect(warnings).toEqual([]);
+
+      // 둘 이상이면 고르지 않고 비운 채 알린다. 인자를 주면 인자를 쓴다
+      commitWith(`feat(x): 다른 스펙\n\nGestalt-Spec: ${SPEC_B}`);
+      expect(create()).not.toHaveProperty('specId');
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain(SPEC_A);
+      expect(warnings[0]).toContain(SPEC_B);
+      expect(create(SPEC_B).specId).toBe(SPEC_B);
+      expect(warnings).toHaveLength(1);
+    });
+
+    it('base 쪽 커밋의 스펙 줄은 읽지 않는다', () => {
+      run(repo, ['checkout', '-q', 'main']);
+      commitWith(`feat(y): 먼저 머지된 일\n\nGestalt-Spec: ${SPEC_B}`);
+      run(repo, ['checkout', '-q', 'feat/x']);
+      run(repo, ['merge', '-q', '--no-ff', 'main', '-m', 'main 합치기']);
+      commitWith(`feat(x): 이번 일\n\nGestalt-Spec: ${SPEC_A}`);
+
+      expect(create().specId).toBe(SPEC_A);
+    });
+
+    it('UUID 꼴이 아닌 번호를 인자로 주면 PR을 만들지 않는다', () => {
+      for (const specId of ['', 'spec-1', `${SPEC_A}\n`]) {
+        expect(() => create(specId)).toThrow(expect.objectContaining({ exitCode: 1 }));
+      }
+      expect(engine.list()).toEqual([]);
+    });
+
+    it('레포 config가 서명 확인을 켜 둬도 거기 적힌 프로그램을 실행하지 않는다', () => {
+      const mark = join(repo, 'gpg-ran');
+      const script = join(repo, 'fake-gpg.sh');
+      writeFileSync(script, `#!/bin/sh\ntouch '${mark}'\n`, { mode: 0o755 });
+      const tree = run(repo, ['rev-parse', 'HEAD^{tree}']);
+      const signed = [
+        `tree ${tree}`,
+        `parent ${run(repo, ['rev-parse', 'HEAD'])}`,
+        'author t <t@e.st> 1700000000 +0000',
+        'committer t <t@e.st> 1700000000 +0000',
+        'gpgsig -----BEGIN PGP SIGNATURE-----',
+        ' ',
+        ' x',
+        ' -----END PGP SIGNATURE-----',
+        '',
+        `feat(x): 서명한 커밋\n\nGestalt-Spec: ${SPEC_A}\n`,
+      ].join('\n');
+      const sha = execFileSync('git', ['hash-object', '-t', 'commit', '-w', '--stdin'], {
+        cwd: repo,
+        input: signed,
+        encoding: 'utf-8',
+      }).trim();
+      run(repo, ['reset', '-q', '--hard', sha]);
+      run(repo, ['config', 'log.showSignature', 'true']);
+      run(repo, ['config', 'gpg.program', script]);
+
+      expect(create().specId).toBe(SPEC_A);
+      expect(existsSync(mark)).toBe(false);
+    });
+
+    it('스펙 번호가 없는 옛 생성 이벤트도 그대로 읽는다', () => {
+      const store = new EventStore(git.reviewsDbPath(repo));
+      const sha = run(repo, ['rev-parse', 'HEAD']);
+      store.append(PR_AGGREGATE, 'oldpr001', PrEvent.CREATED, {
+        title: '옛 PR',
+        body: '',
+        author: 'a',
+        baseSha: sha,
+        headSha: sha,
+        headRef: null,
+        baseRef: 'main',
+      });
+      store.close();
+
+      const old = engine.get('oldpr001');
+      expect(old?.title).toBe('옛 PR');
+      expect(old).not.toHaveProperty('specId');
+    });
   });
 });

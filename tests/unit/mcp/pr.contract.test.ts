@@ -326,4 +326,14 @@ describe('handlePr — ges_pr MCP 래퍼', () => {
       }
     }
   });
+
+  it('create: specId를 PR에 남기고 꼴이 틀리면 invalid로 돌려준다', async () => {
+    const specId = randomUUID();
+    const pr = await call({ action: 'create', title: 'A', author: 'codex:worker-1', specId });
+    expect(pr.specId).toBe(specId);
+    expect((await call({ action: 'get', id: pr.id })).specId).toBe(specId);
+
+    const bad = await call({ action: 'create', title: 'A', specId: 'spec-1' });
+    expect(bad.kind).toBe('invalid');
+  });
 });

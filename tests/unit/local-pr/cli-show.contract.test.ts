@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +14,7 @@ import {
   prPruneCommand,
   prServeCommand,
   prShowCommand,
+  prCreateCommand,
 } from '../../../src/cli/commands/pr.js';
 
 /**
@@ -90,6 +92,20 @@ describe('gestalt pr 출력', () => {
     const heads = lines.filter((l) => /^\[[0-9a-f]{8}\]/.test(l));
     expect(heads).toHaveLength(3);
     expect(lines.join('\n')).not.toContain('이건 닫아요');
+  });
+
+  it('create --spec으로 준 번호를 show가 보여주고 없으면 줄을 뺀다', async () => {
+    const spec = randomUUID();
+    await prCreateCommand({ title: 't', repoRoot: repo, spec });
+    const pr = engine.list()[0]!;
+    expect(pr.specId).toBe(spec);
+
+    prShowCommand({ id: pr.id, repoRoot: repo });
+    expect(lines).toContain(`  스펙 ${spec}`);
+
+    lines.length = 0;
+    prShowCommand({ id: engine.create({ title: 't', author: 'a' }).id, repoRoot: repo });
+    expect(lines.some((l) => l.includes('스펙'))).toBe(false);
   });
 });
 

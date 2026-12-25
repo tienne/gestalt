@@ -1062,6 +1062,12 @@ export const prInputSchema = guardObject(
       .string()
       .optional()
       .describe('create: 리뷰 대상 브랜치(기본 HEAD), update: 옮겨갈 커밋'),
+    specId: z
+      .string()
+      .optional()
+      .describe(
+        'create 전용: 이 PR이 나온 스펙 번호. 생략하면 커밋의 Gestalt-Spec 줄이 한 스펙일 때만 채운다',
+      ),
     // create, comment, resolve, review, merge, close 공통
     author: z
       .string()

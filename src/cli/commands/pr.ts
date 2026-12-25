@@ -106,8 +106,18 @@ function structureLine(pr: PullRequest): void {
   if (pr.structureSummary) console.log(`  구조: ${structureSummaryTitleLine(pr.structureSummary)}`);
 }
 
+function specLine(pr: PullRequest): void {
+  if (pr.specId) console.log(`  스펙 ${pr.specId}`);
+}
+
 export function prCreateCommand(
-  opts: PrCommonOptions & { title: string; base?: string; head?: string; bodyFile?: string },
+  opts: PrCommonOptions & {
+    title: string;
+    base?: string;
+    head?: string;
+    bodyFile?: string;
+    spec?: string;
+  },
 ): Promise<void> {
   return runAsync(async () => {
     const engine = engineOf(opts);
@@ -118,11 +128,13 @@ export function prCreateCommand(
         author: actorOf(opts),
         base: opts.base,
         head: opts.head,
+        specId: opts.spec,
       });
       const pr = await attachPrStructureSummary(engine, repoRootOf(opts), created);
       emit(pr, opts.json, () => {
         console.log(`PR을 만들었어요: ${pr.id}`);
         console.log(`  base ${pr.baseSha.slice(0, 8)} → head ${pr.headSha.slice(0, 8)}`);
+        specLine(pr);
         structureLine(pr);
         console.log(`  리뷰: gestalt pr show ${pr.id}`);
       });
@@ -160,6 +172,7 @@ export function prShowCommand(opts: PrCommonOptions & { id: string }): void {
       emit(pr, opts.json, () => {
         console.log(summarize(pr));
         console.log(`  작성 ${pr.author}`);
+        specLine(pr);
         if (pr.structureSummary)
           console.log(`\n${formatStructureSummaryMarkdown(pr.structureSummary).trimEnd()}`);
         if (pr.body) console.log(`\n${pr.body}\n`);

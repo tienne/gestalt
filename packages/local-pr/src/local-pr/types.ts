@@ -42,6 +42,8 @@ export interface PullRequest {
   rounds: Round[];
   /** 지금 head의 구조 변경 요약. head가 옮겨가면 비고 앱이 새 head로 다시 만들어 싣는다 */
   structureSummary?: StructureChangeSummary;
+  /** 이 PR이 나온 스펙. 번호를 안 줬고 커밋의 스펙 줄도 하나로 모이지 않으면 없다 */
+  specId?: string;
 }
 
 export interface Comment {
@@ -103,6 +105,7 @@ export interface PrCreatedPayload {
   headSha: string;
   headRef: string | null;
   baseRef: string | null;
+  specId?: string;
 }
 
 /**

@@ -213,6 +213,22 @@ export function diffStat(repoRoot: string, baseSha: string, headSha: string): st
   return git(repoRoot, ['diff', ...NO_DIFF_FILTERS, '--stat', `${baseSha}..${headSha}`, '--']);
 }
 
+/**
+ * 범위 안 커밋의 메시지를 모두 이어 붙인다.
+ *
+ * `log.showSignature`가 켜진 레포에서는 git이 config의 `gpg.program`을 실행하므로 서명 확인을 끈다.
+ */
+export function commitMessages(repoRoot: string, baseSha: string, headSha: string): string {
+  assertShaPair(baseSha, headSha);
+  return git(repoRoot, [
+    'log',
+    '--no-show-signature',
+    '--format=%B',
+    `${baseSha}..${headSha}`,
+    '--',
+  ]);
+}
+
 export interface MergeResult {
   mergeSha: string;
   /** 임시 워크트리에서 합쳤는지. 곧장 합쳤으면 false다 */

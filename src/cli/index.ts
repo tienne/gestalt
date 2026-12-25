@@ -564,6 +564,7 @@ export function createCli(): Command {
     .option('--base <ref>', '갈라져 나온 기준 (기본 main)')
     .option('--head <ref>', '리뷰 대상 (기본 HEAD)')
     .option('--body-file <path>', '본문 파일. -면 stdin')
+    .option('--spec <specId>', '이 PR이 나온 스펙 번호. 없으면 커밋의 Gestalt-Spec 줄에서 찾는다')
     .action((o, cmd) => prCreateCommand({ ...inherited(cmd), ...o }));
 
   pr.command('list')

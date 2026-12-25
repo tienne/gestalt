@@ -3,6 +3,8 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { EventStore } from '#core/events/store.js';
 import type { IEventStore } from '#core/events/store.js';
+import { log } from '#core/core/log.js';
+import { isSpecId, parseSpecTrailers } from '#core/memory/outcome/spec-trailer.js';
 import * as git from './git.js';
 import { unresolvedCount } from './policy.js';
 import { PrEvent, PullRequestRepository } from './repository.js';
@@ -105,6 +107,8 @@ export class LocalPrEngine {
     author: Actor;
     base?: string;
     head?: string;
+    /** 안 주면 범위 안 커밋의 스펙 줄에서 찾는다 */
+    specId?: string;
   }): PullRequest {
     const baseRef = input.base ?? 'main';
     const headRev = input.head ?? 'HEAD';
@@ -116,6 +120,7 @@ export class LocalPrEngine {
       throw new PrError('head가 base와 같다. 리뷰할 변경이 없다', 4);
     }
 
+    const specId = this.specIdOf(baseSha, headSha, input.specId);
     const prId = randomUUID().slice(0, 8);
     const headRef = input.head ?? git.currentBranch(this.repoRoot);
 
@@ -135,9 +140,26 @@ export class LocalPrEngine {
       headSha,
       headRef,
       baseRef,
+      ...(specId ? { specId } : {}),
     });
 
     return this.require(prId);
+  }
+
+  private specIdOf(baseSha: string, headSha: string, given?: string): string | undefined {
+    if (given !== undefined) {
+      if (!isSpecId(given)) throw new PrError(`스펙 번호가 UUID 꼴이 아니다: ${given}`, 1);
+      return given.toLowerCase();
+    }
+
+    const found = parseSpecTrailers(git.commitMessages(this.repoRoot, baseSha, headSha));
+    if (found.length > 1) {
+      log(
+        `커밋에 적힌 스펙이 여럿이라 로컬 PR의 스펙 번호를 비웠다. 하나로 정하려면 만들 때 스펙 번호를 넘긴다: ${found.join(', ')}`,
+      );
+      return undefined;
+    }
+    return found[0];
   }
 
   /** head를 지금 커밋으로 옮긴다. 코멘트는 그대로 붙어 있다. 본문만 고치려면 `edit`이다 */
