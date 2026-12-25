@@ -57,24 +57,45 @@ export function updateOutcomeFile(
   );
 }
 
+interface UpsertOptions {
+  /** 이번에 알아내지 못한 칸. 앞서 적은 기록이 있으면 그 값을 남긴다 */
+  keep?: readonly ('branch' | 'worktreePath')[];
+}
+
 /**
  * 실행 기록 한 건을 넣는다. 같은 세션의 기록이 있으면 `snapshotAt`이 늦은 쪽만 남긴다.
  * 다른 세션의 기록은 건드리지 않는다
  */
-export function upsertExecutionRecord(path: string, record: ExecutionRecord): OutcomeFile {
+export function upsertExecutionRecord(
+  path: string,
+  record: ExecutionRecord,
+  { keep = [] }: UpsertOptions = {},
+): OutcomeFile {
   return updateOutcomeFile(path, (file) => {
     const current = file.executions[record.executeSessionId];
     if (current && current.snapshotAt > record.snapshotAt) return false;
-    file.executions[record.executeSessionId] = current ? mergeRecord(current, record) : record;
+    file.executions[record.executeSessionId] = current
+      ? mergeRecord(current, record, keep)
+      : record;
   });
 }
 
 // 실행 시작은 세션당 한 번이다. 바뀐 파일이 많은 레포는 서버가 다시 뜨면 기준점을 잃어서 처음 적은 값을 남긴다.
+// 점수도 마찬가지다. 막힌 태스크에 사람이 답하면 세션에서 평가가 지워져서 앞서 적은 점수가 유일한 기록이다.
 // current를 먼저 펴는 건 다른 버전이 이 기록에 더한 칸을 지우지 않으려는 것이다
-function mergeRecord(current: ExecutionRecord, record: ExecutionRecord): ExecutionRecord {
+function mergeRecord(
+  current: ExecutionRecord,
+  record: ExecutionRecord,
+  keep: NonNullable<UpsertOptions['keep']>,
+): ExecutionRecord {
+  const { finalScore, goalAlignment } = record.finalScore === null ? current : record;
   return {
     ...current,
     ...record,
+    ...Object.fromEntries(keep.map((key) => [key, current[key]])),
+    firstScore: current.firstScore ?? record.firstScore,
+    finalScore,
+    goalAlignment,
     startedAt: current.startedAt,
     baselineHead: current.baselineHead ?? record.baselineHead,
   };

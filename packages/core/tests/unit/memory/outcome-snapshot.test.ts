@@ -62,7 +62,7 @@ describe('buildExecutionRecord', () => {
     });
   });
 
-  it('evolve로 평가가 지워진 채 끝난 실행은 첫 점수만 남는다', () => {
+  it('evolve_fix나 막힌 태스크의 답으로 평가가 지워진 스냅샷에는 앞 세대의 첫 점수만 담긴다', () => {
     const record = buildExecutionRecord(
       input({ evolveGenerations: 1, previousScores: [0.5], terminationReason: 'caller' }),
     );
@@ -93,5 +93,6 @@ describe('buildExecutionRecord', () => {
     expect(Array.from(record.goal)).toHaveLength(200);
     expect(record.goal.endsWith('😀')).toBe(true);
     expect(record.files).toEqual(files.slice(0, 200));
+    expect(record.fileCount).toBe(250);
   });
 });

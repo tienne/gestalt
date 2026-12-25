@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { execFile } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -40,22 +40,44 @@ describe('실행 기록 저장소', () => {
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
   it('여러 프로세스가 동시에 써도 기록이 빠지지 않는다', async () => {
-    const script = join(dir, 'upsert.mjs');
+    const signals = mkdtempSync(join(tmpdir(), 'gestalt-outcome-signal-'));
+    const go = join(signals, 'go');
+    const script = join(signals, 'upsert.mjs');
     writeFileSync(
       script,
-      `const { upsertExecutionRecord } = await import(${JSON.stringify(STORE_MODULE_URL)});\n` +
+      `const { existsSync, writeFileSync } = await import('node:fs');\n` +
+        `const { upsertExecutionRecord } = await import(${JSON.stringify(STORE_MODULE_URL)});\n` +
         `const base = JSON.parse(process.argv[4]);\n` +
+        `const [signals, go] = process.argv.slice(5);\n` +
+        // 뜨는 시간이 제각각이라 다 뜬 뒤에 한꺼번에 쓰게 한다
+        `writeFileSync(signals + '/ready-' + process.argv[3], '');\n` +
+        `while (!existsSync(go)) await new Promise((r) => setTimeout(r, 5));\n` +
         `for (let i = 0; i < 5; i++) upsertExecutionRecord(process.argv[2], { ...base, executeSessionId: process.argv[3] + '-' + i });\n`,
     );
 
     const workers = ['a', 'b', 'c', 'd'];
-    await Promise.all(
-      workers.map((w) => promisify(execFile)(TSX_BIN, [script, path, w, JSON.stringify(record())])),
-    );
+    try {
+      const running = Promise.all(
+        workers.map((w) =>
+          promisify(execFile)(TSX_BIN, [script, path, w, JSON.stringify(record()), signals, go], {
+            timeout: 50_000,
+          }),
+        ),
+      );
+      const allReady = vi.waitFor(
+        () => expect(workers.every((w) => existsSync(join(signals, `ready-${w}`)))).toBe(true),
+        { timeout: 45_000, interval: 20 },
+      );
+      await Promise.race([allReady, running]);
+      writeFileSync(go, '');
+      await running;
+    } finally {
+      rmSync(signals, { recursive: true, force: true });
+    }
 
     const expected = workers.flatMap((w) => [0, 1, 2, 3, 4].map((i) => `${w}-${i}`));
     expect(Object.keys(readOutcomeFile(path).executions).sort()).toEqual(expected);
-    expect(readdirSync(dir).sort()).toEqual(['outcomes.json', 'upsert.mjs']);
+    expect(readdirSync(dir).sort()).toEqual(['outcomes.json']);
   }, 60_000);
 
   it('같은 세션은 늦게 찍은 스냅샷만 남긴다', () => {
@@ -65,6 +87,44 @@ describe('실행 기록 저장소', () => {
     upsertExecutionRecord(path, record({ finalScore: 0.1 }));
 
     expect(readOutcomeFile(path).executions).toEqual({ e1: late });
+  });
+
+  it('평가가 지워진 스냅샷을 다시 써도 앞서 적은 점수를 남긴다', () => {
+    upsertExecutionRecord(
+      path,
+      record({ firstScore: 0.6, finalScore: 0.7, goalAlignment: 0.8, status: 'evaluated' }),
+    );
+    upsertExecutionRecord(
+      path,
+      record({ status: 'terminated', snapshotAt: '2026-01-03T00:00:00.000Z' }),
+    );
+
+    expect(readOutcomeFile(path).executions['e1']).toMatchObject({
+      status: 'terminated',
+      firstScore: 0.6,
+      finalScore: 0.7,
+      goalAlignment: 0.8,
+    });
+  });
+
+  it('keep으로 넘긴 칸만 앞서 적은 값을 남긴다', () => {
+    upsertExecutionRecord(path, record({ branch: 'feature', worktreePath: '/wt' }));
+    const later = record({ branch: null, worktreePath: '/repo' });
+    upsertExecutionRecord(
+      path,
+      { ...later, snapshotAt: '2026-01-03T00:00:00.000Z' },
+      { keep: ['branch', 'worktreePath'] },
+    );
+    expect(readOutcomeFile(path).executions['e1']).toMatchObject({
+      branch: 'feature',
+      worktreePath: '/wt',
+    });
+
+    upsertExecutionRecord(path, { ...later, snapshotAt: '2026-01-04T00:00:00.000Z' });
+    expect(readOutcomeFile(path).executions['e1']).toMatchObject({
+      branch: null,
+      worktreePath: '/repo',
+    });
   });
 
   it('다시 써도 처음 적은 시작 시각과 기준 커밋을 남긴다', () => {

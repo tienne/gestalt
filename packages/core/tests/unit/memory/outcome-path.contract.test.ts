@@ -1,9 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runGit } from '#core/utils/git.js';
-import { outcomeFilePath } from '#core/memory/outcome/path.js';
+import { excludeOutcomeFile, outcomeFilePath } from '#core/memory/outcome/path.js';
 
 const IDENTITY = { 'user.name': 'test', 'user.email': 'test@example.com' };
 
@@ -60,5 +69,77 @@ describe('outcomeFilePath', () => {
     mkdirSync(plain);
     expect(outcomeFilePath(plain)).toBeNull();
     expect(outcomeFilePath(join(root, 'missing'))).toBeNull();
+  });
+
+  it('다른 레포 안에 놓인 bare 레포와 그 워크트리는 바깥 레포에 적지 않는다', () => {
+    const outer = initRepo('outer');
+    const bare = join(outer, 'inner.git');
+    runGit(root, ['clone', '-q', '--bare', outer, bare]);
+    const worktree = join(root, 'inner-worktree');
+    runGit(bare, ['worktree', 'add', '-q', '-b', 'inner', worktree]);
+
+    const bareFile = join(bare, 'gestalt', 'outcomes.json');
+    expect(outcomeFilePath(bare)).toBe(bareFile);
+    expect(outcomeFilePath(worktree)).toBe(bareFile);
+  });
+
+  it('git 디렉토리를 다른 곳에 둔 레포는 그 디렉토리 안에 적는다', () => {
+    const separate = join(root, 'separate');
+    runGit(root, ['init', '-q', '--separate-git-dir', join(root, 'separate-git'), separate]);
+    expect(outcomeFilePath(separate)).toBe(join(root, 'separate-git', 'gestalt', 'outcomes.json'));
+
+    const main = initRepo('main');
+    const project = join(root, 'project');
+    mkdirSync(project);
+    runGit(root, ['clone', '-q', '--bare', main, join(project, '.bare')]);
+    writeFileSync(join(project, '.git'), 'gitdir: ./.bare\n');
+    expect(outcomeFilePath(project)).toBe(join(project, '.bare', 'gestalt', 'outcomes.json'));
+  });
+
+  it('하위 폴더를 가리키는 심링크로 불러도 본체 경로가 나온다', () => {
+    const main = initRepo('main');
+    mkdirSync(join(main, 'src', 'deep'), { recursive: true });
+    const link = join(initRepo('other'), 'link');
+    symlinkSync(join(main, 'src', 'deep'), link);
+
+    expect(outcomeFilePath(link)).toBe(join(main, '.gestalt', 'outcomes.json'));
+  });
+
+  describe('excludeOutcomeFile', () => {
+    const LINE = '.gestalt/outcomes.json*';
+
+    it('본체에 두는 기록은 info/exclude에 한 번만 적고 원래 줄은 남긴다', () => {
+      const main = initRepo('main');
+      const exclude = join(main, '.git', 'info', 'exclude');
+      mkdirSync(join(main, '.git', 'info'), { recursive: true });
+      writeFileSync(exclude, 'mine.txt');
+      const path = outcomeFilePath(main)!;
+
+      excludeOutcomeFile(path);
+      excludeOutcomeFile(path);
+
+      expect(readFileSync(exclude, 'utf8')).toBe(`mine.txt\n${LINE}\n`);
+      mkdirSync(join(main, '.gestalt'));
+      writeFileSync(path, '{}');
+      writeFileSync(`${path}.lock`, '');
+      expect(runGit(main, ['status', '--porcelain'])).toBe('');
+    });
+
+    it('이미 무시되는 레포와 bare 레포에서는 아무것도 안 적는다', () => {
+      const main = initRepo('main');
+      writeFileSync(join(main, '.gitignore'), '.gestalt/\n');
+      const exclude = join(main, '.git', 'info', 'exclude');
+      const before = existsSync(exclude) ? readFileSync(exclude, 'utf8') : null;
+      excludeOutcomeFile(outcomeFilePath(main)!);
+      expect(existsSync(exclude) ? readFileSync(exclude, 'utf8') : null).toBe(before);
+
+      const bare = join(root, 'bare.git');
+      runGit(root, ['clone', '-q', '--bare', main, bare]);
+      const bareExclude = join(bare, 'info', 'exclude');
+      excludeOutcomeFile(outcomeFilePath(bare)!);
+      expect(existsSync(bareExclude) && readFileSync(bareExclude, 'utf8').includes(LINE)).toBe(
+        false,
+      );
+    });
   });
 });

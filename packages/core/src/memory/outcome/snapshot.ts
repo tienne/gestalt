@@ -46,6 +46,7 @@ function foldGoal(goal: string): string {
 /** 세션 값으로 실행 기록 한 건을 만든다 */
 export function buildExecutionRecord(input: ExecutionSnapshotInput): ExecutionRecord {
   const finalScore = input.evaluation?.overallScore ?? null;
+  const files = [...new Set(input.files)];
   const countOf = (status: string) => input.taskStatuses.filter((s) => s === status).length;
   return {
     executeSessionId: input.executeSessionId,
@@ -64,7 +65,8 @@ export function buildExecutionRecord(input: ExecutionSnapshotInput): ExecutionRe
     worktreePath: input.worktreePath,
     branch: input.branch ?? null,
     baselineHead: input.baselineHead ?? null,
-    files: [...new Set(input.files)].slice(0, FILE_LIMIT),
+    files: files.slice(0, FILE_LIMIT),
+    fileCount: files.length,
     snapshotAt: input.snapshotAt ?? new Date().toISOString(),
   };
 }

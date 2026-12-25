@@ -14,9 +14,9 @@ export interface ExecutionRecord {
   startedAt: string;
   status: ExecutionRecordStatus;
   evolveGenerations: number;
-  /** 첫 평가 점수. 평가를 안 받았으면 null */
+  /** 처음 받은 평가 점수. 한 번도 평가를 안 받았으면 null */
   firstScore: number | null;
-  /** 마지막 평가 점수. 평가를 안 받았으면 null */
+  /** 마지막으로 받은 평가 점수. 그 뒤 평가가 지워진 채 끝나도 남는다. 한 번도 평가를 안 받았으면 null */
   finalScore: number | null;
   goalAlignment: number | null;
   terminationReason: string | null;
@@ -29,6 +29,8 @@ export interface ExecutionRecord {
   baselineHead: string | null;
   /** 태스크가 바꿨다고 보고한 파일. 레포 상대 경로로 200개까지 */
   files: string[];
+  /** 200개에서 자르기 전의 파일 수. `files`보다 크면 목록이 잘린 것이다 */
+  fileCount: number;
   snapshotAt: string;
 }
 
