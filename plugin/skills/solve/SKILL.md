@@ -127,6 +127,7 @@ Phase 2부터 루프가 끝날 때까지는 무인으로 본다. 사용자가 �
 - `ges_generate_spec`, `start`, evaluate, evolve 계열 응답에 `decisions`나 `decisionsError`가 실려도 멈추거나 묻지 않고 넘어간다.
 - 루프가 끝나면 [완료 보고](#완료-보고)에서 마지막 응답의 `decisions`를 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 한 번만 묻는다. `decisionsError`가 있으면 대기 목록을 못 읽었다고 한 번만 알린다.
 - evaluate가 `awaiting_human_check`를 돌려주면 스펙의 `humanEye` AC를 사람이 봐야 끝난다. `evolve`를 부르지 않고 루프를 끝낸 뒤 [완료 보고](#완료-보고)에서 묻는다. 답을 받기 전에는 성공으로 보고하거나 머지하지 않는다.
+- evaluate가 `nextAction: "resume"`을 돌려주면 [막힌 태스크](../execute/SKILL.md#막힌-태스크)의 답을 기다려야 한다. `evolve`를 부르지 않고 루프를 끝낸 뒤 [완료 보고](#완료-보고)에서 묻는다. 답이 나기 전에는 `resume`을 부르지 않고 성공으로 보고하지 않는다.
 - `awaiting_human`은 예외다. 이때는 [사람에게 묻고 기다린다](#사람-판단-대기-awaiting_human).
 
 ---
@@ -183,11 +184,14 @@ activeForm: "{현재 단계: 실행 중 / 평가 중 / 개선 중}"
 
 | 조건 | 대응 |
 |------|------|
-| `success` (score ≥ 0.85, goalAlignment ≥ 0.80, 실패한 명령 검사 없음, `humanEye` AC에 미충족 없음, 남은 사람 확인 없음) | 루프 종료 → 완료 보고 |
+| `success` (score ≥ 0.85, goalAlignment ≥ 0.80, 실패한 명령 검사 없음, `humanEye` AC에 미충족 없음, 남은 사람 확인 없음, 막힌 태스크 없음, 막힘이 풀렸으면 그 뒤에 다시 평가했음) | 루프 종료 → 완료 보고 |
 | `awaiting_human_check` (`humanEye` AC의 사람 확인만 남음) | 루프 종료 → 완료 보고에서 묻고 답을 반영한다. 거절이면 `evolve`로 루프를 이어간다 |
 | `awaiting_human` (lateral 4개 소진) | 루프를 멈추고 사람에게 묻는다 → `gate_resolve` → `nextAction`대로 이어간다 (아래 참고) |
 | `human_escalation` (사람이 `restart`나 `abort`를 고름) | 루프 종료 → 막힌 지점과 시도한 접근법 보고 |
+| 막힌 태스크만 남음 (`nextAction: "resume"`) | 루프 종료 → 완료 보고에서 `decisions`를 묻는다. 답이 나면 `resume`으로 이어간다. 답이 나기 전에는 성공으로 보고하지 않는다 |
+| `blocked_task_abort` (사람이 막힌 태스크에서 실행 종료를 고름) | 루프 종료 → 막힌 태스크와 `personDecidedTasks` 보고 |
 | `caller` (사용자가 명시적으로 중단) | 즉시 종료 |
+| `caller` (사람이 건너뛴 태스크의 AC만 미충족. `nextActionParams.terminateReason: "caller"`) | 패치를 만들지 않고 그 인자로 `evolve`를 불러 끝낸다 → 완료 보고. 성공이 아니다 |
 
 ### 사람 판단 대기 (`awaiting_human`)
 
@@ -208,6 +212,7 @@ lateral persona 4개를 다 써도 점수가 안 오르면 세션은 끝나지 �
 - 달성한 AC 목록
 - 최종 점수 (overallScore, goalAlignment)
 - 생성된 아티팩트 목록
+- `personDecidedTasks`가 있으면 태스크, 선택, `answeredFrom`을 그대로 보여 주고 직접 답한 것이 맞는지 확인받는다
 - 사람 답을 기다리는 결정(마지막 응답의 `decisions`). 있으면 보고 끝에 묻는다
 - 대기 목록을 못 읽은 이유(마지막 응답의 `decisionsError`). 있을 때만
 
@@ -215,6 +220,20 @@ lateral persona 4개를 다 써도 점수가 안 오르면 세션은 끝나지 �
 - 위 성공 시 항목. 다만 성공이 아니라 사람 확인을 기다린다고 적는다
 - `humanEyeChecks`의 AC 문장과 볼 수 있는 자리. 보고 끝에 묻고 execute 스킬의 [사람 확인 대기](../execute/SKILL.md#사람-확인-대기-awaiting_human_check)대로 답을 낸다. 사람에게 직접 받은 답이면 `humanPresent: true`를 싣는다. 컨덕터 워커 세션이면 묻지 않는다. 답을 내도 서버가 쓰지 않으니 기다리는 AC만 적는다. 같은 확인이 `decisions`에도 실리니 한 번만 묻는다
 - 답이 없으면 기다리는 AC를 적고 끝낸다. 대신 답하지 않는다
+
+**막힌 태스크만 남았을 때 (`nextAction: "resume"`):**
+- 성공이 아니라 막힌 태스크의 답을 기다린다고 적는다
+- 막힌 태스크와 미충족 AC
+- `blockedTaskWarnings`가 있으면 그대로 알린다
+- 마지막 응답의 `decisions`. 보고 끝에 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 묻는다. 처리 절차는 execute 스킬의 [막힌 태스크](../execute/SKILL.md#막힌-태스크)를 따른다
+- 대기 목록을 못 읽은 이유(마지막 응답의 `decisionsError`). 있을 때만
+
+**건너뛴 태스크나 실행 종료로 끝났을 때 (`caller`, `blocked_task_abort`):**
+- 성공이 아니라고 적는다
+- `caller`면 건너뛴 태스크와 미충족 AC, `blocked_task_abort`면 막힌 태스크
+- `personDecidedTasks`의 태스크, 선택, `answeredFrom`. 그대로 보여 주고 직접 답한 것이 맞는지 확인받는다
+- 사람 답을 기다리는 결정(마지막 응답의 `decisions`). 있으면 보고 끝에 묻는다
+- 대기 목록을 못 읽은 이유(마지막 응답의 `decisionsError`). 있을 때만
 
 **에스컬레이션 시:**
 - 막힌 지점
@@ -256,6 +275,9 @@ description: "에스컬레이션 | 최고 점수: {bestScore} | {시도한 perso
   success → 완료 보고
   awaiting_human → 사람에게 묻고 gate_resolve → 이어가거나 종료
   human_escalation (restart/abort) → 막힌 지점 보고
+  nextAction: resume (막힌 태스크) → 완료 보고에서 묻고 답이 나면 resume
+  caller (건너뛴 태스크의 AC만 미충족) → 건너뛴 태스크 보고
+  blocked_task_abort → 막힌 태스크 보고
 ```
 
 인터뷰에서 사람과 큰 관점을 충분히 정리한 뒤, 그 이후는 AI가 목표를 향해 스스로 루프를 돈다.
