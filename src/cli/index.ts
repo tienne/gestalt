@@ -54,6 +54,7 @@ import {
   commandsRejectCommand,
 } from './commands/commands.js';
 import { doctorCommand, syncCommand } from './commands/agent-sync.js';
+import { outcomeCollectCommand, outcomeShowCommand } from './commands/outcome.js';
 import {
   shipCheckpointCheckCommand,
   shipCheckpointSaveCommand,
@@ -1401,6 +1402,31 @@ export function createCli(): Command {
     .command('reject <id>')
     .description('거절한다. 그 레포에서는 계속 안 돌리고 다시 묻지 않는다')
     .action((id: string) => commandsRejectCommand(id));
+
+  const outcome = program
+    .command('outcome')
+    .description('실행한 스펙이 머지된 뒤의 결과를 모으고 보여 준다');
+
+  outcome
+    .command('collect')
+    .description('기본 브랜치의 커밋을 스펙에 잇고 리뷰와 재작업을 센다. fetch는 하지 않는다')
+    .option('--spec <id>', '이 스펙만 모은다')
+    .option(
+      '--window <days>',
+      '마지막 머지 뒤 재작업을 세는 기간(1~90일). 없으면 outcome.reworkWindowDays',
+    )
+    .option('--refresh', '관찰이 끝난 결과도 처음부터 다시 잇고 센다')
+    .option('--dry-run', '무엇을 어떤 근거로 이었는지만 보여주고 기록 파일은 안 바꾼다')
+    .option('--json', '에이전트가 파싱할 JSON으로')
+    .action(async (o) => {
+      await outcomeCollectCommand(o);
+    });
+
+  outcome
+    .command('show [specId]')
+    .description('모아 둔 결과를 보여 준다. 스펙 번호를 주면 실행별 점수까지 보여 준다')
+    .option('--json', '에이전트가 파싱할 JSON으로')
+    .action((specId: string | undefined, o) => outcomeShowCommand(specId, o));
 
   const ship = program
     .command('ship')
