@@ -132,4 +132,52 @@ describe('countRework', () => {
 
     expect((await count()).fixCandidates).toBe(1);
   });
+
+  it('같은 머지의 커밋과 앞서 머지한 커밋을 함께 되돌린 커밋은 되돌림으로 센다', async () => {
+    const first = repo.commit(day(1), `feat(a): 첫 작업\n\n${TRAILER}`, ['a.ts']);
+    repo.git(['checkout', '-q', '-b', 'feature']);
+    const work = repo.commit(day(2), `feat(b): 작업\n\n${TRAILER}`, ['b.ts']);
+    repo.commit(day(2.1), revertOf('chore: 취소', work, first), ['a.ts', 'b.ts']);
+    repo.merge(day(3), 'feature');
+
+    expect(await count()).toEqual({ reverts: 1, fixCandidates: 0 });
+  });
+
+  describe('다른 스펙의 커밋을 되돌린 커밋', () => {
+    const feat = `feat(b): 다른 스펙\n\nGestalt-Spec: ${SPEC_B}`;
+
+    beforeEach(() => {
+      repo.commit(day(1), `feat(a): 작업\n\n${TRAILER}`, ['a.ts']);
+    });
+
+    it('같은 머지로 들어온 커밋만 되돌렸으면 재작업 후보로 안 센다', async () => {
+      repo.git(['checkout', '-q', '-b', 'feature']);
+      const other = repo.commit(day(2), feat, ['a.ts']);
+      repo.commit(day(2.1), revertOf('Revert "feat(b)"', other.slice(0, 9)), ['a.ts']);
+      repo.merge(day(3), 'feature');
+
+      expect(await count()).toEqual({ reverts: 0, fixCandidates: 0 });
+    });
+
+    it('앞서 머지한 커밋을 되돌렸으면 재작업 후보로 센다', async () => {
+      const other = repo.commit(day(2), feat, ['a.ts']);
+      repo.commit(day(3), revertOf('Revert "feat(b)"', other), ['a.ts']);
+
+      expect(await count()).toEqual({ reverts: 0, fixCandidates: 1 });
+    });
+
+    it('앞서 머지한 커밋도 함께 되돌렸으면 재작업 후보로 센다', async () => {
+      const earlier = repo.commit(day(2), feat, ['a.ts']);
+      repo.git(['checkout', '-q', '-b', 'feature']);
+      const other = repo.commit(day(3), feat, ['a.ts']);
+      repo.commit(day(3.1), revertOf('Revert "feat(b)"', other, earlier), ['a.ts']);
+      repo.merge(day(4), 'feature');
+
+      expect(await count()).toEqual({ reverts: 0, fixCandidates: 1 });
+    });
+  });
 });
+
+function revertOf(subject: string, ...shas: readonly string[]): string {
+  return [subject, ...shas.map((sha) => `This reverts commit ${sha}.`)].join('\n\n');
+}
