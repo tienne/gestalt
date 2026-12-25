@@ -137,6 +137,20 @@ describe('loadConfig', () => {
     delete process.env['GESTALT_TASK_BREAKER_THRESHOLD'];
   });
 
+  it('태스크 기준점은 per_task가 기본이고 gestalt.json과 환경 변수로 바꾼다', () => {
+    expect(loadConfig({}, opts).execute).toMatchObject({
+      taskBaseline: 'per_task',
+      changeCheckIgnore: [],
+    });
+    expect(
+      loadConfig({ execute: { taskBaseline: 'session', changeCheckIgnore: ['gen/'] } }, opts)
+        .execute,
+    ).toMatchObject({ taskBaseline: 'session', changeCheckIgnore: ['gen/'] });
+    process.env['GESTALT_TASK_BASELINE'] = 'session';
+    expect(loadConfig({}, opts).execute.taskBaseline).toBe('session');
+    delete process.env['GESTALT_TASK_BASELINE'];
+  });
+
   it('빈 값이나 공백뿐인 숫자 환경변수는 무시한다', () => {
     const names = [
       'GESTALT_RESOLUTION_THRESHOLD',
@@ -172,6 +186,7 @@ describe('loadConfig', () => {
     delete process.env['GESTALT_EVOLVE_SUCCESS_THRESHOLD'];
     delete process.env['GESTALT_EVOLVE_GOAL_ALIGNMENT_THRESHOLD'];
     delete process.env['GESTALT_TASK_BREAKER_THRESHOLD'];
+    delete process.env['GESTALT_TASK_BASELINE'];
 
     const config = loadConfig({}, opts);
     expect(config.llm.apiKey).toBe('');

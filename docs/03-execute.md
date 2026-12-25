@@ -186,6 +186,38 @@ ges_execute({
 
 ---
 
+## 완료 보고 대조
+
+`execute_task`와 `evolve_re_execute`에 `completed`를 내면 서버가 보고를 git 작업 트리와 견줘요. 기준점은 그 태스크가 처음 착수 가능해진 때의 작업 트리예요. 재실행 태스크는 Spec 패치를 낸 때 새로 잡고 앞 태스크를 기다리던 태스크는 열릴 때 잡아요.
+
+| 상황 | 결과 |
+| :--- | :--- |
+| `artifacts`의 파일이 기준점 뒤로 그대로예요 | 돌려보내요. 앞 태스크가 바꾼 파일을 적어도 여기 걸려요 |
+| 바뀐 파일이 `artifacts`에 없어요(`unreported`) | 이유를 요구해요 |
+| 바뀐 파일이 계획의 `files`에 없어요(`unplanned`) | 이유를 요구해요. `files`가 없는 옛 계획이면 안 따져요 |
+| 바뀐 파일이 보고에는 없지만 함께 열려 있던 다른 태스크의 것일 수 있어요 | 통과시키고 `attribution: "shared"`로 알려요 |
+| `artifacts`가 비었고 `noCodeChange: true`도 없어요 | 돌려보내요 |
+
+이유를 요구받으면 그 파일을 `artifacts`에 넣고 `fileReasons`에 한 줄씩 적어 다시 내면 돼요. 사람 승인은 필요 없어요. 내가 바꿨는데 필요 없는 변경이면 되돌리고 내요. 다른 태스크나 사람이 바꾼 파일은 되돌리지 말고 같은 방법으로 내되 이유에 내가 바꾸지 않았다고 적어요. 누가 바꿨는지 모르면 되돌리기 전에 확인해요.
+
+```
+taskResult: {
+  taskId: "task-001",
+  status: "completed",
+  output: "...",
+  artifacts: ["src/auth.ts", "src/session.ts"],
+  fileReasons: [{ path: "src/session.ts", reason: "토큰 만료 처리를 같이 옮겼어요" }]
+}
+```
+
+git 레포가 아니면 대조하지 않아요. 실행 권한만 바뀐 파일은 못 잡고 태스크 도중 다른 브랜치를 merge하면 들어온 파일이 전부 바뀐 파일로 잡혀요. `evolve_fix`로 낸 결과는 대조하지 않아요.
+
+견주기에서 빼는 파일과 끄는 방법은 [설정 문서](./configuration.md#완료-보고-대조-executetaskbaseline-executechangecheckignore)를, 응답 칸은 [MCP 레퍼런스](./mcp-reference.md#execute_task--example-request--response)를 보세요.
+
+소스: `packages/engine/src/execute/change-audit.ts`, `packages/engine/src/execute/task-checkpoint.ts`
+
+---
+
 ## 연속 실패 차단
 
 같은 태스크가 연속 3번 실패하면 서버가 그 태스크를 막고 사람에게 물어요. 직접이든 간접이든 거기에 의존하는 태스크는 착수 목록에서 빠지고 상관없는 태스크는 계속 돌아요. 횟수는 [`execute.taskBreakerThreshold`](./configuration.md#환경변수-레퍼런스)로 바꾸고 `0`이면 차단을 꺼요.
@@ -195,8 +227,8 @@ ges_execute({
 | 세요 | 안 세요 |
 | :--- | :------ |
 | `execute_task`에 `status: "failed"`로 낸 결과 | 서버가 git을 못 불러 확인하지 못한 것(`serverError: true`) |
-| `completed`로 냈지만 artifacts 대조에 실패한 것(`verification_failed`) | 드리프트 경고 |
-| `evolve_re_execute`에 `failed`로 낸 결과 | structural fix 반복 |
+| `completed`로 냈지만 [대조](#완료-보고-대조)에서 돌아온 것(`verification_failed`). 이유를 안 적은 것도 세고 artifacts 문제와 겹쳐도 한 번이에요 | 드리프트 경고 |
+| `evolve_re_execute`에 `failed`로 냈거나 대조에서 돌아온 것 | structural fix 반복 |
 
 같은 태스크가 `completed`로 기록되면 0으로 돌아가요. Spec 패치로 다시 돌게 된 태스크도 0부터 세요. `serverError: true`가 계속 나도 `failed`로 내면 실패로 세니 내지 말고 사람에게 오류를 알려요.
 

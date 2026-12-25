@@ -12,6 +12,7 @@ import type { IHostAdapter } from '../../host-adapter.js';
 import { logger } from '#core/core/logger.js';
 import { asMemoryNote, releaseActiveSession } from './utils.js';
 import { formatError } from '../tool-failure.js';
+import { artifactCheckFields, formatVerificationFailure } from './execution.js';
 import { blockedTaskNote, taskAttemptFields } from './blocked-tasks.js';
 import { unfinishedAcs } from '#engine/execute/task-breaker.js';
 import { errorMessage } from '#core/core/errors.js';
@@ -152,16 +153,17 @@ export function handleEvolve(
   );
 }
 
-export function handleEvolvePatch(
+export async function handleEvolvePatch(
   engine: PassthroughExecuteEngine,
   input: ExecuteInput,
   adapter: IHostAdapter,
-): string {
+): Promise<string> {
   if (!input.sessionId) return formatError('sessionId is required for evolve_patch action');
   if (!input.specPatch) return formatError('specPatch is required for evolve_patch action');
 
   const patchResult = engine.submitSpecPatch(input.sessionId, input.specPatch);
   if (!patchResult.ok) return formatError(patchResult.error.message);
+  await engine.captureReExecutionBaseline(input.sessionId, patchResult.value.impactedTaskIds);
 
   if (input.cwd) {
     try {
@@ -290,19 +292,38 @@ function formatPatchResult(
   );
 }
 
-export function handleEvolveReExecute(
+export async function handleEvolveReExecute(
   engine: PassthroughExecuteEngine,
   input: ExecuteInput,
   _adapter: IHostAdapter,
-): string {
+): Promise<string> {
   if (!input.sessionId) return formatError('sessionId is required for evolve_re_execute action');
   if (!input.reExecuteTaskResult)
     return formatError('reExecuteTaskResult is required for evolve_re_execute action');
 
-  const reExecResult = engine.submitReExecuteTaskResult(input.sessionId, input.reExecuteTaskResult);
+  const reExecResult = await engine.submitReExecuteTaskResult(
+    input.sessionId,
+    input.reExecuteTaskResult,
+  );
   if (!reExecResult.ok) return formatError(reExecResult.error.message);
 
-  const { session, reExecuteContext: nextContext, allTasksCompleted } = reExecResult.value;
+  const {
+    session,
+    reExecuteContext: nextContext,
+    allTasksCompleted,
+    verification,
+  } = reExecResult.value;
+  if (verification && !verification.verified) {
+    return formatVerificationFailure(
+      reExecResult.value,
+      input.reExecuteTaskResult.taskId,
+      verification,
+      {
+        nextAction: 'evolve_re_execute',
+        nextFields: nextContext ? { reExecuteContext: nextContext } : {},
+      },
+    );
+  }
   const attempts = taskAttemptFields(session, input.reExecuteTaskResult.taskId);
   const blockedNote = blockedTaskNote(session);
 
@@ -318,6 +339,7 @@ export function handleEvolveReExecute(
       {
         status: 're_execute_complete',
         sessionId: reExecResult.value.session.sessionId,
+        ...artifactCheckFields(verification),
         ...attempts,
         message: blockedNote
           ? 'No task can run right now because of blocked tasks. Call evaluate to re-assess the rest.'
@@ -339,6 +361,7 @@ export function handleEvolveReExecute(
       status: 're_executing',
       sessionId: reExecResult.value.session.sessionId,
       reExecuteContext: nextContext,
+      ...artifactCheckFields(verification),
       ...attempts,
       message: 'Task recorded. Use reExecuteContext to implement the next re-execution task.',
       ...reExecGuide,
@@ -419,11 +442,11 @@ export function handleEvolveLateral(
   return formatError('Unexpected state in evolve_lateral');
 }
 
-export function handleEvolveLateralResult(
+export async function handleEvolveLateralResult(
   engine: PassthroughExecuteEngine,
   input: ExecuteInput,
   _adapter: IHostAdapter,
-): string {
+): Promise<string> {
   if (!input.sessionId)
     return formatError('sessionId is required for evolve_lateral_result action');
   if (!input.lateralResult)
@@ -431,6 +454,7 @@ export function handleEvolveLateralResult(
 
   const lrResult = engine.submitLateralResult(input.sessionId, input.lateralResult);
   if (!lrResult.ok) return formatError(lrResult.error.message);
+  await engine.captureReExecutionBaseline(input.sessionId, lrResult.value.impactedTaskIds);
 
   return formatPatchResult(lrResult.value, 'lateral_patch_applied', 'Lateral spec patch applied.');
 }

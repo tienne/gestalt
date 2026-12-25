@@ -5,7 +5,9 @@ import { redactSecrets } from '#core/utils/redact-secrets.js';
 import type {
   ArtifactCheck,
   AtomicTask,
+  BaselineScope,
   ExecuteSession,
+  ReasonGap,
   TaskBlock,
   TaskExecutionResult,
   TaskExecutionStatus,
@@ -48,7 +50,8 @@ export function isTaskBreakerOn(session: BreakerSetting): boolean {
   return breakerThreshold(session) > 0;
 }
 
-function clipReason(reason: string): string {
+/** 에이전트가 적은 글을 저장할 모양으로 다듬는다. 비밀 값을 가리고 한 줄로 줄인다 */
+export function clipReason(reason: string): string {
   // 자른 뒤에 가리면 잘린 토큰이 패턴에 안 걸린다
   const oneLine = redactSecrets(reason).replace(/\s+/g, ' ').trim();
   return oneLine.length <= FAILURE_REASON_LIMIT
@@ -67,17 +70,46 @@ export interface VerificationFailureRecord {
   taskId: string;
   failed: ArtifactCheck[];
   failedCount: number;
+  totalCount?: number;
+  truncated?: boolean;
   missingArtifacts?: boolean;
   error?: string;
+  baselineScope?: BaselineScope;
+  reasonGaps?: ReasonGap[];
+  reasonGapCount?: number;
+}
+
+function reasonGapText(gaps: readonly ReasonGap[]): string {
+  const paths = (cause: ReasonGap['cause']) =>
+    gaps.filter((g) => g.cause === cause).map((g) => g.path);
+  const unreported = paths('unreported');
+  const unplanned = paths('unplanned');
+  return [
+    ...(unreported.length > 0 ? [`보고에 빠졌던 파일 ${unreported.join(', ')}`] : []),
+    ...(unplanned.length > 0 ? [`계획에 없던 파일 ${unplanned.join(', ')}`] : []),
+  ].join(' / ');
 }
 
 /** git을 못 불러 확인하지 못한 것(error)은 태스크 탓이 아니라서 안 센다 */
 export function failureOfVerification(record: VerificationFailureRecord): TaskFailure | null {
   if (record.error) return null;
-  const files = (record.failed ?? []).map((f) => `${f.path}(${f.status})`).join(', ');
-  const reason = record.missingArtifacts
+  const failed = record.failed ?? [];
+  const gaps = record.reasonGaps ?? [];
+  if (gaps.length > 0 && failed.length === 0 && !record.missingArtifacts) {
+    return {
+      kind: 'reason_missing',
+      reason: clipReason(`바꾼 이유를 안 적은 파일이 있다: ${reasonGapText(gaps)}`),
+    };
+  }
+  const files = failed.map((f) => `${f.path}(${f.status})`).join(', ');
+  const mismatch = record.missingArtifacts
     ? '완료로 보고했지만 바뀐 파일을 하나도 안 적었다'
     : `완료로 보고한 파일이 실제 작업 트리와 다르다: ${files}`;
+  // 파일 목록이 길면 뒤가 잘리므로 이유가 빠졌다는 사실을 맨 앞에 둔다
+  const reason =
+    gaps.length > 0
+      ? `바꾼 이유를 안 적은 파일도 ${record.reasonGapCount ?? gaps.length}개 있다. ${mismatch}. ${reasonGapText(gaps)}`
+      : mismatch;
   return { kind: 'verification_failed', reason: clipReason(reason) };
 }
 

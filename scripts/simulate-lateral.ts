@@ -285,7 +285,7 @@ function runEvaluation(engine: PassthroughExecuteEngine, sessionId: string, scor
 }
 
 /** lateral 결과 제출 + re-execute + re-evaluate 일괄 처리 */
-function handleLateral(
+async function handleLateral(
   engine: PassthroughExecuteEngine,
   sessionId: string,
   persona: string,
@@ -313,7 +313,7 @@ function handleLateral(
 
   // Re-execute
   for (const taskId of impacted) {
-    engine.submitReExecuteTaskResult(sessionId, {
+    await engine.submitReExecuteTaskResult(sessionId, {
       taskId,
       status: 'completed',
       output: `${taskId} 재실행 완료 (${persona})`,
@@ -515,7 +515,7 @@ async function simulate() {
 
         // lateral result 제출 → re-execute → re-evaluate
         step(`${ctx.persona} spec patch 제출 + 재실행 + 재평가...`);
-        handleLateral(engine, sessionId, ctx.persona, 0.52 + personaCount * 0.02);
+        await handleLateral(engine, sessionId, ctx.persona, 0.52 + personaCount * 0.02);
         continue;
       }
 

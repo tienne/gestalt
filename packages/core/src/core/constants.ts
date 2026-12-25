@@ -107,10 +107,24 @@ export const EXECUTION_PRINCIPLE_STRATEGY: Record<string, string> = {
 
 // 완료 보고된 artifacts를 git 작업 트리와 대조할 때 git 호출 하나에 주는 시간
 export const ARTIFACT_GIT_TIMEOUT_MS = 10_000;
-// 시작 시점 dirty 파일이 이보다 많으면 실행 시작 이벤트에 해시를 남기지 않는다. 메모리에서는 그대로 대조한다
+// 기준점을 잡을 때 dirty 파일이 이보다 많으면 실행 시작과 태스크 기준점 이벤트에 해시를 남기지 않는다. 메모리에서는 그대로 대조한다
 export const BASELINE_EVENT_DIRTY_LIMIT = 2_000;
 // 대조 실패 이벤트에 남기는 파일 수. 응답에는 전부 싣는다
 export const VERIFICATION_EVENT_FILE_LIMIT = 50;
+// 결과와 이벤트, 응답에 남기는 바뀐 파일 목록의 길이. 개수는 따로 전부 센다
+export const CHANGED_FILE_LIST_LIMIT = 20;
+// 다시 내라고 돌려보낼 때 싣는 파일 수. 여기서 잘린 파일은 다음 제출에서야 알게 돼 실패 횟수를 쓰므로 넉넉히 둔다
+export const REASON_REQUIRED_REPLY_LIMIT = 200;
+/** 대조 실패 이벤트에 남길 이유 빠진 파일의 최대 개수 */
+export const REASON_GAP_EVENT_LIMIT = 2_000;
+// 설치 명령이 고치는 파일이라 태스크가 바꾼 파일로 안 센다. 사람이 고르는 package.json은 여기 없다
+export const LOCK_FILE_NAMES = [
+  'pnpm-lock.yaml',
+  'package-lock.json',
+  'yarn.lock',
+  'bun.lockb',
+  'bun.lock',
+] as const;
 // 결과가 이 개수를 넘으면 execute_task 응답에 compress 안내를 붙인다
 export const COMPRESSION_HINT_TASK_COUNT = 5;
 

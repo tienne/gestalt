@@ -29,6 +29,7 @@ function toInputs(session: ExecuteSession, cwd: string): BlockedTaskInput[] {
     title: titles.get(block.taskId) ?? block.taskId,
     failures: block.failures,
     reason: block.lastReason,
+    lastKind: block.lastKind,
     blockedAt: block.blockedAt,
   }));
 }

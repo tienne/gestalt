@@ -52,12 +52,21 @@ const interviewConfigSchema = z.object({
   rescore: z.enum(['off', 'record', 'gate']).default('record'),
 });
 
+/**
+ * 바뀐 파일을 견줄 때 뺄 경로. 레포 루트 기준이고 `/`로 끝나면 그 폴더 아래 전부다.
+ * 서버는 이 값을 설정에서 안 받고 실행을 시작한 커밋의 gestalt.json에서 읽는다
+ */
+export const changeCheckIgnoreSchema = z.array(z.string().trim().min(1));
+
 const executeConfigSchema = z.object({
   driftThreshold: z.number().min(0).max(1).default(DRIFT_THRESHOLD),
   successThreshold: z.number().min(0).max(1).default(EVOLVE_SUCCESS_THRESHOLD),
   goalAlignmentThreshold: z.number().min(0).max(1).default(EVOLVE_GOAL_ALIGNMENT_THRESHOLD),
   // 0이면 연속 실패 차단을 끈다
   taskBreakerThreshold: z.number().int().min(0).default(TASK_BREAKER_THRESHOLD),
+  // 완료 보고를 견줄 기준점. session이면 실행 시작 시점 하나만 쓴다
+  taskBaseline: z.enum(['per_task', 'session']).default('per_task'),
+  changeCheckIgnore: changeCheckIgnoreSchema.default([]),
 });
 
 /** 호스트가 해석하는 모델 ID. inherit는 호스트의 현재 세션 모델을 사용한다. */
@@ -746,6 +755,7 @@ export function getHostProfile(config: GestaltConfig) {
 }
 
 export type ExecuteConfig = z.infer<typeof executeConfigSchema>;
+export type TaskBaselineMode = ExecuteConfig['taskBaseline'];
 export type InterviewConfig = z.infer<typeof interviewConfigSchema>;
 
 // ─── Internal Utilities ─────────────────────────────────────────
@@ -885,6 +895,7 @@ function buildEnvConfig(): Record<string, unknown> {
   if (goalAlignmentThreshold !== undefined) execute.goalAlignmentThreshold = goalAlignmentThreshold;
   const taskBreakerThreshold = envNumber('GESTALT_TASK_BREAKER_THRESHOLD');
   if (taskBreakerThreshold !== undefined) execute.taskBreakerThreshold = taskBreakerThreshold;
+  if (env['GESTALT_TASK_BASELINE']) execute.taskBaseline = env['GESTALT_TASK_BASELINE'];
   if (Object.keys(execute).length > 0) result.execute = execute;
 
   // notifications

@@ -381,6 +381,7 @@ export async function conductorPlanLoadCommand(
       const session = new ExecuteSessionManager(
         events,
         config.execute.taskBreakerThreshold,
+        config.execute.taskBaseline,
       ).restorePreparedPlan(
         `conductor-${worker.id}`,
         prepared.spec,

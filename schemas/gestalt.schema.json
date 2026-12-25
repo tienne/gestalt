@@ -91,6 +91,18 @@
           "minimum": 0,
           "description": "Consecutive failures of one task before it is blocked for a person to decide. 0 turns this off (env: GESTALT_TASK_BREAKER_THRESHOLD)",
           "default": 3
+        },
+        "taskBaseline": {
+          "type": "string",
+          "enum": ["per_task", "session"],
+          "description": "What completed tasks are compared against. per_task uses the working tree when the task first became ready and asks for a reason for unreported or unplanned files. session uses only the tree at execute_start (env: GESTALT_TASK_BASELINE)",
+          "default": "per_task"
+        },
+        "changeCheckIgnore": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Paths left out of the changed-file check, relative to the repo root. A trailing slash covers the whole directory. Globs are not supported. Read from gestalt.json in the commit the execution started from, so edits made during a run do not apply",
+          "default": []
         }
       },
       "additionalProperties": false

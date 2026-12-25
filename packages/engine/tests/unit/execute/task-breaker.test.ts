@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { validateDAG } from '#engine/execute/dag-validator.js';
 import {
   answerBlockedTask,
+  blockedTaskDecision,
   blockedTasksPath,
   listBlockedTasks,
 } from '#engine/execute/blocked-task-pending.js';
@@ -30,11 +31,20 @@ import type {
 } from '#core/core/types.js';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
-import { verifyArtifacts } from '#engine/execute/artifact-verifier.js';
+import { listChangedFiles, verifyArtifacts } from '#engine/execute/artifact-verifier.js';
 
 vi.mock('#engine/execute/artifact-verifier.js', async (load) => ({
   ...(await load<typeof import('#engine/execute/artifact-verifier.js')>()),
   verifyArtifacts: vi.fn(),
+  listChangedFiles: vi.fn(async () => []),
+  readChangeCheckIgnore: vi.fn(async () => []),
+  captureWorkingTreeBaseline: vi.fn(async (cwd: string) => ({
+    repoRoot: cwd,
+    cwd,
+    head: 'HEAD',
+    dirty: {},
+    capturedAt: '2026-12-01T00:00:00.000Z',
+  })),
 }));
 // 드리프트 점수는 여기서 안 본다. 진짜 측정은 임베딩 모델을 올려서 느리다
 vi.mock('#engine/execute/drift-detector.js', async (load) => ({
@@ -51,6 +61,7 @@ vi.mock('#engine/execute/drift-detector.js', async (load) => ({
 }));
 
 const verify = vi.mocked(verifyArtifacts);
+const changed = vi.mocked(listChangedFiles);
 
 function task(taskId: string, dependsOn: string[], acIndex: number): AtomicTask {
   return {
@@ -100,6 +111,8 @@ describe('같은 태스크의 연속 실패 차단', () => {
     store = new EventStore(`${home}/events.db`);
     engine = new PassthroughExecuteEngine(store);
     verify.mockReset();
+    changed.mockReset();
+    changed.mockResolvedValue([]);
     verify.mockImplementation(async (_baseline, paths) => ({
       verified: true,
       files: paths.map((path) => ({ path, status: 'changed' as const })),
@@ -228,7 +241,7 @@ describe('같은 태스크의 연속 실패 차단', () => {
   }
 
   async function reExecute(sessionId: string, taskId: string): Promise<void> {
-    const r = engine.submitReExecuteTaskResult(sessionId, {
+    const r = await engine.submitReExecuteTaskResult(sessionId, {
       taskId,
       status: 'completed',
       output: '끝',
@@ -310,6 +323,63 @@ describe('같은 태스크의 연속 실패 차단', () => {
       { taskId: 'a', lastKind: 'verification_failed' },
     ]);
     expect(engine.getSession(sessionId).taskBlocks![0]!.lastReason).toContain('src/a.ts');
+  });
+
+  it('이유 누락 반려를 연속 실패로 센다', async () => {
+    const token = `ghp_${'a1B2'.repeat(9)}`;
+    const sessionId = start(TASKS.map((t) => ({ ...t, files: [`src/${t.taskId}.ts`] })));
+    changed.mockResolvedValue(['src/a.ts', `src/"몰래" ${token}.ts`]);
+    for (const count of [1, 2]) {
+      const refused = await submit(sessionId, 'a', 'completed');
+      expect(refused).toMatchObject({ ok: true, value: { verification: { verified: false } } });
+      expect(failures(engine.getSession(sessionId), 'a')).toBe(count);
+      expect(isBlocked(sessionId, 'a')).toBe(false);
+      expectSameAfterReplay(sessionId);
+    }
+    // 보고한 파일이 안 바뀐 데다 이유까지 빠져도 한 번으로 센다
+    verify.mockResolvedValueOnce({
+      verified: false,
+      files: [{ path: 'src/a.ts', status: 'unchanged' }],
+    });
+    await submit(sessionId, 'd', 'completed');
+    expect(engine.getSession(sessionId).taskFailures!['d']).toMatchObject({
+      count: 1,
+      lastKind: 'verification_failed',
+      lastReason: expect.stringMatching(
+        /^바꾼 이유를 안 적은 파일도 1개 있다\. .*src\/a\.ts\(unchanged\)\. 보고에 빠졌던 파일 src\/"몰래"/,
+      ),
+    });
+
+    await submit(sessionId, 'a', 'completed');
+    expect(isBlocked(sessionId, 'a')).toBe(true);
+    expect(engine.getSession(sessionId).taskBlocks).toMatchObject([
+      { taskId: 'a', failures: 3, lastKind: 'reason_missing' },
+    ]);
+    expectSameAfterReplay(sessionId);
+
+    syncBlockedTasks(engine.getSessionManager(), sessionId, home);
+    const [item] = listBlockedTasks();
+    const { question } = blockedTaskDecision(item!);
+    expect(question).toContain('이유 누락');
+    // 파일 이름은 에이전트가 정한 글이라 비밀 값을 가리고 따옴표 안에 둔다
+    expect(question).toContain('src/\\"몰래\\"');
+    expect(question).not.toContain(token);
+  });
+
+  it('안 바뀐 파일이 많아도 이유가 빠졌다는 사실은 마지막 사유에 남는다', async () => {
+    const sessionId = start(TASKS.map((t) => ({ ...t, files: [`src/${t.taskId}.ts`] })));
+    changed.mockResolvedValue(['src/stray.ts']);
+    verify.mockResolvedValueOnce({
+      verified: false,
+      files: Array.from({ length: 100 }, (_, i) => ({
+        path: `src/unchanged-${i}.ts`,
+        status: 'unchanged' as const,
+      })),
+    });
+    await submit(sessionId, 'd', 'completed');
+    expect(engine.getSession(sessionId).taskFailures!['d']!.lastReason).toMatch(
+      /^바꾼 이유를 안 적은 파일도 1개 있다/,
+    );
   });
 
   it('같은 태스크가 성공하면 연속 실패 수가 0으로 돌아간다', async () => {

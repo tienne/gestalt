@@ -42,6 +42,7 @@ import {
   DEFAULT_SESSION_TTL_MS,
   TASK_BREAKER_THRESHOLD,
 } from '#core/core/constants.js';
+import type { TaskBaselineMode } from '#core/core/config.js';
 import { logger } from '#core/core/logger.js';
 import type { IEventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
@@ -55,14 +56,19 @@ import {
   applyTaskBlocked,
   applyTaskResult,
   applyTaskUnblocked,
+  taskResultPayload,
   createInitialExecuteSession,
   buildShortCircuitEvaluation,
   type HumanEyeResolution,
   type TaskUnblock,
 } from './repository.js';
+import { applyVerificationFailure } from './change-audit.js';
 import {
-  countTaskFailure,
-  failureOfVerification,
+  applyTaskCheckpoint,
+  executionStartCheckpoint,
+  type TaskCheckpointRecord,
+} from './task-checkpoint.js';
+import {
   nextTaskBlock,
   waitingTaskBlocks,
   type VerificationFailureRecord,
@@ -113,13 +119,16 @@ export class ExecuteSessionManager {
   // 이벤트에 못 남긴 기준 트리(baseline_truncated). 재구성은 이벤트만 보므로 여기 따로 두고 다시 얹는다.
   // 세션당 실행 시작은 한 번뿐이라 세션 id로 묶어도 다른 시작의 기준 트리와 섞이지 않는다
   private memoryOnlyBaselines = new Map<string, WorkingTreeBaseline>();
+  // 태스크 기준점도 같은 이유로 따로 둔다. 키는 checkpointId다
+  private memoryOnlyCheckpoints = new Map<string, WorkingTreeBaseline>();
   private repo: ExecuteSessionRepository;
 
   constructor(
     private eventStore: IEventStore,
     private taskBreakerThreshold: number = TASK_BREAKER_THRESHOLD,
+    private taskBaseline: TaskBaselineMode = 'per_task',
   ) {
-    this.repo = new ExecuteSessionRepository(eventStore, taskBreakerThreshold);
+    this.repo = new ExecuteSessionRepository(eventStore, taskBreakerThreshold, taskBaseline);
     this.cache = new EventSourcedSessionCache(eventStore, EXECUTE_AGGREGATE_TYPE, (id) =>
       this.load(id),
     );
@@ -141,6 +150,10 @@ export class ExecuteSessionManager {
       loaded.session.workingTreeBaseline = kept;
       loaded.session.workingTreeBaselineSkipped = undefined;
     }
+    loaded.session.taskCheckpoints = loaded.session.taskCheckpoints?.map((checkpoint) => {
+      const baseline = this.memoryOnlyCheckpoints.get(checkpoint.checkpointId);
+      return baseline ? { ...checkpoint, baseline, baselineSkipped: undefined } : checkpoint;
+    });
     return loaded;
   }
 
@@ -173,6 +186,7 @@ export class ExecuteSessionManager {
       conductorPlan: opts.conductorPlan,
       timestamp: new Date().toISOString(),
       taskBreakerThreshold: this.taskBreakerThreshold,
+      taskBaseline: this.taskBaseline,
     });
 
     this.cache.put(session.sessionId, session);
@@ -187,6 +201,7 @@ export class ExecuteSessionManager {
       ...origin,
       ...(opts.conductorPlan ? { conductorPlan: true as const } : {}),
       taskBreakerThreshold: this.taskBreakerThreshold,
+      taskBaseline: this.taskBaseline,
     });
 
     logger.info('execute.started', {
@@ -218,6 +233,7 @@ export class ExecuteSessionManager {
         targetRepository: { name: repo, root: cwd },
         ...resolveSessionOrigin(cwd),
         taskBreakerThreshold: this.taskBreakerThreshold,
+        taskBaseline: this.taskBaseline,
       });
     }
     const session = this.get(sessionId);
@@ -400,6 +416,27 @@ export class ExecuteSessionManager {
       ...(eventSkipped ? { workingTreeBaselineSkipped: eventSkipped } : {}),
       ...(truncated ? { baselineDirtyCount: dirtyCount } : {}),
     });
+    const start = executionStartCheckpoint(this.get(sessionId));
+    if (start) this.addTaskCheckpoint(sessionId, start);
+  }
+
+  addTaskCheckpoint(sessionId: string, record: TaskCheckpointRecord): void {
+    const session = this.get(sessionId);
+    applyTaskCheckpoint(session, record);
+    session.updatedAt = new Date().toISOString();
+
+    const { baseline, ...rest } = record.checkpoint;
+    const dirtyCount = baseline ? Object.keys(baseline.dirty).length : 0;
+    if (baseline && dirtyCount > BASELINE_EVENT_DIRTY_LIMIT) {
+      this.memoryOnlyCheckpoints.set(rest.checkpointId, baseline);
+      this.record(sessionId, EventType.EXECUTE_TASK_CHECKPOINT, {
+        checkpoint: { ...rest, baselineSkipped: 'baseline_truncated' },
+        assignedTaskIds: record.assignedTaskIds,
+        baselineDirtyCount: dirtyCount,
+      });
+      return;
+    }
+    this.record(sessionId, EventType.EXECUTE_TASK_CHECKPOINT, { ...record });
   }
 
   addTaskResult(sessionId: string, taskResult: TaskExecutionResult): void {
@@ -407,13 +444,7 @@ export class ExecuteSessionManager {
     applyTaskResult(session, taskResult);
     session.updatedAt = new Date().toISOString();
 
-    this.record(sessionId, EventType.EXECUTE_TASK_COMPLETED, {
-      taskId: taskResult.taskId,
-      status: taskResult.status,
-      output: taskResult.output,
-      artifacts: taskResult.artifacts,
-      ...(taskResult.noCodeChange ? { noCodeChange: true } : {}),
-    });
+    this.record(sessionId, EventType.EXECUTE_TASK_COMPLETED, taskResultPayload(taskResult));
     this.blockWhenLimitReached(session, taskResult.taskId);
 
     logger.info('execute.task_completed', {
@@ -427,7 +458,7 @@ export class ExecuteSessionManager {
   /** 완료 보고를 돌려보낸 기록. 결과로는 안 남기고 연속 실패만 센다 */
   recordVerificationFailure(sessionId: string, record: VerificationFailureRecord): void {
     const session = this.get(sessionId);
-    countTaskFailure(session, record.taskId, failureOfVerification(record));
+    applyVerificationFailure(session, record);
     session.updatedAt = new Date().toISOString();
     this.record(sessionId, EventType.EXECUTE_TASK_VERIFICATION_FAILED, { ...record });
     this.blockWhenLimitReached(session, record.taskId);
@@ -702,10 +733,7 @@ export class ExecuteSessionManager {
 
     this.record(sessionId, EventType.EVOLVE_TASK_COMPLETED, {
       generation: session.currentGeneration,
-      taskId: taskResult.taskId,
-      status: taskResult.status,
-      output: taskResult.output,
-      artifacts: taskResult.artifacts,
+      ...taskResultPayload(taskResult),
     });
     this.blockWhenLimitReached(session, taskResult.taskId);
   }

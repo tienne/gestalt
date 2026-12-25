@@ -32,8 +32,6 @@ import type {
 import { EventType } from '#core/events/types.js';
 import { EventSourcedSessionRepository } from '#core/events/event-sourced-session.js';
 import {
-  countTaskFailure,
-  failureOfVerification,
   findOpenTaskBlock,
   foldTaskResult,
   isTaskBreakerOn,
@@ -42,9 +40,16 @@ import {
   resetTaskFailures,
   type VerificationFailureRecord,
 } from './task-breaker.js';
+import { applyVerificationFailure, clearReasonPending } from './change-audit.js';
+import {
+  applyTaskCheckpoint,
+  clearTaskCheckpoints,
+  type TaskCheckpointRecord,
+} from './task-checkpoint.js';
 import { normalizeEvidence } from './evidence.js';
 import { classifyDrift } from './drift-detector.js';
 import { originField, readSessionOrigin } from '#core/utils/session-origin.js';
+import type { TaskBaselineMode } from '#core/core/config.js';
 import { DRIFT_THRESHOLD } from '#core/core/constants.js';
 import { normalizeSpec } from '#core/core/acceptance-criteria.js';
 import { restorePlanAcIds, restoreTaskAcIds, withAcId } from '#core/core/ac-refs.js';
@@ -148,7 +153,35 @@ export function applyTaskResult(session: ExecuteSession, taskResult: TaskExecuti
     session.completedTaskIds.push(taskResult.taskId);
   }
   foldTaskResult(session, taskResult);
+  if (taskResult.status === 'completed') clearReasonPending(session, [taskResult.taskId]);
   refreshReadyTasks(session);
+}
+
+/** 결과 이벤트에 남길 값. replay는 readTaskResult로 되읽는다 */
+export function taskResultPayload(taskResult: TaskExecutionResult): Record<string, unknown> {
+  const { taskId, status, output, artifacts, noCodeChange, fileReasons, changeCheck } = taskResult;
+  return {
+    taskId,
+    status,
+    output,
+    artifacts,
+    ...(noCodeChange ? { noCodeChange: true } : {}),
+    ...(fileReasons ? { fileReasons } : {}),
+    ...(changeCheck ? { changeCheck } : {}),
+  };
+}
+
+function readTaskResult(payload: Record<string, unknown>): TaskExecutionResult {
+  const { fileReasons, changeCheck } = payload as Partial<TaskExecutionResult>;
+  return {
+    taskId: payload.taskId as string,
+    status: payload.status as TaskExecutionResult['status'],
+    output: (payload.output as string) ?? '',
+    artifacts: (payload.artifacts as string[]) ?? [],
+    ...(payload.noCodeChange ? { noCodeChange: true } : {}),
+    ...(fileReasons ? { fileReasons } : {}),
+    ...(changeCheck ? { changeCheck } : {}),
+  };
 }
 
 /** 재실행 단계의 태스크 결과. 라이브 addEvolveTaskResult()와 replay가 같이 쓴다 */
@@ -158,6 +191,7 @@ export function applyEvolveTaskResult(
 ): void {
   upsertTaskResult(session, taskResult);
   foldTaskResult(session, taskResult);
+  if (taskResult.status === 'completed') clearReasonPending(session, [taskResult.taskId]);
   refreshWhenBreakerOn(session);
 }
 
@@ -173,6 +207,8 @@ export function applyReExecutionStarted(session: ExecuteSession, taskIds: readon
     session,
     reopened.filter((id) => !findOpenTaskBlock(session, id)),
   );
+  clearTaskCheckpoints(session, reopened);
+  clearReasonPending(session, reopened);
   refreshWhenBreakerOn(session);
 }
 
@@ -277,6 +313,7 @@ export interface InitialExecuteSessionInput {
   conductorPlan?: boolean;
   timestamp: string;
   taskBreakerThreshold?: number;
+  taskBaseline?: TaskBaselineMode;
 }
 
 /** 시작 이벤트 하나만 반영한 세션. 새로 만들 때와 이벤트로 세션을 복원할 때 같은 꼴을 쓴다 */
@@ -310,6 +347,7 @@ export function createInitialExecuteSession(input: InitialExecuteSessionInput): 
     ...(input.taskBreakerThreshold === undefined
       ? {}
       : { taskBreakerThreshold: input.taskBreakerThreshold }),
+    ...(input.taskBaseline === undefined ? {} : { taskBaseline: input.taskBaseline }),
     createdAt: input.timestamp,
     updatedAt: input.timestamp,
   };
@@ -320,10 +358,11 @@ export function createInitialExecuteSession(input: InitialExecuteSessionInput): 
  * 도메인 전용 Repository: aggregate_type='execute' 이벤트만 처리.
  */
 export class ExecuteSessionRepository extends EventSourcedSessionRepository<ExecuteSession> {
-  /** taskBreakerThreshold는 시작 이벤트에 기준이 없는 옛 세션에만 쓴다. 안 넘기면 기본 기준을 쓴다 */
+  /** 두 설정은 시작 이벤트에 값이 없는 옛 세션에만 쓴다. 안 넘기면 기본값을 쓴다 */
   constructor(
     eventStore: IEventStore,
     private taskBreakerThreshold?: number,
+    private taskBaseline?: TaskBaselineMode,
   ) {
     super(eventStore, EXECUTE_AGGREGATE_TYPE);
   }
@@ -339,6 +378,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
       targetRepository?: ExecuteSession['targetRepository'];
       conductorPlan?: true;
       taskBreakerThreshold?: number;
+      taskBaseline?: TaskBaselineMode;
     };
     // 옛 이벤트의 문자열 AC를 레코드로 바꾼다
     const spec = startPayload.spec
@@ -355,6 +395,7 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
       conductorPlan: startPayload.conductorPlan,
       timestamp: firstEvent.timestamp,
       taskBreakerThreshold: startPayload.taskBreakerThreshold ?? this.taskBreakerThreshold,
+      taskBaseline: startPayload.taskBaseline ?? this.taskBaseline,
     });
 
     for (const event of events) {
@@ -425,22 +466,17 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
           if (subTasks) session.subTasks.push(...subTasks);
           break;
         }
-        const taskResult: TaskExecutionResult = {
-          taskId: payload.taskId as string,
-          status: payload.status as TaskExecutionResult['status'],
-          output: (payload.output as string) ?? '',
-          artifacts: (payload.artifacts as string[]) ?? [],
-          ...(payload.noCodeChange ? { noCodeChange: true } : {}),
-        };
-        applyTaskResult(session, taskResult);
+        applyTaskResult(session, readTaskResult(payload));
         break;
       }
 
-      case EventType.EXECUTE_TASK_VERIFICATION_FAILED: {
-        const record = payload as unknown as VerificationFailureRecord;
-        countTaskFailure(session, record.taskId, failureOfVerification(record));
+      case EventType.EXECUTE_TASK_CHECKPOINT:
+        applyTaskCheckpoint(session, payload as unknown as TaskCheckpointRecord);
         break;
-      }
+
+      case EventType.EXECUTE_TASK_VERIFICATION_FAILED:
+        applyVerificationFailure(session, payload as unknown as VerificationFailureRecord);
+        break;
 
       case EventType.EXECUTE_TASK_BLOCKED:
         applyTaskBlocked(session, payload as unknown as TaskBlock);
@@ -649,16 +685,9 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
         break;
       }
 
-      case EventType.EVOLVE_TASK_COMPLETED: {
-        const evolveTaskResult: TaskExecutionResult = {
-          taskId: payload.taskId as string,
-          status: payload.status as TaskExecutionResult['status'],
-          output: (payload.output as string) ?? '',
-          artifacts: (payload.artifacts as string[]) ?? [],
-        };
-        applyEvolveTaskResult(session, evolveTaskResult);
+      case EventType.EVOLVE_TASK_COMPLETED:
+        applyEvolveTaskResult(session, readTaskResult(payload));
         break;
-      }
 
       case EventType.EVOLVE_TERMINATED: {
         const terminationReason = payload.reason as TerminationReason | undefined;
