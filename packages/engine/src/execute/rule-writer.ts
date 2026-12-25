@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync, unlinkSync, existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
+import { formatSpecTrailer } from '#core/memory/outcome/spec-trailer.js';
 
 export const CLAUDE_RULE_FILE = '.claude/rules/gestalt-active.md';
 export const GROK_RULE_FILE = '.grok/rules/gestalt-active.md';
@@ -14,6 +15,7 @@ export type ClientType = 'claude-code' | 'codex' | 'both' | 'grok';
 interface RuleSpec {
   goal: string;
   constraints: string[];
+  specId?: string;
 }
 
 interface RuleTask {
@@ -122,6 +124,18 @@ export function formatRuleContent(spec: RuleSpec, currentTask: RuleTask | null):
       lines.push(`- ${c}`);
     }
     lines.push('');
+  }
+
+  const trailer = formatSpecTrailer(spec.specId);
+  if (trailer) {
+    lines.push(
+      '## Commits',
+      '',
+      'Put this line at the end of every commit message for this work, after a blank line:',
+      '',
+      trailer,
+      '',
+    );
   }
 
   if (currentTask) {

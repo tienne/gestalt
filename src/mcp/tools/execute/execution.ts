@@ -16,13 +16,15 @@ import { resolveSessionOrigin } from '#core/utils/session-origin.js';
 import { log } from '#core/core/log.js';
 import { COMPRESSION_HINT_TASK_COUNT, REASON_REQUIRED_REPLY_LIMIT } from '#core/core/constants.js';
 import { clipChangeCheck } from '#engine/execute/change-audit.js';
-import { writeActiveSession, formatRuleContent } from '#engine/execute/rule-writer.js';
+import { writeActiveSession } from '#engine/execute/rule-writer.js';
 import type { IHostAdapter } from '../../host-adapter.js';
 import {
   formatPlanError,
   applyTaskContextFilters,
   slimRetrospectiveContext,
   parallelHint,
+  commitTrailerField,
+  sessionRuleContent,
 } from './utils.js';
 import { formatError } from '../tool-failure.js';
 import { blockedTaskNote, findSession, taskAttemptFields } from './blocked-tasks.js';
@@ -80,6 +82,7 @@ export async function handleExecuteStart(
       {
         status: 'all_tasks_completed',
         sessionId: session.sessionId,
+        ...commitTrailerField(session),
         message: 'All tasks already completed. Call evaluate to verify acceptance criteria.',
         ...execStartDoneGuide,
       },
@@ -98,10 +101,7 @@ export async function handleExecuteStart(
       const currentTask = taskContext
         ? { taskId: taskContext.currentTask.taskId, title: taskContext.currentTask.title }
         : null;
-      const content = formatRuleContent(
-        { goal: session.spec.goal, constraints: session.spec.constraints },
-        currentTask,
-      );
+      const content = sessionRuleContent(session, currentTask);
       await adapter.writeActiveContext(content);
       writeActiveSession(input.cwd, session.sessionId, session.specId);
     } catch (e) {
@@ -123,6 +123,7 @@ export async function handleExecuteStart(
         ? applyTaskContextFilters(taskContext as unknown as Record<string, unknown>, verbose)
         : taskContext,
       artifactCheck,
+      ...commitTrailerField(session),
       message: `Execution started. Use taskContext.taskPrompt to implement the task, then submit with execute_task.`,
       ...execStartGuide,
     },
@@ -203,10 +204,10 @@ export async function handleExecuteTask(
 
   if (input.cwd && taskContext) {
     try {
-      const content = formatRuleContent(
-        { goal: session.spec.goal, constraints: session.spec.constraints },
-        { taskId: taskContext.currentTask.taskId, title: taskContext.currentTask.title },
-      );
+      const content = sessionRuleContent(session, {
+        taskId: taskContext.currentTask.taskId,
+        title: taskContext.currentTask.title,
+      });
       await adapter.writeActiveContext(content);
     } catch (e) {
       // 규칙 파일을 못 써도 실행은 이어간다

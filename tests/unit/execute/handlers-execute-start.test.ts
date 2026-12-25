@@ -1,19 +1,23 @@
 import { describe, it, expect, beforeEach, afterEach, beforeAll } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { readActiveSession } from '#engine/execute/rule-writer.js';
 import type { IHostAdapter } from '../../../src/mcp/host-adapter.js';
 import { handleExecutePassthrough } from '../../../src/mcp/tools/execute-passthrough.js';
 import type { ExecuteInput } from '../../../src/mcp/schemas.js';
+import type { Spec, StructuralCommand } from '#core/core/types.js';
 import { validateDAG } from '#engine/execute/dag-validator.js';
 import {
   createExecuteFixture,
+  makeSpec,
   makeTask,
   singleGroup,
   RecordingAdapter,
   type ExecuteFixture,
 } from '../../helpers/execute-fixture.js';
+import { FIXTURE_EVIDENCE } from '../../helpers/evidence.js';
 import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
 
 beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
@@ -37,6 +41,7 @@ interface ExecuteStartResponse {
   } | null;
   nextAction?: string;
   hint?: string;
+  commitTrailer?: string;
 }
 
 describe('ges_execute execute_start 핸들러', () => {
@@ -197,5 +202,144 @@ describe('ges_execute execute_start 핸들러', () => {
     expect(res.error).toContain('invalid dependency DAG');
     expect(res.error).toContain('task-0');
     expect(fx.engine.getSession(sessionId).status).toBe('plan_complete');
+  });
+
+  describe('커밋에 붙일 스펙 줄', () => {
+    const oneTask = [makeTask('task-0', [], 0)];
+
+    beforeEach(() => {
+      writeFileSync(join(cwd, 'package.json'), JSON.stringify({ name: 'fixture' }));
+    });
+
+    /** 실제 스펙처럼 번호가 UUID인 스펙. 픽스처 기본값은 앞에 spec-이 붙는다 */
+    function specWithUuid(): { spec: Spec; trailer: string } {
+      const spec = makeSpec(['AC0']);
+      spec.metadata.specId = randomUUID();
+      return { spec, trailer: `Gestalt-Spec: ${spec.metadata.specId}` };
+    }
+
+    const finishTask = (sessionId: string, adapter?: IHostAdapter) =>
+      fx.call(
+        {
+          action: 'execute_task',
+          sessionId,
+          cwd,
+          taskResult: {
+            taskId: 'task-0',
+            status: 'completed',
+            output: 'done',
+            artifacts: [],
+            noCodeChange: true,
+          },
+        },
+        adapter,
+      );
+
+    async function evaluate(sessionId: string, satisfied: boolean): Promise<ExecuteStartResponse> {
+      const first = await fx.call<{ structuralContext: { commands: StructuralCommand[] } }>({
+        action: 'evaluate',
+        sessionId,
+        cwd,
+      });
+      await fx.call({
+        action: 'evaluate',
+        sessionId,
+        cwd,
+        structuralResult: {
+          commands: first.structuralContext.commands.map((c) => ({
+            ...c,
+            exitCode: 0,
+            output: '',
+          })),
+          allPassed: true,
+        },
+      });
+      const score = satisfied ? 0.95 : 0.3;
+      return fx.call<ExecuteStartResponse>({
+        action: 'evaluate',
+        sessionId,
+        cwd,
+        evaluationResult: {
+          verifications: [{ acIndex: 0, satisfied, evidence: FIXTURE_EVIDENCE, gaps: [] }],
+          overallScore: score,
+          goalAlignment: score,
+          recommendations: [],
+        },
+      });
+    }
+
+    it('응답에 커밋에 붙일 스펙 줄을 싣는다', async () => {
+      const { spec, trailer } = specWithUuid();
+      const { sessionId } = fx.plannedSession(oneTask, spec);
+
+      const start = await fx.call<ExecuteStartResponse>({
+        action: 'execute_start',
+        sessionId,
+        cwd,
+      });
+      expect(start).toMatchObject({ status: 'executing', commitTrailer: trailer });
+
+      await finishTask(sessionId);
+      const done = await evaluate(sessionId, true);
+      expect(done).toMatchObject({ status: 'completed', commitTrailer: trailer });
+    });
+
+    it('이미 다 끝난 세션의 execute_start 응답에도 싣는다', async () => {
+      const { spec, trailer } = specWithUuid();
+      const { sessionId } = fx.plannedSession(oneTask, spec);
+      fx.engine.getSession(sessionId).taskResults = [
+        { taskId: 'task-0', status: 'skipped', output: '', artifacts: [] },
+      ];
+
+      const res = await fx.call<ExecuteStartResponse>({ action: 'execute_start', sessionId, cwd });
+      expect(res).toMatchObject({ status: 'all_tasks_completed', commitTrailer: trailer });
+    });
+
+    it('스펙 번호를 모르는 세션이면 필드를 뺀다', async () => {
+      const spec = makeSpec(['AC0']);
+      spec.metadata.specId = '';
+      const { sessionId } = fx.plannedSession(oneTask, spec);
+
+      const start = await fx.call<ExecuteStartResponse>({
+        action: 'execute_start',
+        sessionId,
+        cwd,
+      });
+      expect(start.status).toBe('executing');
+      expect(start).not.toHaveProperty('commitTrailer');
+
+      await finishTask(sessionId);
+      const done = await evaluate(sessionId, true);
+      expect(done.status).toBe('completed');
+      expect(done).not.toHaveProperty('commitTrailer');
+    });
+
+    it('규칙 파일을 다시 쓸 때마다 스펙 줄 지시를 싣는다', async () => {
+      const { spec, trailer } = specWithUuid();
+      const { sessionId } = fx.plannedSession([...oneTask, makeTask('task-1', [], 0)], spec);
+      const adapter = new RecordingAdapter();
+
+      await fx.call({ action: 'execute_start', sessionId, cwd }, adapter);
+      await finishTask(sessionId, adapter);
+      expect(adapter.written).toHaveLength(2);
+
+      await fx.call({
+        action: 'execute_task',
+        sessionId,
+        cwd,
+        taskResult: {
+          taskId: 'task-1',
+          status: 'completed',
+          output: 'done',
+          artifacts: [],
+          noCodeChange: true,
+        },
+      });
+      await evaluate(sessionId, false);
+      await fx.call({ action: 'evolve_patch', sessionId, cwd, specPatch: {} }, adapter);
+      expect(adapter.written).toHaveLength(3);
+
+      for (const content of adapter.written) expect(content.split('\n')).toContain(trailer);
+    });
   });
 });
