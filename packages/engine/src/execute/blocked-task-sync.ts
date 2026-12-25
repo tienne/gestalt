@@ -23,7 +23,7 @@ function toInputs(session: ExecuteSession, cwd: string): BlockedTaskInput[] {
     id: block.blockId,
     sessionId: session.sessionId,
     repoRoot: origin.repoRoot ?? session.origin?.repoRoot ?? cwd,
-    worktreePath: origin.worktreePath ?? cwd,
+    worktreePath: origin.worktreePath ?? session.origin?.worktreePath ?? cwd,
     ...(branch !== undefined ? { branch } : {}),
     taskId: block.taskId,
     title: titles.get(block.taskId) ?? block.taskId,

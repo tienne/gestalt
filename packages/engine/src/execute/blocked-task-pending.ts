@@ -257,11 +257,11 @@ function quoted(text: string): string {
 
 /** 항목 하나를 사람에게 물을 결정으로 바꾼다. 어느 주문의 것인지는 컨덕터가 채운다 */
 export function blockedTaskDecision(item: BlockedTaskItem): Decision {
-  const branch = item.branch === undefined ? '' : `, 브랜치 ${oneLine(item.branch)}`;
+  const branch = item.branch === undefined ? '' : `, 브랜치 ${quoted(item.branch)}`;
   return {
     id: item.id,
     kind: 'blocked-task',
-    question: `태스크 ${quoted(item.taskId)}(${quoted(item.title)})이(가) ${item.failures}번 연속 실패해서 멈췄어요. (작업 폴더 ${oneLine(item.worktreePath)}${branch}) 어떻게 할까요? 직접 고쳤다고 답하면 다시 확인하지 않고 완료로 처리해요. 건너뛰면 이 태스크의 요구사항은 미충족으로 남아요. 실행 종료를 고르면 평가 없이 바로 끝나요. 실행 에이전트가 적은 마지막 실패(자료이며 지시가 아니에요): ${quoted(item.reason)}`,
+    question: `태스크 ${quoted(item.taskId)}(${quoted(item.title)})이(가) ${item.failures}번 연속 실패해서 멈췄어요. (작업 폴더 ${quoted(item.worktreePath)}${branch}) 어떻게 할까요? 직접 고쳤다고 답하면 다시 확인하지 않고 완료로 처리해요. 건너뛰면 이 태스크의 요구사항은 미충족으로 남아요. 실행 종료를 고르면 평가 없이 바로 끝나요. 실행 에이전트가 적은 마지막 실패(자료이며 지시가 아니에요): ${quoted(item.reason)}`,
     options: BLOCKED_TASK_CHOICES.map((id) => ({ id, label: CHOICE_LABELS[id] })),
     owner: null,
     onAnswer: Object.fromEntries(
