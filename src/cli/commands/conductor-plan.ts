@@ -375,9 +375,13 @@ export async function conductorPlanLoadCommand(
     const prepared = readPreparedPlan(holder.preparedPlan);
     if (prepared.repo !== order.repo) throw new Error('보관된 계획의 레포가 주문과 달라요');
     confirmOrderDestination(ctx.store.dir, prepared.plan.planId, holder.id);
-    const events = new EventStore(loadConfig().dbPath);
+    const config = loadConfig();
+    const events = new EventStore(config.dbPath);
     try {
-      const session = new ExecuteSessionManager(events).restorePreparedPlan(
+      const session = new ExecuteSessionManager(
+        events,
+        config.execute.taskBreakerThreshold,
+      ).restorePreparedPlan(
         `conductor-${worker.id}`,
         prepared.spec,
         prepared.plan,
