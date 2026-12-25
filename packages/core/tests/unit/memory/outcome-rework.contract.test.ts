@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { gitReader, readCommitLog } from '#core/memory/outcome/commit-log.js';
 import { linkCommits } from '#core/memory/outcome/link.js';
@@ -21,11 +22,14 @@ describe('countRework', () => {
     repo.cleanup();
   });
 
-  async function count(over: Partial<ReworkInput> = {}): Promise<ReworkSummary> {
-    const git = gitReader(repo.root);
+  async function count(
+    over: Partial<ReworkInput> = {},
+    cwd: string = repo.root,
+  ): Promise<ReworkSummary> {
+    const git = gitReader(cwd);
     const log = await readCommitLog(git, repo.git(['rev-parse', 'main']), null);
     const target = { specId: SPEC_A, executions: [executionRecord({ specId: SPEC_A })] };
-    const { links } = await linkCommits(git, log, [target], () => []);
+    const { links } = await linkCommits(git, log, [target], () => new Map());
     return countRework({ log, link: links.get(SPEC_A)!, until: day(30), ...over });
   }
 
@@ -36,6 +40,14 @@ describe('countRework', () => {
     repo.commit(day(4), `fix(a): 같은 스펙에서 고침\n\n${TRAILER}`, ['a.ts']);
 
     expect(await count()).toEqual({ reverts: 1, fixCandidates: 1 });
+  });
+
+  it('하위 폴더에서 세고 diff.relative를 켜 뒀어도 레포 전체의 파일을 본다', async () => {
+    repo.git(['config', 'diff.relative', 'true']);
+    repo.commit(day(1), `feat(a): 작업\n\n${TRAILER}`, ['a.ts', 'sub/b.ts']);
+    repo.commit(day(2), 'fix(a): 고침', ['a.ts']);
+
+    expect(await count({}, join(repo.root, 'sub'))).toEqual({ reverts: 0, fixCandidates: 1 });
   });
 
   it('git revert로 만든 커밋을 되돌림으로만 센다', async () => {

@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as gitUtils from '#core/utils/git.js';
@@ -9,6 +17,7 @@ import {
   type CollectOptions,
   type CollectResult,
 } from '#core/memory/outcome/collect.js';
+import { gitReader } from '#core/memory/outcome/commit-log.js';
 import { readOutcomeFile, updateOutcomeFile } from '#core/memory/outcome/store.js';
 import type { ExecutionRecord, LocalPrOutcome, SpecOutcome } from '#core/memory/outcome/types.js';
 import { DatedRepo, day, executionRecord } from '../../helpers/dated-repo.js';
@@ -64,6 +73,19 @@ describe('collectOutcomes', () => {
       now,
       ...over,
     });
+  }
+
+  function localPr(specId: string, headSha: string): LocalPrOutcome {
+    return {
+      specId,
+      baseSha: base,
+      headSha,
+      mergeSha: null,
+      rounds: 2,
+      threads: 3,
+      changeRequests: 1,
+      unresolvedAtMerge: 0,
+    };
   }
 
   const saved = (specId = SPEC_A): SpecOutcome | undefined =>
@@ -165,16 +187,7 @@ describe('collectOutcomes', () => {
 
   it('로컬 PR 여럿의 리뷰 수치를 스펙마다 합친다', async () => {
     record(SPEC_A);
-    const pr: LocalPrOutcome = {
-      specId: SPEC_A,
-      baseSha: base,
-      headSha: base,
-      mergeSha: null,
-      rounds: 2,
-      threads: 3,
-      changeRequests: 1,
-      unresolvedAtMerge: 0,
-    };
+    const pr = localPr(SPEC_A, base);
     const second = { ...pr, rounds: 1, threads: 4, changeRequests: 0, unresolvedAtMerge: 2 };
 
     await collect(day(3), { localPrs: () => [pr, second, { ...pr, specId: SPEC_B }] });
@@ -185,6 +198,98 @@ describe('collectOutcomes', () => {
       threads: 7,
       changeRequests: 1,
       unresolvedAtMerge: 2,
+    });
+  });
+
+  it('커밋을 이을 때 안 물은 스펙의 리뷰 수치도 센다', async () => {
+    record(SPEC_A);
+    record(SPEC_B);
+    repo.commit(day(1), `feat(a): 작업\n\n${TRAILER_A}`, ['a.ts']);
+    const prs = [localPr(SPEC_A, base), localPr(SPEC_B, base)];
+    const localPrs = vi.fn((_root: string, ids: readonly string[]) =>
+      prs.filter((pr) => ids.includes(pr.specId)),
+    );
+
+    await collect(day(3), { localPrs, deadline: 7 });
+
+    expect(saved(SPEC_A)?.review?.prCount).toBe(1);
+    expect(saved(SPEC_B)?.review?.prCount).toBe(1);
+    expect(localPrs.mock.calls).toEqual([
+      [repo.root, [SPEC_B], { deadline: 7 }],
+      [repo.root, [SPEC_A], { deadline: 7 }],
+    ]);
+  });
+
+  it('머지 없이 90일이 지난 스펙은 한 번만 센다', async () => {
+    record(SPEC_A);
+    await collect(day(100));
+    expect(saved()).toMatchObject({ status: 'expired', countedAt: day(100).toISOString() });
+
+    await collect(day(101));
+    expect(saved()?.countedAt).toBe(day(100).toISOString());
+
+    await collect(day(102), { refresh: true });
+    expect(saved()?.countedAt).toBe(day(102).toISOString());
+  });
+
+  describe('여러 스펙이 같은 커밋을 고친 것처럼 보일 때', () => {
+    let work: string;
+
+    beforeEach(() => {
+      record(SPEC_A, { files: ['a.ts'] });
+      work = repo.commit(day(1.5), 'feat(a): 작업', ['a.ts']);
+    });
+
+    it('스펙 하나만 모아도 다른 스펙이 같이 잡은 커밋은 안 잇는다', async () => {
+      record(SPEC_B, { files: ['a.ts'] });
+
+      await collect(day(3), { specId: SPEC_A });
+      expect(saved(SPEC_A)).toMatchObject({ status: 'unmerged', link: null });
+      expect(saved(SPEC_B)).toBeUndefined();
+
+      await collect(day(3), { specId: SPEC_A, refresh: true });
+      expect(saved(SPEC_A)?.link).toBeNull();
+    });
+
+    it('나중에 생긴 스펙만 모아도 앞서 추정으로 이은 스펙의 연결까지 푼다', async () => {
+      await collect(day(3));
+      expect(linkedShas(SPEC_A)).toEqual([work]);
+
+      record(SPEC_B, { files: ['a.ts'] });
+      const { outcomes } = await collect(day(4), { specId: SPEC_B, windowDays: 30 });
+
+      expect(outcomes.map((o) => o.specId)).toEqual([SPEC_B]);
+      expect(saved(SPEC_B)?.link).toBeNull();
+      expect(saved(SPEC_A)).toMatchObject({
+        status: 'unmerged',
+        link: null,
+        rework: null,
+        windowDays: 14,
+        collectedAt: day(3).toISOString(),
+      });
+    });
+
+    it('앞서 로컬 PR로 이은 커밋은 나중에 훑는 스펙이 추정으로 안 잇는다', async () => {
+      const localPrs = () => [localPr(SPEC_A, work)];
+      await collect(day(3), { localPrs });
+      expect(saved(SPEC_A)?.link?.method).toBe('local_pr');
+
+      record(SPEC_B, { files: ['a.ts'] });
+      await collect(day(4), { localPrs });
+
+      expect(linkedShas(SPEC_A)).toEqual([work]);
+      expect(saved(SPEC_B)).toMatchObject({ status: 'unmerged', link: null });
+    });
+
+    it('추정으로 이은 커밋을 다른 스펙의 로컬 PR이 가져가면 연결을 푼다', async () => {
+      await collect(day(3));
+      expect(linkedShas(SPEC_A)).toEqual([work]);
+
+      record(SPEC_B);
+      await collect(day(4), { localPrs: () => [localPr(SPEC_B, work)] });
+
+      expect(linkedShas(SPEC_B)).toEqual([work]);
+      expect(saved(SPEC_A)).toMatchObject({ status: 'unmerged', link: null });
     });
   });
 
@@ -301,6 +406,50 @@ describe('collectOutcomes', () => {
     });
   });
 
+  it('refresh는 기본 브랜치에 없는 저장된 커밋을 버린다', async () => {
+    record(SPEC_A);
+    const first = repo.commit(day(1), `feat(a): 작업\n\n${TRAILER_A}`, ['a.ts']);
+    await collect(day(20));
+    updateOutcomeFile(path, (file) => {
+      const gone = 'f'.repeat(40);
+      const mergedAt = day(2).toISOString();
+      file.outcomes![SPEC_A]!.link!.commits.push({ sha: gone, mergeSha: gone, mergedAt });
+    });
+
+    await collect(day(40), { refresh: true });
+
+    expect(linkedShas()).toEqual([first]);
+  });
+
+  it('훑은 자리가 커밋 sha 꼴이 아니면 git에 안 넘기고 처음부터 훑는다', async () => {
+    record(SPEC_A);
+    const work = repo.commit(day(1), `feat(a): 작업\n\n${TRAILER_A}`, ['a.ts']);
+    await collect(day(3));
+    const planted = `--output=${join(repo.root, 'planted')}`;
+    updateOutcomeFile(path, (file) => {
+      file.scannedTip = planted;
+    });
+
+    git.mockClear();
+    await collect(day(5));
+
+    expect(git.mock.calls.flatMap(([, args]) => args)).not.toContain(planted);
+    expect(existsSync(join(repo.root, 'planted'))).toBe(false);
+    expect(linkedShas()).toEqual([work]);
+  });
+
+  it('관찰 중에 연결이 바뀌면 옛 연결로 센 수치를 비운다', async () => {
+    record(SPEC_A);
+    repo.commit(day(1), `feat(a): 작업\n\n${TRAILER_A}`, ['a.ts']);
+    await collect(day(3));
+    expect(saved()?.rework).not.toBeNull();
+    repo.commit(day(4), `feat(a): 이어서\n\n${TRAILER_A}`, ['b.ts']);
+
+    await collect(day(5), { count: 'ended' });
+
+    expect(saved()).toMatchObject({ status: 'observing', rework: null, countedAt: null });
+  });
+
   it('count가 ended면 관찰이 끝난 스펙만 센다', async () => {
     record(SPEC_A);
     record(SPEC_B);
@@ -313,7 +462,7 @@ describe('collectOutcomes', () => {
     expect(saved(SPEC_B)).toMatchObject({ status: 'observing', rework: null, countedAt: null });
   });
 
-  it('끝낸 결과를 다시 열면 앞서 굳힌 수치를 비운다', async () => {
+  it('끝낸 결과를 다시 열면 앞서 확정한 수치를 비운다', async () => {
     record(SPEC_A);
     repo.commit(day(1), `feat(a): 작업\n\n${TRAILER_A}`, ['a.ts']);
     await collect(day(20));
@@ -412,6 +561,61 @@ describe('collectOutcomes', () => {
       expect(linkedShas()).toEqual([work]);
     });
 
+    it('수치를 세다 실패하면 그때까지 센 스펙은 남긴다', async () => {
+      record(SPEC_A);
+      record(SPEC_B);
+      repo.commit(day(1), `feat(a): 작업\n\n${TRAILER_A}`, ['a.ts']);
+      repo.commit(day(5), `feat(b): 작업\n\n${TRAILER_B}`, ['b.ts']);
+      const broken = { ...localPr(SPEC_B, base) };
+      Object.defineProperty(broken, 'rounds', {
+        enumerable: true,
+        get() {
+          throw new Error('boom');
+        },
+      });
+
+      await expect(
+        collect(day(20), {
+          localPrs: () => [localPr(SPEC_A, base), broken],
+        }),
+      ).rejects.toThrow('boom');
+
+      expect(saved(SPEC_A)).toMatchObject({ status: 'final', review: { prCount: 1 } });
+      expect(saved(SPEC_B)).toMatchObject({ status: 'observing', countedAt: null });
+      expect(readOutcomeFile(path).lastCollectError).toBe('boom');
+    });
+
+    it('dry-run이나 스펙 하나만 모으다 실패하면 기록 파일을 안 바꾼다', async () => {
+      record(SPEC_A);
+      repo.commit(day(1), `feat(a): 작업\n\n${TRAILER_A}`, ['a.ts']);
+      const before = readFileSync(path, 'utf-8');
+      git.mockImplementation((cwd, args, opts) =>
+        args.includes('-z') ? Promise.reject(new Error('boom')) : realGit(cwd, args, opts),
+      );
+
+      await expect(collect(day(3), { dryRun: true })).rejects.toThrow('boom');
+      await expect(collect(day(3), { specId: SPEC_A })).rejects.toThrow('boom');
+
+      expect(readFileSync(path, 'utf-8')).toBe(before);
+    });
+
+    it('다른 프로세스가 파일을 잡고 있으면 정한 시간만 기다리고 던진다', async () => {
+      record(SPEC_A);
+      const lock = `${path}.lock`;
+      mkdirSync(lock);
+      writeFileSync(join(lock, 'owner'), JSON.stringify({ token: 'other', pid: process.pid }));
+      let lastGitDone = 0;
+      git.mockImplementation(async (cwd, args, opts) => {
+        const out = await realGit(cwd, args, opts);
+        lastGitDone = Date.now();
+        return out;
+      });
+
+      await expect(collect(day(3), { lockWaitMs: 0 })).rejects.toThrow('잠겨 있어서');
+
+      expect(Date.now() - lastGitDone).toBeLessThan(1_000);
+    });
+
     it('기본 브랜치가 없으면 던진다', async () => {
       record(SPEC_A);
       repo.git(['branch', '-m', 'main', 'other']);
@@ -425,6 +629,52 @@ describe('collectOutcomes', () => {
       );
       expect(line).toContain('example.com');
       expect(line).not.toMatch(/user|secret|ghp_a/);
+    });
+
+    it('이유에서 제어 문자를 뺀다', () => {
+      expect(describeFailure(new Error('boom\u001b[31m \u202eend'))).toBe('boom[31m end');
+    });
+  });
+});
+
+describe('gitReader', () => {
+  let repo: DatedRepo;
+
+  beforeEach(() => {
+    repo = new DatedRepo();
+    git.mockImplementation(realGit);
+  });
+
+  afterEach(() => {
+    git.mockReset();
+    repo.cleanup();
+  });
+
+  it('부분 클론에 없는 객체를 원격에서 받아 오지 않는다', async () => {
+    repo.commit(day(0), 'chore: init', ['a.ts']);
+    repo.git(['config', 'uploadpack.allowFilter', 'true']);
+    const parent = mkdtempSync(join(tmpdir(), 'gestalt-partial-'));
+    const clone = join(parent, 'clone');
+    try {
+      repo.git(['clone', '-q', '--no-checkout', '--filter=tree:0', `file://${repo.root}`, clone]);
+      const packs = () => readdirSync(join(clone, '.git', 'objects', 'pack')).sort();
+      const before = packs();
+
+      const reader = gitReader(clone);
+      expect(await reader.tryRun(['log', '--name-only', '--format=%H', 'HEAD', '--'])).toBeNull();
+
+      expect(packs()).toEqual(before);
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it('사용자 설정과 상관없이 원격을 안 부르고 서명을 안 확인한다', async () => {
+    await gitReader(repo.root).tryRun(['rev-parse', 'HEAD']);
+
+    expect(git.mock.lastCall?.[2]).toMatchObject({
+      config: { 'log.showSignature': 'false', 'diff.relative': 'false' },
+      env: { GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' },
     });
   });
 });

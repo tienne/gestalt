@@ -4,6 +4,8 @@ import { gitErrorLine } from '../../utils/git.js';
 import { redactSecrets } from '../../utils/redact-secrets.js';
 import {
   gitReader,
+  isCommitSha,
+  MS_PER_SEC,
   readCommitLog,
   resolveDefaultBranch,
   type CommitLog,
@@ -24,7 +26,6 @@ import type {
   SpecOutcomeStatus,
 } from './types.js';
 
-const MS_PER_SEC = 1_000;
 const MS_PER_DAY = 24 * 60 * 60 * MS_PER_SEC;
 const EXPIRE_AFTER_DAYS = 90;
 const ERROR_MAX_LENGTH = 200;
@@ -38,7 +39,10 @@ export interface CollectOptions {
   windowDays: number;
   localPrs: LocalPrOutcomeLookup;
   now?: Date;
-  /** 이 스펙만 모은다. 다른 스펙의 커밋을 안 이었으니 훑은 자리는 옮기지 않는다 */
+  /**
+   * 이 스펙만 모은다. 다른 스펙은 겹치는 커밋을 가리는 데만 쓰고 새로 잇지 않으니 훑은 자리는 옮기지 않는다.
+   * 겹친 커밋을 추정으로 잡아 둔 관찰 중인 스펙에서는 그 커밋을 뺀다
+   */
   specId?: string;
   /** 이 실행 세션만 있는 스펙은 대상에서 뺀다 */
   excludeSessionId?: string;
@@ -49,6 +53,8 @@ export interface CollectOptions {
   /** 기록 파일을 바꾸지 않는다 */
   dryRun?: boolean;
   signal?: AbortSignal;
+  /** 이 시각(epoch ms)이 지나면 로컬 PR 조회도 멈춘다. 동기 조회라 signal로는 못 끊는다 */
+  deadline?: number;
   /** 기록 파일 잠금을 기다리는 상한 */
   lockWaitMs?: number;
 }
@@ -76,19 +82,23 @@ interface Scan extends LinkResult {
 /**
  * 실행 기록이 있는 스펙마다 기본 브랜치의 커밋을 잇고 상태를 갱신하고 수치를 센다. 대상이 없으면 git을 안 부른다.
  *
- * git을 부르는 동안은 파일 잠금을 쥐지 않는다. 연결을 다 구한 뒤에야 훑은 자리를 옮기므로
- * 중간에 멈추거나 던지면 다음 수집이 같은 커밋부터 다시 읽는다. 실패하면 이유 한 줄을 기록 파일에 남기고 던진다
+ * git을 부르는 동안은 파일 잠금을 쥐지 않는다. 연결을 저장하기 전에 멈추거나 던지면 다음 수집이
+ * 같은 커밋부터 다시 읽는다. 수치를 세다 실패하면 연결과 훑은 자리는 남고 못 센 스펙의 수치만 다음에 센다.
+ * 전체 수집(specId와 dryRun 없음)이 실패하면 그때까지 센 수치와 이유 한 줄을 기록 파일에 남기고 던진다
  */
 export async function collectOutcomes(options: CollectOptions): Promise<CollectResult> {
   const now = options.now ?? new Date();
   const file = readOutcomeFile(options.path);
   const targets = selectTargets(file, options);
   if (targets.length === 0) return { branch: null, outcomes: [] };
+  const counted: SpecOutcome[] = [];
   try {
-    return await collect({ ...options, now }, file, targets);
+    return await collect({ ...options, now }, file, targets, counted);
   } catch (e) {
     const reason: unknown = options.signal?.aborted ? options.signal.reason : e;
-    if (!options.dryRun && options.specId === undefined) recordFailure(options, now, reason);
+    if (!options.dryRun && options.specId === undefined) {
+      recordFailure(options, now, reason, counted);
+    }
     throw reason;
   }
 }
@@ -97,12 +107,13 @@ async function collect(
   options: CollectOptions & { now: Date },
   file: OutcomeFile,
   targets: readonly Target[],
+  counted: SpecOutcome[],
 ): Promise<CollectResult> {
   const { now, windowDays, specId, refresh = false, count = 'all' } = options;
   const git = gitReader(options.repoRoot, options.signal);
   const branch = await resolveDefaultBranch(git);
   if (!branch) throw new Error('기본 브랜치를 못 찾았어요. origin/HEAD도 main도 master도 없어요');
-  const localPrs = localPrReader(options, targets);
+  const localPrs = localPrReader(options);
 
   const save = (mutate: (file: OutcomeFile) => void): OutcomeFile => {
     if (!options.dryRun) {
@@ -117,12 +128,20 @@ async function collect(
     return file;
   };
 
-  const scan = await scanCommits(git, branch, file, targets, { refresh, localPrs });
+  const others = selectTargets(file, { excludeSessionId: options.excludeSessionId }).filter(
+    (other) => !targets.some((t) => t.specId === other.specId),
+  );
+  const scan = await scanCommits(git, branch, file, targets, { others, refresh, localPrs });
   const linked = save((current) => {
     const outcomes = (current.outcomes ??= {});
     for (const { specId: id } of targets) {
       const target = targetOf(current, id);
       if (target) outcomes[id] = relink(target, outcomes[id], scan, { now, windowDays, refresh });
+    }
+    for (const { specId: id } of others) {
+      const target = targetOf(current, id);
+      const stored = outcomes[id];
+      if (target && stored) outcomes[id] = releaseCommits(target, stored, scan, now);
     }
     if (specId !== undefined) return;
     current.scannedRef = branch.ref;
@@ -130,18 +149,15 @@ async function collect(
   });
 
   const countable = targets
-    .flatMap((t) => linked.outcomes?.[t.specId] ?? [])
-    .filter((o) => o.status !== 'final' && (count === 'all' || hasEnded(o, now)));
-  const counted = await countOutcomes(git, scan.commits, countable, localPrs, now);
+    .flatMap((target) => {
+      const outcome = linked.outcomes?.[target.specId];
+      return outcome && !isSettled(target, outcome) ? outcome : [];
+    })
+    .filter((o) => count === 'all' || hasEnded(o, now));
+  await countOutcomes(git, scan.commits, countable, { localPrs, now, counted });
 
   const done = save((current) => {
-    for (const outcome of counted) {
-      const latest = current.outcomes?.[outcome.specId];
-      // 세는 사이에 다른 수집이 새 커밋을 이었으면 이 수치는 옛 연결의 것이다
-      if (latest && isSameLink(latest.link, outcome.link)) {
-        current.outcomes![outcome.specId] = outcome;
-      }
-    }
+    storeCounts(current, counted);
     if (specId !== undefined) return;
     current.lastCollectAt = now.toISOString();
     delete current.lastCollectError;
@@ -149,15 +165,31 @@ async function collect(
   return { branch, outcomes: targets.flatMap((t) => done.outcomes?.[t.specId] ?? []) };
 }
 
-/** 스펙 번호로 로컬 PR을 고른다. 이벤트를 전부 읽는 조회라 처음 필요할 때 한 번만 부른다 */
-function localPrReader(options: CollectOptions, targets: readonly Target[]): LocalPrReader {
-  let prs: LocalPrOutcome[] | undefined;
-  return (specId) => {
-    prs ??= options.localPrs(
-      options.repoRoot,
-      targets.map((t) => t.specId),
-    );
-    return prs.filter((pr) => pr.specId === specId);
+/** 더 셀 게 없는 스펙. 90일이 지나 expired가 된 뒤에 한 번 셌으면 다시 세도 같은 값이다 */
+function isSettled(target: Target, { status, countedAt }: SpecOutcome): boolean {
+  if (status !== 'expired') return status === 'final';
+  return countedAt !== null && unlinkedStatus(target, new Date(countedAt)) === 'expired';
+}
+
+function storeCounts(file: OutcomeFile, counted: readonly SpecOutcome[]): void {
+  for (const outcome of counted) {
+    const latest = file.outcomes?.[outcome.specId];
+    // 세는 사이에 다른 수집이 새 커밋을 이었으면 이 수치는 옛 연결의 것이다
+    if (latest && isSameLink(latest.link, outcome.link)) file.outcomes![outcome.specId] = outcome;
+  }
+}
+
+/** 스펙 번호로 로컬 PR을 고른다. 부를 때마다 이벤트를 전부 읽는 조회라 아직 안 본 스펙만 묶어서 묻는다 */
+function localPrReader({ localPrs, repoRoot, deadline }: CollectOptions): LocalPrReader {
+  const seen = new Map<string, LocalPrOutcome[]>();
+  return (specIds) => {
+    const unseen = specIds.filter((id) => !seen.has(id));
+    if (unseen.length > 0) {
+      for (const id of unseen) seen.set(id, []);
+      const prs = localPrs(repoRoot, unseen, deadline === undefined ? {} : { deadline });
+      for (const pr of prs) seen.get(pr.specId)?.push(pr);
+    }
+    return seen;
   };
 }
 
@@ -191,19 +223,24 @@ async function scanCommits(
   branch: DefaultBranch,
   file: OutcomeFile,
   targets: readonly Target[],
-  { refresh, localPrs }: { refresh: boolean; localPrs: LocalPrReader },
+  {
+    others,
+    refresh,
+    localPrs,
+  }: { others: readonly Target[]; refresh: boolean; localPrs: LocalPrReader },
 ): Promise<Scan> {
   const scanned = refresh ? null : await scannedCommit(git, branch, file.scannedTip);
   const base = scanned
     ? await resumeFrom(git, branch, scanned, needingRescan(file, targets))
     : await lastCommitBefore(git, branch, earliestStart(targets));
   const commits = await readCommitLog(git, branch.tip, base);
-  const result = await linkCommits(
-    git,
-    commits,
-    targets.map((t) => ({ ...t, known: scanned ? file.outcomes?.[t.specId]?.link : null })),
-    localPrs,
-  );
+  const linkOf = ({ specId }: Target) => file.outcomes?.[specId]?.link;
+  // 한 스펙만 모을 때도 같은 커밋을 잡을 다른 스펙이 있는지 봐야 한다
+  const known = [
+    ...targets.map((t) => ({ ...t, known: scanned ? linkOf(t) : null })),
+    ...others.map((t) => ({ ...t, known: linkOf(t) })),
+  ];
+  const result = await linkCommits(git, commits, known, localPrs);
   return { ...result, branch, commits, fromScratch: !scanned };
 }
 
@@ -213,7 +250,7 @@ async function scannedCommit(
   branch: DefaultBranch,
   scannedTip: string | undefined,
 ): Promise<{ sha: string; at: number } | null> {
-  if (!scannedTip || !/^[0-9a-f]{40,64}$/.test(scannedTip)) return null;
+  if (!isCommitSha(scannedTip)) return null;
   const kept = await git.tryRun(['merge-base', '--is-ancestor', scannedTip, branch.tip]);
   if (kept === null) return null;
   const at = await git.run(['log', '-1', '--format=%ct', scannedTip, '--']);
@@ -271,18 +308,41 @@ function relink(
   const executeSessionIds = target.executions.map((e) => e.executeSessionId);
   const found = scan.links.get(target.specId) ?? null;
   const settled = stored?.status === 'final' && !refresh;
-  if (settled && !bringsNewCommit(stored.link, found)) return { ...stored, executeSessionIds };
+  if (settled && !bringsNewCommit(stored.link, found)) {
+    // 다시 훑은 실행 기록까지 봤다고 적어야 다음 수집이 같은 구간을 또 읽지 않는다
+    const isStale = target.lastSnapshotAt > Date.parse(stored.collectedAt);
+    const collectedAt = isStale ? now.toISOString() : stored.collectedAt;
+    return { ...stored, executeSessionIds, collectedAt };
+  }
 
   const link = scan.fromScratch
     ? found
-    : mergeLinks(settled ? stored.link : withoutContested(stored?.link, scan.contested), found);
-  // 굳힌 수치는 옛 연결의 것이라 다시 열면 비운다
-  const kept = stored && !settled && !refresh ? stored : undefined;
+    : mergeLinks(settled ? stored.link : withoutCommits(stored?.link, scan.notInferable), found);
+  // 확정한 수치도 관찰 중에 센 수치도 옛 연결의 것이라 연결이 바뀌면 비운다
+  const kept = stored && !refresh && isSameLink(stored.link, link) ? stored : undefined;
+  return withLink(target, link, { now, windowDays, kept });
+}
+
+/** 다른 스펙의 것으로 밝혀진 커밋을 뺀다. 확정한 스펙과 바뀔 게 없는 스펙은 그대로 둔다 */
+function releaseCommits(target: Target, stored: SpecOutcome, scan: Scan, now: Date): SpecOutcome {
+  if (stored.status === 'final') return stored;
+  const link = withoutCommits(stored.link, scan.notInferable);
+  if (isSameLink(link, stored.link)) return stored;
+  const { windowDays, collectedAt } = stored;
+  // 이 스펙의 커밋은 새로 안 찾았으니 다시 훑을지 정하는 시각은 옮기지 않는다
+  return { ...withLink(target, link, { now, windowDays }), collectedAt };
+}
+
+function withLink(
+  target: Target,
+  link: OutcomeLink | null,
+  { now, windowDays, kept }: { now: Date; windowDays: number; kept?: SpecOutcome | undefined },
+): SpecOutcome {
   const lastMergedAt = link?.commits.at(-1)!.mergedAt ?? null;
   return {
     specId: target.specId,
     status: link ? 'observing' : unlinkedStatus(target, now),
-    executeSessionIds,
+    executeSessionIds: target.executions.map((e) => e.executeSessionId),
     link,
     firstMergedAt: link?.commits[0]!.mergedAt ?? null,
     lastMergedAt,
@@ -291,7 +351,7 @@ function relink(
       : null,
     windowDays,
     review: kept?.review ?? null,
-    rework: link ? (kept?.rework ?? null) : null,
+    rework: kept?.rework ?? null,
     countedAt: kept?.countedAt ?? null,
     collectedAt: now.toISOString(),
   };
@@ -303,7 +363,7 @@ function unlinkedStatus(target: Target, now: Date): SpecOutcomeStatus {
     : 'unmerged';
 }
 
-/** 수치를 센 뒤의 상태. 관찰 기간이 끝났으면 굳힌다 */
+/** 수치를 센 뒤의 상태. 관찰 기간이 끝났으면 확정한다 */
 function afterCount(status: SpecOutcomeStatus, ended: boolean): SpecOutcomeStatus {
   return status === 'observing' && ended ? 'final' : status;
 }
@@ -314,12 +374,12 @@ function bringsNewCommit(stored: OutcomeLink | null, found: OutcomeLink | null):
   return found.commits.some((c) => !known.has(c.sha));
 }
 
-function withoutContested(
+function withoutCommits(
   link: OutcomeLink | null | undefined,
-  contested: ReadonlySet<string>,
+  excluded: ReadonlySet<string>,
 ): OutcomeLink | null {
   if (!link || link.confidence === 'exact') return link ?? null;
-  const commits = link.commits.filter((c) => !contested.has(c.sha));
+  const commits = link.commits.filter((c) => !excluded.has(c.sha));
   return commits.length > 0 ? { ...link, commits } : null;
 }
 
@@ -341,21 +401,21 @@ function hasEnded(outcome: SpecOutcome, now: Date): boolean {
   return outcome.observeUntil !== null && Date.parse(outcome.observeUntil) <= now.getTime();
 }
 
+/** 센 스펙을 하나씩 `counted`에 넣는다. 중간에 멈춰도 부르는 쪽이 그때까지 센 것을 저장한다 */
 async function countOutcomes(
   git: GitReader,
   scanned: CommitLog,
   outcomes: readonly SpecOutcome[],
-  localPrs: LocalPrReader,
-  now: Date,
-): Promise<SpecOutcome[]> {
+  { localPrs, now, counted }: { localPrs: LocalPrReader; now: Date; counted: SpecOutcome[] },
+): Promise<void> {
   // 가장 먼저 머지된 것부터 보면 한 번 읽은 구간에 나머지도 들어 있다
   const inOrder = [...outcomes].sort((a, b) =>
     (a.firstMergedAt ?? '').localeCompare(b.firstMergedAt ?? ''),
   );
   let commits = scanned;
-  const counted: SpecOutcome[] = [];
+  const prsBySpec = localPrs(inOrder.map((o) => o.specId));
   for (const outcome of inOrder) {
-    const prs = localPrs(outcome.specId);
+    const prs = prsBySpec.get(outcome.specId) ?? [];
     const next = { ...outcome, review: sumReviews(prs), countedAt: now.toISOString() };
     const { link } = outcome;
     if (link) {
@@ -373,7 +433,6 @@ async function countOutcomes(
     }
     counted.push(next);
   }
-  return counted;
 }
 
 async function readLogSince(git: GitReader, tip: string, link: OutcomeLink): Promise<CommitLog> {
@@ -394,12 +453,18 @@ function sumReviews(prs: readonly LocalPrOutcome[]): ReviewSummary {
   };
 }
 
-function recordFailure(options: CollectOptions, now: Date, reason: unknown): void {
+function recordFailure(
+  options: CollectOptions,
+  now: Date,
+  reason: unknown,
+  counted: readonly SpecOutcome[],
+): void {
   const { path, lockWaitMs } = options;
   try {
     updateOutcomeFile(
       path,
       (file) => {
+        storeCounts(file, counted);
         file.lastCollectAt = now.toISOString();
         file.lastCollectError = describeFailure(reason);
       },
@@ -416,6 +481,7 @@ export function describeFailure(reason: unknown): string {
   const line = redactSecrets(gitErrorLine(reason))
     .replace(/:\/\/[^\s/'"]+@/g, '://***@')
     .replace(/\s+/g, ' ')
+    .replace(/[\p{Cc}\p{Cf}]/gu, '')
     .trim();
   return Array.from(line).slice(0, ERROR_MAX_LENGTH).join('');
 }

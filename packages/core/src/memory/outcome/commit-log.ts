@@ -1,9 +1,15 @@
-import { GIT_READ_CONFIG, runGitAsync } from '../../utils/git.js';
+import { GIT_OFFLINE_ENV, GIT_READ_CONFIG, runGitAsync } from '../../utils/git.js';
 
 const LOG_FORMAT = '%x01%H%x00%P%x00%at%x00%ct%x00%B%x00';
 const COMMIT_MARK = '\x01';
 const COMMIT_SHA = /^[0-9a-f]{40,64}$/;
-const MS_PER_SEC = 1_000;
+
+export const MS_PER_SEC = 1_000;
+
+/** 레포에서 읽은 값을 git 인자로 넘기기 전에 본다. 줄표로 시작하는 값은 옵션으로 읽힌다 */
+export function isCommitSha(value: string | null | undefined): value is string {
+  return COMMIT_SHA.test(value ?? '');
+}
 
 /** 레포 하나에 git 읽기 명령을 보낸다 */
 export interface GitReader {
@@ -17,8 +23,7 @@ export function gitReader(repoRoot: string, signal?: AbortSignal): GitReader {
     runGitAsync(repoRoot, args, {
       // 서명 확인은 커밋마다 gpg를 띄우고 diff.relative는 하위 폴더 밖의 파일을 뺀다
       config: { ...GIT_READ_CONFIG, 'log.showSignature': 'false', 'diff.relative': 'false' },
-      // 부분 클론은 빠진 객체를 읽을 때 원격에서 받아 온다
-      env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
+      env: { ...process.env, ...GIT_OFFLINE_ENV },
       ...(signal ? { signal } : {}),
     });
   return {
@@ -76,6 +81,8 @@ export class CommitLog {
 
   constructor(
     readonly tip: string,
+    /** 이 커밋과 그 조상은 구간에 없다. null이면 이력 전체다 */
+    readonly base: string | null,
     readonly commits: ReadonlyMap<string, LoggedCommit>,
   ) {
     this.land();
@@ -123,7 +130,7 @@ export async function readCommitLog(
   tip: string,
   base: string | null,
 ): Promise<CommitLog> {
-  if (base === tip) return new CommitLog(tip, new Map());
+  if (base === tip) return new CommitLog(tip, base, new Map());
   const out = await git.run([
     'log',
     '-z',
@@ -136,14 +143,14 @@ export async function readCommitLog(
     ...(base ? [`^${base}`] : []),
     '--',
   ]);
-  return new CommitLog(tip, parseLog(out));
+  return new CommitLog(tip, base, parseLog(out));
 }
 
 /** 커밋 하나가 시작되는 칸이면 그 커밋의 sha */
 function startedCommit(field: string): string | null {
   if (!field.startsWith(COMMIT_MARK)) return null;
   const sha = field.slice(COMMIT_MARK.length);
-  return COMMIT_SHA.test(sha) ? sha : null;
+  return isCommitSha(sha) ? sha : null;
 }
 
 function parseLog(out: string): Map<string, LoggedCommit> {

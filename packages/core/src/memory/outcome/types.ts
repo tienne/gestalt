@@ -73,7 +73,7 @@ export interface ReworkSummary {
 /**
  * - unmerged: 기본 브랜치에 이어진 커밋이 없다
  * - observing: 머지됐고 관찰 기간이 안 끝났거나 끝난 뒤 아직 수치를 안 셌다
- * - final: 관찰 기간이 끝나 수치를 굳혔다
+ * - final: 관찰 기간이 끝나 수치를 확정했다
  * - expired: 마지막 스냅샷 뒤 90일이 지나도록 이어진 커밋이 없다
  */
 export type SpecOutcomeStatus = 'unmerged' | 'observing' | 'final' | 'expired';
@@ -116,7 +116,13 @@ export interface LocalPrOutcome {
 export type LocalPrOutcomeLookup = (
   repoRoot: string,
   specIds: readonly string[],
+  options?: LocalPrLookupOptions,
 ) => LocalPrOutcome[];
+
+export interface LocalPrLookupOptions {
+  /** 이 시각(epoch ms)이 지나면 일부만 돌려주지 않고 던진다. 동기 조회라 AbortSignal로는 못 끊는다 */
+  deadline?: number;
+}
 
 /**
  * 레포 하나의 워크트리들이 함께 쓰는 기록 파일(`.gestalt/outcomes.json`).

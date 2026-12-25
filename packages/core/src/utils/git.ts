@@ -23,6 +23,12 @@ export const GIT_READ_CONFIG: Readonly<Record<string, string>> = {
   'core.quotepath': 'false',
 };
 
+/**
+ * 네트워크를 쓰면 안 되는 읽기에 더하는 환경 변수. 부분 클론은 빠진 객체를 읽을 때 원격에서 받아 온다.
+ * 오래된 git은 GIT_NO_LAZY_FETCH를 몰라서 전송 프로토콜도 함께 막는다
+ */
+export const GIT_OFFLINE_ENV = { GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' } as const;
+
 /** 테스트가 git 대신 끼우는 실행 함수 꼴. cwd에서 git args를 돌려 stdout을 돌려준다 */
 export type ExecGit = (cwd: string, args: string[]) => string;
 

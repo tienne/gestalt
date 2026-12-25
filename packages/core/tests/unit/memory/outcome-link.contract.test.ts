@@ -46,8 +46,11 @@ describe('linkCommits', () => {
   }
 
   async function link(targets: LinkTarget[], prs: LocalPrOutcome[] = []): Promise<LinkResult> {
-    return linkCommits(gitReader(repo.root), await readMain(), targets, (specId) =>
-      prs.filter((pr) => pr.specId === specId),
+    return linkCommits(
+      gitReader(repo.root),
+      await readMain(),
+      targets,
+      (specIds) => new Map(specIds.map((id) => [id, prs.filter((pr) => pr.specId === id)])),
     );
   }
 
@@ -134,6 +137,27 @@ describe('linkCommits', () => {
     expect(shasOf(result, SPEC_A)?.sort()).toEqual([first, second].sort());
   });
 
+  it('앞부분만 기본 브랜치에 들어온 로컬 PR은 들어온 커밋만 잇는다', async () => {
+    repo.git(['checkout', '-q', '-b', 'feature']);
+    const landed = repo.commit(day(1), 'feat(a): 먼저 머지한 단계', ['a.ts']);
+    const pending = repo.commit(day(1.1), 'feat(a): 아직 머지 안 한 단계', ['b.ts']);
+    repo.git(['checkout', '-q', 'main']);
+    repo.git(['merge', '-q', '--ff-only', landed]);
+
+    const result = await link([target(SPEC_A)], [localPr(SPEC_A, base, pending)]);
+
+    expect(result.links.get(SPEC_A)?.method).toBe('local_pr');
+    expect(shasOf(result, SPEC_A)).toEqual([landed]);
+  });
+
+  it('실행 기록의 스펙 번호가 대문자여도 소문자로 적은 스펙 줄에 잇는다', async () => {
+    const spec = 'abcdefab-1111-4111-8111-abcdefabcdef';
+    const work = repo.commit(day(1), `feat(a): 작업\n\n${trailer(spec)}`, ['a.ts']);
+
+    const upper = spec.toUpperCase();
+    expect(shasOf(await link([target(upper)]), upper)).toEqual([work]);
+  });
+
   it('정리돼서 레포에 없는 로컬 PR은 건너뛴다', async () => {
     const gone = 'f'.repeat(40);
     const result = await link([target(SPEC_A)], [localPr(SPEC_A, base, gone)]);
@@ -147,9 +171,63 @@ describe('linkCommits', () => {
 
       const result = await link([target(SPEC_A, ['a.ts']), target(SPEC_B, ['a.ts', 'b.ts'])]);
 
-      expect(result.contested).toEqual(new Set([shared]));
+      expect(result.notInferable).toEqual(new Set([shared]));
       expect(shasOf(result, SPEC_A)).toBeUndefined();
       expect(shasOf(result, SPEC_B)).toEqual([own]);
+    });
+
+    it('다른 스펙의 로컬 PR로 이은 커밋은 안 잇는다', async () => {
+      const work = repo.commit(day(1.1), 'feat(a): 작업', ['a.ts']);
+
+      const result = await link(
+        [target(SPEC_A, ['a.ts']), target(SPEC_B, ['a.ts'])],
+        [localPr(SPEC_A, base, work)],
+      );
+
+      expect(shasOf(result, SPEC_A)).toEqual([work]);
+      expect(shasOf(result, SPEC_B)).toBeUndefined();
+      expect(result.notInferable).toEqual(new Set([work]));
+    });
+
+    it('이미 확실하게 이은 스펙은 추정에 끼지 않아 다른 스펙이 잡은 커밋을 안 막는다', async () => {
+      const work = repo.commit(day(1.1), 'feat(b): 작업', ['a.ts']);
+      const commits = [{ sha: base, mergeSha: base, mergedAt: day(0).toISOString() }];
+      for (const method of ['trailer', 'local_pr'] as const) {
+        const linked: LinkTarget = {
+          ...target(SPEC_A, ['a.ts']),
+          known: { method, confidence: 'exact', commits },
+        };
+
+        const result = await link([linked, target(SPEC_B, ['a.ts'])]);
+
+        expect(shasOf(result, SPEC_B), method).toEqual([work]);
+        expect(result.notInferable.has(work), method).toBe(false);
+      }
+    });
+
+    it('이미 스펙 줄로 이은 스펙은 로컬 PR을 안 본다', async () => {
+      const work = repo.commit(day(1.1), 'feat(a): 작업', ['a.ts']);
+      const known = {
+        method: 'trailer',
+        confidence: 'exact',
+        commits: [{ sha: base, mergeSha: base, mergedAt: day(0).toISOString() }],
+      } as const;
+
+      const result = await link(
+        [{ ...target(SPEC_A), known: { ...known, commits: [...known.commits] } }],
+        [localPr(SPEC_A, base, work)],
+      );
+
+      expect(result.links.size).toBe(0);
+    });
+
+    it('실행 기록의 파일 목록이 잘려 절반이 안 되면 안 잇는다', async () => {
+      const files = Array.from({ length: 500 }, (_, i) => `src/f${i}.ts`);
+      repo.commit(day(1.1), 'refactor(a): 큰 작업', files);
+
+      const cut = target(SPEC_A, files.slice(0, 200));
+
+      expect((await link([cut])).links.size).toBe(0);
     });
 
     it('바꾼 파일의 절반 이상이 실행 기록에 있어야 잇는다', async () => {
