@@ -651,6 +651,8 @@ gestalt pr create \
 
 돌아온 id를 `localPrId`로 보관한다.
 
+`commitTrailer` 줄로 스펙 번호를 알면 `--spec <specId>`를 더해도 된다. 안 주면 커밋에 적힌 스펙 줄에서 찾는다.
+
 ### 연관 PR 확정
 
 레포를 넘는 연관 PR이 있으면 ⓐ에서 함께 확인받아야 하므로 여기서 미리 찾아 둔다. 로컬 PR이 만들어진 뒤에 한 번 돌린다.
@@ -733,6 +735,8 @@ autoConfirm: true          # 자동 진행일 때만. interactive면 이 줄을 
 **`--local`을 반드시 붙인다.** `review-reply`의 `local` 기본값은 `false`라 안 붙이면 로컬 PR id를 GitHub PR 번호로 읽는 경로로 들어간다.
 
 수정과 커밋과 답글이 거기서 끝난다. 그 안의 3단계와 5단계는 `interactive`면 위 "멈추는 자리" 표대로 사용자에게 가고 자동 진행이면 `autoConfirm`으로 묻지 않고 진행한다. `review-reply`가 범위 밖 파일이나 민감한 파일, 거절된 푸시에서 멈추고 돌아오면 이 스킬도 거기서 멈춘다([크리티컬 멈춤](#크리티컬-멈춤)).
+
+실행 응답(`execute_start`나 평가 완료 응답)이나 지시서로 `commitTrailer` 줄을 받았으면 여기와 4.5에서 리뷰를 고친 커밋에도 커밋 메시지 끝에 빈 줄을 두고 그대로 붙인다. 받은 줄이 없으면 붙이지 않고 스펙 번호를 지어내지 않는다. 커밋 제목은 레포 형식을 그대로 따른다.
 
 대응이 끝나면 **Phase 0의 "검증 명령 대조" 절을 먼저 돈다.** 정의가 바뀌었으면 거기서 재승인을 받고 해시를 새로 적는다.
 
@@ -1003,7 +1007,7 @@ gh api "repos/{owner}/{repo}/pulls/<prNumber>/comments?since=<기준 시각>" \
 
 ### 4.5 승인 단계 ⓑ와 대응
 
-`review-reply` 스킬을 `prNumber` 대상으로 부른다. 유형 분류 승인이 ⓑ다.
+`review-reply` 스킬을 `prNumber` 대상으로 부른다. 유형 분류 승인이 ⓑ다. 고친 커밋에는 [2.3](#23-대응)처럼 스펙 줄을 붙인다.
 
 **모드와 상관없이 `prePushCheck`를 넘긴다.** 내용은 "Phase 0의 검증 명령 대조 절을 돌고, `round-start-head` 대비 코드가 바뀌었으면 `<verifyCmd> > "<shipTmp 절대 경로>/gate-cp{round}.log" 2>&1`의 EXIT가 0일 것"이다. `review-reply`는 4단계 푸시 직전에 이 절차를 돌고 통과했을 때만 푸시와 답글 게시로 간다. 대조와 검증을 `review-reply`가 돌아온 뒤로 미루면 외부 텍스트에서 나온 커밋이 검증 전에 원격에 나가고 "반영했습니다" 답글까지 먼저 올라간다.
 
