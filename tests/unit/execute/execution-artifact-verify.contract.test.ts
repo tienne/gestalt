@@ -2,13 +2,14 @@ import { describe, it, expect, beforeEach, afterEach, beforeAll } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
 import { handleExecutePassthrough } from '../../../src/mcp/tools/execute-passthrough.js';
 import { validateDAG } from '#engine/execute/dag-validator.js';
 import { BASELINE_EVENT_DIRTY_LIMIT } from '#core/core/constants.js';
+import { answerBlockedTask } from '#engine/execute/blocked-task-pending.js';
 import type { ExecuteInput } from '../../../src/mcp/schemas.js';
 import type {
   Spec,
@@ -102,6 +103,7 @@ interface TaskResponse {
   message?: string;
   nextAction?: string;
   completedTasks?: number;
+  blockedTasks?: Array<{ taskId: string; decisionId: string }>;
   progress?: { completed: number; total: number; percent: number };
 }
 
@@ -116,8 +118,13 @@ describe('execute_task 완료 보고 대조', { timeout: 30_000 }, () => {
   let engine: PassthroughExecuteEngine;
   let dbPath: string;
   let repo: string;
+  let home: string;
+  let previousHome: string | undefined;
 
   beforeEach(() => {
+    previousHome = process.env['GESTALT_HOME'];
+    home = resolve('.gestalt-test', `artifact-verify-home-${randomUUID()}`);
+    process.env['GESTALT_HOME'] = home;
     dbPath = `.gestalt-test/artifact-verify-${randomUUID()}.db`;
     store = new EventStore(dbPath);
     engine = new PassthroughExecuteEngine(store);
@@ -139,6 +146,9 @@ describe('execute_task 완료 보고 대조', { timeout: 30_000 }, () => {
       if (existsSync(dbPath + suffix)) rmSync(dbPath + suffix);
     }
     rmSync(repo, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+    if (previousHome === undefined) delete process.env['GESTALT_HOME'];
+    else process.env['GESTALT_HOME'] = previousHome;
   });
 
   function planSession(planned = tasks): string {
@@ -512,6 +522,102 @@ describe('execute_task 완료 보고 대조', { timeout: 30_000 }, () => {
     rmSync(join(repo, 'extra.ts'));
     const reverted = await submit(sessionId, { taskId: 'task-0', artifacts: ['app.ts'] });
     expect(reverted.artifactCheck).toBe('verified');
+  });
+
+  it('noCodeChange를 선언해도 바뀐 파일이 있으면 이유를 요구한다', async () => {
+    const sessionId = await startInRepo();
+    writeFileSync(join(repo, 'extra.ts'), 'export {};\n');
+    expect(await submit(sessionId, { taskId: 'task-0', noCodeChange: true })).toMatchObject({
+      status: 'verification_failed',
+      recorded: false,
+      reasonRequired: [{ path: 'extra.ts', cause: 'unreported', reported: false }],
+    });
+  });
+
+  it('gestalt.json의 제외 목록은 실행을 시작한 커밋의 것만 쓴다', async () => {
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'ignore' });
+    const setIgnore = (paths: string[]) => {
+      writeFileSync(
+        join(repo, 'gestalt.json'),
+        JSON.stringify({ execute: { changeCheckIgnore: paths } }),
+      );
+      git('add', '-f', 'gestalt.json');
+      git('commit', '-q', '-m', 'ignore');
+    };
+    setIgnore(['gen/']);
+    const sessionId = await startInRepo();
+    mkdirSync(join(repo, 'gen'));
+    writeFileSync(join(repo, 'gen/x.ts'), 'export {};\n');
+    writeFileSync(join(repo, 'app.ts'), 'export const v = 2;\n');
+    setIgnore(['gen/', 'sneaky.ts']);
+    const first = await submit(sessionId, {
+      taskId: 'task-0',
+      artifacts: ['app.ts', 'gestalt.json'],
+    });
+    expect(first.artifactCheck).toBe('verified');
+
+    writeFileSync(join(repo, 'gen/y.ts'), 'export {};\n');
+    writeFileSync(join(repo, 'sneaky.ts'), 'export {};\n');
+    writeFileSync(join(repo, 'app.ts'), 'export const v = 3;\n');
+    const refused = await submit(sessionId, { taskId: 'task-1', artifacts: ['app.ts'] });
+    expect(refused.reasonRequired).toEqual([
+      { path: 'sneaky.ts', cause: 'unreported', reported: false },
+    ]);
+  });
+
+  it('이유는 요구받은 파일 것만 파일마다 하나씩 남긴다', async () => {
+    const sessionId = await startInRepo();
+    writeFileSync(join(repo, 'app.ts'), 'export const v = 2;\n');
+    writeFileSync(join(repo, 'extra.ts'), 'export {};\n');
+    await submit(sessionId, { taskId: 'task-0', artifacts: ['app.ts'] });
+    await submit(sessionId, {
+      taskId: 'task-0',
+      artifacts: ['app.ts', 'extra.ts'],
+      fileReasons: [
+        { path: 'extra.ts', reason: '처음 적은 이유' },
+        { path: './extra.ts', reason: '도우미를 뺐다' },
+        { path: 'app.ts', reason: '묻지 않은 파일' },
+        { path: 'none.ts', reason: '없는 파일' },
+      ],
+    });
+    expect(engine.getSession(sessionId).taskResults[0]!.fileReasons).toEqual([
+      { path: 'extra.ts', reason: '도우미를 뺐다' },
+    ]);
+  });
+
+  describe('막힌 태스크에 사람이 답한 뒤', () => {
+    async function skipFirstTask(): Promise<string> {
+      const sessionId = await startInRepo();
+      let last: TaskResponse | undefined;
+      for (let i = 0; i < 3; i++) {
+        last = await submit(sessionId, { taskId: 'task-0', status: 'failed' });
+      }
+      answerBlockedTask(last!.blockedTasks![0]!.decisionId, 'skip', {
+        answeredAt: '2026-12-01T01:00:00.000Z',
+      });
+      return sessionId;
+    }
+
+    it('답 뒤의 첫 호출에서 새로 열린 태스크의 기준점을 잡는다', async () => {
+      const sessionId = await skipFirstTask();
+      await handleExecutePassthrough(
+        engine,
+        { action: 'status', sessionId } as ExecuteInput,
+        'claude-code',
+      );
+      expect(engine.getSession(sessionId).taskCheckpoints!.at(-1)).toMatchObject({
+        reason: 'task_unblocked',
+      });
+    });
+
+    it('답 뒤의 첫 호출이 그 태스크의 제출이면 세션 기준점으로 대조한다', async () => {
+      const sessionId = await skipFirstTask();
+      writeFileSync(join(repo, 'app.ts'), 'export const v = 2;\n');
+      expect(await submit(sessionId, { taskId: 'task-1', artifacts: ['app.ts'] })).toMatchObject({
+        artifactCheck: 'verified',
+        baselineScope: 'session',
+      });
+    });
   });
 
   it('계획 밖 파일은 이유를 요구하고 files가 없으면 판정하지 않는다', async () => {

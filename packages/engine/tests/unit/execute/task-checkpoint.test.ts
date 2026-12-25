@@ -297,6 +297,23 @@ describe('태스크별 기준점', { timeout: 30_000 }, () => {
     });
   });
 
+  it('막혀서 답을 기다리는 태스크도 형제로 친다', async () => {
+    const sessionId = await start([task('a', [], ['a.ts']), task('d', [], ['d.ts']), CHAIN[1]!]);
+    for (let i = 0; i < 3; i++) await submit(sessionId, { taskId: 'd', status: 'failed' });
+    expect(engine.getSession(sessionId).taskBlocks).toMatchObject([{ taskId: 'd' }]);
+    write('a.ts', 'export const v = 2;\n');
+    await submit(sessionId, { taskId: 'a', artifacts: ['a.ts'] });
+
+    write('d.ts', 'export const v = 2;\n');
+    write('b.ts', 'export const v = 2;\n');
+    const passed = await submit(sessionId, { taskId: 'b', artifacts: ['b.ts'] });
+    expect(passed.verification).toMatchObject({
+      verified: true,
+      baselineScope: 'task',
+      changeCheck: { attribution: 'shared', sharedFiles: ['d.ts'] },
+    });
+  });
+
   it('내가 시작하기 전에 끝난 태스크는 형제로 치지 않는다', async () => {
     const sessionId = await start(CHAIN);
     write('a.ts', 'export const v = 2;\n');

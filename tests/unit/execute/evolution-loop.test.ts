@@ -42,6 +42,22 @@ import { CODE_EVIDENCE } from '../../helpers/evidence.js';
 
 beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
 
+// 막힘 기록은 홈에 남는다. 워커 홈은 다음 실행까지 이어져서 다른 테스트의 결정 목록에 섞인다
+let home: string;
+let previousHome: string | undefined;
+
+beforeEach(() => {
+  previousHome = process.env['GESTALT_HOME'];
+  home = resolve('.gestalt-test', `evolution-loop-${randomUUID()}`);
+  process.env['GESTALT_HOME'] = home;
+});
+
+afterEach(() => {
+  rmSync(home, { recursive: true, force: true });
+  if (previousHome === undefined) delete process.env['GESTALT_HOME'];
+  else process.env['GESTALT_HOME'] = previousHome;
+});
+
 // ─── Test Helpers ─────────────────────────────────────────────
 
 function createTestSpec(): Spec {
@@ -1413,7 +1429,7 @@ describe('재실행 완료 보고 대조', { timeout: 30_000 }, () => {
     nextAction?: string;
     problems?: { path: string; status: string }[];
     reasonRequired?: { path: string; cause: string; reported: boolean }[];
-    taskAttempts?: { consecutiveFailures: number; remaining: number };
+    taskAttempts?: { consecutiveFailures: number; remaining: number; blocked?: boolean };
     impactedTaskIds?: string[];
     reExecuteContext?: { currentTask: { taskId: string } };
   }
@@ -1552,6 +1568,27 @@ describe('재실행 완료 보고 대조', { timeout: 30_000 }, () => {
       baselineScope: 'task',
       problems: [{ path: PATHS['task-0'], status: 'unchanged' }],
     });
+  });
+
+  it('반려가 이어져 막히면 막히지 않은 재실행 태스크로 넘어간다', async () => {
+    const refuse = async (sessionId: string, taskId: string): Promise<Reply> => {
+      let reply: Reply | undefined;
+      for (let i = 0; i < 3; i++) reply = await reExecute(sessionId, { taskId });
+      return reply!;
+    };
+    const sessionId = await startReExecution();
+    writeRepoFile(repo, PATHS['task-0']!, '// 다시 고침\n');
+    await reExecute(sessionId, { taskId: 'task-0', artifacts: [PATHS['task-0']!] });
+    expect(await refuse(sessionId, 'task-1')).toMatchObject({
+      status: 'verification_failed',
+      taskAttempts: { consecutiveFailures: 3, blocked: true },
+      nextAction: 'evolve_re_execute',
+      reExecuteContext: { currentTask: { taskId: 'task-2' } },
+    });
+
+    const stuck = await refuse(await startReExecution(), 'task-0');
+    expect(stuck).toMatchObject({ taskAttempts: { blocked: true }, nextAction: 'evaluate' });
+    expect(stuck.reExecuteContext).toBeUndefined();
   });
 
   it('바꿀 파일이 없던 재실행은 noCodeChange로 받고 빈 보고만으로는 받지 않는다', async () => {
