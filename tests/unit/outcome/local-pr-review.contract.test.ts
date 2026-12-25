@@ -10,8 +10,9 @@ import {
   executionRecord,
 } from '../../../packages/core/tests/helpers/dated-repo.js';
 
-const SPEC_A = '11111111-1111-4111-8111-111111111111';
+const SPEC_A = 'abcdefab-1111-4111-8111-abcdefabcdef';
 const SPEC_B = '22222222-2222-4222-8222-222222222222';
+const DEADLINE_MS = 60_000;
 const REVIEWER = '리뷰어-이름';
 const COMMENT = '코멘트-본문';
 const SUMMARY = '판정-요약';
@@ -103,6 +104,17 @@ describe('로컬 PR 리뷰 합계', () => {
         [SPEC_A.toUpperCase(), null],
       ].sort(),
     );
+  });
+
+  it('시간 상한을 넘기면 멈추고 던진다', () => {
+    openPr('one', 'a.ts', SPEC_A);
+
+    expect(() => readLocalPrsForOutcome(repo.root, [SPEC_A], { deadline: Date.now() - 1 })).toThrow(
+      '시간 안에',
+    );
+    expect(
+      readLocalPrsForOutcome(repo.root, [SPEC_A], { deadline: Date.now() + DEADLINE_MS }),
+    ).toHaveLength(1);
   });
 
   it('로컬 PR을 쓴 적이 없는 레포에는 저장소를 안 만든다', () => {
