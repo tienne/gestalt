@@ -15,6 +15,7 @@ import {
   createExecuteFixture,
   makeSpec,
   makeTask,
+  planningSteps,
   type ExecuteFixture,
 } from '../../helpers/execute-fixture.js';
 import { cleanupFakeRepos, createFakeRepo, type FakeRepo } from '../../helpers/fake-repo.js';
@@ -106,12 +107,7 @@ describe('실행 기록', () => {
     expect(res['error']).toBeUndefined();
   }
 
-  async function evaluated(
-    sessionId: string,
-    score: number,
-    cwd?: string,
-    endsAs = 'completed',
-  ): Promise<void> {
+  async function structurePassed(sessionId: string, cwd?: string): Promise<void> {
     const call1 = await fx.call<{ structuralContext: { commands: StructuralCommand[] } }>({
       action: 'evaluate',
       sessionId,
@@ -126,6 +122,16 @@ describe('실행 기록', () => {
         allPassed: true,
       },
     });
+    expect(fx.engine.getSession(sessionId).structuralResult?.allPassed).toBe(true);
+  }
+
+  async function evaluated(
+    sessionId: string,
+    score: number,
+    cwd?: string,
+    endsAs = 'completed',
+  ): Promise<void> {
+    await structurePassed(sessionId, cwd);
     const total = fx.engine.getSession(sessionId).spec.acceptanceCriteria.length;
     const done = await fx.call({
       action: 'evaluate',
@@ -315,6 +321,32 @@ describe('실행 기록', () => {
     });
   });
 
+  it.each([
+    ['바로 끝내면', async () => {}],
+    [
+      '채점 없이 evaluate를 한 번 더 부르고 끝내면',
+      async (sessionId: string) => {
+        await fx.call({ action: 'evaluate', sessionId, cwd: worktree });
+      },
+    ],
+  ])('구조 검사를 고쳐 통과한 뒤 %s 앞서 막힌 0점을 적지 않는다', async (_, beforeEnd) => {
+    const sessionId = await started(worktree);
+    await finishTask(sessionId, worktree);
+    await structureFailed(sessionId);
+    await reExecuted(sessionId);
+    await structurePassed(sessionId, worktree);
+    await beforeEnd(sessionId);
+
+    await fx.call({ action: 'evolve', sessionId, cwd: worktree, terminateReason: 'caller' });
+
+    expect(recordOf(sessionId)).toMatchObject({
+      status: 'terminated',
+      firstScore: null,
+      finalScore: null,
+      goalAlignment: null,
+    });
+  });
+
   it('구조 검사에서 막힌 세대는 첫 점수로 치지 않는다', async () => {
     const sessionId = await started(worktree);
     await finishTask(sessionId, worktree);
@@ -403,6 +435,44 @@ describe('실행 기록', () => {
     });
   });
 
+  it('실행 기준점을 잃은 세션을 본체에서 평가해도 브랜치와 워크트리 경로를 남긴다', async () => {
+    const sessionId = await started(worktree, 1, repo.root);
+    await finishTask(sessionId, worktree);
+    fx.engine.getSession(sessionId).workingTreeBaseline = undefined;
+
+    await evaluated(sessionId, 0.95, repo.root);
+
+    expect(recordOf(sessionId)).toMatchObject({
+      status: 'evaluated',
+      branch: 'feature',
+      worktreePath: worktree,
+    });
+  });
+
+  it('start에만 cwd를 줬으면 서버를 띄운 폴더가 아니라 그 레포에서 시작한 것으로 적는다', async () => {
+    const task = makeTask('task-0', [], 0);
+    const spec = makeSpec(['AC0']);
+    const begun = await fx.call<{ sessionId: string }>({ action: 'start', spec, cwd: worktree });
+    const { sessionId } = begun;
+    for (const step of planningSteps(spec, [task])) {
+      expect(fx.engine.planStep(sessionId, step).ok).toBe(true);
+    }
+    expect(fx.engine.planComplete(sessionId).ok).toBe(true);
+    expect(fx.engine.getSession(sessionId).codeGraphRepoRoot).toBeUndefined();
+
+    const res = await fx.call({ action: 'execute_start', sessionId });
+    expect(res['error']).toBeUndefined();
+    await finishTask(sessionId);
+    await evaluated(sessionId, 0.95);
+
+    expect(recordOf(sessionId)).toMatchObject({
+      status: 'evaluated',
+      branch: 'feature',
+      worktreePath: worktree,
+      files: ['src/a.ts'],
+    });
+  });
+
   it('cwd를 execute_start에만 넘겼어도 평가를 같은 레포에 적는다', async () => {
     const other = createFakeRepo({ files: { 'package.json': PKG } });
     const sessionId = await started(worktree, 1, other.root);
@@ -436,6 +506,26 @@ describe('실행 기록', () => {
   it('gestalt를 무시하지 않는 레포에서도 기록 파일이 커밋 대상에 안 뜬다', async () => {
     await started(worktree);
     expect(repo.git('status', '--porcelain')).not.toContain('.gestalt');
+  });
+
+  it('기록 파일이 이미 있어도 무시 설정이 없으면 다음 기록 때 다시 적는다', async () => {
+    await started(worktree);
+    rmSync(join(repo.root, '.git', 'info', 'exclude'));
+    expect(repo.git('status', '--porcelain')).toContain('.gestalt');
+
+    await started(worktree);
+
+    expect(repo.git('status', '--porcelain')).not.toContain('.gestalt');
+  });
+
+  it('무시 설정을 못 적어도 기록은 남긴다', async () => {
+    const info = join(repo.root, '.git', 'info');
+    rmSync(info, { recursive: true, force: true });
+    writeFileSync(info, '');
+
+    const sessionId = await started(worktree);
+
+    expect(recordOf(sessionId)).toMatchObject({ status: 'running' });
   });
 
   it('lateral이 성공으로 끝내도 기록한다', async () => {
