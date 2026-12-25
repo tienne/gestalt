@@ -17,7 +17,7 @@ export const readLocalPrsForOutcome: LocalPrOutcomeLookup = (repoRoot, specIds) 
   const store = new EventStore(dbPath, { readOnly: true });
   try {
     const repository = new PullRequestRepository(store);
-    // PR을 전부 접으면 코멘트 본문까지 다 읽어서, 만든 이벤트로 먼저 고른다
+    // PR을 전부 접으면 코멘트 본문까지 다 읽는다. 만든 이벤트로 대상을 먼저 고른다
     return store.getByType(PrEvent.CREATED, Number.MAX_SAFE_INTEGER).flatMap((created) => {
       const specId = wanted.get((created.payload as PrCreatedPayload).specId?.toLowerCase() ?? '');
       const pr = specId === undefined ? null : repository.reconstruct(created.aggregateId);
