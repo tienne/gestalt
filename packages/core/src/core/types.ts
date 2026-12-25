@@ -396,6 +396,39 @@ export interface TaskExecutionResult {
   artifacts: string[];
   /** 조사나 판단처럼 파일을 원래 안 바꾸는 태스크. artifacts가 비어 있을 때만 의미가 있다 */
   noCodeChange?: boolean;
+  /** 막힌 태스크를 사람이 끝낸 방식. manual은 직접 고침, skip은 건너뛰기다. 제출로 끝난 결과에는 없다 */
+  personDecision?: 'manual' | 'skip';
+}
+
+/** 연속 실패로 센 사유의 종류. 실패를 세는 자리를 늘리면 여기에 더한다 */
+export type TaskFailureKind = 'reported_failed' | 'verification_failed';
+
+/** 한 태스크가 마지막으로 성공한 뒤 이어진 실패 */
+export interface TaskFailureStreak {
+  count: number;
+  lastKind: TaskFailureKind;
+  lastReason: string;
+}
+
+/** 막힌 태스크를 두고 사람이 고르는 답 */
+export type BlockedTaskChoice = 'retry' | 'manual' | 'skip' | 'abort';
+
+/** 연속 실패로 태스크가 막힌 기록 하나. 풀린 뒤에도 이력으로 남는다 */
+export interface TaskBlock {
+  /** 막힐 때마다 다르다. 앞 막힘에 한 답이 다음 막힘의 답으로 읽히지 않게 한다 */
+  blockId: string;
+  taskId: string;
+  failures: number;
+  lastKind: TaskFailureKind;
+  lastReason: string;
+  blockedAt: string;
+  /** 사람이 답하기 전에는 없다 */
+  resolution?: {
+    choice: BlockedTaskChoice;
+    resolvedAt: string;
+    /** 답한 명령을 돌린 폴더. 대기 파일에 직접 적은 답이면 없다 */
+    answeredFrom?: string;
+  };
 }
 
 /** 실행 시작 시점의 git 작업 트리. 완료 보고된 artifacts가 그 뒤로 바뀌었는지 비교할 기준이다 */
@@ -580,7 +613,7 @@ export interface EvidenceFailure {
 }
 
 /** AC를 서버가 내린 사유 */
-export type ScoreAdjustmentReason = 'ac_check' | 'evidence';
+export type ScoreAdjustmentReason = 'ac_check' | 'evidence' | 'unfinished_task';
 
 export interface ACVerification {
   acIndex: number;
@@ -609,7 +642,7 @@ export interface EvaluationResult {
    * 기록과 채점 없이 구조 검사에서 끝난 평가에는 없다. 점수와 성공 여부에는 쓰지 않는다
    */
   selfGraded?: boolean;
-  /** 명령 검사나 근거 대조에 실패한 AC가 있어 서버가 호스트의 제출을 고쳤을 때만 있다 */
+  /** 명령 검사나 근거 대조에 실패했거나 막히거나 건너뛰어 못 끝낸 태스크의 AC가 있어 서버가 호스트의 제출을 고쳤을 때만 있다 */
   scoreAdjustment?: {
     reportedScore: number;
     appliedScore: number;
@@ -660,7 +693,8 @@ export type TerminationReason =
   | 'oscillation'
   | 'hard_cap'
   | 'caller'
-  | 'human_escalation';
+  | 'human_escalation'
+  | 'blocked_task_abort';
 
 // ─── Human Gate ───────────────────────────────────────────────
 /**
@@ -799,6 +833,14 @@ export interface ExecuteSession {
    */
   fixArtifacts?: string[];
   completedTaskIds: string[];
+  /** 태스크별 연속 실패. 실패한 적이 없거나 다시 성공한 태스크는 없다 */
+  taskFailures?: Record<string, TaskFailureStreak>;
+  /** 연속 실패로 막힌 이력. 막힌 적이 없으면 없다 */
+  taskBlocks?: TaskBlock[];
+  /** 세션을 시작할 때의 execute.taskBreakerThreshold. 시작 이벤트에 없는 옛 세션은 읽는 쪽의 설정을 쓴다 */
+  taskBreakerThreshold?: number;
+  /** 마지막 평가 뒤에 막힘이 풀렸을 때만 true. 그 평가는 풀린 태스크를 못 봤으니 성공 근거로 안 쓴다 */
+  unblockedSinceEvaluation?: true;
   nextTaskId: string | null;
   /** 지금 동시에 착수 가능한 태스크 집합. nextTaskId는 nextTaskIds[0]에서 파생된다. */
   nextTaskIds: string[];

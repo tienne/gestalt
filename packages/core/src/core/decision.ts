@@ -5,7 +5,7 @@
  * MCP 응답으로 직렬화되므로 함수를 담지 않는다.
  */
 
-export type DecisionKind = 'command-approval' | 'human-eye-check';
+export type DecisionKind = 'command-approval' | 'human-eye-check' | 'blocked-task';
 
 export interface DecisionOption {
   id: string;
@@ -14,13 +14,21 @@ export interface DecisionOption {
 
 /** 답을 고른 뒤 할 일. 이름과 인자만 싣고 실행은 읽는 쪽이 한다 */
 export interface DecisionAction {
-  name: 'approve-command' | 'reject-command' | 'confirm-human-eye' | 'reject-human-eye';
+  name:
+    | 'approve-command'
+    | 'reject-command'
+    | 'confirm-human-eye'
+    | 'reject-human-eye'
+    | 'retry-blocked-task'
+    | 'fix-blocked-task'
+    | 'skip-blocked-task'
+    | 'abort-blocked-session';
   /** 대기 항목 id */
   args: { id: string };
 }
 
 export interface Decision {
-  /** 같은 질문이면 늘 같은 값이다. 명령 승인과 사람 확인은 대기 항목 id를 쓴다 */
+  /** 같은 질문이면 늘 같은 값이다. 명령 승인과 사람 확인, 막힌 태스크는 대기 항목 id를 쓴다 */
   id: string;
   kind: DecisionKind;
   question: string;

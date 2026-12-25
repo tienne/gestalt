@@ -30,6 +30,7 @@ import {
   handleEvolutionViz,
 } from './execute/utility.js';
 import { formatPlanError, resolveExecuteSessionInput } from './execute/utils.js';
+import { guardBlockedTasks } from './execute/blocked-tasks.js';
 import { formatError } from './tool-failure.js';
 
 const handlers: Record<string, ExecuteHandler> = {
@@ -86,7 +87,8 @@ export async function handleExecutePassthrough(
     typeof clientOrAdapter === 'string'
       ? createHostAdapter(clientOrAdapter, bound.cwd)
       : clientOrAdapter;
-  return handler(engine, bound, adapter);
+  const guard = guardBlockedTasks(engine, bound, adapter);
+  return guard.finish(guard.refusal ?? (await handler(engine, bound, adapter)));
 }
 
 // 사람의 답을 기다리는 동안에는 흐름을 앞으로 미는 action을 막는다. 상태 조회와 해소만 통과시킨다

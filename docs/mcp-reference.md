@@ -639,13 +639,41 @@ ges_execute({
 }
 ```
 
-`problems[].status`는 `unchanged`, `missing`, `outside_repo`, `ignored`(gitignore), `directory`, `invalid_path`(경로에 개행이나 NUL 문자), `not_regular_file`(FIFO나 소켓처럼 일반 파일이 아님) 중 하나다. 파일을 실제로 고치거나 목록을 바로잡아 같은 태스크를 다시 제출한다. 끝내지 못했으면 `status: "failed"`로 낸다. 시작 시점 상태는 실행 시작 때 한 번만 잡으므로 앞선 태스크가 바꾼 파일을 뒤 태스크가 적어도 통과한다.
+`problems[].status`는 `unchanged`, `missing`, `outside_repo`, `ignored`(gitignore), `directory`, `invalid_path`(경로에 개행이나 NUL 문자), `not_regular_file`(FIFO나 소켓처럼 일반 파일이 아님) 중 하나다. 파일을 실제로 고치거나 목록을 바로잡아 같은 태스크를 다시 제출한다. 끝내지 못했으면 `status: "failed"`로 낸다. 이 거절도 [연속 실패](#막힌-태스크-blockedtasks-taskattempts)로 센다. 시작 시점 상태는 실행 시작 때 한 번만 잡으므로 앞선 태스크가 바꾼 파일을 뒤 태스크가 적어도 통과한다.
 
-응답에 `serverError: true`가 있으면 보고 내용 문제가 아니라 서버 쪽 git 호출이 실패한 것이다. 잠시 뒤 같은 결과를 그대로 다시 내고 계속 실패하면 `status: "failed"`로 내면서 `output`에 오류 내용을 적는다.
+응답에 `serverError: true`가 있으면 보고 내용 문제가 아니라 서버 쪽 git 호출이 실패한 것이다. 잠시 뒤 같은 결과를 그대로 다시 낸다. 계속 실패하면 `status: "failed"`로 내지 말고 사람에게 오류를 알린다. `failed`로 내면 태스크의 연속 실패로 센다.
 
 git은 `-c core.fsmonitor=false`로 부른다. 다만 `hash-object`의 clean 필터는 끄면 HEAD blob과 해시가 어긋나서 끌 수 없다. 대조 중에 `cwd` 레포의 `filter.*.clean` 설정이 실행되므로 믿지 않는 레포를 `cwd`로 넘기지 않는다.
 
 대조는 `execute_task`에만 있다. `evolve_re_execute`와 `evolve_fix`로 낸 결과는 대조하지 않는다.
+
+### 막힌 태스크 (`blockedTasks`, `taskAttempts`)
+
+같은 태스크가 연속으로 `execute.taskBreakerThreshold`(기본 3)번 실패하면 서버가 막는다. 세는 기준과 답마다 바뀌는 것은 [Execute 문서](./03-execute.md#연속-실패-차단)에 있다.
+
+태스크 결과를 낸 응답(`execute_task`, `evolve_re_execute`)에는 `taskAttempts`가 실린다. 기준을 `0`으로 두면 없다.
+
+```json
+{ "taskAttempts": { "taskId": "task-1", "consecutiveFailures": 3, "threshold": 3, "remaining": 0, "blocked": true } }
+```
+
+막힌 태스크가 있는 동안에는 그 세션의 모든 `ges_execute` 응답에 다음 칸이 실린다.
+
+| 칸 | 내용 |
+|----|------|
+| `blockedTasks` | `[{ taskId, decisionId, failures, lastReason }]` |
+| `waitingOnBlockedTaskIds` | 막힌 태스크에 직접, 간접으로 의존해서 기다리는 태스크. 있을 때만 |
+| `decisions` | `blocked-task` [결정](#결정-칸-decisions) |
+| `blockedTaskWarnings` | 막힌 태스크 목록 파일을 못 읽거나 못 쓴 이유. 있을 때만 실리고 사람에게 알린다 |
+
+- 막힌 태스크를 다시 내면 `is blocked after N consecutive failures` 오류로 거절한다. `manual`이나 `skip`으로 사람이 정한 태스크의 늦은 제출도 거절한다.
+- 답하는 곳은 `gestalt conductor decision resolve <id> --choose <retry|manual|skip|abort>` 하나다. `ges_execute`에는 답을 넣는 칸이 없다. 답은 그 세션의 다음 호출(예: `resume`)에 반영된다.
+- `evaluate`의 완료 응답에서 미충족 AC가 막힌 태스크, 기다리는 태스크, 건너뛴 태스크의 것뿐이면 `nextAction`이 `evolve` 대신 `resume`이다. 막힌 태스크가 남아 있을 때만 그렇다.
+- 막힌 태스크가 없고 미충족이 사람이 건너뛴 태스크의 AC뿐이면 `nextAction: "evolve"`와 `nextActionParams.terminateReason: "caller"`가 온다.
+- 막힌 태스크에 받은 사람 답은 `evaluate`의 완료 응답(구조 검사 실패로 일찍 끝난 응답 포함)과 사람 확인 대기 응답의 `personDecidedTasks: [{ taskId, choice, answeredFrom }]`에 실린다. `choice`는 `retry`, `manual`, `skip`, `abort` 중 하나이고 종료 사유(`terminationReason`)가 정해진 세션에서는 모든 응답에 이 칸이 실린다(`evolve`, `evolve_lateral`, `gate_resolve`가 세션을 끝낸 응답과 `abort`로 끝난 세션의 거절 응답 포함). 평가로 `completed`가 되기만 한 세션은 여기에 들지 않는다. `answeredFrom`은 답한 명령을 부른 폴더이고 기록이 없으면 `null`이다.
+- 사람이 `abort`를 고른 세션은 `status`, `audit`, `evolution_viz`만 받는다.
+- 세션 상태 `awaiting_human`과는 다르다. 평가 전의 세션은 `executing`이고 평가를 마치면 `completed`다. 사람이 `abort`가 아닌 답을 한 뒤 `resume`을 불러야 다시 `executing`이 된다. `gate_resolve`로 풀지 않는다.
+- `status`로 단일 세션을 조회하면 `session.taskBreakerThreshold`에 그 세션의 차단 기준이 실린다. `0`이면 차단이 꺼져 있다.
 
 ### `evaluate` — Example Requests
 
@@ -734,7 +762,7 @@ ges_execute({
 
 ### 결정 칸 (`decisions`)
 
-그 레포에 사람이 답할 것이 남아 있으면 응답에 `decisions`가 실린다. 평가가 믿지 못한 AC 명령의 승인(`command-approval`)과 `humanEye` AC의 사람 확인(`human-eye-check`) 두 종류다. 없으면 칸 자체가 없다. 둘을 합쳐 최근 평가에 나온 것부터 다섯 개까지 싣는다. 넘치면 `decisionsOmitted`에 안 실은 수가 온다. 나머지 명령은 `gestalt commands pending`으로 보고 사람 확인은 `gestalt conductor tick` 출력에서 본다. 한쪽 대기 목록을 못 읽었으면 `decisionsError`에 이유가 문자열로 오고 읽은 쪽은 `decisions`에 그대로 실린다. 하던 요청은 그대로 처리된다.
+그 레포에 사람이 답할 것이 남아 있으면 응답에 `decisions`가 실린다. 평가가 믿지 못한 AC 명령의 승인(`command-approval`), `humanEye` AC의 사람 확인(`human-eye-check`), [막힌 태스크](#막힌-태스크-blockedtasks-taskattempts)(`blocked-task`) 세 종류다. 없으면 칸 자체가 없다. 셋을 합쳐 최근에 올라온 것부터 다섯 개까지 싣는다. 넘치면 `decisionsOmitted`에 안 실은 수가 온다. 나머지 명령은 `gestalt commands pending`으로 보고 사람 확인은 `gestalt conductor tick` 출력에서 본다. 일부 대기 목록을 못 읽었으면 `decisionsError`에 이유가 문자열로 오고 읽은 것은 `decisions`에 그대로 실린다. 하던 요청은 그대로 처리된다.
 
 ```json
 {
@@ -756,13 +784,15 @@ ges_execute({
 
 사람 확인도 꼴이 같다. `id`는 `eye-`로 시작하고 `options`는 `approve`("봤고 맞아요")와 `reject`("아니에요")다. `onAnswer`의 이름은 `confirm-human-eye`와 `reject-human-eye`다.
 
+막힌 태스크의 `id`는 `block-`로 시작하고 `options`는 `retry`("다시 시도"), `manual`("직접 고쳤어요"), `skip`("건너뛰기"), `abort`("실행 종료")다. `onAnswer`의 이름은 차례로 `retry-blocked-task`, `fix-blocked-task`, `skip-blocked-task`, `abort-blocked-session`이고 `args`는 `{ id }`다. 막힌 태스크 때문에 기다리는 태스크는 결정으로 올리지 않는다.
+
 | 도구 | 실리는 응답 |
 |------|-------------|
 | `ges_interview` | `start` |
 | `ges_generate_spec` | 생성을 시작하는 `status: "prompt"` 응답. LLM을 직접 부르는 모드는 생성 응답 |
-| `ges_execute` | `start`와 `prepare_conductor`의 플래닝 시작, 성공으로 끝났거나 `awaiting_human_check`를 돌려준 `evaluate`, `evolve`와 `evolve_lateral`, `gate_resolve`의 `terminated`. 루프가 이어지는 응답(점수 미달, Short-Circuit)에는 없다 |
+| `ges_execute` | `start`와 `prepare_conductor`의 플래닝 시작, 성공으로 끝났거나 `awaiting_human_check`를 돌려준 `evaluate`, `evolve`와 `evolve_lateral`, `gate_resolve`의 `terminated`. 루프가 이어지는 응답(점수 미달, Short-Circuit)에는 없다. 막힌 태스크가 있는 세션은 모든 응답에 실린다 |
 
-사람이 있으면 `question`과 `options`를 보여 주고 고른 답의 `onAnswer`를 CLI로 실행한다. `approve-command`는 `gestalt commands approve <id>`, `reject-command`는 `gestalt commands reject <id>`다. `confirm-human-eye`는 `gestalt conductor decision resolve <id> --approve`, `reject-human-eye`는 `gestalt conductor decision resolve <id> --reject`다. 사람이 없으면 답하지 않고 넘어간다. 에이전트가 스스로 승인하지 않는다. 컨덕터 워커 세션이나 봇 채팅에서 부른 승인과 거절은 CLI가 [받지 않는다](./configuration.md#워커-세션에서는-답하지-못한다).
+사람이 있으면 `question`과 `options`를 보여 주고 고른 답의 `onAnswer`를 CLI로 실행한다. `approve-command`는 `gestalt commands approve <id>`, `reject-command`는 `gestalt commands reject <id>`다. `confirm-human-eye`는 `gestalt conductor decision resolve <id> --approve`, `reject-human-eye`는 `gestalt conductor decision resolve <id> --reject`다. 막힌 태스크의 넷은 `gestalt conductor decision resolve <id> --choose <선택지 id>`다. 사람이 없으면 답하지 않고 넘어간다. 에이전트가 스스로 승인하지 않는다. 컨덕터 워커 세션이나 봇 채팅에서 부른 승인과 거절은 CLI가 [받지 않는다](./configuration.md#워커-세션에서는-답하지-못한다).
 
 ### `evolve_patch` — AC 패치 규칙
 

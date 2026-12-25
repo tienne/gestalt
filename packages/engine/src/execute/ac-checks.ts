@@ -10,6 +10,7 @@ import type {
   ScoreAdjustmentReason,
   Spec,
 } from '#core/core/types.js';
+import type { UnfinishedAc } from './task-breaker.js';
 import { findAc } from '#core/core/ac-refs.js';
 import { errorMessage } from '#core/core/errors.js';
 import { log } from '#core/core/log.js';
@@ -241,8 +242,8 @@ function evidenceGap(f: EvidenceFailure): string {
 }
 
 /**
- * 실패한 명령 검사와 틀린 근거를 호스트의 평가에 반영한다. 그 AC의 satisfied를 false로 내리고 총점을 충족한 AC
- * 비율로 막는다. 한 AC가 두 사유에 다 걸려도 한 번만 센다.
+ * 실패한 명령 검사와 틀린 근거, 막히거나 건너뛰어 못 끝낸 태스크를 호스트의 평가에 반영한다. 그 AC의 satisfied를
+ * false로 내리고 총점을 충족한 AC 비율로 막는다. 한 AC가 여러 사유에 걸려도 한 번만 센다.
  * 통과한 검사로 satisfied를 올리지는 않는다. 명령이 못 보는 빈틈을 호스트가 찾았을 수 있다.
  */
 export function enforceAcCheckResults(
@@ -250,6 +251,7 @@ export function enforceAcCheckResults(
   result: EvaluationResult,
   runs: readonly AcCheckRun[],
   evidenceFailures: readonly EvidenceFailure[] = [],
+  unfinished: readonly Pick<UnfinishedAc, 'acId' | 'gap'>[] = [],
 ): EvaluationResult {
   // 이 칸은 서버가 만든다. 호스트가 실어 보낸 값은 버린다
   const { scoreAdjustment: _reported, ...submitted } = result;
@@ -262,6 +264,7 @@ export function enforceAcCheckResults(
   };
   for (const run of runs) if (run.result === 'failed') lower(run.acId, 'ac_check', failureGap(run));
   for (const f of evidenceFailures) lower(f.acId, 'evidence', evidenceGap(f));
+  for (const u of unfinished) lower(u.acId, 'unfinished_task', u.gap);
   if (gapsById.size === 0) return submitted;
 
   const overridden = new Set<string>();

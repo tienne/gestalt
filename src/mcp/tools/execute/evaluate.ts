@@ -15,6 +15,9 @@ import { errorMessage } from '#core/core/errors.js';
 import { sessionRepoRoot } from '#engine/execute/orchestrators/evaluation.js';
 import { unmetHumanEyeAcIds } from '#engine/execute/human-eye-checks.js';
 import { humanEyeCheckId } from '#engine/execute/human-eye-pending.js';
+import { unfinishedAcs, waitingTaskBlocks } from '#engine/execute/task-breaker.js';
+import { findAc } from '#core/core/ac-refs.js';
+import { blockedTaskNote, personDecidedFields, personDecidedNote } from './blocked-tasks.js';
 import { assertPersonPresent } from './person-present.js';
 import { acCheckRunFields, pendingDecisionFields } from '../pending-decisions.js';
 
@@ -46,9 +49,11 @@ function formatCompletedEvaluation(
       ? { selfGraded: evaluationResult.selfGraded }
       : {}),
     ...acCheckRunFields(session.acCheckRuns),
+    ...personDecidedFields(session),
     ...(warnings ? { warnings } : {}),
   };
   const graderNote = selfGradedNote(evaluationResult);
+  const answersNote = personDecidedNote(session);
   const decisions = () => pendingDecisionFields(sessionRepoRoot(session, input.cwd));
 
   if (humanEyeChecks) {
@@ -71,7 +76,7 @@ function formatCompletedEvaluation(
         ].join(' '),
         nextAction: 'evaluate',
         nextActionParams: { sessionId, humanVerdicts: [] },
-        hint: `${graderNote}${waitingAcIds.join(', ')}은(는) 사람이 눈으로 보고 답해야 평가가 성공해요. 답이 다른 곳에서 적혔으면 sessionId와 빈 humanVerdicts만 보내 반영하세요. 평가는 다시 시작하지 않아요. 답이 나기 전에는 머지하지 마세요.`,
+        hint: `${graderNote}${waitingAcIds.join(', ')}은(는) 사람이 눈으로 보고 답해야 평가가 성공해요. 답이 다른 곳에서 적혔으면 sessionId와 빈 humanVerdicts만 보내 반영하세요. 평가는 다시 시작하지 않아요. 답이 나기 전에는 머지하지 마세요.${answersNote}`,
       },
       null,
       2,
@@ -80,11 +85,12 @@ function formatCompletedEvaluation(
 
   const success = engine.meetsSuccessCondition(session);
   const failure = success ? undefined : describeFailure(session);
+  const next = nextAfterFailure(session);
   gestaltNotify({
     event: success ? 'evaluation_success' : 'evaluation_failed',
     message: success
       ? `평가 성공 ✓ ${scores}`
-      : `평가 미달 ${scores}${failure!.note} — Evolve 진입`,
+      : `평가 미달 ${scores}${failure!.note} — ${next.notice}`,
   });
   const thresholds = engine.getEvaluateThresholds();
   return JSON.stringify(
@@ -94,14 +100,15 @@ function formatCompletedEvaluation(
       message: `Evaluation complete. Overall score: ${score.toFixed(2)}, goal alignment: ${alignment.toFixed(2)}. Session is now completed.`,
       ...(failure
         ? {
-            nextAction: 'evolve',
-            nextActionParams: { sessionId },
-            hint: `${graderNote}${failure.hint}`,
+            nextAction: next.action,
+            nextActionParams: { sessionId, ...next.params },
+            hint: `${graderNote}${failure.hint}${blockedTaskNote(session)}${answersNote}`,
           }
         : {
-            // 미달이면 evolve로 이어지는 중간 응답이라 묻지 않는다. 끝나는 응답에서만 묻는다
+            // 미달이면 evolve나 resume으로 이어지는 중간 응답이라 여기서는 결정을 안 싣는다. 막힌 태스크의 결정은
+            // guardBlockedTasks가 붙인다
             ...decisions(),
-            hint: `${graderNote}구현 완료! score ≥ ${thresholds.success}, alignment ≥ ${thresholds.goalAlignment.toFixed(2)} 달성.`,
+            hint: `${graderNote}구현 완료! score ≥ ${thresholds.success}, alignment ≥ ${thresholds.goalAlignment.toFixed(2)} 달성.${answersNote}`,
           }),
     },
     null,
@@ -163,8 +170,61 @@ function describeFailure(session: ExecuteSession): { note: string; hint: string 
   };
 }
 
+interface FailureNext {
+  action: 'evolve' | 'resume';
+  params?: { terminateReason: 'caller' };
+  notice: string;
+}
+
+function nextAfterFailure(session: ExecuteSession): FailureNext {
+  if (waitsOnlyForBlockedTask(session))
+    return { action: 'resume', notice: '막힌 태스크의 답을 기다립니다' };
+  if (onlySkippedUnmet(session))
+    return {
+      action: 'evolve',
+      params: { terminateReason: 'caller' },
+      notice: '건너뛴 태스크만 남아 더 고칠 것이 없습니다',
+    };
+  return { action: 'evolve', notice: 'Evolve 진입' };
+}
+
+/** 미충족 AC. held는 막혔거나 기다리거나 건너뛴 태스크의 AC라 evolve를 돌려도 안 바뀐다 */
+function unmetAcIds(session: ExecuteSession): { held: string[]; toFix: string[] } {
+  const heldIds = new Set(unfinishedAcs(session).map((u) => u.acId));
+  const unmet = (session.evaluationResult?.verifications ?? []).flatMap((v) => {
+    const acId = v.satisfied ? undefined : findAc(session.spec, v)?.ac.id;
+    return acId === undefined ? [] : [acId];
+  });
+  return {
+    held: unmet.filter((id) => heldIds.has(id)),
+    toFix: unmet.filter((id) => !heldIds.has(id)),
+  };
+}
+
+function waitsOnlyForBlockedTask(session: ExecuteSession): boolean {
+  return waitingTaskBlocks(session).length > 0 && unmetAcIds(session).toFix.length === 0;
+}
+
+function onlySkippedUnmet(session: ExecuteSession): boolean {
+  const { held, toFix } = unmetAcIds(session);
+  return waitingTaskBlocks(session).length === 0 && held.length > 0 && toFix.length === 0;
+}
+
 /** 점수 말고 성공을 막은 이유가 있으면 그걸 먼저 알린다 */
 function describeBlocker(session: ExecuteSession): { note: string; hint: string } {
+  if (waitsOnlyForBlockedTask(session)) {
+    return {
+      note: ', 막힌 태스크 있음',
+      hint: '막힌 태스크와 거기에 의존하는 태스크의 AC만 미충족이에요. evolve를 부르지 말고 사람 답이 나면 같은 sessionId로 resume을 불러 이어가세요.',
+    };
+  }
+  if (onlySkippedUnmet(session)) {
+    const acIds = unmetAcIds(session).held.join(', ');
+    return {
+      note: `, 건너뛴 태스크의 AC만 미충족: ${acIds}`,
+      hint: `사람이 건너뛴 태스크의 AC만 미충족이에요(${acIds}). evolve로 더 고칠 게 없으니 무엇을 건너뛰었는지 사람에게 알리고 terminateReason: "caller"로 evolve를 불러 끝내세요.`,
+    };
+  }
   const failedChecks = (session.acCheckRuns ?? []).filter((r) => r.result === 'failed');
   if (failedChecks.length > 0) {
     return {
@@ -314,7 +374,7 @@ export async function handleEvaluate(
       const evalShortCircuitGuide: NextActionGuide = {
         nextAction: 'evolve_fix',
         nextActionParams: { sessionId: result.value.session.sessionId },
-        hint: 'Structural 검사 실패. evolve_fix를 호출해 실패한 명령을 고치세요.',
+        hint: `Structural 검사 실패. evolve_fix를 호출해 실패한 명령을 고치세요.${personDecidedNote(result.value.session)}`,
       };
       return JSON.stringify(
         {
@@ -325,6 +385,7 @@ export async function handleEvaluate(
           evaluationResult,
           ...(structureVerdict ? { structureVerdict } : {}),
           ...acCheckRunFields(result.value.session.acCheckRuns),
+          ...personDecidedFields(result.value.session),
           message:
             structureVerdict && !structureVerdict.passed
               ? 'Structural checks failed: the built structure does not match plannedStructure (see structureVerdict.mismatches). Fix the code or the plan and retry.'

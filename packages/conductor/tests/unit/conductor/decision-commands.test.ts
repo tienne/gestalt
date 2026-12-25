@@ -10,6 +10,7 @@ import {
   pendingCommandsPath,
   syncPendingCommands,
 } from '#engine/execute/command-trust/pending.js';
+import { listBlockedTasks, replaceBlockedTasks } from '#engine/execute/blocked-task-pending.js';
 import {
   humanEyeChecksPath,
   listHumanEyeChecks,
@@ -257,6 +258,26 @@ describe('명령 승인을 받을 수 없는 자리', () => {
       await expect(decisionResolve(ctx, eyeId, { approve: true })).rejects.toThrow('읽지 못했어요');
       expect(readFileSync(humanEyeChecksPath(), 'utf-8')).toBe('{ 깨짐');
     });
+  });
+
+  it('봇 채팅이 막힌 태스크에 답하면 거절하고 답을 안 남긴다', async () => {
+    const blockId = 'block-000000000001';
+    replaceBlockedTasks('s1', [
+      {
+        id: blockId,
+        sessionId: 's1',
+        repoRoot: root,
+        worktreePath: root,
+        taskId: 'task-0',
+        title: '로그인 화면',
+        failures: 3,
+        reason: '사유',
+        blockedAt: '2026-12-01T00:00:00.000Z',
+      },
+    ]);
+    for (const answer of [{ choose: 'skip' }, { discard: true }])
+      await expect(decisionResolve(botCtx(), blockId, answer)).rejects.toThrow('봇 채팅에서는');
+    expect(listBlockedTasks({ unansweredOnly: true }).map((i) => i.id)).toEqual([blockId]);
   });
 
   it('명령 승인에는 --discard를 못 쓴다', async () => {

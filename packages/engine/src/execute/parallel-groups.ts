@@ -19,6 +19,43 @@ export function buildDepMap(tasks: AtomicTask[]): Map<string, Set<string>> {
   return depMap;
 }
 
+/** 연속 실패 차단이 켜져 있을 때 착수를 미룰 태스크. 이 값을 안 넘기면 차단이 꺼진 것으로 본다 */
+export interface TaskHold {
+  /** 마지막 결과가 failed인 태스크. 자신은 다시 할 태스크로 남고 의존 태스크만 기다린다 */
+  failed: ReadonlySet<string>;
+  /** 사람 답을 기다리는 태스크. 자신과 의존 태스크가 모두 빠진다 */
+  blocked: ReadonlySet<string>;
+}
+
+/** sources에 직접, 간접으로 의존하는 태스크. sources에 든 태스크는 뺀다 */
+export function dependentTaskIds(
+  tasks: AtomicTask[],
+  sources: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const dependents = new Set<string>();
+  if (sources.size === 0) return dependents;
+
+  const depMap = buildDepMap(tasks);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const [id, deps] of depMap) {
+      if (sources.has(id) || dependents.has(id)) continue;
+      if ([...deps].some((dep) => sources.has(dep) || dependents.has(dep))) {
+        dependents.add(id);
+        grew = true;
+      }
+    }
+  }
+  return dependents;
+}
+
+function heldTaskIds(tasks: AtomicTask[], hold: TaskHold | undefined): ReadonlySet<string> {
+  if (!hold) return new Set();
+  const waiting = dependentTaskIds(tasks, new Set([...hold.failed, ...hold.blocked]));
+  return new Set([...hold.blocked, ...waiting]);
+}
+
 /**
  * 현재 완료 상태에서 즉시 착수 가능한 태스크 집합.
  * topologicalOrder 순서를 보존해 결정적으로 반환한다.
@@ -26,55 +63,48 @@ export function buildDepMap(tasks: AtomicTask[]): Map<string, Set<string>> {
  * 순환·자기참조가 있으면 dag-validator가 topologicalOrder를 []로 주므로 자연히 []를 반환한다.
  * 그래서 순회 기준은 반드시 topologicalOrder여야 한다 — tasks를 돌면 이 방어가 무력해진다.
  *
- * 판정은 completedTaskIds(status === 'completed')만 기준으로 한다. failed를 resolved로 보지 않는
- * 이유는 두 가지다. (1) 실패 태스크는 동일 taskId로 결과를 교체하는 재시도가 가능하므로 "지금
- * 착수 가능한 것"에 남아 있는 편이 의미에 맞다. (2) 실패한 토대 위의 후속 태스크를 ready로
- * 내보내면 깨진 상태에서 병렬 착수를 권하는 셈이 된다. skipped를 resolved로 보지 않는 것은
- * 기존 nextTaskId의 한계를 그대로 유지하기 위한 것이며, 별건으로 다룬다.
+ * doneTaskIds에 failed를 넣지 않는다. 실패한 태스크는 같은 taskId로 다시 낼 수 있어 착수 가능한
+ * 것으로 남아야 하고, 끝난 것으로 보면 깨진 상태 위에서 의존 태스크를 권하게 된다.
+ * 무엇을 끝난 것으로 볼지는 task-breaker.ts의 sessionReadyTaskIds와 sessionNextTask가 정한다.
  *
- * 불변식: `computeReadyTaskIds(...)[0] ?? null` === 기존 nextTaskId 계산 결과
- * (topologicalOrder의 첫 미완료 항목). topological order에서 첫 미완료 항목의 모든 의존성은
- * 그보다 앞에 오므로 이미 완료 상태이고, 따라서 항상 ready 집합의 첫 원소다.
+ * hold가 없으면 `computeReadyTaskIds(...)[0] ?? null`은 topologicalOrder의 첫 미완료 항목과 같다.
+ * 그 항목의 의존성은 모두 앞에 오므로 이미 끝나 있다.
  */
 export function computeReadyTaskIds(
   tasks: AtomicTask[],
   topologicalOrder: string[],
-  completedTaskIds: string[],
+  doneTaskIds: string[],
+  hold?: TaskHold,
 ): string[] {
   if (tasks.length === 0) return [];
 
   const depMap = buildDepMap(tasks);
-  const completedSet = new Set(completedTaskIds);
-  const ready: string[] = [];
+  const done = new Set(doneTaskIds);
+  const held = heldTaskIds(tasks, hold);
 
-  for (const id of topologicalOrder) {
-    if (completedSet.has(id)) continue;
-    const deps = depMap.get(id);
-    if (!deps || [...deps].every((d) => completedSet.has(d))) {
-      ready.push(id);
-    }
-  }
-
-  return ready;
+  return topologicalOrder.filter((id) => {
+    if (done.has(id) || held.has(id)) return false;
+    return [...(depMap.get(id) ?? [])].every((dep) => done.has(dep));
+  });
 }
 
 /**
  * 오케스트레이터가 다음에 돌릴 태스크 하나를 topologicalOrder 순서로 고른다.
- * done에 든 태스크는 건너뛰고 의존이 전부 done에 든 태스크를 돌려준다. done에 무엇을 넣을지는
- * 호출자가 정한다. 실행 단계는 failed까지 넣고 재실행 단계는 completed와 skipped만 넣는다.
+ * done과 hold의 뜻은 computeReadyTaskIds와 같다.
  *
- * computeReadyTaskIds와 기준이 다르다. 이쪽은 dependsOn을 거르지 않고 그대로 보고
- * atomicTasks에 없는 id는 건너뛴다. 세션에 저장하는 nextTaskIds와 응답의 currentTask가
- * 지금 서로 다른 값을 내므로 두 함수를 합치지 않는다.
+ * 계획이 어긋났을 때만 두 함수가 다르다. 이쪽은 dependsOn을 거르지 않고 그대로 보고
+ * atomicTasks에 없는 id는 건너뛴다.
  */
 export function findNextReadyTask(
   plan: { atomicTasks: AtomicTask[]; dagValidation: { topologicalOrder: string[] } },
   done: ReadonlySet<string>,
   candidates?: readonly string[],
+  hold?: TaskHold,
 ): AtomicTask | null {
+  const held = heldTaskIds(plan.atomicTasks, hold);
   for (const taskId of plan.dagValidation.topologicalOrder) {
     if (candidates && !candidates.includes(taskId)) continue;
-    if (done.has(taskId)) continue;
+    if (done.has(taskId) || held.has(taskId)) continue;
 
     const task = plan.atomicTasks.find((t) => t.taskId === taskId);
     if (!task) continue;

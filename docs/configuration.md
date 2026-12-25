@@ -25,7 +25,7 @@
   "$schema": "./node_modules/@tienne/gestalt/schemas/gestalt.schema.json",
   "llm": { "apiKey": "", "model": "claude-sonnet-5" },
   "interview": { "resolutionThreshold": 0.8, "maxRounds": 10, "rescore": "record" },
-  "execute": { "driftThreshold": 0.6, "successThreshold": 0.85, "goalAlignmentThreshold": 0.8 },
+  "execute": { "driftThreshold": 0.6, "successThreshold": 0.85, "goalAlignmentThreshold": 0.8, "taskBreakerThreshold": 3 },
   "reasoningModel": "fable",
   "reasoningModelFallback": "opus",
   "tierModels": { "frugal": "haiku", "standard": "sonnet", "frontier": "opus" },
@@ -49,7 +49,12 @@
 interface GestaltConfig {
   llm: { apiKey: string; model: string };
   interview: { resolutionThreshold: number; maxRounds: number; rescore: 'off' | 'record' | 'gate' };
-  execute: { driftThreshold: number; successThreshold: number; goalAlignmentThreshold: number };
+  execute: {
+    driftThreshold: number;
+    successThreshold: number;
+    goalAlignmentThreshold: number;
+    taskBreakerThreshold: number; // 0 이상 정수, 0이면 끔
+  };
   reasoningModel: string;
   reasoningModelFallback: string;
   tierModels: {
@@ -130,6 +135,7 @@ interface GestaltConfig {
 | `GESTALT_DRIFT_THRESHOLD`                 | number (0–1)                                         | `0.6`                       | Execute 평가 시 드리프트 허용 임계값. 초과 시 Evolve 루프 진입                                                                                                                                                                                |
 | `GESTALT_EVOLVE_SUCCESS_THRESHOLD`        | number (0–1)                                         | `0.85`                      | Evolve 성공 판정 기준 점수                                                                                                                                                                                                                    |
 | `GESTALT_EVOLVE_GOAL_ALIGNMENT_THRESHOLD` | number (0–1)                                         | `0.80`                      | 목표 정렬도 최소 임계값. 미달 시 재실행 트리거                                                                                                                                                                                                |
+| `GESTALT_TASK_BREAKER_THRESHOLD` | number (0 이상 정수) | `3` | 같은 태스크가 이만큼 연속으로 실패하면 막고 사람에게 묻는다. `0`이면 안 막는다. 세션을 시작할 때의 값이 세션에 기록돼서 바꿔도 이미 시작한 세션에는 적용되지 않는다(이 기록이 없는 예전 세션만 지금 설정을 쓴다). 동작은 [연속 실패 차단](./03-execute.md#연속-실패-차단) |
 | `GESTALT_REASONING_MODEL`                 | `"fable"` \| `"opus"` \| `"sonnet"` \| `"haiku"`     | `"fable"`                   | 스펙 생성과 실행 플래닝의 깊은 추론에 쓸 Agent 서브에이전트 모델. Interview는 대상이 아님                                                                                                                                                     |
 | `GESTALT_REASONING_MODEL_FALLBACK`        | `"fable"` \| `"opus"` \| `"sonnet"` \| `"haiku"`     | `"opus"`                    | 위 모델을 Agent 도구가 지원하지 않을 때 쓸 폴백 모델                                                                                                                                                                                          |
 | `GESTALT_NOTIFICATIONS`                   | boolean                                              | `false`                     | 완료/실패 시 OS 알림 전송 여부 (`"true"` 문자열로 설정)                                                                                                                                                                                       |
@@ -162,6 +168,7 @@ interface GestaltConfig {
 | `GESTALT_DRIFT_THRESHOLD`                 | `execute.driftThreshold`         |
 | `GESTALT_EVOLVE_SUCCESS_THRESHOLD`        | `execute.successThreshold`       |
 | `GESTALT_EVOLVE_GOAL_ALIGNMENT_THRESHOLD` | `execute.goalAlignmentThreshold` |
+| `GESTALT_TASK_BREAKER_THRESHOLD` | `execute.taskBreakerThreshold` |
 | `GESTALT_REASONING_MODEL`                 | `reasoningModel`                 |
 | `GESTALT_REASONING_MODEL_FALLBACK`        | `reasoningModelFallback`         |
 | `GESTALT_TIER_MODEL_FRUGAL`               | `tierModels.frugal`              |
@@ -728,7 +735,7 @@ Makefile 타깃과 justfile 레시피, `scripts/` 아래 셸 파일은 레포에
 
 ### 워커 세션에서는 답하지 못한다
 
-컨덕터 워커가 자기 명령을 스스로 승인하는 사고를 막으려고 워커 세션에서 부른 `approve`와 `reject`는 종료 코드 1로 거절한다. 대기 목록과 승인 기록은 그대로다. `pending`은 워커에서도 된다. `gestalt conductor decision resolve`도 같은 판정으로 거절한다. 다음 중 하나면 워커로 본다.
+컨덕터 워커가 자기 명령을 스스로 승인하는 사고를 막으려고 워커 세션에서 부른 `approve`와 `reject`는 종료 코드 1로 거절한다. 대기 목록과 승인 기록은 그대로다. `pending`은 워커에서도 된다. `gestalt conductor decision resolve`도 같은 판정으로 거절한다. [막힌 태스크](./03-execute.md#연속-실패-차단)에 `--choose`로 답하는 것도 마찬가지다. 다음 중 하나면 워커로 본다.
 
 - 환경에 `GESTALT_CONDUCTOR_WORKER_ID`가 있다
 - 현재 디렉토리가 살아 있는 워커의 워크트리 안이다. 워커 목록은 컨덕터 상태 저장소(`GESTALT_CONDUCTOR_STATE_DIR`, `conductor.stateDir`, `~/.gestalt/conductor` 순)에서 읽는다. `GESTALT_CONDUCTOR_STATE_DIR`은 셸에서 준 값만 본다. `decision resolve`에 `--state-dir`을 주면 그 저장소와 이 저장소를 둘 다 읽는다

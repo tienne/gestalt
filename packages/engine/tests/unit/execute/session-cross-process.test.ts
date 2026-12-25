@@ -527,4 +527,28 @@ describe('ExecuteSessionManager — 같은 DB를 쓰는 두 인스턴스', () =>
     expect(a.get(sessionId).evidenceRejections).toBeUndefined();
     expect(b.get(sessionId).evidenceRejections).toBeUndefined();
   });
+
+  it('한쪽에서 막히거나 풀린 태스크는 다른 인스턴스도 똑같이 본다', () => {
+    const { sessionId } = a.create(spec());
+    a.startExecution(sessionId);
+    for (let i = 0; i < 3; i += 1) {
+      const writer = i % 2 === 0 ? a : b;
+      writer.addTaskResult(sessionId, {
+        taskId: 'task-0',
+        status: 'failed',
+        output: `실패 ${i}`,
+        artifacts: [],
+      });
+    }
+    const [block] = b.get(sessionId).taskBlocks!;
+    expect(block).toMatchObject({ taskId: 'task-0', failures: 3, lastReason: '실패 2' });
+    expect(a.get(sessionId).taskBlocks).toEqual([block]);
+
+    expect(b.resolveTaskBlock(sessionId, block!.blockId, 'retry')).toBe(true);
+    // 같은 답을 두 프로세스가 읽어도 한 번만 풀린다
+    expect(a.resolveTaskBlock(sessionId, block!.blockId, 'abort')).toBe(false);
+    expect(a.get(sessionId).taskBlocks).toEqual(b.get(sessionId).taskBlocks);
+    expect(a.get(sessionId).taskFailures).toBeUndefined();
+    expect(a.get(sessionId).terminationReason).toBeUndefined();
+  });
 });

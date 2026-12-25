@@ -5,6 +5,11 @@ import { errorMessage, GestaltError } from '#core/core/errors.js';
 import { GIT_READ_CONFIG, tryGit } from '#core/utils/git.js';
 import { remoteMatches } from '#core/utils/parent-worktree.js';
 import {
+  BLOCKED_TASK_CHOICES,
+  blockedTaskDecision,
+  listBlockedTasks,
+} from '#engine/execute/blocked-task-pending.js';
+import {
   listPendingCommands,
   pendingCommandDecision,
 } from '#engine/execute/command-trust/pending.js';
@@ -22,7 +27,8 @@ import type { ConductorStore } from './store.js';
 import type { Gate, GateDecision } from './types.js';
 
 /**
- * 게이트가 아닌 결정. 평가가 믿지 못해 안 돌린 명령의 승인과 사람이 눈으로 볼 AC의 확인이다.
+ * 게이트가 아닌 결정. 평가가 믿지 못해 안 돌린 명령의 승인과 사람이 눈으로 볼 AC의 확인,
+ * 연속 실패로 막힌 태스크를 어떻게 할지다.
  *
  * `~/.gestalt` 대기 목록을 부를 때마다 읽고 컨덕터 저장소에는 옮겨 적지 않는다. 그래서
  * 다른 자리에서 먼저 답한 항목은 다음 tick에서 저절로 빠진다.
@@ -34,7 +40,10 @@ export interface OpenDecision {
   createdAt: string;
 }
 
-/** 사람 확인을 주문과 이을 때 보는 워커의 자리 */
+/** 대기 항목이 올라온 자리. 이 값으로 주문을 찾는다 */
+export type DecisionPlace = Pick<HumanEyeCheck, 'repoRoot' | 'worktreePath' | 'branch'>;
+
+/** 대기 항목을 주문과 이을 때 보는 워커의 자리 */
 export interface WorkerPlace {
   orderId: string;
   startedAt: string;
@@ -75,7 +84,7 @@ function realPath(path: string): string {
   }
 }
 
-function sameBranch(item: HumanEyeCheck, workers: readonly WorkerPlace[]): WorkerPlace[] {
+function sameBranch(item: DecisionPlace, workers: readonly WorkerPlace[]): WorkerPlace[] {
   const named = workers.filter((w) => w.branch !== undefined && w.branch === item.branch);
   if (named.length === 0) return [];
   const root = realPath(item.repoRoot);
@@ -88,11 +97,11 @@ function sameBranch(item: HumanEyeCheck, workers: readonly WorkerPlace[]): Worke
 }
 
 /**
- * 사람 확인이 어느 주문의 것인지 찾는다. 작업 폴더로 먼저 찾고 없으면 레포와 브랜치로 찾는다.
+ * 사람 확인이나 막힌 태스크가 어느 주문의 것인지 찾는다. 작업 폴더로 먼저 찾고 없으면 레포와 브랜치로 찾는다.
  * 한 폴더를 여러 주문이 이어 썼으면 나중에 띄운 워커의 주문이다. 못 찾으면 null이다
  */
-export function orderOfHumanEyeCheck(
-  item: HumanEyeCheck,
+export function orderOfDecision(
+  item: DecisionPlace,
   workers: readonly WorkerPlace[],
 ): string | null {
   const folder = realPath(item.worktreePath);
@@ -119,7 +128,7 @@ export function blockingHumanEyeChecksForOrder(
 ): BlockingHumanEyeChecks {
   try {
     const checks = listHumanEyeChecks().filter(
-      (item) => item.answer !== 'approved' && orderOfHumanEyeCheck(item, workers) === orderId,
+      (item) => item.answer !== 'approved' && orderOfDecision(item, workers) === orderId,
     );
     const backups = humanEyeBackups();
     if (backups.length === 0) return { checks };
@@ -182,9 +191,15 @@ export function readOpenDecisions(workers: readonly WorkerPlace[] = []): {
     ),
     ...read('답을 기다리는 사람 확인', () =>
       listHumanEyeChecks({ unansweredOnly: true }).map((item) => ({
-        decision: { ...humanEyeDecision(item), owner: orderOfHumanEyeCheck(item, workers) },
+        decision: { ...humanEyeDecision(item), owner: orderOfDecision(item, workers) },
         // 다시 평가하면 앞 답이 무효라 새 결정으로 깨워야 한다
         createdAt: item.requestedAt,
+      })),
+    ),
+    ...read('막힌 태스크', () =>
+      listBlockedTasks({ unansweredOnly: true }).map((item) => ({
+        decision: { ...blockedTaskDecision(item), owner: orderOfDecision(item, workers) },
+        createdAt: item.blockedAt,
       })),
     ),
   ];
@@ -205,9 +220,21 @@ export function isDecisionSeenKey(line: string): boolean {
   return line.startsWith(SEEN_KEY_PREFIX);
 }
 
+const KIND_LABELS: Partial<Record<Decision['kind'], string>> = {
+  'human-eye-check': '사람 확인',
+  'blocked-task': '막힌 태스크',
+};
+
 function decisionLabel({ id, kind, owner }: Decision): string {
-  if (kind !== 'human-eye-check') return id;
-  return owner === null ? `${id} [사람 확인]` : `${id} [사람 확인, 주문 ${owner}]`;
+  const label = KIND_LABELS[kind];
+  if (label === undefined) return id;
+  return owner === null ? `${id} [${label}]` : `${id} [${label}, 주문 ${owner}]`;
+}
+
+function answerFlags({ kind }: Decision): string {
+  return kind === 'blocked-task'
+    ? `--choose <${BLOCKED_TASK_CHOICES.join('|')}>`
+    : '--approve 또는 --reject';
 }
 
 /** 결정을 사람이 읽을 줄로 편다. seen에 있는 결정은 질문 없이 id만 한 줄에 모은다 */
@@ -222,7 +249,7 @@ export function decisionLines(
     if (seen.has(decisionSeenKey(d))) waiting.push(id);
     else
       lines.push(
-        `결정: ${decisionLabel(d.decision)} ${question} (gestalt conductor decision resolve ${id} --approve 또는 --reject)`,
+        `결정: ${decisionLabel(d.decision)} ${question} (gestalt conductor decision resolve ${id} ${answerFlags(d.decision)})`,
       );
   }
   if (waiting.length > 0) lines.push(`답을 기다리는 결정: ${waiting.join(', ')}`);

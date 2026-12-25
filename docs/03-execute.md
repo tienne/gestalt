@@ -83,6 +83,8 @@ stateDiagram-v2
 
   Execution --> RoleAgent : role_match (선택)
   Execution --> Evaluate : execute_task → allTasksCompleted
+  Execution --> [*] : 막힌 태스크에 abort → failed (blocked_task_abort)
+  Evaluate --> Execution : 평가 뒤 막힘 해제 (retry / manual / skip)
 
   state RoleAgent {
     role_match --> role_match : (matchResult 제출)
@@ -184,6 +186,49 @@ ges_execute({
 
 ---
 
+## 연속 실패 차단
+
+같은 태스크가 연속 3번 실패하면 서버가 그 태스크를 막고 사람에게 물어요. 직접이든 간접이든 거기에 의존하는 태스크는 착수 목록에서 빠지고 상관없는 태스크는 계속 돌아요. 횟수는 [`execute.taskBreakerThreshold`](./configuration.md#환경변수-레퍼런스)로 바꾸고 `0`이면 차단을 꺼요.
+
+### 무엇을 세나요
+
+| 세요 | 안 세요 |
+| :--- | :------ |
+| `execute_task`에 `status: "failed"`로 낸 결과 | 서버가 git을 못 불러 확인하지 못한 것(`serverError: true`) |
+| `completed`로 냈지만 artifacts 대조에 실패한 것(`verification_failed`) | 드리프트 경고 |
+| `evolve_re_execute`에 `failed`로 낸 결과 | structural fix 반복 |
+
+같은 태스크가 `completed`로 기록되면 0으로 돌아가요. Spec 패치로 다시 돌게 된 태스크도 0부터 세요. `serverError: true`가 계속 나도 `failed`로 내면 실패로 세니 내지 말고 사람에게 오류를 알려요.
+
+아직 안 막힌 `failed` 태스크는 착수 목록에 남아 다시 나오고 거기에 의존하는 태스크는 기다려요. `skipped`는 끝난 것으로 쳐서 뒤 태스크가 이어져요. 기준을 `0`으로 두면 `execute_task`는 실패한 태스크를 끝난 것으로 치고 넘어가요.
+
+### 막힌 뒤
+
+막힌 태스크가 있어도 평가 전의 세션은 `executing`이에요. 평가를 마치면 `completed`가 돼요. 그 뒤에 사람이 `abort`가 아닌 답을 했다면 `resume`을 불러 답을 반영해야 다시 `executing`이 돼요. `abort`로 답하면 세션이 끝나요. lateral persona를 다 써서 멈추는 `awaiting_human`과 달라서 `gate_resolve`를 부르지 않아요. 응답에 실리는 칸은 [MCP 레퍼런스](./mcp-reference.md#막힌-태스크-blockedtasks-taskattempts)를 보세요. 답은 사람이 CLI로 해요. 질문에 실리는 마지막 실패 사유는 저장하기 전에 비밀 값을 가리고 길면 줄여요.
+
+```bash
+gestalt conductor decision resolve <id> --choose <retry|manual|skip|abort>
+```
+
+| 선택 | 되는 일 |
+| :--- | :------ |
+| `retry` (다시 시도) | 막힘을 풀고 0부터 다시 세요 |
+| `manual` (직접 고쳤어요) | 다시 제출하지 않아도 완료로 처리하고 뒤 태스크를 이어가요. 사람이 정했다는 `personDecision`이 남아요 |
+| `skip` (건너뛰기) | 건너뛰고 뒤 태스크를 이어가요. 이 태스크의 요구사항은 미충족으로 남아요 |
+| `abort` (실행 종료) | 평가 없이 바로 끝내요(`status: failed`, `terminationReason: "blocked_task_abort"`). 같은 세션의 다른 막힘 결정도 닫히고 그 뒤에는 `status`, `audit`, `evolution_viz`만 받아요 |
+
+답은 대기 목록(`~/.gestalt/blocked-tasks/pending.json`)에 적히고 그 세션이 다음에 `ges_execute`를 부를 때(예: `resume`) 반영돼요. 답은 그 막힘 하나에만 먹혀서 다시 막히면 새 id로 다시 물어요. 워커 세션과 봇 채팅에서는 [답할 수 없어요](./configuration.md#워커-세션에서는-답하지-못한다).
+
+막힌 태스크에 받은 사람 답(`retry`, `manual`, `skip`, `abort`)은 모두 `personDecidedTasks: [{ taskId, choice, answeredFrom }]` 칸으로 평가 완료 응답(구조 검사 실패로 일찍 끝난 응답 포함)과 사람 확인을 기다리는 응답에 실려요. 종료 사유(`terminationReason`)가 정해진 세션에서는 모든 응답에 이 칸이 실려요(`evolve`, `evolve_lateral`, `gate_resolve`가 세션을 끝낸 응답과 `abort`로 끝난 세션의 거절 응답 포함). 평가로 `completed`가 되기만 한 세션은 여기에 들지 않아요. `answeredFrom`은 답한 명령을 부른 폴더이고 기록이 없으면 `null`이에요. 사람은 이 칸을 보고 자기가 답한 게 맞는지 확인할 수 있어요.
+
+건너뛴 태스크는 evolve의 재실행 대상에도 다시 들지 않아요. Spec 패치가 그 태스크의 AC를 고쳐도 사람의 결정이 먼저예요.
+
+막힌 태스크가 남았는데 돌릴 태스크가 없으면 `nextAction: "evaluate"`로 넘어가요. 그 평가가 어떻게 달라지는지는 [Evaluate의 성공 판정 기준](./04-evaluate.md#성공-판정-기준)을 보세요. 평가 뒤에 답이 반영돼 다시 `executing`이 된 세션은 남은 태스크를 끝내고 다시 평가해요.
+
+소스: `packages/engine/src/execute/task-breaker.ts`, `packages/engine/src/execute/blocked-task-pending.ts`
+
+---
+
 ## Active Session Rule File
 
 `execute_start`에 `cwd`를 전달하면 active context 파일과 세션 힌트를 자동으로 생성하고 관리해요.
@@ -202,7 +247,7 @@ ges_execute({
 | `execute_start`                                             | 두 파일 생성                                                         |
 | `execute_task`                                              | active context의 currentTask 업데이트                                |
 | `evolve_patch`                                              | active context의 Spec 정보 업데이트                                  |
-| 세션 종료 (`completed` / `terminated` / `human_escalation`) | 두 파일 삭제                                                         |
+| 세션 종료 (`completed` / `terminated` / `human_escalation` / `blocked_task_abort`) | 두 파일 삭제 |
 | `awaiting_human` (사람 판단 대기)                           | 그대로 둠. `gate_resolve`에서 `restart`나 `abort`를 고르면 그때 삭제 |
 
 소스: `packages/engine/src/execute/rule-writer.ts`, `src/mcp/host-adapter.ts`
@@ -323,6 +368,7 @@ ges_execute({
 | `packages/engine/src/execute/passthrough-engine.ts`  | Passthrough 모드 Execute 핸들러                                                                |
 | `packages/engine/src/execute/dag-validator.ts`       | Kahn's Algorithm DAG 검증                                                                      |
 | `packages/engine/src/execute/drift-detector.ts`      | Jaccard 기반 드리프트 측정                                                                     |
+| `packages/engine/src/execute/task-breaker.ts` | 연속 실패 집계와 차단, 착수 목록 |
 | `packages/engine/src/execute/session-manager.ts`     | ExecuteSession 상태 관리                                                                       |
 | `packages/engine/src/agent/role-agent-registry.ts`   | RoleAgentRegistry                                                                              |
 | `packages/engine/src/agent/role-match-engine.ts`     | 에이전트 매칭 컨텍스트 생성                                                                    |

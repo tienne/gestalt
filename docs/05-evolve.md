@@ -244,11 +244,12 @@ ges_execute({
 
 | 조건 | 트리거 |
 |:---|:---|
-| `success` | overallScore ≥ 0.85 AND goalAlignment ≥ 0.80 AND 실패한 명령 검사 없음 AND `humanEye` AC는 모두 사람이 승인 |
+| `success` | overallScore ≥ 0.85 AND goalAlignment ≥ 0.80 AND 실패한 명령 검사 없음 AND `humanEye` AC는 모두 사람이 승인 AND 막힌 태스크 없음 AND 막힘이 풀렸으면 재평가까지 마침 |
 | `stagnation` | 연속 2회 delta < 0.05 |
 | `oscillation` | 연속 2회 점수 up/down 반복 |
 | `hard_cap` | Structural Fix 3회 OR Contextual Evolution 3회 초과 |
 | `caller` | Caller가 직접 종료 요청 |
+| `blocked_task_abort` | [막힌 태스크](./03-execute.md#연속-실패-차단)에서 사람이 실행 종료를 선택 |
 | `human_escalation` | Lateral 4개 Persona 소진 후 게이트에서 `restart`나 `abort`를 고름 |
 
 명령 검사에 실패한 AC가 남아 있으면 `success`로는 끝나지 않아요. 다른 종료 조건은 그대로라 `hard_cap`이나 `stagnation`으로는 끝날 수 있어요.

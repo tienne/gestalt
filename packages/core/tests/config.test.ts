@@ -128,6 +128,15 @@ describe('loadConfig', () => {
     expect(config.execute.goalAlignmentThreshold).toBe(0.75);
   });
 
+  it('연속 실패 기준은 gestalt.json과 환경 변수로 바꾸고 0도 받는다', () => {
+    expect(loadConfig({ execute: { taskBreakerThreshold: 5 } }, opts).execute).toMatchObject({
+      taskBreakerThreshold: 5,
+    });
+    process.env['GESTALT_TASK_BREAKER_THRESHOLD'] = '0';
+    expect(loadConfig({}, opts).execute.taskBreakerThreshold).toBe(0);
+    delete process.env['GESTALT_TASK_BREAKER_THRESHOLD'];
+  });
+
   it('빈 값이나 공백뿐인 숫자 환경변수는 무시한다', () => {
     const names = [
       'GESTALT_RESOLUTION_THRESHOLD',
@@ -135,6 +144,7 @@ describe('loadConfig', () => {
       'GESTALT_DRIFT_THRESHOLD',
       'GESTALT_EVOLVE_SUCCESS_THRESHOLD',
       'GESTALT_EVOLVE_GOAL_ALIGNMENT_THRESHOLD',
+      'GESTALT_TASK_BREAKER_THRESHOLD',
     ];
     for (const value of ['', '  ']) {
       for (const name of names) process.env[name] = value;
@@ -144,6 +154,7 @@ describe('loadConfig', () => {
       expect(config.execute.driftThreshold).toBe(0.6);
       expect(config.execute.successThreshold).toBe(0.85);
       expect(config.execute.goalAlignmentThreshold).toBe(0.8);
+      expect(config.execute.taskBreakerThreshold).toBe(3);
     }
     for (const name of names) delete process.env[name];
   });
@@ -160,6 +171,7 @@ describe('loadConfig', () => {
     delete process.env['GESTALT_DRIFT_THRESHOLD'];
     delete process.env['GESTALT_EVOLVE_SUCCESS_THRESHOLD'];
     delete process.env['GESTALT_EVOLVE_GOAL_ALIGNMENT_THRESHOLD'];
+    delete process.env['GESTALT_TASK_BREAKER_THRESHOLD'];
 
     const config = loadConfig({}, opts);
     expect(config.llm.apiKey).toBe('');
@@ -169,6 +181,7 @@ describe('loadConfig', () => {
     expect(config.execute.driftThreshold).toBe(0.6);
     expect(config.execute.successThreshold).toBe(0.85);
     expect(config.execute.goalAlignmentThreshold).toBe(0.8);
+    expect(config.execute.taskBreakerThreshold).toBe(3);
     expect(config.logLevel).toBe('info');
   });
 

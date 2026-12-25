@@ -61,6 +61,21 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
   const submit = (sessionId: string, ...opts: string[]) =>
     cli('conductor', 'plan', 'submit', sessionId, '--state-dir', stateDir, '--json', ...opts);
 
+  /** 주문을 맡은 워커와 그 워커의 워크트리를 만든다 */
+  const assignWorker = (order: Order) => {
+    const worktree = join(dir, 'assigned-worktree');
+    mkdirSync(worktree);
+    execFileSync('git', ['init', '-q', worktree]);
+    execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/acme/app.git'], {
+      cwd: worktree,
+    });
+    const assigned = worker(order.id, { kind: 'git-worktree', handle: worktree });
+    const store = ConductorStore.open(stateDir);
+    store.startWorker(assigned);
+    store.updateOrder(order.id, { workerId: assigned.id, status: 'running' });
+    return { worktree, assigned };
+  };
+
   beforeEach(() => {
     cwd = process.cwd();
     dir = resolve(tempStateDir());
@@ -184,16 +199,7 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
     expect(chooseWorkerKind(order, { orcaAvailable: false })).toBe('git-worktree');
     expect(fx.engine.getSession(sessionId).status).toBe('plan_complete');
 
-    const worktree = join(dir, 'assigned-worktree');
-    mkdirSync(worktree);
-    execFileSync('git', ['init', '-q', worktree]);
-    execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/acme/app.git'], {
-      cwd: worktree,
-    });
-    const assigned = worker(order.id, { kind: 'git-worktree', handle: worktree });
-    const store = ConductorStore.open(stateDir);
-    store.startWorker(assigned);
-    store.updateOrder(order.id, { workerId: assigned.id, status: 'running' });
+    const { worktree, assigned } = assignWorker(order);
     expect(buildWorkerPrompt(order, assigned, undefined, { stateDir })).toContain(
       `plan load ${order.id}`,
     );
@@ -251,6 +257,24 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
       events.close();
     }
     process.chdir(dir);
+  });
+
+  it.each([0, 5])('계획을 복원한 세션도 설정한 차단 기준 %i을 쓴다', async (threshold) => {
+    changeBotOwner(stateDir, undefined, owner);
+    const { sessionId } = fx.plannedSession(undefined, undefined, dir);
+    await submit(sessionId, '--repo', 'acme/app');
+    const [order] = orders() as [Order];
+    const dbPath = resolve(fx.dbPath);
+    vi.stubEnv('GESTALT_TASK_BREAKER_THRESHOLD', String(threshold));
+    process.chdir(assignWorker(order).worktree);
+    await cli('conductor', 'plan', 'load', order.id, '--state-dir', stateDir);
+    const events = new EventStore(dbPath);
+    try {
+      const restored = new ExecuteSessionManager(events).get(String(last()['sessionId']));
+      expect(restored.taskBreakerThreshold).toBe(threshold);
+    } finally {
+      events.close();
+    }
   });
 
   it('Orca가 실제 배정한 위치만 워커 계획 복원을 허용한다', async () => {

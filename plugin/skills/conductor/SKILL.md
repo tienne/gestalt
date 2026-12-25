@@ -221,10 +221,11 @@ tick 응답의 `humanOwned`에는 사람이 넘겨받은 주문 중 상태가 �
 
 ### 4-1. 확인 자리가 아닌 결정
 
-tick의 `decisions`에는 두 종류가 실린다. 확인 자리가 아니라서 `gate list`에 안 나온다. 답할 때까지 tick마다 실리니 이 대화에서 아직 안 물은 것만 묻는다.
+tick의 `decisions`에는 세 종류가 실린다. 확인 자리가 아니라서 `gate list`에 안 나온다. 답할 때까지 tick마다 실리니 이 대화에서 아직 안 물은 것만 묻는다.
 
 - `command-approval`: 평가가 승인 없이 못 돌린 AC 검사 명령이다. `owner`가 `null`이다.
 - `human-eye-check`: 스펙에 `humanEye: true`를 단 AC를 사람이 봤는지 묻는다. `owner`가 그 주문의 id다. `null`이면 묶인 주문을 못 찾은 것이라 머지가 막히지 않으니 그 사실도 알린다.
+- `blocked-task`: execute의 태스크가 연속 실패로 막혔다. `owner`는 사람 확인과 같은 방식으로 정한다. 답은 아래 `--choose`로만 넘긴다.
 
 wait 결과의 `decisionsWaiting`은 앞선 wait가 이미 보여 준 결정의 id다. 이 대화에서 안 물은 id가 있으면 `reportFile`의 `decisions`에서 질문을 읽어 묻는다. 다 물은 것이면 넘어간다.
 
@@ -242,15 +243,18 @@ wait 결과의 `decisionsWaiting`은 앞선 wait가 이미 보여 준 결정의 
    ```bash
    gestalt conductor decision resolve <id> --approve --json
    gestalt conductor decision resolve <id> --reject --json
+   gestalt conductor decision resolve <id> --choose <retry|manual|skip|abort> --json   # 막힌 태스크
    ```
 
 3. 승인했는지 거절했는지와 명령을 한 줄로 알린다. 범위를 다시 말할 때는 `question`의 문장을 그대로 쓴다. `outcome`이 `not-pending`이면 이번 답은 반영되지 않았다고 전한다. id를 맞게 넣었으면 이미 처리된 결정이다. 사람 확인에 답하면 워커에 답을 반영하라는 메시지가 간다. `delivered`가 `false`이고 `hostActions`가 있으면 그 동작을 실행해 전한다. `delivered`가 `false`인데 `hostActions`도 없으면 `errors`가 있든 없든 답은 적혔지만 워커가 모르는 상태다. 사용자에게 `errors`와 함께 알리고 그 세션에서 `humanVerdicts: []`로 `evaluate`를 불러야 답이 반영된다고 전한다. 거절하면 워커가 고쳐서 다시 평가하고 그 평가를 승인할 때까지 머지가 막힌다.
+
+막힌 태스크에 답하면 위와 같이 워커에 메시지가 간다. `delivered`가 `false`이고 `hostActions`도 없으면 그 세션에서 `ges_execute` `resume`을 불러야 답이 반영된다고 사용자에게 전한다. 다시 안 부를 세션의 막힌 태스크는 지우라는 답을 받았을 때만 `--discard`로 지운다.
 
 평가한 세션을 버려서 다시 평가할 일이 없는데 그 확인이 머지를 막고 있으면 지울지 사람에게 묻는다. 지우라는 답을 받았을 때만 `gestalt conductor decision resolve <id> --discard`를 돌린다. 거절한 확인도 지워져 머지가 풀리니 스스로 돌리지 않는다.
 
 주문이 사람 확인을 남긴 채 머지됐다고 보고돼 `escalated`가 됐으면 사람에게 머지된 화면을 봐 달라고 하고 `gestalt conductor order take-over <주문 id>`로 정리한다. 막는 자리와 못 막는 자리는 [컨덕터 문서](../../../docs/conductor.md#humaneye-사람-확인과-머지)에 있다.
 
-봇 채팅에서는 `decision resolve`가 거절된다. 답을 받지 말고 명령 승인은 운영자 터미널에서 `gestalt commands pending`으로 확인하고 답해 달라고 알린다. 사람 확인은 그 목록에 안 나오니 `question`과 함께 `gestalt conductor decision resolve <id> --approve`나 `--reject`를 운영자 터미널에서 돌려 달라고 알린다. 안내한 id는 물은 것으로 친다. 같은 id는 다시 안내하지 않고 위에서 다시 묻는 경우에만 다시 안내한다.
+봇 채팅에서는 `decision resolve`가 거절된다. 답을 받지 말고 명령 승인은 운영자 터미널에서 `gestalt commands pending`으로 확인하고 답해 달라고 알린다. 사람 확인과 막힌 태스크는 그 목록에 안 나오니 `question`과 함께 `gestalt conductor decision resolve <id>`에 `--approve`나 `--reject`(막힌 태스크는 `--choose`)를 붙인 명령을 운영자 터미널에서 돌려 달라고 알린다. 안내한 id는 물은 것으로 친다. 같은 id는 다시 안내하지 않고 위에서 다시 묻는 경우에만 다시 안내한다.
 
 ## 5. 슬랙 초안
 

@@ -8,6 +8,7 @@ import {
   listPendingCommands,
   pendingCommandDecision,
 } from '#engine/execute/command-trust/pending.js';
+import { blockedTaskDecision, listBlockedTasks } from '#engine/execute/blocked-task-pending.js';
 import { humanEyeDecision, listHumanEyeChecks } from '#engine/execute/human-eye-pending.js';
 
 /** 응답 하나에 싣는 결정 수. 명령 승인이 넘치면 `gestalt commands pending`으로 본다 */
@@ -44,25 +45,36 @@ function waitingCommands(repoRoot: string): DatedDecision[] {
   }));
 }
 
-function waitingHumanEyeChecks(repoRoot: string): DatedDecision[] {
-  const items = listHumanEyeChecks({ unansweredOnly: true });
+/** 레포를 찾을 때마다 git을 띄운다. 같은 폴더에서 올린 항목이 여럿이어도 한 번만 찾는다 */
+function inSameRepo<T extends { repoRoot: string }>(items: readonly T[], repoRoot: string): T[] {
   if (items.length === 0) return [];
-  // 레포를 찾을 때마다 git을 띄운다. 같은 폴더에서 올린 항목이 여럿이어도 한 번만 찾는다
   const keys = new Map(
     [...new Set([repoRoot, ...items.map((i) => i.repoRoot)])].map((r) => [r, repoKeyOrPath(r)]),
   );
-  return items
-    .filter((item) => keys.get(item.repoRoot) === keys.get(repoRoot))
-    .map((item) => ({ at: item.requestedAt, decision: humanEyeDecision(item) }));
+  return items.filter((item) => keys.get(item.repoRoot) === keys.get(repoRoot));
+}
+
+function waitingHumanEyeChecks(repoRoot: string): DatedDecision[] {
+  return inSameRepo(listHumanEyeChecks({ unansweredOnly: true }), repoRoot).map((item) => ({
+    at: item.requestedAt,
+    decision: humanEyeDecision(item),
+  }));
+}
+
+function waitingBlockedTasks(repoRoot: string): DatedDecision[] {
+  return inSameRepo(listBlockedTasks({ unansweredOnly: true }), repoRoot).map((item) => ({
+    at: item.blockedAt,
+    decision: blockedTaskDecision(item),
+  }));
 }
 
 /**
- * 그 레포에서 사람을 기다리는 명령 승인과 눈 확인을 응답에 실을 결정 칸으로 만든다. 최근에 올라온 것부터 싣는다.
- * 기다리는 게 없으면 칸을 안 만든다. 한쪽 목록을 못 읽으면 던지지 않고 이유를 싣고 다른 쪽은 그대로 싣는다
+ * 그 레포에서 사람을 기다리는 명령 승인과 눈 확인, 막힌 태스크를 응답에 실을 결정 칸으로 만든다. 최근에 올라온 것부터 싣는다.
+ * 기다리는 게 없으면 칸을 안 만든다. 못 읽은 목록이 있으면 던지지 않고 이유를 싣고 나머지는 그대로 싣는다
  */
 export function pendingDecisionFields(repoRoot: string = process.cwd()): PendingDecisionFields {
   const errors: string[] = [];
-  const items = [waitingCommands, waitingHumanEyeChecks].flatMap((list) => {
+  const items = [waitingCommands, waitingHumanEyeChecks, waitingBlockedTasks].flatMap((list) => {
     try {
       return list(repoRoot);
     } catch (e) {

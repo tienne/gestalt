@@ -72,7 +72,7 @@ After all tasks complete, run a 2-stage evaluation:
 - **Stage 1 (Structural)**: run lint → build → test — short-circuits if any fail
 - **Stage 2 (Contextual)**: LLM validates each AC + goal alignment
 
-Success condition: `score ≥ 0.85` AND `goalAlignment ≥ 0.80` AND no `failed` entry in `acCheckRuns` AND no unmet `humanEye` AC AND no pending or rejected human check
+Success condition: `score ≥ 0.85` AND `goalAlignment ≥ 0.80` AND no `failed` entry in `acCheckRuns` AND no unmet `humanEye` AC AND no pending or rejected human check AND no blocked task AND, after a block is lifted, a fresh evaluation
 
 PR 여러 개로 나눈 계획은 PR이 다 머지된 뒤에 평가한다. 절차는 [미룬 evaluate 이어 받기](#미룬-evaluate-이어-받기)에 있다.
 
@@ -445,8 +445,8 @@ Agent {
 2. **단일 메시지에서** 각 taskId마다 Agent 툴을 하나씩, 동시에 호출한다 (여러 Agent 툴 호출을 같은 메시지에 담는다).
 3. 각 Agent는 독립적으로 해당 태스크를 수행하고 완료되면 `execute_task`를 호출해 결과를 제출한다.
 4. 그룹 내 일부 Agent가 실패해도 나머지는 계속 실행한다. 실패한 태스크는 `status: "failed"`로 제출한다.
-5. 그룹 내 모든 Agent가 완료되면 다음 그룹으로 넘어간다.
-6. 모든 그룹이 완료된 후 실패한 태스크가 있으면 기존 evolve 파이프라인으로 재처리한다.
+5. 그룹 내 모든 Agent가 완료되면 다음 그룹으로 넘어간다. 차단이 켜져 있으면 실패한 태스크나 [막힌 태스크](#막힌-태스크)가 앞에 있는 태스크는 띄우지 않는다. `nextTaskIds`에 있는 것만 띄운다.
+6. 실패했지만 아직 안 막힌 태스크는 `nextTaskIds`에 남는다. 원인을 고쳐 다시 수행하고 제출한다. 차단을 껐으면(실패를 제출한 응답에 `taskAttempts`가 없다) 5번의 제한을 적용하지 않는다. 실패한 태스크를 다시 돌리지 않고 응답의 `nextAction`과 `taskContext`대로 다음 태스크를 이어 간다. 실패한 태스크는 evaluate 뒤 evolve로 다시 처리한다.
 
 **Agent 툴 호출 예시 (parallelGroups[0] = ["task-0", "task-1", "task-2"] 인 경우):**
 
@@ -454,13 +454,13 @@ Agent {
 
 ```
 // 같은 메시지에서 동시 호출 — Agent 1
-Agent(task: "task-0 실행: {task-0 title}\n컨텍스트: {taskContext}\n완료 후 execute_task로 결과 제출. 바꾼 파일은 전부 artifacts에 적는다. 파일을 안 바꾸는 태스크면 noCodeChange: true를 같이 낸다. verification_failed가 오면 고쳐서 다시 제출하고 끝내지 못했으면 status: \"failed\"로 낸다. serverError: true가 함께 오면 고치지 말고 잠시 뒤 같은 결과를 다시 내고 계속 실패하면 status: \"failed\"로 낸다")
+Agent(task: "task-0 실행: {task-0 title}\n컨텍스트: {taskContext}\n완료 후 execute_task로 결과 제출. 바꾼 파일은 전부 artifacts에 적는다. 파일을 안 바꾸는 태스크면 noCodeChange: true를 같이 낸다. verification_failed가 오면 고쳐서 다시 제출하고 끝내지 못했으면 status: \"failed\"로 낸다. serverError: true가 함께 오면 고치지 말고 잠시 뒤 같은 결과를 다시 내고 계속 실패하면 failed로 내지 말고 그 오류를 보고한다. 태스크가 막혔다는 응답을 받으면 다시 제출하지 않고 보고한다")
 
 // 같은 메시지에서 동시 호출 — Agent 2
-Agent(task: "task-1 실행: {task-1 title}\n컨텍스트: {taskContext}\n완료 후 execute_task로 결과 제출. 바꾼 파일은 전부 artifacts에 적는다. 파일을 안 바꾸는 태스크면 noCodeChange: true를 같이 낸다. verification_failed가 오면 고쳐서 다시 제출하고 끝내지 못했으면 status: \"failed\"로 낸다. serverError: true가 함께 오면 고치지 말고 잠시 뒤 같은 결과를 다시 내고 계속 실패하면 status: \"failed\"로 낸다")
+Agent(task: "task-1 실행: {task-1 title}\n컨텍스트: {taskContext}\n완료 후 execute_task로 결과 제출. 바꾼 파일은 전부 artifacts에 적는다. 파일을 안 바꾸는 태스크면 noCodeChange: true를 같이 낸다. verification_failed가 오면 고쳐서 다시 제출하고 끝내지 못했으면 status: \"failed\"로 낸다. serverError: true가 함께 오면 고치지 말고 잠시 뒤 같은 결과를 다시 내고 계속 실패하면 failed로 내지 말고 그 오류를 보고한다. 태스크가 막혔다는 응답을 받으면 다시 제출하지 않고 보고한다")
 
 // 같은 메시지에서 동시 호출 — Agent 3
-Agent(task: "task-2 실행: {task-2 title}\n컨텍스트: {taskContext}\n완료 후 execute_task로 결과 제출. 바꾼 파일은 전부 artifacts에 적는다. 파일을 안 바꾸는 태스크면 noCodeChange: true를 같이 낸다. verification_failed가 오면 고쳐서 다시 제출하고 끝내지 못했으면 status: \"failed\"로 낸다. serverError: true가 함께 오면 고치지 말고 잠시 뒤 같은 결과를 다시 내고 계속 실패하면 status: \"failed\"로 낸다")
+Agent(task: "task-2 실행: {task-2 title}\n컨텍스트: {taskContext}\n완료 후 execute_task로 결과 제출. 바꾼 파일은 전부 artifacts에 적는다. 파일을 안 바꾸는 태스크면 noCodeChange: true를 같이 낸다. verification_failed가 오면 고쳐서 다시 제출하고 끝내지 못했으면 status: \"failed\"로 낸다. serverError: true가 함께 오면 고치지 말고 잠시 뒤 같은 결과를 다시 내고 계속 실패하면 failed로 내지 말고 그 오류를 보고한다. 태스크가 막혔다는 응답을 받으면 다시 제출하지 않고 보고한다")
 ```
 
 **각 Agent의 execute_task 제출:**
@@ -515,7 +515,7 @@ role_match/role_consensus로 얻은 `roleGuidance`를 참조해 태스크를 수
 }
 ```
 
-→ `{ status, nextTaskId?, allTasksCompleted, artifactCheck?, driftResult? }`
+→ `{ status, nextTaskId?, allTasksCompleted, artifactCheck?, driftResult?, taskAttempts?, blockedTasks? }`
 
 `driftResult`가 반환되면 Spec과의 drift 경고 — 계속 진행하되 다음 태스크에서 방향 보정.
 
@@ -556,11 +556,24 @@ role_match/role_consensus로 얻은 `roleGuidance`를 참조해 태스크를 수
 }
 ```
 
-`problems[].status`는 `unchanged`, `missing`, `outside_repo`, `ignored`, `directory`, `invalid_path`(경로에 개행이나 NUL 문자), `not_regular_file`(FIFO나 소켓처럼 일반 파일이 아님) 중 하나다. 태스크는 아직 끝나지 않은 상태로 남는다. 파일을 실제로 고쳤는지 확인하고 수정을 마치거나 `artifacts` 목록을 바로잡아 같은 태스크를 다시 제출한다. 끝내지 못했으면 `status: "failed"`로 낸다.
+`problems[].status`는 `unchanged`, `missing`, `outside_repo`, `ignored`, `directory`, `invalid_path`(경로에 개행이나 NUL 문자), `not_regular_file`(FIFO나 소켓처럼 일반 파일이 아님) 중 하나다. 태스크는 아직 끝나지 않은 상태로 남는다. 파일을 실제로 고쳤는지 확인하고 수정을 마치거나 `artifacts` 목록을 바로잡아 같은 태스크를 다시 제출한다. 끝내지 못했으면 `status: "failed"`로 낸다. 다시 제출할 수 있는 거절이지만 [연속 실패](#막힌-태스크)로는 센다.
 
-응답에 `serverError: true`가 있으면 보고 내용 문제가 아니라 서버 쪽 git 호출이 실패한 것이다. 이때는 고칠 것이 없으니 잠시 뒤 같은 결과를 그대로 다시 낸다. 계속 실패하면 `status: "failed"`로 내고 `output`에 오류 내용을 적는다.
+응답에 `serverError: true`가 있으면 보고 내용 문제가 아니라 서버 쪽 git 호출이 실패한 것이다. 이때는 고칠 것이 없으니 잠시 뒤 같은 결과를 그대로 다시 낸다. 계속 실패하면 `status: "failed"`로 내지 말고 오류 내용을 사람에게 알린다. `failed`로 내면 태스크의 연속 실패로 센다.
 
 > 기준점은 태스크마다가 아니라 `execute_start` 때 한 번 잡는다. 앞선 태스크가 바꾼 파일을 뒤 태스크가 `artifacts`에 적어도 통과한다.
+
+### 막힌 태스크
+
+같은 태스크가 연속 3번 실패하면 서버가 그 태스크를 막는다(`execute.taskBreakerThreshold`, 0이면 끔). `status: "failed"` 결과, `verification_failed`, `evolve_re_execute`의 `failed`를 센다. `serverError: true`는 안 세고 같은 태스크가 `completed`로 기록되면 0으로 돌아간다. 태스크 결과를 낸 응답의 `taskAttempts.remaining`이 남은 횟수다.
+
+응답에 `blockedTasks`가 있으면 이렇게 한다.
+
+- 막힌 태스크는 다시 내지 않는다. `is blocked after N consecutive failures`로 거절된다. 거기에 의존하는 `waitingOnBlockedTaskIds`도 두고 나머지 태스크를 계속한다.
+- `decisions`를 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 처리한다. `ges_execute`에는 답을 넣는 칸이 없고 `gate_resolve`도 부르지 않는다. 평가 전의 세션은 `executing`이다. 평가 뒤에는 `completed`이고 사람이 답한 뒤 `resume`을 불러야 다시 `executing`이 된다. 답이 나기 전에는 `resume`을 부르지 않는다.
+- `blockedTaskWarnings`가 있으면 그대로 사람에게 알린다.
+- 돌릴 태스크가 없으면 `nextAction: "evaluate"`를 따른다. 평가에서 막힌 태스크의 AC만 미충족이면 `nextAction: "resume"`이 온다. `evolve`를 부르지 말고 답을 기다린다.
+
+종료 사유(`terminationReason`)가 정해진 세션은 `abort`로 끝나지 않았어도 `blockedTasks` 없이 모든 응답에 `personDecidedTasks`가 실린다. 태스크, 선택, `answeredFrom`을 사람에게 그대로 보여 주고 직접 답한 것이 맞는지 확인받는다.
 
 ---
 
@@ -574,13 +587,13 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
 | "거부됐으니 이전 결과에 명령 문자열만 맞춰 다시 낸다" | `Submitted commands do not match`면 그 명령을 다시 실행해 새 종료 코드와 출력으로 제출한다. 문자열만 바꾼 제출은 돌리지 않은 결과를 돌린 것처럼 싣는 셈이다. |
 | "실패한 테스트는 이번 변경과 상관없으니 `allPassed`를 true로 보낸다" | 종료 코드가 0이 아닌 명령이 있으면 `allPassed`를 true로 보내도 실패로 처리된다. 실패는 Flow A에서 다룬다. |
 | "AC를 대부분 채웠으니 통과로 본다" | 완료 조건은 score ≥ 0.85와 goalAlignment ≥ 0.80 둘 다다. 하나라도 모자라거나 `acCheckRuns`에 `failed`가 있거나 `humanEye` AC가 미충족이면 Flow B로 간다. `humanEye` AC는 사람이 봤다고 답해야 완료다. |
-| "시간이 없으니 Evolve 없이 여기서 끝낸다" | Phase 3이 미달이면 서버는 `evolveContext`를 돌려준다. 여기서 멈추려면 `evolve`에 `terminateReason: "caller"`를 실어 직접 끝냈다는 걸 남긴다. |
+| "시간이 없으니 Evolve 없이 여기서 끝낸다" | Phase 3이 미달이면 서버는 `evolveContext`를 돌려준다. 여기서 멈추려면 `evolve`에 `terminateReason: "caller"`를 실어 직접 끝냈다는 걸 남긴다. `nextAction`이 `resume`이면 끝내지 말고 [막힌 태스크](#막힌-태스크)의 답을 기다린다. |
 
 ## Phase 3 — Evaluate
 
 모든 태스크 완료 후 3-Call 평가 진행.
 
-`start`와 `prepare_conductor`, 성공으로 끝났거나 `awaiting_human_check`를 돌려준 evaluate, `evolve` 계열과 `gate_resolve`의 `terminated` 응답에 `decisions`나 `decisionsError`가 실리면 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 처리한다.
+`start`와 `prepare_conductor`, 성공으로 끝났거나 `awaiting_human_check`를 돌려준 evaluate, `evolve` 계열과 `gate_resolve`의 `terminated` 응답, [막힌 태스크](#막힌-태스크)가 있는 세션의 모든 응답에 `decisions`나 `decisionsError`가 실리면 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 처리한다.
 
 **Call 1 — Structural 단계 시작**
 
@@ -676,9 +689,10 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
 
 `humanVerdicts`는 `contextualContext.humanChecks`가 있을 때만 싣는다. 항목마다 `criterion`, `run`, `exitCode`, `output`을 사람에게 보여 주고 받은 답을 넣는다. 대신 답하지 않는다. 답을 받을 수 없으면 `humanPresent` 없이 Call 1부터 다시 한다. 실패한 검사의 AC는 서버가 `satisfied`를 `false`로 내리고 `overallScore`를 낮춘다.
 
-→ `{ status: "completed" }` (score ≥ 0.85, goalAlignment ≥ 0.80, `acCheckRuns`에 `failed` 없음, `humanEye` AC에 미충족 없음)
+→ `{ status: "completed" }` (score ≥ 0.85, goalAlignment ≥ 0.80, `acCheckRuns`에 `failed` 없음, `humanEye` AC에 미충족 없음, 막힌 태스크 없음, 막힘이 풀렸으면 그 뒤에 다시 평가했음)
 → 위 조건을 채웠고 `humanEye` AC가 남았으면 `{ status: "awaiting_human_check", humanEyeChecks, waitingAcIds }` → [사람 확인 대기](#사람-확인-대기-awaiting_human_check)
-→ 미달 시 `{ evolveContext }` → Evolve Flow B 진입
+→ 미달 시 `{ evolveContext }` → Evolve Flow B 진입. `nextAction: "resume"`이면 [막힌 태스크](#막힌-태스크)의 답을 기다린다. `nextActionParams`에 `terminateReason: "caller"`가 있으면 사람이 건너뛴 태스크의 AC만 미충족이다. 패치를 만들지 말고 그 인자로 `evolve`를 불러 끝낸다
+→ 응답에 `personDecidedTasks`가 있으면 태스크, 선택, `answeredFrom`을 사람에게 그대로 보여 주고 직접 답한 것이 맞는지 확인받는다
 
 ### 사람 확인 대기 (`awaiting_human_check`)
 
@@ -720,10 +734,10 @@ PR 여러 개로 나눈 계획은 코디네이터가 태스크마다 PR 주소�
 
 | `hasEvaluation` | `evolveStage` | 뜻 | 할 일 |
 |---|---|---|---|
-| `false` | `null` | 처음 미룬 evaluate | `resumeContext.completedTaskIds` 개수가 `totalTasks`와 같아야 이어 받는다. 모자라면 제출 안 한 PR 묶음이 남은 것이라 dispatch로 돌아간다. 같으면 이 절의 2단계로 간다 |
+| `false` | `null` | 처음 미룬 evaluate | `resumeContext.nextTaskIds`가 비었으면 이어 받는다. 남았으면 제출 안 한 PR 묶음이 있는 것이라 dispatch로 돌아간다. 비었는데 `completedTaskIds`가 `totalTasks`보다 적으면 `blockedTasks`를 사람에게 알린다. `completedTaskIds`에 없는 나머지 태스크(건너뛰었거나 막힌 태스크를 기다린다)도 함께 알린 뒤 이 절의 2단계로 간다 |
 | `true` | `fix` | Flow A가 고칠 PR을 기다린다 | 미룬 기록에 덧붙인 고칠 PR을 이 절의 2단계로 확인하고 이 절의 3단계대로 기본 브랜치를 받는다. `evolve_fix`로 `fixTasks`를 낸 뒤 이 절의 4단계로 간다. `fixDescription`에 PR URL을 적고 `artifacts`는 `gh pr diff --name-only` 결과로 채운다 |
 | `false` | `fix` | Flow A가 `fixTasks`를 냈고 다시 평가하기 전이다 | 고칠 PR은 `fixTasks`를 내기 전에 머지를 확인했다. 이 절의 3단계대로 평가할 자리가 그 PR까지 받은 상태인지 보고 이 절의 4단계로 간다 |
-| `true` | `re_executing` | Flow B, C가 새 PR 묶음을 기다린다 | status의 `taskResults` 개수를 `resumeContext.totalTasks`와 비교한다. 모자라면 아직 안 낸 태스크가 있으니 이 절의 5단계 Flow B, C 행으로 돌아간다. 패치는 이미 냈으니 다시 내지 않고 지시서에 적을 평가 결과는 미룬 기록의 "직전 평가" 칸에서 가져온다. 같으면 이 절의 2단계로 간다 |
+| `true` | `re_executing` | Flow B, C가 새 PR 묶음을 기다린다 | status의 `taskBreakerThreshold`부터 본다. `0`이 아니면 `resumeContext.nextTaskIds`로 판단한다. 목록에 태스크가 남았으면 아직 안 끝난 태스크가 있으니 이 절의 5단계 Flow B, C 행으로 돌아간다. 비었으면 `blockedTasks`를 사람에게 알린 뒤 이 절의 2단계로 간다. `0`이면 `nextTaskIds`를 보지 않고 status의 `taskResults` 개수를 `resumeContext.totalTasks`와 비교한다. 모자라면 5단계 Flow B, C 행으로 돌아가고 같으면 2단계로 간다. 돌아갈 때 패치는 이미 냈으니 다시 내지 않고 지시서에 적을 평가 결과는 미룬 기록의 "직전 평가" 칸에서 가져온다 |
 | 그 밖의 조합 | | 이 절의 PR 흐름 밖이다. Lateral 중이면 `true`와 `lateral`, 사람 게이트를 푼 직후면 `true`와 `null`이다 | 이 절로 이어 받지 않는다. status 응답의 `hasEvaluation`, `evolveStage`, `evaluateStage` 값과 미룬 기록의 PR 목록을 사람에게 보고하고 멈춘다 |
 
 - 세션 기록은 계획을 세운 머신의 이벤트 저장소(`~/.gestalt/events.db`, `GESTALT_HOME`을 줬으면 그 아래)에 기한 없이 남는다. 다른 머신에서는 같은 UUID로 못 찾으니 그 머신에서 이어 받는다.
@@ -939,12 +953,13 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 
 | 조건               | 트리거                                                                            |
 | ------------------ | --------------------------------------------------------------------------------- |
-| `success`          | score ≥ 0.85 AND goalAlignment ≥ 0.80, 실패한 명령 검사 없음, `humanEye` AC에 미충족 없음, 남은 사람 확인 없음 |
+| `success`          | score ≥ 0.85 AND goalAlignment ≥ 0.80, 실패한 명령 검사 없음, `humanEye` AC에 미충족 없음, 남은 사람 확인 없음, 막힌 태스크 없음, 막힘이 풀렸으면 그 뒤에 다시 평가했음 |
 | `stagnation`       | 2회 연속 delta < 0.05                                                             |
 | `oscillation`      | 2회 연속 점수 역전                                                                |
 | `hard_cap`         | structural 3회 + contextual 3회 실패                                              |
 | `caller`           | `{ action: "evolve", terminateReason: "caller" }`                                 |
 | `human_escalation` | 4개 lateral persona 소진 후 사람이 `restart`나 `abort`를 고름                     |
+| `blocked_task_abort` | 막힌 태스크에 사람이 `abort`를 고름. 평가 없이 끝나고 `status`, `audit`, `evolution_viz`만 받는다 |
 
 ---
 

@@ -10,12 +10,19 @@ import {
   pendingCommandsPath,
   syncPendingCommands,
 } from '#engine/execute/command-trust/pending.js';
-import { orderOfHumanEyeCheck } from '#conductor/conductor/decisions.js';
+import { orderOfDecision } from '#conductor/conductor/decisions.js';
 import {
   type HumanEyeCheckInput,
   listHumanEyeChecks,
   upsertHumanEyeCheck,
 } from '#engine/execute/human-eye-pending.js';
+import {
+  answerBlockedTask,
+  type BlockedTaskInput,
+  blockedTasksPath,
+  listBlockedTasks,
+  replaceBlockedTasks,
+} from '#engine/execute/blocked-task-pending.js';
 import { runGit } from '#core/utils/git.js';
 import {
   createRepo,
@@ -177,7 +184,7 @@ describe('컨덕터의 명령 승인 결정', { timeout: 30_000 }, () => {
       const id = addPending(SMOKE);
       const r = await conductor(env, ['decision', 'resolve', id, ...flags]);
       expect(r.status).toBe(1);
-      expect(r.stderr).toContain('--approve, --reject, --discard 중 하나만');
+      expect(r.stderr).toContain('--approve, --reject, --choose, --discard 중 하나만');
       expect(listPendingCommands()).toHaveLength(1);
     },
   );
@@ -298,11 +305,120 @@ describe('컨덕터의 명령 승인 결정', { timeout: 30_000 }, () => {
       const [item] = listHumanEyeChecks();
       const place = { startedAt: '2026-11-01T00:00:00.000Z', branch: 'feat/a' };
       expect(
-        orderOfHumanEyeCheck(item!, [
+        orderOfDecision(item!, [
           { ...place, orderId: 'ord-other', repo: 'acme/other' },
           { ...place, orderId: 'ord-1', repo: 'acme/app' },
         ]),
       ).toBe('ord-1');
+    });
+  });
+
+  describe('막힌 태스크', () => {
+    function addBlocked(over: Partial<BlockedTaskInput> = {}): string {
+      const input: BlockedTaskInput = {
+        id: 'block-000000000001',
+        sessionId: 's1',
+        repoRoot: repo.root,
+        worktreePath: repo.root,
+        taskId: 'task-0',
+        title: '로그인 화면',
+        failures: 3,
+        reason: '포트가 이미 쓰이고 있다',
+        blockedAt: '2026-12-01T00:00:00.000Z',
+        ...over,
+      };
+      replaceBlockedTasks(input.sessionId, [input]);
+      return input.id;
+    }
+
+    const resolveWith = (id: string, ...flags: string[]) =>
+      conductor(env, ['decision', 'resolve', id, ...flags]);
+
+    it('다른 결정과 함께 나오고 답하는 명령을 사람용 출력에 적는다', async () => {
+      const command = addPending(SMOKE);
+      const id = addBlocked();
+      expect((await tickDecisions())!.map((d) => [d.id, d.kind, d.owner])).toEqual([
+        [command, 'command-approval', null],
+        [id, 'blocked-task', null],
+      ]);
+      const text = await conductor(env, TICK);
+      expect(text.stdout).toContain('막힌 태스크');
+      expect(text.stdout).toContain('--choose <retry|manual|skip|abort>');
+    });
+
+    it.each(['retry', 'manual', 'skip', 'abort'])(
+      '--choose %s는 답만 적고 다음 tick에서 뺀다',
+      async (choice) => {
+        const id = addBlocked();
+        const r = await resolveWith(id, '--choose', choice, '--json');
+        expect(r.status).toBe(0);
+        expect(JSON.parse(r.stdout)).toMatchObject({
+          id,
+          outcome: 'answered',
+          choice,
+          sessionId: 's1',
+          taskId: 'task-0',
+        });
+        expect(listBlockedTasks()).toMatchObject([
+          { id, answer: choice, answeredFrom: realpathSync(env.cwd) },
+        ]);
+        expect(await tickDecisions()).toBeUndefined();
+      },
+    );
+
+    it.each<[string, string[]]>([
+      ['승인', ['--approve']],
+      ['거절', ['--reject']],
+      ['없는 선택지', ['--choose', 'later']],
+      ['두 가지 답', ['--choose', 'retry', '--discard']],
+    ])('%s으로 답하면 거절하고 항목을 남긴다', async (_name, flags) => {
+      const id = addBlocked();
+      expect((await resolveWith(id, ...flags)).status).toBe(1);
+      expect(listBlockedTasks({ unansweredOnly: true }).map((i) => i.id)).toEqual([id]);
+    });
+
+    it.each([['--choose', 'skip'], ['--discard']])(
+      '워커 세션이 %s로 답하면 거절하고 항목을 그대로 둔다',
+      async (...flags) => {
+        const id = addBlocked();
+        const r = await conductor(env, ['decision', 'resolve', id, ...flags], {
+          GESTALT_CONDUCTOR_WORKER_ID: 'w-1',
+        });
+        expect(r.status).not.toBe(0);
+        expect(r.stdout + r.stderr).toContain('w-1');
+        expect(listBlockedTasks({ unansweredOnly: true }).map((i) => i.id)).toEqual([id]);
+      },
+    );
+
+    it('--choose는 막힌 태스크가 아닌 결정에 안 먹힌다', async () => {
+      const id = addPending(SMOKE);
+      expect((await resolveWith(id, '--choose', 'skip')).status).toBe(1);
+      expect(listPendingCommands()).toHaveLength(1);
+    });
+
+    it('이미 답한 막힘에 늦게 온 답은 앞 답을 안 바꾼다', async () => {
+      const id = addBlocked();
+      answerBlockedTask(id, 'skip', { answeredAt: '2026-12-01T01:00:00.000Z' });
+      const late = await resolveWith(id, '--choose', 'abort', '--json');
+      expect(late.status).toBe(0);
+      expect(JSON.parse(late.stdout)).toEqual({ id, outcome: 'not-pending' });
+      expect(listBlockedTasks()).toMatchObject([{ id, answer: 'skip' }]);
+    });
+
+    it('--discard는 다시 부를 일이 없는 세션의 항목을 지운다', async () => {
+      const id = addBlocked();
+      expect((await resolveWith(id, '--discard')).status).toBe(0);
+      expect(listBlockedTasks()).toEqual([]);
+    });
+
+    it('목록이 깨지면 경고를 싣고 다른 결정은 그대로 띄운다', async () => {
+      const command = addPending(SMOKE);
+      addBlocked();
+      writeFileSync(blockedTasksPath(), '{broken');
+      const r = await conductor(env, [...TICK, '--json']);
+      const report = JSON.parse(r.stdout) as { warnings: string[]; decisions: Decision[] };
+      expect(report.warnings).toEqual([expect.stringContaining('막힌 태스크 목록')]);
+      expect(report.decisions.map((d) => d.id)).toEqual([command]);
     });
   });
 
