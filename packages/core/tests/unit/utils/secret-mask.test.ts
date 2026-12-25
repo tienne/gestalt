@@ -134,6 +134,9 @@ describe('maskSecrets 접속 주소', () => {
       'smtp://noreply@corp.com:S3cretPw@mail:587',
       `smtp://noreply@corp.com:${SECRET_MASK}@mail:587`,
     ],
+    // 호스트의 example이 자리표시자로 읽혀 비밀번호까지 그대로 나가면 안 된다
+    ['postgres://u:S3cr3tPw9@db.example.com:5432?x=a@b', `postgres://u:${SECRET_MASK}@b`],
+    ['postgres://app:pass@word1@db/x', `postgres://app:${SECRET_MASK}@db/x`],
   ])('비밀번호만 가린다: %s', (raw, masked) => {
     expect(maskSecrets(raw).text).toBe(masked);
   });

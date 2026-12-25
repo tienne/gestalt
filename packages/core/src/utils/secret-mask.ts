@@ -412,7 +412,14 @@ export function maskSecrets(text: string): MaskResult {
     return SECRET_MASK;
   });
   out = out.replace(DB_URL, (m, head: string, pw: string) => {
-    if (pw === SECRET_MASK || NOT_A_VALUE.test(pw) || PLACEHOLDER.test(pw) || /^[$%{<:]/.test(pw))
+    // pw는 마지막 @까지라 호스트가 섞일 수 있다. 호스트의 example을 자리표시자로 읽지 않게 첫 조각만 본다
+    const first = pw.split('@', 1)[0]!;
+    if (
+      pw === SECRET_MASK ||
+      NOT_A_VALUE.test(pw) ||
+      PLACEHOLDER.test(first) ||
+      /^[$%{<:]/.test(pw)
+    )
       return m;
     masked += 1;
     return `${head}${SECRET_MASK}@`;
