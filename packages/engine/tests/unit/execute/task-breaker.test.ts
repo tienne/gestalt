@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { validateDAG } from '#engine/execute/dag-validator.js';
@@ -528,6 +529,26 @@ describe('같은 태스크의 연속 실패 차단', () => {
     expect(failure!.reason).not.toContain('ghp_a1B2');
   });
 
+  it('레포 밖에서 부른 호출이 올린 막힘도 세션이 시작된 작업 폴더로 묻는다', async () => {
+    const sessionId = start();
+    await fail(sessionId, 'a', 3);
+    engine.getSession(sessionId).origin = { repoRoot: '/w/repo', worktreePath: '/w/wt' };
+    expect(syncBlockedTasks(engine.getSessionManager(), sessionId, tmpdir())).toEqual([]);
+    expect(listBlockedTasks()).toMatchObject([{ repoRoot: '/w/repo', worktreePath: '/w/wt' }]);
+  });
+
+  it('실패 사유의 접속 주소는 비밀번호만 가리고 어디에 붙었는지는 남긴다', () => {
+    const { reason } = failureOfResult({
+      taskId: 'a',
+      status: 'failed',
+      output:
+        'postgres://user:hunter2@db/app redis://:hunter2@cache https://user:hunter2@github.com/a',
+      artifacts: [],
+    })!;
+    expect(reason).not.toContain('hunter2');
+    for (const host of ['@db/app', '@cache', '@github.com/a']) expect(reason).toContain(host);
+  });
+
   it.each(['structural', 'contextual'] as const)(
     '%s 평가 중에 막힘이 풀리면 돌던 평가를 버린다',
     async (stage) => {
@@ -592,6 +613,36 @@ describe('같은 태스크의 연속 실패 차단', () => {
     const again = engine.getSession(sessionId);
     expect(again.unblockedSinceEvaluation).toBeUndefined();
     expect(engine.meetsSuccessCondition(again)).toBe(true);
+    expectSameAfterReplay(sessionId);
+  });
+
+  it('막힘이 풀린 뒤 재평가 없이 evolve를 불러도 성공으로 끝나지 않는다', async () => {
+    const sessionId = start([...TASKS, { ...task('e', [], 0), sourceAC: [], isImplicit: true }]);
+    for (const id of ['a', 'b', 'c', 'd']) await complete(sessionId, id);
+    await fail(sessionId, 'e', 3);
+    evaluateAllSatisfied(sessionId);
+    expect(engine.startContextualEvolve(sessionId).ok).toBe(true);
+    patchAcs(sessionId, { 3: 'AC d를 고쳤다' });
+    answer(sessionId, 'e', 'retry');
+
+    const evolved = engine.startContextualEvolve(sessionId);
+    if (!evolved.ok) throw evolved.error;
+    expect(evolved.value.terminationReason).not.toBe('success');
+    expect(engine.getSession(sessionId).terminationReason).toBeUndefined();
+  });
+
+  it('막힌 태스크의 AC를 패치로 고쳐도 막힘이 안 풀리고 사람을 기다리는 AC로 남는다', async () => {
+    const sessionId = start();
+    await fail(sessionId, 'a', 3);
+    await complete(sessionId, 'd');
+    evaluateAllSatisfied(sessionId);
+    expect(engine.startContextualEvolve(sessionId).ok).toBe(true);
+
+    const patched = patchAcs(sessionId, { 0: 'AC a를 고쳤다' });
+
+    expect(patched.waitingAcIds).toContain('AC-1');
+    expect(patched.reExecuteContext).toBeUndefined();
+    expect(refusedSubmission(engine.getSession(sessionId), 'a')).toContain('is blocked');
     expectSameAfterReplay(sessionId);
   });
 });
