@@ -379,6 +379,9 @@ const codeGraphConfigSchema = z.object({
   hooks: z.object({ enabled: z.boolean().default(false) }).default({}),
 });
 
+/** `outcome.reworkWindowDays`의 상한. `gestalt outcome collect --window`도 같은 범위를 받는다 */
+export const MAX_REWORK_WINDOW_DAYS = 90;
+
 const webFetchCacheConfigSchema = z.object({
   /**
    * WebFetch 결과를 디스크에 두고 원본 서버가 304를 줄 때만 돌려주는 플러그인 훅을 켤지.
@@ -386,6 +389,13 @@ const webFetchCacheConfigSchema = z.object({
    * `scripts/webfetch-cache-hook.sh`라 이 스키마를 거치지 않고 gestalt.json을 직접 읽는다.
    */
   enabled: z.boolean().default(false),
+});
+
+const outcomeConfigSchema = z.object({
+  /** 마지막 머지 뒤 되돌림과 재작업 후보를 세는 기간(일) */
+  reworkWindowDays: z.number().int().min(1).max(MAX_REWORK_WINDOW_DAYS).default(14),
+  /** 실행을 시작할 때 앞선 스펙들의 머지 뒤 결과를 모을지 */
+  autoCollect: z.boolean().default(true),
 });
 
 const VISUAL_REVIEW_PORT = { min: 1024, max: 65535, base: 4310, head: 4320 };
@@ -727,6 +737,7 @@ const configSchema = z.object({
   trustedCommands: trustedCommandsSchema,
   codeGraph: codeGraphConfigSchema.default({}),
   webFetchCache: webFetchCacheConfigSchema.default({}),
+  outcome: outcomeConfigSchema.default({}),
   conductor: conductorConfigSchema.default({}),
   visualReview: visualReviewConfigSchema.default({}),
   browser: browserConfigSchema.default({}),

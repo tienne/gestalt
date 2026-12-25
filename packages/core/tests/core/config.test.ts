@@ -135,6 +135,11 @@ describe('loadConfig — default values', () => {
     expect(config.reasoningModel).toBe('fable');
     expect(config.reasoningModelFallback).toBe('opus');
   });
+
+  it('머지 뒤 결과는 14일 동안 보고 자동으로 모은다', () => {
+    const config = loadConfig({}, isolatedOpts);
+    expect(config.outcome).toEqual({ reworkWindowDays: 14, autoCollect: true });
+  });
 });
 
 // ─── gestalt.json Parsing ───────────────────────────────────────
