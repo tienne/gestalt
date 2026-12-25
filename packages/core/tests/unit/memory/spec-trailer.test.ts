@@ -44,6 +44,7 @@ describe('parseSpecTrailers', () => {
 
   it('문장 안에 끼어 있는 스펙 줄은 읽지 않는다', () => {
     expect(parseSpecTrailers(`커밋에 Gestalt-Spec: ${SPEC_A} 를 붙인다`)).toEqual([]);
+    expect(parseSpecTrailers(`커밋 끝에 붙인 줄은 Gestalt-Spec: ${SPEC_A}`)).toEqual([]);
     expect(parseSpecTrailers(`Gestalt-Spec:\n${SPEC_A}`)).toEqual([]);
   });
 });
