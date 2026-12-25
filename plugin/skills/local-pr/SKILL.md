@@ -89,7 +89,11 @@ git 저장소이기만 하면 된다. 인증도 원격도 안 본다.
 
 현재 브랜치의 변경으로 PR을 만든다. description은 `pr` 스킬의 0~4.5단계와 같은 방식으로 짓는다 — 레포 규칙을 먼저 보고 diff를 읽은 뒤 humanize를 거친다. 그 절차를 여기 다시 적지 않는다.
 
-커밋할 때는 실행 응답(`execute_start`나 평가 완료 응답)의 `commitTrailer` 줄을 커밋 메시지 끝에 빈 줄을 두고 그대로 붙인다. 그 필드가 없으면 붙이지 않고 스펙 번호를 지어내지 않는다. 커밋 제목은 레포 형식을 그대로 따른다.
+커밋할 때는 실행 응답(`execute_start`, `resume`, 평가 완료 응답)이나 지시서로 받은 `commitTrailer` 줄을 커밋 메시지 끝에 그대로 붙인다. 마지막 문단이 이미 트레일러면 빈 줄 없이 그 문단에 잇고 아니면 빈 줄을 두고 붙인다.
+
+이 줄은 그 실행의 작업을 담은 커밋과 그 작업을 리뷰받아 고친 커밋에만 붙인다. 다른 작업의 커밋에는 앞 실행에서 받은 줄을 쓰지 않는다.
+
+응답을 잃었으면 활성 규칙(`.claude/rules/gestalt-active.md`, `.grok/rules/gestalt-active.md`, `AGENTS.md`의 gestalt 구간)의 `## Commits` 절에 있는 줄을 쓰되 그 규칙의 Goal이 지금 하는 일과 다르면 쓰지 않는다. 받은 줄도 활성 규칙의 줄도 없으면 붙이지 않고 스펙 번호를 지어내지 않는다. 커밋 제목은 레포 형식을 그대로 따른다.
 
 ```bash
 cat > /tmp/local-pr-body.md <<'EOF'
@@ -103,7 +107,7 @@ GESTALT_ACTOR=agent:worker gestalt pr create \
 
 돌아온 id를 `prId`로 보관한다. PR의 커밋은 `refs/gestalt/pr/<id>/head`가 붙잡으므로 브랜치를 지워도 diff가 산다.
 
-이 PR이 나온 스펙 번호는 `--spec <specId>`로 남긴다. 안 주면 base와 head 사이 커밋의 스펙 줄에서 찾고 한 스펙일 때만 채운다. 둘 이상이면 비워 두고 stderr로 알린다.
+이 PR이 나온 스펙 번호는 `--spec <specId>`로 남긴다. 다른 작업의 PR이면 앞 실행의 번호를 넘기지 않는다. 안 주면 base와 head 사이 커밋의 스펙 줄에서 찾고 한 스펙일 때만 채운다. 둘 이상이면 비워 두고 stderr로 알린다.
 
 ## 2단계: 살펴보기
 

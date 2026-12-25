@@ -131,7 +131,8 @@ export function formatRuleContent(spec: RuleSpec, currentTask: RuleTask | null):
     lines.push(
       '## Commits',
       '',
-      'Put this line at the end of every commit message for this work, after a blank line:',
+      'Put this line at the end of every commit message for this work, including commits that address its review.',
+      'If the message already ends with a trailer paragraph, add the line to that paragraph. Otherwise leave a blank line before it:',
       '',
       trailer,
       '',
