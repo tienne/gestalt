@@ -141,6 +141,11 @@ describe('maskSecrets 접속 주소', () => {
     expect(maskSecrets(raw).text).toBe(masked);
   });
 
+  it.each(['postgres://app:your_password@localhost:5432/app', 'postgres://app:changeme@db/x'])(
+    '자리표시자 비밀번호는 그대로 둔다: %s',
+    keeps,
+  );
+
   it('경로에 @가 있는 주소는 그대로 둔다', () => {
     keeps('http://localhost:3000/@vite/client');
   });
