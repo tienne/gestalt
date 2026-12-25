@@ -34,4 +34,12 @@ describe('env-setup의 afterEach', () => {
     expect(vi.isFakeTimers()).toBe(true);
     expect(turned).toBe(true);
   });
+
+  it('앞 파일이 가짜 타이머를 켠 채 끝났어도 setup이 다시 돌면 진짜 타이머로 돌아온다', async () => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    await import('../../env-setup.js');
+    expect(vi.isFakeTimers()).toBe(false);
+    expect(globalThis.setImmediate).toBe(realSetImmediate);
+  });
 });

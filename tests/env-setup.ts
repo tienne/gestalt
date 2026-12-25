@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { afterEach } from 'vitest';
+import { afterEach, vi } from 'vitest';
 
 /**
  * 테스트가 사용자의 진짜 홈을 안 건드리게 한다.
@@ -39,6 +39,8 @@ delete process.env['ORCA_AGENT_SESSION_ID'];
 delete process.env['ORCA_AGENT_SESSION_TOOL_TOKEN'];
 
 // 동기 테스트가 이어지면 워커가 60초 넘게 vitest의 응답을 못 읽고 onTaskUpdate 시간 초과로 실행 전체가 실패한다.
-// 테스트가 끝날 때마다 이벤트 루프를 한 번 돌려 응답을 읽는다. 가짜 타이머를 켜 둔 테스트에서도 돌게 진짜 함수를 잡아 둔다
+// 테스트가 끝날 때마다 이벤트 루프를 한 번 돌려 응답을 읽는다. 가짜 타이머를 켜 둔 테스트에서도 돌게 진짜 함수를 잡아 둔다.
+// 재사용된 워커에는 앞 파일이 켠 가짜 타이머가 남을 수 있어 잡기 전에 푼다
+vi.useRealTimers();
 const realSetImmediate = globalThis.setImmediate;
 afterEach(() => new Promise<void>((done) => void realSetImmediate(done)));
