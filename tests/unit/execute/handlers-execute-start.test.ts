@@ -235,25 +235,32 @@ describe('ges_execute execute_start 핸들러', () => {
         adapter,
       );
 
-    async function evaluate(sessionId: string, satisfied: boolean): Promise<ExecuteStartResponse> {
+    async function checkStructure(
+      sessionId: string,
+      exitCode: number,
+    ): Promise<ExecuteStartResponse> {
       const first = await fx.call<{ structuralContext: { commands: StructuralCommand[] } }>({
         action: 'evaluate',
         sessionId,
         cwd,
       });
-      await fx.call({
+      return fx.call<ExecuteStartResponse>({
         action: 'evaluate',
         sessionId,
         cwd,
         structuralResult: {
           commands: first.structuralContext.commands.map((c) => ({
             ...c,
-            exitCode: 0,
+            exitCode,
             output: '',
           })),
-          allPassed: true,
+          allPassed: exitCode === 0,
         },
       });
+    }
+
+    async function evaluate(sessionId: string, satisfied: boolean): Promise<ExecuteStartResponse> {
+      await checkStructure(sessionId, 0);
       const score = satisfied ? 0.95 : 0.3;
       return fx.call<ExecuteStartResponse>({
         action: 'evaluate',
@@ -282,6 +289,39 @@ describe('ges_execute execute_start 핸들러', () => {
       await finishTask(sessionId);
       const done = await evaluate(sessionId, true);
       expect(done).toMatchObject({ status: 'completed', commitTrailer: trailer });
+    });
+
+    it('구조 검사에서 멈춘 평가 응답에도 싣는다', async () => {
+      const { spec, trailer } = specWithUuid();
+      const { sessionId } = fx.plannedSession(oneTask, spec);
+      await fx.call({ action: 'execute_start', sessionId, cwd });
+      await finishTask(sessionId);
+
+      const failed = await checkStructure(sessionId, 1);
+      expect(failed).toMatchObject({
+        status: 'completed',
+        shortCircuited: true,
+        commitTrailer: trailer,
+      });
+    });
+
+    it('resume 응답과 종료 응답에도 싣는다', async () => {
+      const { spec, trailer } = specWithUuid();
+      const { sessionId } = fx.plannedSession(oneTask, spec);
+      await fx.call({ action: 'execute_start', sessionId, cwd });
+
+      const resumed = await fx.call<ExecuteStartResponse>({ action: 'resume', sessionId, cwd });
+      expect(resumed).toMatchObject({ status: 'resume_context', commitTrailer: trailer });
+
+      await finishTask(sessionId);
+      await evaluate(sessionId, false);
+      const ended = await fx.call<ExecuteStartResponse>({
+        action: 'evolve',
+        sessionId,
+        cwd,
+        terminateReason: 'caller',
+      });
+      expect(ended).toMatchObject({ status: 'terminated', commitTrailer: trailer });
     });
 
     it('이미 다 끝난 세션의 execute_start 응답에도 싣는다', async () => {

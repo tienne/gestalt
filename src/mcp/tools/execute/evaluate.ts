@@ -396,6 +396,7 @@ export async function handleEvaluate(
           ...(structureVerdict ? { structureVerdict } : {}),
           ...acCheckRunFields(result.value.session.acCheckRuns),
           ...personDecidedFields(result.value.session),
+          ...commitTrailerField(result.value.session),
           message:
             structureVerdict && !structureVerdict.passed
               ? 'Structural checks failed: the built structure does not match plannedStructure (see structureVerdict.mismatches). Fix the code or the plan and retry.'

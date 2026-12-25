@@ -7,7 +7,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { IHostAdapter } from '../../host-adapter.js';
-import { parallelHint } from './utils.js';
+import { commitTrailerField, parallelHint } from './utils.js';
 import { blockedTaskNote } from './blocked-tasks.js';
 import { formatError } from '../tool-failure.js';
 import { generateEvolutionHtml } from '#code-graph/graph-viz/evolution-html-generator.js';
@@ -79,6 +79,7 @@ export function handleResume(
         status: 'resume_context',
         sessionId: session.sessionId,
         resumeContext,
+        ...commitTrailerField(session),
         message: nextTaskId
           ? `Resuming from task "${nextTaskId}". ${session.completedTaskIds.length}/${totalTasks} tasks completed (${progressPercent}%). Use execute_task to continue.${parallelHint(nextTaskIds)}`
           : `${blocked ? 'No task can run right now.' : 'All tasks completed.'} Call evaluate to verify acceptance criteria.${blocked}`,

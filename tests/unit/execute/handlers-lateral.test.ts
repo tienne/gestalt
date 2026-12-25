@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -104,6 +105,8 @@ describe('ges_execute evolve_lateral 핸들러', () => {
 
   it('그사이 성공 점수가 나왔으면 terminated로 끝내고 활성 컨텍스트를 치운다', async () => {
     const sessionId = evaluatedSession(0.95);
+    const specId = randomUUID();
+    fx.engine.getSession(sessionId).specId = specId;
     writeActiveSession(cwd, sessionId, 'spec');
     const adapter = new RecordingAdapter();
 
@@ -114,6 +117,7 @@ describe('ges_execute evolve_lateral 핸들러', () => {
 
     expect(res.status).toBe('terminated');
     expect(res.terminationReason).toBe('success');
+    expect(res).toHaveProperty('commitTrailer', `Gestalt-Spec: ${specId}`);
     expect(res).not.toHaveProperty('escalationContext');
     expect(adapter.cleared).toBe(1);
     expect(readActiveSession(cwd)).toBeNull();

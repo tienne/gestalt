@@ -741,7 +741,7 @@ describe('Human Gate', () => {
   });
 
   it('memory 기록이 실패해도 해소는 되고 memoryRecorded가 false로 온다', async () => {
-    const { sessionId } = await openGate();
+    const { sessionId, spec } = await openGate();
     const spy = vi
       .spyOn(ProjectMemoryStore.prototype, 'addArchitectureDecision')
       .mockImplementation(() => {
@@ -754,6 +754,7 @@ describe('Human Gate', () => {
         gateResolution: { optionId: 'abort', decision: 'd', rationale: 'r' },
       });
       expect(res.status).toBe('terminated');
+      expect(res.commitTrailer).toBe(`Gestalt-Spec: ${spec.metadata.specId}`);
       expect(res.memoryRecorded).toBe(false);
       expect(engine.getSession(sessionId).humanGates[0]!.status).toBe('resolved');
     } finally {
@@ -769,6 +770,7 @@ describe('Human Gate', () => {
       gateResolution: { optionId: 'manual_task', decision: 'd', rationale: 'r' },
     });
     expect(res.memoryRecorded).toBe(true);
+    expect(res).not.toHaveProperty('commitTrailer');
     expect(readDecisions()).toHaveLength(1);
   });
 
