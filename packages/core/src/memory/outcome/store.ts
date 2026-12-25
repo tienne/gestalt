@@ -1,0 +1,79 @@
+import { withFileLock } from '../../core/file-lock.js';
+import { isPlainObject, readJsonOrQuarantine, writeJsonAtomic } from '../../core/json-file.js';
+import { log } from '../../core/log.js';
+import { assertTestWritable } from '../test-write-guard.js';
+import { OUTCOME_SCHEMA_VERSION, type ExecutionRecord, type OutcomeFile } from './types.js';
+
+function isOutcomeFile(value: unknown): boolean {
+  return (
+    isPlainObject(value) &&
+    (value['executions'] === undefined || isPlainObject(value['executions']))
+  );
+}
+
+function emptyFile(): OutcomeFile {
+  return { schemaVersion: OUTCOME_SCHEMA_VERSION, executions: {} };
+}
+
+function load(path: string, options: { quarantine: boolean }): OutcomeFile {
+  const raw = readJsonOrQuarantine(path, isOutcomeFile, options) as
+    | Partial<OutcomeFile>
+    | undefined;
+  return { ...emptyFile(), ...raw };
+}
+
+/** 기록 파일을 읽는다. 없거나 깨졌거나 못 읽으면 빈 기록이다. 깨진 파일은 옮기지 않는다 */
+export function readOutcomeFile(path: string): OutcomeFile {
+  try {
+    return load(path, { quarantine: false });
+  } catch (e) {
+    log(`${path}를 읽지 못했어요:`, e);
+    return emptyFile();
+  }
+}
+
+/**
+ * 잠금을 쥔 채 기록 파일을 읽고 고쳐 쓴다. 깨진 파일은 옆으로 옮기고 빈 기록에서 시작한다.
+ * 잠금을 못 잡거나 쓰기가 실패하면 던진다
+ *
+ * @param mutate 받은 객체를 직접 고친다. `false`를 돌려주면 안 쓴다
+ */
+export function updateOutcomeFile(
+  path: string,
+  mutate: (file: OutcomeFile) => void | false,
+): OutcomeFile {
+  // 잠금이 부모 폴더부터 만들어서 그 전에 확인한다
+  assertTestWritable(path);
+  return withFileLock(
+    `${path}.lock`,
+    ({ stillMine }) => {
+      const file = load(path, { quarantine: true });
+      if (mutate(file) === false) return file;
+      if (!stillMine()) throw new Error('기록 파일 잠금을 뺏겨서 안 썼어요');
+      writeJsonAtomic(path, file);
+      return file;
+    },
+    { busyMessage: '기록 파일이 잠겨 있어서 못 고쳤어요' },
+  );
+}
+
+/**
+ * 실행 기록 한 건을 넣는다. 같은 세션의 기록이 있으면 `snapshotAt`이 늦은 쪽만 남긴다.
+ * 다른 세션의 기록은 건드리지 않는다
+ */
+export function upsertExecutionRecord(path: string, record: ExecutionRecord): OutcomeFile {
+  return updateOutcomeFile(path, (file) => {
+    const current = file.executions[record.executeSessionId];
+    if (current && current.snapshotAt > record.snapshotAt) return false;
+    file.executions[record.executeSessionId] = current ? keepStart(current, record) : record;
+  });
+}
+
+// 실행 시작은 세션당 한 번이다. 바뀐 파일이 많은 레포는 서버가 다시 뜨면 기준점을 잃어서 처음 적은 값을 남긴다
+function keepStart(current: ExecutionRecord, record: ExecutionRecord): ExecutionRecord {
+  return {
+    ...record,
+    startedAt: current.startedAt,
+    baselineHead: current.baselineHead ?? record.baselineHead,
+  };
+}
