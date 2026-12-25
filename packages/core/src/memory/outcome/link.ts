@@ -3,7 +3,8 @@ import { isMerge } from './commit-log.js';
 import { parseSpecTrailers } from './spec-trailer.js';
 import type { ExecutionRecord, LocalPrOutcome, OutcomeLink, OutcomeLinkMethod } from './types.js';
 
-const INFER_GRACE_MS = 48 * 60 * 60 * 1_000;
+const MS_PER_SEC = 1_000;
+const INFER_GRACE_MS = 48 * 60 * 60 * MS_PER_SEC;
 const INFER_FILE_RATIO = 0.5;
 const SHA = /^[0-9a-f]{40,64}$/;
 
@@ -158,7 +159,7 @@ async function inferredCommits(
 function looksLikeWorkOf(commit: LoggedCommit, execution: ExecutionRecord): boolean {
   if (isMerge(commit) || commit.files.length === 0) return false;
   // git 시각은 초까지만 있다
-  if (commit.authoredAt + 1_000 <= Date.parse(execution.startedAt)) return false;
+  if (commit.authoredAt + MS_PER_SEC <= Date.parse(execution.startedAt)) return false;
   if (commit.authoredAt > Date.parse(execution.snapshotAt) + INFER_GRACE_MS) return false;
   // 실행 기록이 없는 스펙의 줄이어도 남의 작업이라는 표시다
   if (parseSpecTrailers(commit.message).length > 0) return false;

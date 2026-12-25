@@ -21,6 +21,7 @@ import type {
   OutcomeLink,
   ReviewSummary,
   SpecOutcome,
+  SpecOutcomeStatus,
 } from './types.js';
 
 const MS_PER_SEC = 1_000;
@@ -296,10 +297,15 @@ function relink(
   };
 }
 
-function unlinkedStatus(target: Target, now: Date): SpecOutcome['status'] {
+function unlinkedStatus(target: Target, now: Date): SpecOutcomeStatus {
   return now.getTime() - target.lastSnapshotAt > EXPIRE_AFTER_DAYS * MS_PER_DAY
     ? 'expired'
     : 'unmerged';
+}
+
+/** 수치를 센 뒤의 상태. 관찰 기간이 끝났으면 굳힌다 */
+function afterCount(status: SpecOutcomeStatus, ended: boolean): SpecOutcomeStatus {
+  return status === 'observing' && ended ? 'final' : status;
 }
 
 function bringsNewCommit(stored: OutcomeLink | null, found: OutcomeLink | null): boolean {
@@ -363,7 +369,7 @@ async function countOutcomes(
         until: ended ? new Date(outcome.observeUntil!) : now,
         localMergeShas: prs.flatMap((pr) => pr.mergeSha ?? []),
       });
-      if (ended) next.status = 'final';
+      next.status = afterCount(outcome.status, ended);
     }
     counted.push(next);
   }
