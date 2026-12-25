@@ -213,7 +213,7 @@ export class ExecutionOrchestrator {
         const specDrift = await measureDrift(session.spec, task, taskResult, threshold);
         driftScore = {
           ...specDrift,
-          ...(verification ? { code: measureCodeDrift(verification) } : {}),
+          ...(verification ? { code: measureCodeDrift(verification, task.files) } : {}),
         };
         this.sessionManager.addDriftScore(sessionId, driftScore);
 

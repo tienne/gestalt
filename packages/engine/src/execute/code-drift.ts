@@ -12,13 +12,20 @@ function skipReason({ skipped }: ArtifactVerification): CodeDriftSkipReason {
  * 완료로 받은 대조 결과에서 이탈 점수를 낸다. 목록이 잘리면 겹친 파일을 못 가리니 자르기 전 값을 받는다.
  * 결과를 기록한 뒤에 불러서 예외를 밖으로 던지지 않는다. 0점은 안 벗어났다는 뜻이라 못 쟀으면 사유를 남긴다
  */
-export function measureCodeDrift(verification: ArtifactVerification): CodeDrift {
+export function measureCodeDrift(
+  verification: ArtifactVerification,
+  plannedFiles?: readonly string[],
+): CodeDrift {
   try {
     const check = verification.changeCheck;
     if (!check) return { status: 'skipped', skipped: skipReason(verification) };
 
     const { counts, unreportedFiles, unplannedFiles, baselineScope, attribution } = check;
     const drifted = new Set([...unreportedFiles, ...unplannedFiles]).size;
+    if (!plannedFiles && drifted === 0 && counts.shared > 0) {
+      return { status: 'skipped', skipped: 'unattributable' };
+    }
+
     const truncated = [unreportedFiles, unplannedFiles].some(
       (list) => list.length > CHANGED_FILE_LIST_LIMIT,
     );

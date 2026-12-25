@@ -737,10 +737,14 @@ export interface DriftDimension {
   detail: string;
 }
 
-/** 이탈 점수를 못 낸 이유. task_baseline_off는 execute.taskBaseline이 session인 경우다 */
+/**
+ * 이탈 점수를 못 낸 이유. task_baseline_off는 execute.taskBaseline이 session인 경우다.
+ * unattributable은 계획에 files가 없는데 다른 태스크의 것일 수 있는 파일이 섞여 0점인지 확인할 수 없는 경우다
+ */
 export type CodeDriftSkipReason =
   | Exclude<NonNullable<ArtifactVerification['skipped']>, 'no_code_change'>
   | 'task_baseline_off'
+  | 'unattributable'
   | 'error';
 
 /** 바뀐 파일이 보고와 계획에서 벗어난 정도. 기록만 하고 판정에는 안 쓴다. 경로는 레포 루트 기준이다 */

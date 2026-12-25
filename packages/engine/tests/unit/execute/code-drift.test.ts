@@ -50,6 +50,33 @@ describe('measureCodeDrift', () => {
     expect(drift).toMatchObject({ score: 0.5, attribution: 'shared', counts: { shared: 1 } });
   });
 
+  it('소수 셋째 자리까지 남긴다', () => {
+    expect(
+      measureCodeDrift(
+        verified({ changed: ['a.ts', 'b.ts', 'c.ts'], unplanned: ['a.ts', 'b.ts'] }),
+      ),
+    ).toMatchObject({ score: 0.667 });
+  });
+
+  it('계획에 files가 없고 다른 태스크의 것일 수 있는 파일만 남으면 0점 대신 사유를 남긴다', () => {
+    const shared = verified({ changed: ['a.ts', 'b.ts'], shared: ['b.ts'] });
+    expect(measureCodeDrift(shared, undefined)).toEqual({
+      status: 'skipped',
+      skipped: 'unattributable',
+    });
+    expect(measureCodeDrift(shared, ['a.ts'])).toMatchObject({ status: 'measured', score: 0 });
+    expect(measureCodeDrift(verified({ changed: ['a.ts'] }), undefined)).toMatchObject({
+      status: 'measured',
+      score: 0,
+    });
+    expect(
+      measureCodeDrift(
+        verified({ changed: ['a.ts', 'b.ts'], unreported: ['a.ts'], shared: ['b.ts'] }),
+        undefined,
+      ),
+    ).toMatchObject({ status: 'measured', score: 0.5 });
+  });
+
   it('바뀐 파일이 없으면 0점이다', () => {
     expect(measureCodeDrift(verified({ changed: [] }))).toMatchObject({
       status: 'measured',
@@ -71,6 +98,12 @@ describe('measureCodeDrift', () => {
       truncated: true,
     });
     expect(measureCodeDrift(verified({ changed, unplanned }))).not.toHaveProperty('truncated');
+
+    const over = files('q', CHANGED_FILE_LIST_LIMIT + 1);
+    expect(measureCodeDrift(verified({ changed: over, unplanned: over }))).toMatchObject({
+      unplannedFiles: over.slice(0, CHANGED_FILE_LIST_LIMIT),
+      truncated: true,
+    });
   });
 
   it.each([

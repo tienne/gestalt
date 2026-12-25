@@ -553,11 +553,25 @@ describe('바뀐 파일로 내는 이탈 점수', { timeout: 30_000 }, () => {
       expect(impacted(scored)).toEqual(impacted(plain));
       expect(impacted(scored)).toEqual(driftThreshold === 0.05 ? ['task-0'] : []);
 
+      const retrospectives = scored.fixture.store
+        .replay('execute', scored.sessionId)
+        .filter((e) => e.eventType === EventType.EXECUTE_DRIFT_RETROSPECTIVE)
+        .map((e) => (e.payload as { driftScore: DriftScore }).driftScore);
+      expect(retrospectives).toEqual(driftThreshold === 0.05 ? [judged] : []);
+
       expect(measuredEvents(scored)).toEqual([withScore.driftScore]);
       const replayed = new PassthroughExecuteEngine(scored.fixture.store);
       expect(replayed.getSession(scored.sessionId).driftHistory).toEqual([withScore.driftScore]);
     },
   );
+
+  it('계획에 files가 없는 병렬 태스크가 보고를 빠뜨리면 0점이 아니라 사유를 남긴다', async () => {
+    const started = await startIn(repo, {}, [makeTask('task-0', [], 0), makeTask('task-1', [], 1)]);
+    for (const name of ['a.ts', 'b.ts']) writeFileSync(join(repo, name), 'export {};\n');
+    const reply = await submit(started, { artifacts: ['a.ts'] });
+    expect(reply.driftScore!.code).toEqual({ status: 'skipped', skipped: 'unattributable' });
+    expect(measuredEvents(started)[0]!.code).toEqual(reply.driftScore!.code);
+  });
 
   it('git 레포가 아니면 0점이 아니라 건너뛴 사유를 남기고 태스크는 기록한다', async () => {
     const outside = mkdtempSync(join(tmpdir(), 'gestalt-code-drift-nogit-'));
