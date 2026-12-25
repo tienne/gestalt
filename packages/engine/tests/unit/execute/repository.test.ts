@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   ExecuteSessionRepository,
   buildShortCircuitEvaluation,
@@ -851,9 +851,18 @@ describe('ExecuteSessionRepository — ready set(nextTaskIds) replay', () => {
     const replayed = (sessionId: string) =>
       comparable(new ExecuteSessionRepository(store).reconstruct(sessionId)!);
     const live = (sessionId: string) => comparable(manager.get(sessionId));
+    // 세션과 시작 이벤트가 시각을 따로 읽어 createdAt이 1ms 어긋날 수 있다. 만드는 동안만 시계를 멈춘다
+    const startWithFrozenClock = () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        return startParallelSession();
+      } finally {
+        vi.useRealTimers();
+      }
+    };
 
     // 막힘 이벤트가 없던 버전이 남긴 세션. 대조 실패 이벤트만 있다
-    const old = startParallelSession();
+    const old = startWithFrozenClock();
     manager.addTaskResult(old, completed('p-0'));
     store.append('execute', old, EventType.EXECUTE_TASK_VERIFICATION_FAILED, {
       taskId: 'p-1',
@@ -865,7 +874,7 @@ describe('ExecuteSessionRepository — ready set(nextTaskIds) replay', () => {
     expect(restoredOld.nextTaskIds).toEqual(['p-1', 'p-2']);
     expect(restoredOld.taskFailures).toMatchObject({ 'p-1': { count: 1 } });
 
-    const blocked = startParallelSession();
+    const blocked = startWithFrozenClock();
     manager.addTaskResult(blocked, completed('p-0'));
     manager.addTaskResult(blocked, failed('p-1'));
     manager.recordVerificationFailure(blocked, {
