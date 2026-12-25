@@ -4,6 +4,9 @@ import { errorMessage } from '#core/core/errors.js';
 import { log } from '#core/core/log.js';
 import { clipReason } from './task-breaker.js';
 
+/** 점수를 소수 셋째 자리까지 남기는 배율 */
+const SCORE_SCALE = 1000;
+
 function skipReason({ skipped }: ArtifactVerification): CodeDriftSkipReason {
   return skipped && skipped !== 'no_code_change' ? skipped : 'task_baseline_off';
 }
@@ -31,7 +34,10 @@ export function measureCodeDrift(
     );
     return {
       status: 'measured',
-      score: counts.changed === 0 ? 0 : Math.round((drifted / counts.changed) * 1000) / 1000,
+      score:
+        counts.changed === 0
+          ? 0
+          : Math.round((drifted / counts.changed) * SCORE_SCALE) / SCORE_SCALE,
       baselineScope,
       attribution,
       counts: { ...counts, drifted },
