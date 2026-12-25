@@ -10,6 +10,13 @@ import { handleReviewPassthrough } from '../../../src/mcp/tools/review-passthrou
 import type { ExecuteInput } from '../../../src/mcp/schemas.js';
 import { createExecuteFixture } from '../../helpers/execute-fixture.js';
 
+// process.env를 통째로 바꾸는 테스트가 같은 워커에서 먼저 돌면 TMPDIR을 바꿔도 tmpdir()이 안 따라온다
+const movedTemp = vi.hoisted(() => ({ dir: undefined as string | undefined }));
+vi.mock('node:os', async (importOriginal) => {
+  const os = await importOriginal<typeof import('node:os')>();
+  return { ...os, tmpdir: () => movedTemp.dir ?? os.tmpdir() };
+});
+
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const TSX_BIN = join(ROOT, 'node_modules', '.bin', 'tsx');
 const moduleUrl = (path: string) => JSON.stringify(pathToFileURL(join(ROOT, path)).href);
@@ -68,7 +75,7 @@ describe('테스트와 실제 기록 파일의 격리', () => {
   });
 
   afterEach(() => {
-    vi.unstubAllEnvs();
+    movedTemp.dir = undefined;
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -129,7 +136,7 @@ describe('테스트와 실제 기록 파일의 격리', () => {
   it('쓰기 예외를 로그로만 넘기는 도구 호출도 파일을 안 만든다', async () => {
     const fx = createExecuteFixture('test-isolation');
     try {
-      vi.stubEnv('TMPDIR', temp);
+      movedTemp.dir = temp;
       const { sessionId } = fx.plannedSession();
 
       const started = await fx.call({ action: 'execute_start', sessionId, cwd: repo });

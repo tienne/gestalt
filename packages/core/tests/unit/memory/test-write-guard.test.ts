@@ -7,6 +7,13 @@ import { upsertExecutionRecord } from '#core/memory/outcome/store.js';
 import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { assertTestWritable, TEST_WRITE_GUARD_ENV } from '#core/memory/test-write-guard.js';
 
+// process.env를 통째로 바꾸는 테스트가 같은 워커에서 먼저 돌면 TMPDIR을 바꿔도 tmpdir()이 안 따라온다
+const movedTemp = vi.hoisted(() => ({ dir: undefined as string | undefined }));
+vi.mock('node:os', async (importOriginal) => {
+  const os = await importOriginal<typeof import('node:os')>();
+  return { ...os, tmpdir: () => movedTemp.dir ?? os.tmpdir() };
+});
+
 const record = buildExecutionRecord({
   executeSessionId: 'e1',
   specId: 's1',
@@ -32,10 +39,11 @@ describe('테스트 쓰기 가드', () => {
     repo = join(root, 'repo');
     mkdirSync(temp);
     mkdirSync(join(repo, '.git'), { recursive: true });
-    vi.stubEnv('TMPDIR', temp);
+    movedTemp.dir = temp;
   });
 
   afterEach(() => {
+    movedTemp.dir = undefined;
     vi.unstubAllEnvs();
     rmSync(root, { recursive: true, force: true });
   });
