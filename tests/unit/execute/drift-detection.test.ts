@@ -5,8 +5,18 @@ import { DRIFT_THRESHOLD } from '#core/core/constants.js';
 import type { ExecuteConfig } from '#core/core/config.js';
 import { measureDrift } from '#engine/execute/drift-detector.js';
 import { isOk } from '#core/core/result.js';
-import { existsSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { EventType } from '#core/events/types.js';
+import { identifyImpactedTasks } from '#engine/execute/impact-identifier.js';
+import {
+  createExecuteFixture,
+  makeTask,
+  type ExecuteFixture,
+} from '../../helpers/execute-fixture.js';
 import type {
   Spec,
   FigureGroundResult,
@@ -15,6 +25,7 @@ import type {
   ContinuityResult,
   TaskExecutionResult,
   AtomicTask,
+  DriftScore,
 } from '#core/core/types.js';
 import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
 
@@ -421,5 +432,145 @@ describe('Drift Detection in Engine', () => {
 
       expect(result.ok && result.value.driftScore!.threshold).toBe(0.9);
     });
+  });
+});
+
+// git을 여러 번 띄우므로 부하가 걸린 머신에서는 기본 5초를 넘긴다
+describe('바뀐 파일로 내는 이탈 점수', { timeout: 30_000 }, () => {
+  interface Reply {
+    status: string;
+    recorded?: boolean;
+    artifactCheck?: string;
+    driftScore?: DriftScore;
+    retrospectiveContext?: { driftScore: DriftScore; retrospectivePrompt: string };
+  }
+
+  const fixtures: ExecuteFixture[] = [];
+  let repo: string;
+
+  beforeEach(() => {
+    repo = mkdtempSync(join(tmpdir(), 'gestalt-code-drift-'));
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'ignore' });
+    git('init', '-q');
+    git('config', 'user.email', 'test@example.com');
+    git('config', 'user.name', 'test');
+    git('config', 'commit.gpgsign', 'false');
+    writeFileSync(join(repo, 'README.md'), '# repo\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'init');
+  });
+
+  afterEach(() => {
+    for (const fixture of fixtures.splice(0)) fixture.close();
+    rmSync(repo, { recursive: true, force: true });
+  });
+
+  async function startIn(
+    cwd: string,
+    config: Partial<ExecuteConfig>,
+    planned: AtomicTask[],
+  ): Promise<{ fixture: ExecuteFixture; sessionId: string }> {
+    const fixture = createExecuteFixture('code-drift', undefined, executeConfig(config));
+    fixtures.push(fixture);
+    const { sessionId } = fixture.plannedSession(planned);
+    await fixture.call({ action: 'execute_start', sessionId, cwd });
+    return { fixture, sessionId };
+  }
+
+  function submit(
+    { fixture, sessionId }: { fixture: ExecuteFixture; sessionId: string },
+    taskResult: Partial<TaskExecutionResult>,
+  ): Promise<Reply> {
+    return fixture.call<Reply>({
+      action: 'execute_task',
+      sessionId,
+      taskResult: {
+        taskId: 'task-0',
+        status: 'completed',
+        output: 'Handler test goal in TypeScript',
+        artifacts: [],
+        ...taskResult,
+      },
+    });
+  }
+
+  const measuredEvents = ({ fixture, sessionId }: { fixture: ExecuteFixture; sessionId: string }) =>
+    fixture.store
+      .replay('execute', sessionId)
+      .filter((e) => e.eventType === EventType.EXECUTE_DRIFT_MEASURED)
+      .map((e) => (e.payload as { driftScore: DriftScore }).driftScore);
+
+  // 0.99면 임계값 아래, 0.05면 넘는다
+  it.each([0.99, 0.05])(
+    '이탈 점수는 기록만 하고 기존 판정을 바꾸지 않는다',
+    async (driftThreshold) => {
+      const tasks = [
+        { ...makeTask('task-0', [], 0), files: [] },
+        { ...makeTask('task-1', [], 1), files: ['other.ts'] },
+        { ...makeTask('task-2', ['task-1'], 2), files: [] },
+      ];
+      const scored = await startIn(repo, { driftThreshold }, tasks);
+      // 태스크 기준점을 끄면 같은 입력에서 점수만 빠진다
+      const plain = await startIn(repo, { driftThreshold, taskBaseline: 'session' }, tasks);
+      for (const name of ['a.ts', 'b.ts']) writeFileSync(join(repo, name), 'export {};\n');
+
+      const refused = await submit(scored, { artifacts: ['a.ts'] });
+      expect(refused).toMatchObject({ status: 'verification_failed', recorded: false });
+      expect(refused.driftScore).toBeUndefined();
+      expect(measuredEvents(scored)).toEqual([]);
+
+      const artifacts = ['a.ts', 'b.ts'];
+      const fileReasons = artifacts.map((path) => ({ path, reason: '필요해서' }));
+      const withScore = await submit(scored, { artifacts, fileReasons });
+      const without = await submit(plain, { artifacts, fileReasons });
+
+      const { code, ...judged } = withScore.driftScore!;
+      expect(code).toEqual({
+        status: 'measured',
+        score: 1,
+        baselineScope: 'task',
+        attribution: 'exclusive',
+        counts: { changed: 2, unreported: 1, unplanned: 2, shared: 0, drifted: 2 },
+        unreportedFiles: ['b.ts'],
+        unplannedFiles: ['a.ts', 'b.ts'],
+      });
+      const { code: skipped, ...judgedWithout } = without.driftScore!;
+      expect(skipped).toEqual({ status: 'skipped', skipped: 'task_baseline_off' });
+
+      expect(judged).toEqual(judgedWithout);
+      expect(judged.thresholdExceeded).toBe(driftThreshold === 0.05);
+      expect(judged.dimensions.map((d) => d.name)).toEqual(['goal', 'constraint', 'ontology']);
+      expect(withScore.artifactCheck).toBe(without.artifactCheck);
+      expect(withScore.retrospectiveContext).toEqual(without.retrospectiveContext);
+
+      const impacted = ({ fixture, sessionId }: typeof scored) =>
+        identifyImpactedTasks(
+          tasks,
+          fixture.engine.getSession(sessionId).driftHistory,
+          { fieldsChanged: [] } as unknown as Parameters<typeof identifyImpactedTasks>[2],
+          driftThreshold,
+        );
+      expect(impacted(scored)).toEqual(impacted(plain));
+      expect(impacted(scored)).toEqual(driftThreshold === 0.05 ? ['task-0'] : []);
+
+      expect(measuredEvents(scored)).toEqual([withScore.driftScore]);
+      const replayed = new PassthroughExecuteEngine(scored.fixture.store);
+      expect(replayed.getSession(scored.sessionId).driftHistory).toEqual([withScore.driftScore]);
+    },
+  );
+
+  it('git 레포가 아니면 0점이 아니라 건너뛴 사유를 남기고 태스크는 기록한다', async () => {
+    const outside = mkdtempSync(join(tmpdir(), 'gestalt-code-drift-nogit-'));
+    try {
+      const started = await startIn(outside, {}, [makeTask('task-0', [], 0)]);
+      const reply = await submit(started, { artifacts: ['a.ts'] });
+      expect(reply.driftScore!.code).toEqual({ status: 'skipped', skipped: 'no_baseline' });
+      expect(measuredEvents(started)[0]!.code).toEqual(reply.driftScore!.code);
+      expect(started.fixture.engine.getSession(started.sessionId).completedTaskIds).toEqual([
+        'task-0',
+      ]);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
   });
 });

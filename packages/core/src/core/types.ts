@@ -737,6 +737,28 @@ export interface DriftDimension {
   detail: string;
 }
 
+/** 이탈 점수를 못 낸 이유. task_baseline_off는 execute.taskBaseline이 session인 경우다 */
+export type CodeDriftSkipReason =
+  | Exclude<NonNullable<ArtifactVerification['skipped']>, 'no_code_change'>
+  | 'task_baseline_off'
+  | 'error';
+
+/** 바뀐 파일이 보고와 계획에서 벗어난 정도. 기록만 하고 판정에는 안 쓴다. 경로는 레포 루트 기준이다 */
+export type CodeDrift =
+  | {
+      status: 'measured';
+      /** 바뀐 파일 중 보고에 없었거나 계획에 없는 파일의 비율(0~1). 이유를 적어 받은 파일도 센다 */
+      score: number;
+      baselineScope: BaselineScope;
+      attribution: ChangeCheck['attribution'];
+      /** 목록을 잘라도 그대로인 개수. 양쪽에 다 든 파일은 drifted에 한 번만 센다 */
+      counts: ChangeCounts & { drifted: number };
+      unreportedFiles: string[];
+      unplannedFiles: string[];
+      truncated?: true;
+    }
+  | { status: 'skipped'; skipped: CodeDriftSkipReason; error?: string };
+
 export interface DriftScore {
   taskId: string;
   overall: number; // weighted sum of dimensions
@@ -745,6 +767,8 @@ export interface DriftScore {
   status: 'OK' | 'WARNING' | 'CRITICAL';
   threshold: number;
   hint: string;
+  /** 옛 이벤트에는 없다 */
+  code?: CodeDrift;
 }
 
 export interface RetrospectiveResult {

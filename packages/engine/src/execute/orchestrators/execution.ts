@@ -29,6 +29,7 @@ import {
   buildDriftRetrospectivePrompt,
 } from '../prompts.js';
 import { measureDrift } from '../drift-detector.js';
+import { measureCodeDrift } from '../code-drift.js';
 import { findPlanTask, taskIdsWithStatus } from '../parallel-groups.js';
 import {
   findOpenTaskBlock,
@@ -209,17 +210,22 @@ export class ExecutionOrchestrator {
 
       if (taskResult.status === 'completed') {
         const threshold = driftThreshold ?? this.executeConfig?.driftThreshold ?? DRIFT_THRESHOLD;
-        driftScore = await measureDrift(session.spec, task, taskResult, threshold);
+        const specDrift = await measureDrift(session.spec, task, taskResult, threshold);
+        driftScore = {
+          ...specDrift,
+          ...(verification ? { code: measureCodeDrift(verification) } : {}),
+        };
         this.sessionManager.addDriftScore(sessionId, driftScore);
 
-        if (driftScore.thresholdExceeded) {
+        // 회고는 스펙 이탈만 다룬다. 기록만 하는 code를 넣으면 호스트가 고칠 거리로 읽는다
+        if (specDrift.thresholdExceeded) {
           this.eventStore.append(
             EXECUTE_AGGREGATE_TYPE,
             sessionId,
             EventType.EXECUTE_DRIFT_RETROSPECTIVE,
             {
               taskId: taskResult.taskId,
-              driftScore,
+              driftScore: specDrift,
             },
           );
 
@@ -233,9 +239,9 @@ export class ExecutionOrchestrator {
               session.spec,
               task,
               taskResult,
-              driftScore,
+              specDrift,
             ),
-            driftScore,
+            driftScore: specDrift,
           };
         }
       }
