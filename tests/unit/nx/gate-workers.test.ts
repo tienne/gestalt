@@ -37,6 +37,8 @@ describe('로컬 gate의 vitest 워커 수', () => {
     vi.stubEnv('GESTALT_TESTS_AT_ROOT', '1');
     cpus.count = 2;
     expect(await maxForks()).toBe(1);
+    cpus.count = 1;
+    expect(await maxForks()).toBe(1);
   });
 
   it('릴리스처럼 CI에서 부른 gate는 기본값을 쓴다', async () => {
