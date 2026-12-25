@@ -333,7 +333,7 @@ ges_status()  →  { reasoningModel: "fable", reasoningModelFallback: "opus", ..
 
 → `{ status, sessionId, executionPlan, artifactCheck, message }`
 
-`cwd`에는 프로젝트 루트를 넘긴다. 서버가 이 디렉토리에서 git 작업 트리가 실행 시작 시점에 어떤 상태였는지 잡아 두고 나중에 `completed` 보고의 `artifacts`를 그 상태와 대조한다. `cwd`를 비우면 세션의 `codeGraphRepoRoot`를 쓰고 그것도 없으면 서버 프로세스의 cwd를 쓴다. git 레포가 아니면 대조 없이 진행한다. 대조 중에는 그 레포의 `filter.*.clean` 설정이 실행되므로 믿지 않는 레포를 `cwd`로 넘기지 않는다.
+`cwd`에는 프로젝트 루트를 넘긴다. 서버가 이 디렉토리의 git 작업 트리를 기준점으로 잡아 두고 나중에 `completed` 보고를 그 뒤로 바뀐 파일과 대조한다. 첫 기준점은 실행 시작 때 잡고 나중에 열리는 태스크의 기준점은 열릴 때 잡는다. `cwd`를 비우면 세션의 `codeGraphRepoRoot`를 쓰고 그것도 없으면 서버 프로세스의 cwd를 쓴다. git 레포가 아니면 대조 없이 진행한다. 대조 중에는 그 레포의 `filter.*.clean` 설정이 실행되므로 믿지 않는 레포를 `cwd`로 넘기지 않는다.
 
 응답에는 `artifactCheck: { repoRoot, baseline, error? }`가 붙는다. `repoRoot`는 실제로 대조에 쓸 디렉토리다. `baseline`은 아래 셋 중 하나다. `execute_task` 응답의 `artifactCheck`는 `verified` 같은 문자열 하나라 꼴이 다르다.
 
@@ -454,13 +454,13 @@ Agent {
 
 ```
 // 같은 메시지에서 동시 호출 — Agent 1
-Agent(task: "task-0 실행: {task-0 title}\n컨텍스트: {taskContext}\n완료 후 execute_task로 결과 제출. 바꾼 파일은 전부 artifacts에 적는다. 파일을 안 바꾸는 태스크면 noCodeChange: true를 같이 낸다. verification_failed가 오면 고쳐서 다시 제출하고 끝내지 못했으면 status: \"failed\"로 낸다. serverError: true가 함께 오면 고치지 말고 잠시 뒤 같은 결과를 다시 내고 계속 실패하면 failed로 내지 말고 그 오류를 보고한다. 태스크가 막혔다는 응답을 받으면 다시 제출하지 않고 보고한다")
+Agent(task: "task-0 실행: {task-0 title}\n컨텍스트: {taskContext}\n완료 후 execute_task로 결과 제출. 바꾼 파일은 전부 artifacts에 적는다. 파일을 안 바꾸는 태스크면 noCodeChange: true를 같이 낸다. verification_failed가 오면 고쳐서 다시 제출하고 끝내지 못했으면 status: \"failed\"로 낸다. reasonRequired가 있으면 그 path를 artifacts에 넣고 fileReasons에 이유를 적어 다시 낸다. 내가 바꾸지 않은 파일이면 되돌리지 말고 이유에 그렇게 적는다. serverError: true가 함께 오면 고치지 말고 잠시 뒤 같은 결과를 다시 내고 계속 실패하면 failed로 내지 말고 그 오류를 보고한다. 태스크가 막혔다는 응답을 받으면 다시 제출하지 않고 보고한다")
 
 // 같은 메시지에서 동시 호출 — Agent 2
-Agent(task: "task-1 실행: {task-1 title}\n컨텍스트: {taskContext}\n완료 후 execute_task로 결과 제출. 바꾼 파일은 전부 artifacts에 적는다. 파일을 안 바꾸는 태스크면 noCodeChange: true를 같이 낸다. verification_failed가 오면 고쳐서 다시 제출하고 끝내지 못했으면 status: \"failed\"로 낸다. serverError: true가 함께 오면 고치지 말고 잠시 뒤 같은 결과를 다시 내고 계속 실패하면 failed로 내지 말고 그 오류를 보고한다. 태스크가 막혔다는 응답을 받으면 다시 제출하지 않고 보고한다")
+Agent(task: "task-1 실행: {task-1 title}\n컨텍스트: {taskContext}\n완료 후 execute_task로 결과 제출. 바꾼 파일은 전부 artifacts에 적는다. 파일을 안 바꾸는 태스크면 noCodeChange: true를 같이 낸다. verification_failed가 오면 고쳐서 다시 제출하고 끝내지 못했으면 status: \"failed\"로 낸다. reasonRequired가 있으면 그 path를 artifacts에 넣고 fileReasons에 이유를 적어 다시 낸다. 내가 바꾸지 않은 파일이면 되돌리지 말고 이유에 그렇게 적는다. serverError: true가 함께 오면 고치지 말고 잠시 뒤 같은 결과를 다시 내고 계속 실패하면 failed로 내지 말고 그 오류를 보고한다. 태스크가 막혔다는 응답을 받으면 다시 제출하지 않고 보고한다")
 
 // 같은 메시지에서 동시 호출 — Agent 3
-Agent(task: "task-2 실행: {task-2 title}\n컨텍스트: {taskContext}\n완료 후 execute_task로 결과 제출. 바꾼 파일은 전부 artifacts에 적는다. 파일을 안 바꾸는 태스크면 noCodeChange: true를 같이 낸다. verification_failed가 오면 고쳐서 다시 제출하고 끝내지 못했으면 status: \"failed\"로 낸다. serverError: true가 함께 오면 고치지 말고 잠시 뒤 같은 결과를 다시 내고 계속 실패하면 failed로 내지 말고 그 오류를 보고한다. 태스크가 막혔다는 응답을 받으면 다시 제출하지 않고 보고한다")
+Agent(task: "task-2 실행: {task-2 title}\n컨텍스트: {taskContext}\n완료 후 execute_task로 결과 제출. 바꾼 파일은 전부 artifacts에 적는다. 파일을 안 바꾸는 태스크면 noCodeChange: true를 같이 낸다. verification_failed가 오면 고쳐서 다시 제출하고 끝내지 못했으면 status: \"failed\"로 낸다. reasonRequired가 있으면 그 path를 artifacts에 넣고 fileReasons에 이유를 적어 다시 낸다. 내가 바꾸지 않은 파일이면 되돌리지 말고 이유에 그렇게 적는다. serverError: true가 함께 오면 고치지 말고 잠시 뒤 같은 결과를 다시 내고 계속 실패하면 failed로 내지 말고 그 오류를 보고한다. 태스크가 막혔다는 응답을 받으면 다시 제출하지 않고 보고한다")
 ```
 
 **각 Agent의 execute_task 제출:**
@@ -515,13 +515,17 @@ role_match/role_consensus로 얻은 `roleGuidance`를 참조해 태스크를 수
 }
 ```
 
-→ `{ status, nextTaskId?, allTasksCompleted, artifactCheck?, driftResult?, taskAttempts?, blockedTasks? }`
+→ `{ status, nextTaskId?, allTasksCompleted, artifactCheck?, baselineScope?, attribution?, sharedFiles?, sharedFileCount?, driftResult?, taskAttempts?, blockedTasks? }`
 
 `driftResult`가 반환되면 Spec과의 drift 경고 — 계속 진행하되 다음 태스크에서 방향 보정.
 
-**artifacts 대조.** `status: "completed"`로 보고하면 서버가 `artifacts`의 파일이 실행 시작 뒤로 실제로 바뀌었는지 확인한다. 수정하거나 새로 만들거나 커밋하거나 지운 파일은 모두 바뀐 것으로 친다. 상대 경로는 `execute_start`의 `cwd` 기준이다. 디렉토리나 gitignore에 걸린 경로는 확인할 수 없으니 바꾼 소스 파일을 하나씩 적는다. `failed`와 `skipped`는 대조하지 않는다. 대조는 `execute_task`에만 있고 `evolve_re_execute`와 `evolve_fix`로 낸 결과는 대조하지 않는다.
+**artifacts 대조.** `status: "completed"`로 보고하면 서버가 보고를 태스크 기준점 뒤로 실제로 바뀐 파일 전부와 견준다. 기준점은 그 태스크가 처음 착수 가능해진 때의 작업 트리다. 수정하거나 새로 만들거나 커밋하거나 지운 파일은 모두 바뀐 것으로 친다. 상대 경로는 `execute_start`의 `cwd` 기준이다. 디렉토리나 gitignore에 걸린 경로는 확인할 수 없으니 바꾼 소스 파일을 하나씩 적는다. `evolve_re_execute`의 `completed`도 똑같이 대조한다. `failed`와 `skipped`, `evolve_fix`로 낸 결과는 대조하지 않는다.
 
-`artifacts`가 빈 `completed`는 거절된다. 조사나 판단처럼 원래 파일을 안 바꾸는 태스크는 `noCodeChange: true`를 같이 낸다. `artifacts`가 하나라도 있으면 `noCodeChange`와 상관없이 대조한다.
+- `artifacts`에는 이 태스크가 바꾼 파일만 적는다. 앞 태스크가 바꾼 파일은 `unchanged`로 돌아온다.
+- 바뀐 파일이 `artifacts`에 없거나(`unreported`) 계획의 `files`에 없으면(`unplanned`) 이유를 요구한다. 계획 밖인 줄 이미 알면 처음 낼 때부터 `fileReasons: [{ path, reason }]`를 같이 낸다. `files`가 없는 옛 계획은 보고 누락만 본다.
+- 잠금 파일과 `.gestalt/`, 서버가 쓰는 규칙 파일, gitignore에 걸린 파일, `execute.changeCheckIgnore`의 경로는 견주지 않는다. `package.json`은 견준다.
+
+`artifacts`가 빈 `completed`는 거절된다. 조사나 판단처럼 원래 파일을 안 바꾸는 태스크는 `noCodeChange: true`를 같이 낸다. 이렇게 내도 실제로 바뀐 파일이 있으면 이유를 요구한다.
 
 ```json
 {
@@ -540,31 +544,39 @@ role_match/role_consensus로 얻은 `roleGuidance`를 참조해 태스크를 수
 통과하면 응답에 `artifactCheck`가 붙는다.
 
 - `verified`: 대조를 통과한 경우
-- `no_code_change`: `noCodeChange: true`로 대조를 건너뛴 경우
+- `no_code_change`: `artifacts` 없이 `noCodeChange: true`로 내서 받은 경우
 - `no_baseline`: git 레포가 아니라 시작 시점 상태가 없는 경우
 - `baseline_failed`: `execute_start` 때 git 호출이 실패해 시작 시점 상태를 못 잡은 경우
 - `baseline_truncated`: 시작 시점에 커밋 안 된 파일이 2000개를 넘어 이벤트에 해시를 다 못 남겼고 이 세션을 다른 서버 프로세스가 이벤트에서 불러와 대조하지 못한 경우. 해시는 실행을 시작한 프로세스 메모리에만 있고 이벤트에는 사유만 남는다. 그래서 서버가 재시작됐거나 MCP 서버를 따로 띄우는 dispatch 워커가 보고하면 대조 없이 통과한다. 시작한 프로세스는 상태를 잡았으므로 `execute_start` 응답의 `artifactCheck.baseline`은 이때도 `captured`로 나간다. dispatch를 쓸 땐 시작 전에 커밋 안 된 파일을 줄여 둔다
+- `worktree_missing`: 계획을 세운 작업 폴더가 지워져 견줄 곳이 없어 대조 없이 받은 경우. `evolve_re_execute`의 `completed`에서만 나온다. `execute_task`는 이때 `serverError: true`로 돌아온다
 
-**`verification_failed`를 받으면.** 바뀌지 않은 파일이 하나라도 있으면 서버는 결과를 기록하지 않고 이렇게 돌려준다.
+`baselineScope`가 `task`면 태스크 기준점과 견준 것이고 `session`이면 실행 시작 시점과 견준 것이다. `attribution: "shared"`는 보고에 없는 파일 중 함께 열려 있던 다른 태스크가 바꿨을 수 있는 것을 이유 없이 통과시켰다는 표시다. 그 파일은 `sharedFiles`에 20개까지, 전체 개수는 `sharedFileCount`에 실린다. 내가 바꾼 파일이 거기 있으면 다음부터 `artifacts`에 적는다.
+
+**`verification_failed`를 받으면.** 바뀌지 않은 파일을 적었거나 이유가 필요한 파일이 있으면 서버는 결과를 기록하지 않고 이렇게 돌려준다.
 
 ```json
 {
   "status": "verification_failed",
   "recorded": false,
-  "problems": [{ "path": "src/auth.ts", "status": "unchanged", "hint": "실행 시작 뒤로 내용이 그대로입니다" }],
+  "baselineScope": "task",
+  "problems": [{ "path": "src/auth.ts", "status": "unchanged", "hint": "기준점 뒤로 내용이 그대로입니다. ..." }],
+  "reasonRequired": [{ "path": "src/session.ts", "cause": "unreported", "reported": false }],
+  "reasonRequiredCount": 1,
   "nextAction": "execute_task"
 }
 ```
 
 `problems[].status`는 `unchanged`, `missing`, `outside_repo`, `ignored`, `directory`, `invalid_path`(경로에 개행이나 NUL 문자), `not_regular_file`(FIFO나 소켓처럼 일반 파일이 아님) 중 하나다. 태스크는 아직 끝나지 않은 상태로 남는다. 파일을 실제로 고쳤는지 확인하고 수정을 마치거나 `artifacts` 목록을 바로잡아 같은 태스크를 다시 제출한다. 끝내지 못했으면 `status: "failed"`로 낸다. 다시 제출할 수 있는 거절이지만 [연속 실패](#막힌-태스크)로는 센다.
 
+`reasonRequired`의 파일이 이 태스크에 필요한 변경이면 `path`를 그대로 `artifacts`에 넣고 `fileReasons`에 파일마다 이유를 한 줄씩 적어 다시 낸다. 둘 중 하나만 하면 다시 돌아온다. 사람 승인은 필요 없다. 내가 바꿨는데 필요 없는 변경이면 되돌리고 낸다. 옆에서 도는 태스크나 사람이 바꾼 파일은 되돌리지 않고 같은 방법으로 내되 이유에 내가 바꾸지 않았다고 적는다. 누가 바꿨는지 모르면 되돌리기 전에 확인한다. 목록은 200개까지 실리고 넘으면 `reasonRequiredTruncated: true`가 붙는다.
+
 응답에 `serverError: true`가 있으면 보고 내용 문제가 아니라 서버 쪽 git 호출이 실패한 것이다. 이때는 고칠 것이 없으니 잠시 뒤 같은 결과를 그대로 다시 낸다. 계속 실패하면 `status: "failed"`로 내지 말고 오류 내용을 사람에게 알린다. `failed`로 내면 태스크의 연속 실패로 센다.
 
-> 기준점은 태스크마다가 아니라 `execute_start` 때 한 번 잡는다. 앞선 태스크가 바꾼 파일을 뒤 태스크가 `artifacts`에 적어도 통과한다.
+> 태스크를 하는 도중에 다른 브랜치를 merge하지 않는다. 들어온 파일이 전부 바뀐 파일로 잡힌다.
 
 ### 막힌 태스크
 
-같은 태스크가 연속 3번 실패하면 서버가 그 태스크를 막는다(`execute.taskBreakerThreshold`, 0이면 끔). `status: "failed"` 결과, `verification_failed`, `evolve_re_execute`의 `failed`를 센다. `serverError: true`는 안 세고 같은 태스크가 `completed`로 기록되면 0으로 돌아간다. 태스크 결과를 낸 응답의 `taskAttempts.remaining`이 남은 횟수다.
+같은 태스크가 연속 3번 실패하면 서버가 그 태스크를 막는다(`execute.taskBreakerThreshold`, 0이면 끔). `execute_task`와 `evolve_re_execute`의 `failed`와 `verification_failed`를 센다. 이유를 안 적어 돌아온 것도 세고 `artifacts` 문제와 겹쳐도 한 번이다. `serverError: true`는 안 세고 같은 태스크가 `completed`로 기록되면 0으로 돌아간다. 태스크 결과를 낸 응답의 `taskAttempts.remaining`이 남은 횟수다.
 
 응답에 `blockedTasks`가 있으면 이렇게 한다.
 
@@ -797,7 +809,7 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 | 흐름 | 할 일 |
 |---|---|
 | Flow A | `evolve_fix`로 `fixContext`를 받고 실패한 명령과 출력을 지시서에 담아 고칠 PR 하나를 [`handoff`](../handoff/SKILL.md)로 띄운다. 고칠 PR의 URL과 브랜치를 미룬 기록에 덧붙인다. PR이 머지되면 이 절의 3단계대로 기본 브랜치를 받고 `fixTasks`를 낸 뒤 이 절의 4단계로 간다. `fixDescription`에 PR URL을 적고 `artifacts`는 `gh pr diff --name-only` 결과로 채운다. 그 사이 세션이 끝났으면 이 절의 1단계 표에서 `evolveStage`가 `fix`인 두 행 가운데 `hasEvaluation`이 맞는 쪽으로 이어 받는다 |
-| Flow B, C | 패치(`evolve_patch`나 `evolve_lateral_result`)를 내기 전에 직전 평가의 AC별 `gaps`와 실패한 명령, 종료 코드, 출력을 비밀 값을 가려 미룬 기록의 "직전 평가" 칸에 적는다. 앞 평가 내용이 있으면 덮어쓴다. 스펙은 맞고 코드만 덜 됐으면 `specPatch`를 `{}`로 낸다. 받은 `impactedTaskIds`를 새 PR 묶음으로 나눠 dispatch 2단계 소절대로 handoff의 PR 여러 개 경로로 보낸다. 지시서마다 그 태스크가 맡은 AC의 `gaps`와 실패한 명령, 종료 코드, 출력을 미룬 기록의 "직전 평가" 칸에서 옮겨 적는다. 비밀 값은 가린 채로 둔다. `worker_done`마다 그 PR 묶음의 태스크를 `evolve_re_execute`로 대신 낸다. `output`에 PR URL과 브랜치를 적고 `artifacts`는 `gh pr diff --name-only` 결과로 채운다. 새 PR을 미룬 기록에 덧붙이고 PR이 다 머지되면 이 절의 1단계부터 다시 한다. `unclaimedAcIds`가 오면 그 AC를 구현할 PR 묶음을 지시서에 적는다. `impactedTaskIds`가 비었는데 `unclaimedAcIds`가 있으면 그 AC를 구현할 PR 하나를 handoff로 띄우고 URL과 브랜치를 미룬 기록에 덧붙인다. 지시서에는 AC 문장을 적고 `gaps`와 실패한 명령 결과를 같은 칸에서 비밀 값을 가린 채로 옮겨 적는다. PR이 머지되면 이 절의 1단계부터 다시 한다 |
+| Flow B, C | 패치(`evolve_patch`나 `evolve_lateral_result`)를 내기 전에 직전 평가의 AC별 `gaps`와 실패한 명령, 종료 코드, 출력을 비밀 값을 가려 미룬 기록의 "직전 평가" 칸에 적는다. 앞 평가 내용이 있으면 덮어쓴다. 스펙은 맞고 코드만 덜 됐으면 `specPatch`를 `{}`로 낸다. 받은 `impactedTaskIds`를 새 PR 묶음으로 나눠 dispatch 2단계 소절대로 handoff의 PR 여러 개 경로로 보낸다. 지시서마다 그 태스크가 맡은 AC의 `gaps`와 실패한 명령, 종료 코드, 출력을 미룬 기록의 "직전 평가" 칸에서 옮겨 적는다. 비밀 값은 가린 채로 둔다. `worker_done`마다 그 PR 묶음의 태스크를 `evolve_re_execute`로 대신 낸다. PR이 머지되기 전이라 이 워크트리에는 바뀐 파일이 없으니 `artifacts`는 비우고 `noCodeChange: true`로 낸다. `output`에는 PR URL과 브랜치, 바꾼 파일 목록(`gh pr diff <PR URL> --name-only`)을 적는다. 기본 브랜치는 PR 묶음의 결과를 다 낸 뒤에 받는다. 먼저 받으면 들어온 파일마다 이유를 요구받는다. 새 PR을 미룬 기록에 덧붙이고 PR이 다 머지되면 이 절의 1단계부터 다시 한다. `unclaimedAcIds`가 오면 그 AC를 구현할 PR 묶음을 지시서에 적는다. `impactedTaskIds`가 비었는데 `unclaimedAcIds`가 있으면 그 AC를 구현할 PR 하나를 handoff로 띄우고 URL과 브랜치를 미룬 기록에 덧붙인다. 지시서에는 AC 문장을 적고 `gaps`와 실패한 명령 결과를 같은 칸에서 비밀 값을 가린 채로 옮겨 적는다. PR이 머지되면 이 절의 1단계부터 다시 한다 |
 
 ---
 
@@ -858,6 +870,8 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 // impactedTaskIds가 비고 nextAction도 없으면 다시 평가할 수 없는 세션이다. evaluate를 부르지 않는다
 
 // 3. 영향받은 태스크 재실행 (allTasksCompleted까지 반복)
+//    completed는 execute_task처럼 대조한다. 기준점은 패치를 낸 때 새로 잡고 앞 태스크를 기다리던 태스크는 열릴 때 잡는다
+//    바꿀 파일이 없었으면 artifacts를 비우고 noCodeChange: true를 같이 낸다
 {
   "action": "evolve_re_execute",
   "sessionId": "...",
