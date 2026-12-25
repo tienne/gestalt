@@ -72,7 +72,7 @@ After all tasks complete, run a 2-stage evaluation:
 - **Stage 1 (Structural)**: run lint → build → test — short-circuits if any fail
 - **Stage 2 (Contextual)**: LLM validates each AC + goal alignment
 
-Success condition: `score ≥ 0.85` AND `goalAlignment ≥ 0.80` AND no `failed` entry in `acCheckRuns` AND no unmet `humanEye` AC AND no pending or rejected human check AND no blocked task
+Success condition: `score ≥ 0.85` AND `goalAlignment ≥ 0.80` AND no `failed` entry in `acCheckRuns` AND no unmet `humanEye` AC AND no pending or rejected human check AND no blocked task AND, after a block is lifted, a fresh evaluation
 
 PR 여러 개로 나눈 계획은 PR이 다 머지된 뒤에 평가한다. 절차는 [미룬 evaluate 이어 받기](#미룬-evaluate-이어-받기)에 있다.
 
@@ -573,6 +573,8 @@ role_match/role_consensus로 얻은 `roleGuidance`를 참조해 태스크를 수
 - `blockedTaskWarnings`가 있으면 그대로 사람에게 알린다.
 - 돌릴 태스크가 없으면 `nextAction: "evaluate"`를 따른다. 평가에서 막힌 태스크의 AC만 미충족이면 `nextAction: "resume"`이 온다. `evolve`를 부르지 말고 답을 기다린다.
 
+`abort`로 끝난 세션은 `blockedTasks` 없이 모든 응답에 `personDecidedTasks`가 실린다. 태스크, 선택, `answeredFrom`을 사람에게 그대로 보여 주고 직접 답한 것이 맞는지 확인받는다.
+
 ---
 
 ## 단계를 건너뛰고 싶어질 때
@@ -687,7 +689,7 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
 
 `humanVerdicts`는 `contextualContext.humanChecks`가 있을 때만 싣는다. 항목마다 `criterion`, `run`, `exitCode`, `output`을 사람에게 보여 주고 받은 답을 넣는다. 대신 답하지 않는다. 답을 받을 수 없으면 `humanPresent` 없이 Call 1부터 다시 한다. 실패한 검사의 AC는 서버가 `satisfied`를 `false`로 내리고 `overallScore`를 낮춘다.
 
-→ `{ status: "completed" }` (score ≥ 0.85, goalAlignment ≥ 0.80, `acCheckRuns`에 `failed` 없음, `humanEye` AC에 미충족 없음, 막힌 태스크 없음)
+→ `{ status: "completed" }` (score ≥ 0.85, goalAlignment ≥ 0.80, `acCheckRuns`에 `failed` 없음, `humanEye` AC에 미충족 없음, 막힌 태스크 없음, 막힘이 풀렸으면 그 뒤에 다시 평가했음)
 → 위 조건을 채웠고 `humanEye` AC가 남았으면 `{ status: "awaiting_human_check", humanEyeChecks, waitingAcIds }` → [사람 확인 대기](#사람-확인-대기-awaiting_human_check)
 → 미달 시 `{ evolveContext }` → Evolve Flow B 진입. `nextAction: "resume"`이면 [막힌 태스크](#막힌-태스크)의 답을 기다린다. `nextActionParams`에 `terminateReason: "caller"`가 있으면 사람이 건너뛴 태스크의 AC만 미충족이다. 패치를 만들지 말고 그 인자로 `evolve`를 불러 끝낸다
 → 응답에 `personDecidedTasks`가 있으면 태스크, 선택, `answeredFrom`을 사람에게 그대로 보여 주고 직접 답한 것이 맞는지 확인받는다
@@ -735,7 +737,7 @@ PR 여러 개로 나눈 계획은 코디네이터가 태스크마다 PR 주소�
 | `false` | `null` | 처음 미룬 evaluate | `resumeContext.nextTaskIds`가 비었으면 이어 받는다. 남았으면 제출 안 한 PR 묶음이 있는 것이라 dispatch로 돌아간다. 비었는데 `completedTaskIds`가 `totalTasks`보다 적으면 `blockedTasks`를 사람에게 알린다. `completedTaskIds`에 없는 나머지 태스크(건너뛰었거나 막힌 태스크를 기다린다)도 함께 알린 뒤 이 절의 2단계로 간다 |
 | `true` | `fix` | Flow A가 고칠 PR을 기다린다 | 미룬 기록에 덧붙인 고칠 PR을 이 절의 2단계로 확인하고 이 절의 3단계대로 기본 브랜치를 받는다. `evolve_fix`로 `fixTasks`를 낸 뒤 이 절의 4단계로 간다. `fixDescription`에 PR URL을 적고 `artifacts`는 `gh pr diff --name-only` 결과로 채운다 |
 | `false` | `fix` | Flow A가 `fixTasks`를 냈고 다시 평가하기 전이다 | 고칠 PR은 `fixTasks`를 내기 전에 머지를 확인했다. 이 절의 3단계대로 평가할 자리가 그 PR까지 받은 상태인지 보고 이 절의 4단계로 간다 |
-| `true` | `re_executing` | Flow B, C가 새 PR 묶음을 기다린다 | status의 `taskBreakerThreshold`부터 본다. `0`이 아니면 `resumeContext.nextTaskIds`로 고른다. 남았으면 아직 안 끝난 태스크가 있으니 이 절의 5단계 Flow B, C 행으로 돌아간다. 비었으면 `blockedTasks`를 사람에게 알린 뒤 이 절의 2단계로 간다. `0`이면 `nextTaskIds`를 보지 않고 status의 `taskResults` 개수를 `resumeContext.totalTasks`와 비교한다. 모자라면 5단계 Flow B, C 행으로 돌아가고 같으면 2단계로 간다. 돌아갈 때 패치는 이미 냈으니 다시 내지 않고 지시서에 적을 평가 결과는 미룬 기록의 "직전 평가" 칸에서 가져온다 |
+| `true` | `re_executing` | Flow B, C가 새 PR 묶음을 기다린다 | status의 `taskBreakerThreshold`부터 본다. `0`이 아니면 `resumeContext.nextTaskIds`로 판단한다. 목록에 태스크가 남았으면 아직 안 끝난 태스크가 있으니 이 절의 5단계 Flow B, C 행으로 돌아간다. 비었으면 `blockedTasks`를 사람에게 알린 뒤 이 절의 2단계로 간다. `0`이면 `nextTaskIds`를 보지 않고 status의 `taskResults` 개수를 `resumeContext.totalTasks`와 비교한다. 모자라면 5단계 Flow B, C 행으로 돌아가고 같으면 2단계로 간다. 돌아갈 때 패치는 이미 냈으니 다시 내지 않고 지시서에 적을 평가 결과는 미룬 기록의 "직전 평가" 칸에서 가져온다 |
 | 그 밖의 조합 | | 이 절의 PR 흐름 밖이다. Lateral 중이면 `true`와 `lateral`, 사람 게이트를 푼 직후면 `true`와 `null`이다 | 이 절로 이어 받지 않는다. status 응답의 `hasEvaluation`, `evolveStage`, `evaluateStage` 값과 미룬 기록의 PR 목록을 사람에게 보고하고 멈춘다 |
 
 - 세션 기록은 계획을 세운 머신의 이벤트 저장소(`~/.gestalt/events.db`, `GESTALT_HOME`을 줬으면 그 아래)에 기한 없이 남는다. 다른 머신에서는 같은 UUID로 못 찾으니 그 머신에서 이어 받는다.
@@ -951,7 +953,7 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 
 | 조건               | 트리거                                                                            |
 | ------------------ | --------------------------------------------------------------------------------- |
-| `success`          | score ≥ 0.85 AND goalAlignment ≥ 0.80, 실패한 명령 검사 없음, `humanEye` AC에 미충족 없음, 남은 사람 확인 없음, 막힌 태스크 없음 |
+| `success`          | score ≥ 0.85 AND goalAlignment ≥ 0.80, 실패한 명령 검사 없음, `humanEye` AC에 미충족 없음, 남은 사람 확인 없음, 막힌 태스크 없음, 막힘이 풀렸으면 그 뒤에 다시 평가했음 |
 | `stagnation`       | 2회 연속 delta < 0.05                                                             |
 | `oscillation`      | 2회 연속 점수 역전                                                                |
 | `hard_cap`         | structural 3회 + contextual 3회 실패                                              |
