@@ -1,9 +1,11 @@
 import {
+  execFile,
   execFileSync,
   spawnSync,
   type SpawnSyncReturns,
   type StdioOptions,
 } from 'node:child_process';
+import { promisify } from 'node:util';
 import { errorMessage } from '../core/errors.js';
 
 /**
@@ -156,6 +158,30 @@ function spawnResult<T extends string | Buffer>(
     stderr: r.stderr ?? empty,
     ...(r.error ? { error: r.error } : {}),
   };
+}
+
+export interface RunGitAsyncOptions extends Pick<RunGitOptions, 'config' | 'maxBuffer' | 'env'> {
+  /** 중단하면 돌던 git을 바로 죽이고 AbortError로 던진다 */
+  signal?: AbortSignal;
+}
+
+const execFileAsync = promisify(execFile);
+
+/** runGit의 비동기판. 기다리는 동안 이벤트 루프를 막지 않고 중간에 멈출 수 있다 */
+export async function runGitAsync(
+  cwd: string,
+  args: readonly string[],
+  opts: RunGitAsyncOptions = {},
+): Promise<string> {
+  const { stdout } = await execFileAsync('git', gitArgs(args, opts.config), {
+    cwd,
+    encoding: 'utf-8',
+    maxBuffer: opts.maxBuffer ?? GIT_MAX_BUFFER,
+    killSignal: 'SIGKILL',
+    ...(opts.env === undefined ? {} : { env: opts.env }),
+    ...(opts.signal === undefined ? {} : { signal: opts.signal }),
+  });
+  return stdout;
 }
 
 /** 실패한 git의 stderr 전체. 비어 있으면 에러 메시지다 */
