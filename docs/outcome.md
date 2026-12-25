@@ -9,25 +9,36 @@
 | 일반 레포, 그 레포의 워크트리 | 본체 작업 폴더의 `.gestalt/outcomes.json`                                     |
 | bare 레포, 그 레포의 워크트리 | git 공용 디렉토리(`git rev-parse --git-common-dir`)의 `gestalt/outcomes.json` |
 | 서브모듈                      | 그 서브모듈 git 디렉토리의 `gestalt/outcomes.json`                            |
+| git 디렉토리를 따로 둔 레포   | git 공용 디렉토리의 `gestalt/outcomes.json`                                   |
 | git 레포가 아닌 폴더          | 남기지 않는다                                                                 |
 
-어느 레포의 실행인지는 세션에 배정한 워크트리(`assignedWorktree`), 호출할 때 준 `cwd`, 세션을 시작한 워크트리(`origin.worktreePath`) 순으로 보고 처음으로 실제 있는 폴더를 쓴다. 셋 다 없으면 기록을 건너뛴다. MCP 서버를 띄운 폴더는 다른 레포일 수 있어서 쓰지 않는다.
+git 디렉토리를 따로 둔 레포는 `git init --separate-git-dir`로 만들었거나 `.bare` 폴더에 git 디렉토리를 두고 워크트리만 펼쳐 쓰는 구성이다. 본체 작업 폴더를 확실히 알 수 없어서 bare 레포와 같은 자리에 둔다.
 
-기록에 실패해도 도구 응답은 달라지지 않는다. 서버 로그(stderr)에 `[outcome]`으로 시작하는 줄만 남는다.
+어느 레포의 실행인지는 세션에 배정한 워크트리(`assignedWorktree`), 호출할 때 준 `cwd`, `execute_start`가 실행을 시작한 레포(`workingTreeBaseline.repoRoot`), 세션을 만든 워크트리(`origin.worktreePath`) 순으로 보고 처음으로 실제 있는 폴더를 쓴다. 넷 다 없으면 기록을 건너뛴다. MCP 서버를 띄운 폴더는 다른 레포일 수 있어서 쓰지 않는다.
+
+기록에 실패해도 도구 응답은 달라지지 않는다. 서버 로그(stderr)에 `[outcome]`이 든 줄만 남는다.
+
+본체 레포에 기록 파일을 처음 만들 때 git이 이 파일을 무시하지 않으면 `.git/info/exclude`에 `.gestalt/outcomes.json*` 한 줄을 적는다. 내 머신의 절대 경로가 든 파일이 커밋에 섞이지 않게 하려는 것이고 레포의 `.gitignore`는 고치지 않는다.
 
 ## 언제 쓰나
 
-| 시점                                                                     | 기록의 `status`                                |
-| ------------------------------------------------------------------------ | ---------------------------------------------- |
-| `execute_start`가 성공했을 때                                            | `running`                                      |
-| `evaluate`로 점수를 냈을 때, 사람 확인(`humanVerdicts`)만 따로 받았을 때 | `evaluated`, 종료 조건에 걸렸으면 `terminated` |
-| `evolve`나 `evolve_lateral`이 실행을 끝냈을 때                           | `terminated`                                   |
-| `gate_resolve`에서 사람이 그만두기를 골랐을 때                           | `terminated`                                   |
-| 막힌 태스크의 답이 실행 종료일 때                                        | `terminated`                                   |
+| 시점                                                                     | 기록의 `status` |
+| ------------------------------------------------------------------------ | --------------- |
+| `execute_start`가 성공했을 때                                            | `running`       |
+| `evaluate`로 점수를 냈을 때, 사람 확인(`humanVerdicts`)만 따로 받았을 때 | `evaluated`     |
+| `evolve`나 `evolve_lateral`이 실행을 끝냈을 때                           | `terminated`    |
+| `gate_resolve`에서 사람이 그만두기를 골랐을 때                           | `terminated`    |
+| 막힌 태스크의 답이 실행 종료일 때                                        | `terminated`    |
 
-시작할 때 먼저 적으므로 평가를 안 받은 실행도 `running`으로 남는다. 구조 검사(lint, build, test)에서 막혀 점수를 못 낸 `evaluate`는 기록을 고치지 않는다.
+점수가 통과 기준을 넘어도 `evolve`가 실행을 끝내기 전까지는 `evaluated`다. 시작할 때 먼저 적으므로 평가를 안 받은 실행도 `running`으로 남는다. 구조 검사(lint, build, test)에서 막혀 점수를 못 낸 `evaluate`는 기록을 고치지 않는다.
 
-같은 세션을 다시 적으면 그 세션의 기록을 새 스냅샷으로 바꾼다. 처음 적은 `startedAt`과 `baselineHead`는 유지하고 파일에 있는 것보다 `snapshotAt`이 이른 스냅샷은 버린다.
+같은 세션을 다시 적으면 그 세션의 기록을 새 스냅샷으로 바꾼다. 아래 칸은 앞서 적은 값을 지킨다.
+
+- `startedAt`과 `baselineHead`, `firstScore`는 처음 적은 값을 유지한다.
+- 막힌 태스크에 답하거나 `evolve_fix`로 고치면 세션의 평가가 지워진다. 그 상태로 다시 적어도 `finalScore`와 `goalAlignment`는 마지막으로 받은 값을 유지한다.
+- 워크트리를 지워 브랜치를 못 읽으면 앞서 적은 `branch`를 유지한다.
+
+파일에 있는 것보다 `snapshotAt`이 이른 스냅샷은 버린다.
 
 ## 무엇이 들어가나
 
@@ -53,6 +64,7 @@
       "branch": "feature/reset-password",
       "baselineHead": "…",
       "files": ["src/login.ts"],
+      "fileCount": 1,
       "snapshotAt": "2026-12-25T02:00:00.000Z"
     }
   }
@@ -61,9 +73,9 @@
 
 - `goal`은 한 줄로 접어 200자까지만 남긴다.
 - `resolutionScore`는 스펙의 해상도 점수다. 점수 없이 만든 텍스트 스펙이면 `null`이다.
-- `firstScore`는 첫 평가의 점수이고 `finalScore`는 마지막 평가의 점수다. 한 번만 평가했으면 둘이 같고 평가를 안 받았으면 둘 다 `null`이다.
+- `firstScore`는 처음 받은 점수이고 `finalScore`는 마지막으로 받은 점수다. 한 번만 평가했으면 둘이 같고 평가를 안 받았으면 둘 다 `null`이다. 구조 검사에서 막혀 세션에 0점이 남은 것은 평가로 치지 않는다.
 - `branch`는 detached HEAD면 `null`이다. `baselineHead`는 실행을 시작할 때의 커밋이다.
-- `files`는 태스크가 바꿨다고 보고한 파일이다. 레포 상대 경로로 200개까지 남긴다.
+- `files`는 태스크가 바꿨다고 보고한 파일이다. 레포 상대 경로로 200개까지 남긴다. `fileCount`는 자르기 전 개수라 `files`보다 크면 뒤가 잘린 것이다.
 
 여러 프로세스가 동시에 써도 잠금 파일로 차례를 지켜 기록이 빠지지 않는다. 파일이 깨져 있으면 옆으로 옮겨 두고 새로 쓴다. 이 버전이 모르는 칸은 고쳐 쓸 때 그대로 둔다.
 
@@ -77,7 +89,7 @@
 
 - 세션을 돌리는 테스트는 `cwd`나 `assignedWorktree`로 임시 폴더를 넘긴다. `process.cwd()`만 바꾸면 세션을 시작한 레포를 따라가 실제 경로에 쓰려 할 수 있다.
 - `ProjectMemoryStore`를 직접 만드는 테스트는 임시 폴더를 인자로 준다.
-- 하위 프로세스에 `env`를 새로 만들어 넘기면 `GESTALT_TEST_WRITE_GUARD`도 같이 넘긴다.
+- 하위 프로세스에 `env`를 새로 만들어 넘기면 `GESTALT_TEST_WRITE_GUARD`와 `TMPDIR`도 같이 넘긴다. `TMPDIR`이 빠지면 하위 프로세스가 임시 폴더를 다른 곳으로 알아 멀쩡한 쓰기까지 막힌다.
 - 패키지를 새로 만들면 그 패키지의 `env-setup.ts`에서도 켠다. 빠뜨리면 `tests/unit/outcome/test-isolation.contract.test.ts`가 실패한다.
 
 MCP 도구는 기록 실패를 로그로만 남기므로 가드에 막혀도 테스트가 바로 실패하지는 않는다. 파일을 읽어 확인하는 테스트에서만 드러난다.
