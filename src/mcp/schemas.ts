@@ -374,7 +374,7 @@ export const executeInputSchema = guardObject(
       .string()
       .optional()
       .describe(
-        "Caller's current working directory. Recorded as the session origin (repo root, worktree, branch) at start, and used for active-session, baseline and rule files. Omitted: codeGraphRepoRoot, then the MCP server's process.cwd(). Omitted at execute_start: the session's codeGraphRepoRoot, then the worktree recorded at start (the server's cwd if it runs inside that worktree), then the MCP server's process.cwd()",
+        "Caller's current working directory. Recorded as the session origin (repo root, worktree, branch) at start, and used for active-session, baseline and rule files. Omitted at start: codeGraphRepoRoot, then the MCP server's process.cwd(). Omitted at execute_start: the session's codeGraphRepoRoot, then the worktree recorded at start (the server's cwd if it runs inside that worktree), then the MCP server's process.cwd()",
       ),
     client: z
       .enum(['claude-code', 'codex', 'both', 'grok'])
