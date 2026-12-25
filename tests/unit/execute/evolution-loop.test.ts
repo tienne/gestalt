@@ -1084,7 +1084,7 @@ describe('evolve 뒤 재평가의 프로젝트 메모리 기록', () => {
     const res = JSON.parse(
       await handleEvaluate(
         engine,
-        { action: 'evaluate', sessionId, evaluationResult } as ExecuteInput,
+        { action: 'evaluate', sessionId, evaluationResult, cwd } as ExecuteInput,
         {} as IHostAdapter,
       ),
     ) as { error?: string };
