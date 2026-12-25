@@ -42,5 +42,5 @@ delete process.env['ORCA_AGENT_SESSION_TOOL_TOKEN'];
 // 테스트가 끝날 때마다 이벤트 루프를 한 번 돌려 응답을 읽는다. 가짜 타이머를 켜 둔 테스트에서도 돌게 진짜 함수를 잡아 둔다.
 // 재사용된 워커에는 앞 파일이 켠 가짜 타이머가 남을 수 있어 잡기 전에 푼다
 vi.useRealTimers();
-const realSetImmediate = globalThis.setImmediate;
+export const realSetImmediate = globalThis.setImmediate;
 afterEach(() => new Promise<void>((done) => void realSetImmediate(done)));
