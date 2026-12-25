@@ -573,7 +573,7 @@ role_match/role_consensus로 얻은 `roleGuidance`를 참조해 태스크를 수
 - `blockedTaskWarnings`가 있으면 그대로 사람에게 알린다.
 - 돌릴 태스크가 없으면 `nextAction: "evaluate"`를 따른다. 평가에서 막힌 태스크의 AC만 미충족이면 `nextAction: "resume"`이 온다. `evolve`를 부르지 말고 답을 기다린다.
 
-`abort`로 끝난 세션은 `blockedTasks` 없이 모든 응답에 `personDecidedTasks`가 실린다. 태스크, 선택, `answeredFrom`을 사람에게 그대로 보여 주고 직접 답한 것이 맞는지 확인받는다.
+종료 사유(`terminationReason`)가 정해진 세션은 `abort`로 끝나지 않았어도 `blockedTasks` 없이 모든 응답에 `personDecidedTasks`가 실린다. 태스크, 선택, `answeredFrom`을 사람에게 그대로 보여 주고 직접 답한 것이 맞는지 확인받는다.
 
 ---
 

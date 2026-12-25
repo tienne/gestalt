@@ -670,7 +670,7 @@ git은 `-c core.fsmonitor=false`로 부른다. 다만 `hash-object`의 clean 필
 - 답하는 곳은 `gestalt conductor decision resolve <id> --choose <retry|manual|skip|abort>` 하나다. `ges_execute`에는 답을 넣는 칸이 없다. 답은 그 세션의 다음 호출(예: `resume`)에 반영된다.
 - `evaluate`의 완료 응답에서 미충족 AC가 막힌 태스크, 기다리는 태스크, 건너뛴 태스크의 것뿐이면 `nextAction`이 `evolve` 대신 `resume`이다. 막힌 태스크가 남아 있을 때만 그렇다.
 - 막힌 태스크가 없고 미충족이 사람이 건너뛴 태스크의 AC뿐이면 `nextAction: "evolve"`와 `nextActionParams.terminateReason: "caller"`가 온다.
-- 막힌 태스크에 받은 사람 답은 `evaluate`의 완료 응답(구조 검사 실패로 일찍 끝난 응답 포함)과 사람 확인 대기 응답의 `personDecidedTasks: [{ taskId, choice, answeredFrom }]`에 실린다. `choice`는 `retry`, `manual`, `skip`, `abort` 중 하나이고 끝난 세션에서는 그 뒤의 모든 응답에 이 칸이 실린다(`evolve`, `evolve_lateral`, `gate_resolve`가 세션을 끝낸 응답과 `abort`로 끝난 세션의 거절 응답 포함). `answeredFrom`은 답한 명령을 부른 폴더이고 기록이 없으면 `null`이다.
+- 막힌 태스크에 받은 사람 답은 `evaluate`의 완료 응답(구조 검사 실패로 일찍 끝난 응답 포함)과 사람 확인 대기 응답의 `personDecidedTasks: [{ taskId, choice, answeredFrom }]`에 실린다. `choice`는 `retry`, `manual`, `skip`, `abort` 중 하나이고 종료 사유(`terminationReason`)가 정해진 세션에서는 모든 응답에 이 칸이 실린다(`evolve`, `evolve_lateral`, `gate_resolve`가 세션을 끝낸 응답과 `abort`로 끝난 세션의 거절 응답 포함). 평가로 `completed`가 되기만 한 세션은 여기에 들지 않는다. `answeredFrom`은 답한 명령을 부른 폴더이고 기록이 없으면 `null`이다.
 - 사람이 `abort`를 고른 세션은 `status`, `audit`, `evolution_viz`만 받는다.
 - 세션 상태 `awaiting_human`과는 다르다. 평가 전의 세션은 `executing`이고 평가를 마치면 `completed`다. 사람이 `abort`가 아닌 답을 한 뒤 `resume`을 불러야 다시 `executing`이 된다. `gate_resolve`로 풀지 않는다.
 - `status`로 단일 세션을 조회하면 `session.taskBreakerThreshold`에 그 세션의 차단 기준이 실린다. `0`이면 차단이 꺼져 있다.
