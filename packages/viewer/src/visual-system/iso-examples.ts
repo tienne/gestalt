@@ -71,7 +71,7 @@ export const ISO_DTS: IsoSceneData = {
       label: '코드 그래프',
       glyph: 'gear',
       tone: 4,
-      at: { col: 3, row: 4.5 },
+      at: { col: 3.5, row: 5 },
       progress: 0.6,
       state: { on: [4, 4], warn: 4 },
       tags: [{ text: '느림 1.2s', tone: 'danger', glyph: 'hourglass', when: 4 }],
@@ -80,7 +80,7 @@ export const ISO_DTS: IsoSceneData = {
   links: [
     { from: 'wt', to: 'mcp', label: 'pr create', tokens: ['envelope'] },
     { from: 'mcp', to: 'db', label: 'INSERT', tokens: ['dot'], tone: 'accent', when: 2 },
-    { from: 'mcp', to: 'graph', label: '영향 범위', dashed: true, when: 4 },
+    { from: 'mcp', to: 'graph', label: '영향 범위', tokens: ['dot'], dashed: true, when: 4 },
   ],
   legend: [
     { label: '요청', token: 'envelope' },
@@ -160,7 +160,7 @@ export const ISO_WKS: IsoSceneData = {
       at: { col: 9.5, row: -1.5 },
     },
     { id: 'off', shape: 'ghost', label: '꺼진 기기', at: { col: 9.5, row: 2.5 } },
-    { id: 'hub', shape: 'hex', label: '키 보관', glyph: 'key', tone: 4, at: { col: 8, row: 4.5 } },
+    { id: 'hub', shape: 'hex', label: '키 보관', glyph: 'key', tone: 4, at: { col: 8, row: 3.5 } },
   ],
   links: [
     { from: 'me', to: 'relay', tokens: ['envelope'], when: [1, 2] },
@@ -415,7 +415,7 @@ export const ISO_INCIDENT: IsoSceneData = {
   ],
   panel: {
     title: '회고 메모',
-    at: { col: -4.5, row: -5.5 },
+    at: { col: -3.5, row: -6 },
     lines: [
       { text: '캐시 응답이 먼저 느려졌다', mark: { tone: 'danger', when: [2, 2] } },
       { text: '재시도가 API 두 대로 번졌다', mark: { tone: 'danger', when: [3, 3] } },

@@ -124,6 +124,11 @@ export function overlapArea(a: Box, b: Box): number {
   return w > 0 && h > 0 ? w * h : 0;
 }
 
+/** 점에서 상자까지 거리. 상자 안이면 0이다 */
+export function boxDistance(b: Box, [x, y]: Pt): number {
+  return Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h));
+}
+
 /** 둥근 사각 바닥. 모서리마다 호를 seg개 점으로 나눈다. 쿠션 상자와 둥근 받침이 쓴다 */
 export function roundedRectBase(
   cx: number,

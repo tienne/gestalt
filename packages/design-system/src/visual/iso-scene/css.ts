@@ -1,3 +1,5 @@
+import { BADGE_PAIR_GAP } from './layout.js';
+
 /**
  * 아이소메트릭 장면 스타일. 여러 화면이 같이 싣는 VISUAL_CSS와 따로 둔다.
  * 면 그늘과 딱딱한 그림자는 이 장면에만 필요한 표현이라 장면을 쓰는 화면만 이 CSS를 싣는다.
@@ -75,7 +77,7 @@ ${DERIVED}{${DERIVE_FALLBACK}}
 .iso-b-shield,.iso-b-lock{--iso-c:${v('success-fill')}}
 .iso-b-pwned,.iso-b-warn{--iso-c:${v('danger-fill')}}
 .iso-node.is-shield>.iso-b-shield,.iso-node.is-lock>.iso-b-lock,.iso-node.is-pwned>.iso-b-pwned,.iso-node.is-warn:not(.is-pwned)>.iso-b-warn,.iso-link.is-lock>.iso-b-lock{display:inline}
-.iso-node.is-shield.is-lock>.iso-b-lock{transform:translate(-22px,0)}
+.iso-node.is-shield.is-lock>.iso-b-lock{transform:translate(-${BADGE_PAIR_GAP}px,0)}
 .iso-t{font-family:var(--gestalt-font-mono);font-size:var(--gestalt-type-caption-size);font-weight:var(--gestalt-weight-semibold);fill:var(--iso-ink)}
 .iso-face{font-weight:var(--gestalt-weight-bold);opacity:.8}
 .iso-tag-bg{fill:${v('surface-0')};stroke:var(--iso-ink);stroke-width:var(--gestalt-stroke-base)}

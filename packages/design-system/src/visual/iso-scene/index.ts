@@ -6,8 +6,10 @@ export { isoScene } from './render.js';
 export {
   layoutScene,
   routeLink,
+  type LaidBadge,
   type LaidLabel,
   type LaidLink,
+  type LaidTrack,
   type SceneLayout,
 } from './layout.js';
 export { lintIsoScene, type IsoIssue } from './lint.js';

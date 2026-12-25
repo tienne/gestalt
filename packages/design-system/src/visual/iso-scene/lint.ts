@@ -1,5 +1,5 @@
 import { overlapArea } from './geometry.js';
-import { layoutScene, together, type LaidLabel } from './layout.js';
+import { coversBadge, coversTrack, layoutScene, together, type LaidLabel } from './layout.js';
 import { footprint, type IsoSceneData, type IsoWhen } from './scene.js';
 import { ISO_SHAPE_KINDS } from './shapes.js';
 
@@ -11,6 +11,8 @@ export interface IsoIssue {
     | 'missing-ref'
     | 'overlap'
     | 'label-overlap'
+    | 'badge-overlap'
+    | 'packet-overlap'
     | 'unknown-shape'
     | 'step-range'
     | 'metric-length';
@@ -26,8 +28,8 @@ const labelPath = (l: LaidLabel): string =>
 
 /**
  * 장면 데이터를 그리기 전에 본다. 없는 노드를 가리키는 연결, 같은 id, 바닥에서 겹치는 노드는 오류다.
- * 같은 단계에 함께 보이는 이름표나 태그, 연결 라벨이 겹치는 것, 단계 번호가 단계 수를 넘거나 1 이상의 정수가 아니거나
- * 범위가 뒤집힌 것, 지표 값 개수가 단계 수와 다른 것은 경고다. id가 겹치면 라벨 자리를 믿을 수 없어 라벨 겹침은 보지 않는다.
+ * 같은 단계에 함께 보이는 이름표나 태그, 연결 라벨이 서로 겹치거나 배지나 지나가는 패킷을 가리는 것, 단계 번호가 단계 수를 넘거나 1 이상의 정수가 아니거나
+ * 범위가 뒤집힌 것, 지표 값 개수가 단계 수와 다른 것은 경고다. id가 겹치면 라벨 자리를 믿을 수 없어 라벨이 겹치거나 가리는지는 보지 않는다.
  * 렌더러와 같은 배치 함수(layoutScene)를 써서 화면과 판정이 어긋나지 않는다.
  */
 export function lintIsoScene(d: IsoSceneData): IsoIssue[] {
@@ -63,7 +65,7 @@ export function lintIsoScene(d: IsoSceneData): IsoIssue[] {
   if (issues.some((x) => x.code === 'unknown-shape')) return issues;
 
   const layout = layoutScene(d);
-  const { placed, labels } = layout;
+  const { placed, labels, badges, tracks } = layout;
   for (let i = 0; i < placed.length; i++)
     for (let j = i + 1; j < placed.length; j++) {
       const a = placed[i]!;
@@ -92,6 +94,26 @@ export function lintIsoScene(d: IsoSceneData): IsoIssue[] {
           message: `${labelPath(a)}(${a.owner} ${KIND_NAME[a.kind]})와 ${labelPath(b)}(${b.owner} ${KIND_NAME[b.kind]}) 자리가 겹친다`,
         });
     }
+  for (const l of labelsTrusted ? labels : []) {
+    const who = `${labelPath(l)}(${l.owner} ${KIND_NAME[l.kind]})`;
+    // 같은 자리에 배지 여러 개가 번갈아 켜질 수 있어 주인마다 한 번만 알린다
+    const hidden = badges.filter((b) => together(l.when, b.when, steps) && coversBadge(l.box, b));
+    for (const owner of new Set(hidden.map((b) => b.owner)))
+      issues.push({
+        path: labelPath(l),
+        severity: 'warning',
+        code: 'badge-overlap',
+        message: `${who}가 ${owner} 배지를 가린다`,
+      });
+    for (const t of tracks)
+      if (together(l.when, t.when, steps) && coversTrack(l.box, t))
+        issues.push({
+          path: labelPath(l),
+          severity: 'warning',
+          code: 'packet-overlap',
+          message: `${who}가 links[${t.index}] 위를 지나는 패킷을 가린다`,
+        });
+  }
 
   const checkWhen = (w: IsoWhen | undefined, path: string) => {
     if (w === undefined || typeof w === 'boolean') return;

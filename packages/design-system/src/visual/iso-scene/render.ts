@@ -11,7 +11,7 @@ import {
   type Box,
   type Pt,
 } from './geometry.js';
-import { layoutScene } from './layout.js';
+import { BADGE_R, layoutScene, MAX_TOKENS, TOKEN_DOT_R, TOKEN_R } from './layout.js';
 import { glyphAt, ISO_GLYPHS, type IsoGlyph } from './glyphs.js';
 import {
   activeAt,
@@ -109,16 +109,22 @@ const TOKEN_GLYPH: Record<Exclude<IsoToken, 'dot'>, IsoGlyph> = {
 };
 
 function tokenSvg(t: IsoToken): string {
-  if (t === 'dot') return '<circle class="iso-tok-dot" r="4"/>';
-  return `<circle class="iso-tok-bg" r="9"/>${glyphAt(TOKEN_GLYPH[t], 0, 0, 13)}`;
+  if (t === 'dot') return `<circle class="iso-tok-dot" r="${TOKEN_DOT_R}"/>`;
+  return `<circle class="iso-tok-bg" r="${TOKEN_R}"/>${glyphAt(TOKEN_GLYPH[t], 0, 0, 13)}`;
 }
 
 function badge(cls: string, glyph: IsoGlyph, x: number, y: number): string {
-  return `<g class="iso-badge ${cls}"><circle class="iso-badge-bg" cx="${r2(x)}" cy="${r2(y)}" r="10"/>${glyphAt(glyph, x, y, 13)}</g>`;
+  return `<g class="iso-badge ${cls}"><circle class="iso-badge-bg" cx="${r2(x)}" cy="${r2(y)}" r="${BADGE_R}"/>${glyphAt(glyph, x, y, 13)}</g>`;
 }
 
 /** 노드 하나의 도형과 바닥판, 글리프, 상태 배지. 상태 배지는 모두 그려 두고 클래스로 켜고 끈다 */
-function nodeLayer(p: PlacedNode, s: ShapeOut, flavor: IsoSceneData['flavor'], k: number): string {
+function nodeLayer(
+  p: PlacedNode,
+  s: ShapeOut,
+  [bx, by]: Pt,
+  flavor: IsoSceneData['flavor'],
+  k: number,
+): string {
   const n = p.node;
   const st = n.state ?? {};
   const g = gate(
@@ -143,9 +149,6 @@ function nodeLayer(p: PlacedNode, s: ShapeOut, flavor: IsoSceneData['flavor'], k
   const glyph = n.glyph
     ? glyphAt(n.glyph, s.top[0], s.top[1] - glyphSize / 2 - 2, glyphSize, 'iso-stand')
     : '';
-  const bb = boundsOf(s.outline);
-  const bx = bb.x + bb.w - 2;
-  const by = bb.y + 4;
   const badges =
     badge('iso-b-shield', 'shield', bx, by) +
     badge('iso-b-lock', 'lock', bx, by) +
@@ -178,7 +181,7 @@ function miniGlyph(g: IsoGlyph, cls = ''): string {
 export function isoScene(d: IsoSceneData, id = 'iso-scene'): string {
   const steps = d.steps ?? [];
   const k = steps.length > 1 ? steps.length : Number.MAX_SAFE_INTEGER;
-  const { placed, shapes, links: laid, tagBoxes } = layoutScene(d);
+  const { placed, shapes, links: laid, tagBoxes, badgeAt } = layoutScene(d);
   const labelOf = new Map(d.nodes.map((n) => [n.id, n.label ?? n.id]));
   const boxes: Box[] = [];
   for (const s of shapes.values()) boxes.push(boundsOf(s.outline));
@@ -207,7 +210,7 @@ export function isoScene(d: IsoSceneData, id = 'iso-scene'): string {
         );
       }
       const lock = l.lock !== undefined ? badge('iso-b-lock', 'lock', lockAt[0], lockAt[1]) : '';
-      const toks = (l.tokens ?? []).slice(0, 3);
+      const toks = (l.tokens ?? []).slice(0, MAX_TOKENS);
       const tokens = toks
         .map((t, j) => {
           const f = (j + 1) / (toks.length + 1);
@@ -235,7 +238,9 @@ export function isoScene(d: IsoSceneData, id = 'iso-scene'): string {
   const order = [...placed].sort(
     (a, b) => depthOf(a.cx, a.cy) - depthOf(b.cx, b.cy) || a.cx + a.cy - (b.cx + b.cy),
   );
-  const nodes = order.map((p) => nodeLayer(p, shapes.get(p.node.id)!, d.flavor, k)).join('');
+  const nodes = order
+    .map((p) => nodeLayer(p, shapes.get(p.node.id)!, badgeAt.get(p.node.id)!, d.flavor, k))
+    .join('');
 
   // 이름표와 추가 태그는 도형에 가려지지 않게 맨 위 층에 그린다
   const tags = order
