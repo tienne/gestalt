@@ -405,7 +405,7 @@ head=$(gh pr view "$prNumber" --repo "$owner/$repo" --json headRefOid --jq .head
 
 1. `gestalt review-loop rounds --pr "$(cat "$root/target")"` 응답의 `dir`에서 `spec-version.json`을 읽는다. `review`의 1.65단계가 직전 라운드에 읽은 기획서를 남긴 파일이다. `planSource`가 있으면 그 값 한 줄로 `spec-sources`를 쓰고 한 줄 알린다
    ```
-   기획 자료 기록이 없어서 직전 리뷰가 읽은 기획서({planSource})를 이어 쓸게요. 티켓은 브랜치 이름과 PR 제목에서 다시 찾아요. 슬랙 스레드 링크는 리뷰 기록에 안 남겨서 필요하면 다시 주세요.
+   기획 자료 기록이 없어서 직전 리뷰가 읽은 기획서({planSource})를 이어 쓸게요. 티켓은 브랜치 이름과 PR 제목에서 다시 찾아요. 슬랙 스레드 링크는 리뷰 기록에 안 남겨요. 다시 주실 때는 기획서({planSource})도 함께 적어 주세요.
    ```
 2. 파일이 없거나 `planSource`가 비었으면 빈 `spec-sources`를 쓰고 한 줄 알린다
    ```

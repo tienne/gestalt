@@ -171,7 +171,7 @@ describe('review와 라운드 스킬', () => {
       );
       expect(rounds, path).toMatch(/슬랙 스레드 링크를 뽑아 `specSources`로/);
       expect(body, path).toContain(
-        '슬랙 스레드 링크는 리뷰 기록에 안 남겨서 필요하면 다시 주세요.',
+        '슬랙 스레드 링크는 리뷰 기록에 안 남겨요. 다시 주실 때는 기획서({planSource})도 함께 적어 주세요.',
       );
       expect(body, path).toContain('기획서나 슬랙 스레드 링크가 있으면 다시 부를 때 같이 주세요.');
     }
