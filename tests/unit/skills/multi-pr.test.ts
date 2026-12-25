@@ -236,6 +236,9 @@ describe('PR 여러 개로 나뉘는 일', () => {
     const body = section(read(SHARED), '3. ');
     expect(body).toContain('지시서에 적힌 리뷰를 거쳐 정해진 자리(draft나 ready)까지');
     expect(body).toContain('다음 PR로 이어가지 않는다');
+    expect(body).toContain(
+      '예외는 [handoff 3단계](../handoff/SKILL.md)의 Copilot 생략 한 줄뿐이다',
+    );
   });
 
   it('handoff와 공용 문서가 같은 인계 문서 자리를 쓴다', () => {
