@@ -629,7 +629,7 @@ ges_execute({
   - `baseline_failed`: `execute_start` 때 git 호출이 실패해 시작 시점 상태를 못 잡은 경우
   - `baseline_truncated`: 시작 시점에 커밋 안 된 파일이 2000개(`BASELINE_EVENT_DIRTY_LIMIT`)를 넘어 이벤트에 해시를 다 못 남겼고 이 세션을 다른 서버 프로세스가 이벤트에서 불러와 대조하지 못한 경우. 해시는 실행을 시작한 프로세스 메모리에만 있고 이벤트에는 사유만 남는다. 그래서 서버가 재시작됐거나 MCP 서버를 따로 띄우는 dispatch 워커가 보고하면 대조 없이 통과한다. 시작한 프로세스는 상태를 잡았으므로 `execute_start` 응답의 `artifactCheck.baseline`은 이때도 `captured`로 나간다. dispatch를 쓸 땐 시작 전에 커밋 안 된 파일을 줄여 둔다
   - `worktree_missing`: 계획을 세운 작업 폴더가 지워져 견줄 곳이 없어 대조 없이 받은 경우. `evolve_re_execute`의 `completed`에서만 나온다. `execute_task`는 이때 `serverError: true`로 돌아온다
-- `baselineScope`: 무엇과 견줬는지. `task`면 태스크 기준점이고 `session`이면 실행 시작 시점이다. `execute.taskBaseline`이 `session`이거나 태스크 기준점이 없을 때(이전 버전에서 시작한 세션, 커밋 안 된 파일이 2000개를 넘은 태스크 기준점을 다른 프로세스가 불러온 경우 등) `session`이 온다. 돌려보낸 응답에도 붙고 대조하지 않은 응답에는 없다
+- `baselineScope`: 무엇과 견줬는지. `task`면 태스크 기준점이고 `session`이면 실행 시작 시점이다. `execute.taskBaseline`이 `session`이거나 태스크 기준점이 없을 때(이전 버전에서 시작한 세션, 태스크 기준점의 커밋 안 된 파일이 2000개를 넘었고 그 기준점을 다른 프로세스가 불러온 경우 등) `session`이 온다. 돌려보낸 응답에도 붙고 대조하지 않은 응답에는 없다
 - `attribution: "shared"`, `sharedFiles`(20개까지), `sharedFileCount`: 보고에 없는 파일 중 형제 태스크가 바꿨을 수 있어 이유를 묻지 않고 통과시킨 파일. 형제는 동시에 열려 있거나 이 태스크가 시작한 뒤 끝난 태스크다. 형제의 `files`나 이미 기록된 `artifacts`에 있는 파일이 여기 들고 `files`가 없는 형제가 있으면 보고에 없는 파일이 전부 든다
 
 `completed` 보고는 태스크 기준점 뒤로 실제로 바뀐 파일 전부와 견준다. 기준점은 그 태스크가 처음 착수 가능해진 때의 작업 트리다. `evolve_patch`와 `evolve_lateral_result`로 재실행을 시작하면 새로 잡고 앞 태스크를 기다리던 태스크는 열릴 때 잡는다. 수정, 새로 만듦, 커밋, 삭제 모두 바뀐 것으로 친다. `evolve_re_execute`의 `completed`도 똑같이 대조한다. `failed`와 `skipped`, `evolve_fix`로 낸 결과는 대조하지 않는다.
@@ -657,7 +657,7 @@ ges_execute({
 
 `problems[].status`는 `unchanged`, `missing`, `outside_repo`, `ignored`(gitignore), `directory`, `invalid_path`(경로에 개행이나 NUL 문자), `not_regular_file`(FIFO나 소켓처럼 일반 파일이 아님) 중 하나다. 파일을 실제로 고치거나 목록을 바로잡아 같은 태스크를 다시 제출한다. 끝내지 못했으면 `status: "failed"`로 낸다. 이 거절도 [연속 실패](#막힌-태스크-blockedtasks-taskattempts)로 센다.
 
-`reasonRequired`의 `path`는 `artifacts`에 그대로 적을 수 있는 `cwd` 기준 경로이고 `reported`는 그 파일이 `artifacts`에 있었는지다. 필요한 변경이면 `path`를 `artifacts`에 넣고 `fileReasons`에 파일마다 이유를 한 줄씩 적어 다시 낸다. 사람 승인은 필요 없다. 빈 이유는 없는 것으로 친다. `unreported`로 한 번 돌려보낸 파일은 `artifacts`에 넣어도 이유가 없으면 다시 돌려보낸다. 필요 없는 변경이면 되돌리고 낸다. 사람이 바꾼 파일일 수 있으면 되돌리기 전에 확인한다. 목록은 200개까지 실리고 넘으면 `reasonRequiredTruncated: true`가 붙는다. 전체 개수는 `reasonRequiredCount`에 있다.
+`reasonRequired`의 `path`는 `artifacts`에 그대로 적을 수 있는 `cwd` 기준 경로이고 `reported`는 그 파일이 `artifacts`에 있었는지다. 필요한 변경이면 `path`를 `artifacts`에 넣고 `fileReasons`에 파일마다 이유를 한 줄씩 적어 다시 낸다. 사람 승인은 필요 없다. 빈 이유는 없는 것으로 친다. `unreported`로 한 번 돌려보낸 파일은 `artifacts`에 넣어도 이유가 없으면 다시 돌려보낸다. 내가 바꿨는데 필요 없는 변경이면 되돌리고 낸다. 다른 태스크나 사람이 바꾼 파일은 되돌리지 않고 같은 방법으로 내되 이유에 내가 바꾸지 않았다고 적는다. 누가 바꿨는지 모르면 되돌리기 전에 확인한다. 목록은 200개까지 실리고 넘으면 `reasonRequiredTruncated: true`가 붙는다. 전체 개수는 `reasonRequiredCount`에 있다.
 
 응답에 `serverError: true`가 있으면 보고 내용 문제가 아니라 서버 쪽 git 호출이 실패한 것이다. 잠시 뒤 같은 결과를 그대로 다시 낸다. 계속 실패하면 `status: "failed"`로 내지 말고 사람에게 오류를 알린다. `failed`로 내면 태스크의 연속 실패로 센다.
 
