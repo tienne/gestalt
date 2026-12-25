@@ -5,13 +5,20 @@ import {
   mkdtempSync,
   mkdirSync,
   rmSync,
+  symlinkSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { captureWorkingTreeBaseline, verifyArtifacts } from '#engine/execute/artifact-verifier.js';
+import {
+  captureWorkingTreeBaseline,
+  listChangedFiles,
+  readChangeCheckIgnore,
+  verifyArtifacts,
+} from '#engine/execute/artifact-verifier.js';
+import { upsertAgentsSection } from '#engine/execute/rule-writer.js';
 
 function git(cwd: string, ...args: string[]): void {
   execFileSync('git', args, { cwd, stdio: 'ignore' });
@@ -293,5 +300,116 @@ describe('artifact-verifier', { timeout: 30_000 }, () => {
     rmSync(join(dir, '.git'), { recursive: true, force: true });
 
     await expect(verifyArtifacts(baseline, ['tracked.ts'])).rejects.toThrow();
+  });
+
+  describe('listChangedFiles', () => {
+    const write = (path: string, text: string) => {
+      mkdirSync(join(dir, path, '..'), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    };
+    const changedSince = async (
+      baseline: Awaited<ReturnType<typeof captureWorkingTreeBaseline>>,
+    ): Promise<string[]> =>
+      listChangedFiles(baseline!, await readChangeCheckIgnore(baseline!.repoRoot, baseline!.head));
+
+    it('잠금 파일과 설정한 파일은 빼고 package.json은 잡는다', async () => {
+      initRepo(dir);
+      write('package.json', '{}\n');
+      write(
+        'gestalt.json',
+        JSON.stringify({ execute: { changeCheckIgnore: ['gen/', './routes.ts'] } }),
+      );
+      // 개발자 전역 gitignore에 gestalt.json이 있어도 돌게 -f로 담는다
+      git(dir, 'add', '-f', '.');
+      git(dir, 'commit', '-q', '-m', 'config');
+      const baseline = await captureWorkingTreeBaseline(dir);
+
+      write('pnpm-lock.yaml', 'lockfileVersion: 9\n');
+      write('packages/a/yarn.lock', '# yarn\n');
+      write('gen/client.ts', 'export {};\n');
+      write('routes.ts', 'export {};\n');
+      write('package.json', '{ "name": "x" }\n');
+      // 실행 중에 목록을 넓혀도 시작 커밋의 목록을 쓴다
+      write(
+        'gestalt.json',
+        JSON.stringify({ execute: { changeCheckIgnore: ['gen/', 'routes.ts', 'sneaky.ts'] } }),
+      );
+      write('sneaky.ts', 'export {};\n');
+      git(dir, 'add', '-f', 'gestalt.json');
+      git(dir, 'commit', '-q', '-m', 'widen');
+
+      expect(await changedSince(baseline)).toEqual(['gestalt.json', 'package.json', 'sneaky.ts']);
+    });
+
+    it('커밋한 변경과 지운 파일, 되돌린 파일까지 기준점 내용과 견준다', async () => {
+      initRepo(dir);
+      write('dirty.ts', 'export const b = 2;\n');
+      write('early.ts', 'export {};\n');
+      const baseline = await captureWorkingTreeBaseline(dir);
+
+      git(dir, 'add', 'early.ts');
+      write('committed.ts', 'export {};\n');
+      git(dir, 'add', 'committed.ts');
+      git(dir, 'commit', '-q', '-m', 'mid');
+      unlinkSync(join(dir, 'tracked.ts'));
+      git(dir, 'checkout', '--', 'dirty.ts');
+
+      // early.ts는 기준점 때 내용 그대로 커밋만 됐다
+      expect(await changedSince(baseline)).toEqual(['committed.ts', 'dirty.ts', 'tracked.ts']);
+    });
+
+    it('커밋이 없던 레포에서 첫 커밋을 해도 바뀐 파일을 잡는다', async () => {
+      initRepo(dir, false);
+      write('before.ts', 'export {};\n');
+      const baseline = await captureWorkingTreeBaseline(dir);
+      write('after.ts', 'export {};\n');
+      git(dir, 'add', '.');
+      git(dir, 'commit', '-q', '-m', 'first');
+
+      expect(await changedSince(baseline)).toEqual(['after.ts']);
+    });
+
+    it('gitignore에 걸린 파일과 서버가 쓰는 활성 세션 기록은 빼고 AGENTS.md의 다른 변경은 잡는다', async () => {
+      initRepo(dir);
+      write('AGENTS.md', '# 안내\n');
+      git(dir, 'add', '.');
+      git(dir, 'commit', '-q', '-m', 'agents');
+      const baseline = await captureWorkingTreeBaseline(dir);
+      write('dist/out.js', '');
+      write('.gestalt/active-session.json', '{}');
+      write('.claude/rules/gestalt-active.md', 'x');
+      upsertAgentsSection(dir, '첫 태스크');
+      expect(await changedSince(baseline)).toEqual([]);
+
+      const next = await captureWorkingTreeBaseline(dir);
+      upsertAgentsSection(dir, '다음 태스크');
+      expect(await changedSince(next)).toEqual([]);
+
+      write('AGENTS.md', '# 바꾼 안내\n');
+      expect(await changedSince(next)).toEqual(['AGENTS.md']);
+    });
+
+    it('폴더를 가리키는 링크를 새로 걸어도 기준점을 잡고 그 링크를 산출물로 받는다', async () => {
+      initRepo(dir);
+      write('lib/a.ts', 'export {};\n');
+      git(dir, 'add', '.');
+      git(dir, 'commit', '-q', '-m', 'lib');
+      const baseline = await captureWorkingTreeBaseline(dir);
+      symlinkSync('lib', join(dir, 'link'));
+
+      expect(await changedSince(baseline)).toEqual(['link']);
+      expect((await verifyArtifacts(baseline!, ['link'])).verified).toBe(true);
+
+      const next = await captureWorkingTreeBaseline(dir);
+      expect(await changedSince(next)).toEqual([]);
+    });
+
+    it('기준점 커밋을 못 읽으면 빈 목록으로 넘기지 않고 던진다', async () => {
+      initRepo(dir);
+      const baseline = (await captureWorkingTreeBaseline(dir))!;
+      await expect(listChangedFiles({ ...baseline, head: '0'.repeat(40) }, [])).rejects.toThrow(
+        'git diff failed',
+      );
+    });
   });
 });

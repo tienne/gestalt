@@ -3,7 +3,7 @@ import { join, dirname } from 'node:path';
 
 export const CLAUDE_RULE_FILE = '.claude/rules/gestalt-active.md';
 export const GROK_RULE_FILE = '.grok/rules/gestalt-active.md';
-const AGENTS_FILE = 'AGENTS.md';
+export const AGENTS_FILE = 'AGENTS.md';
 const ACTIVE_SESSION_FILE = '.gestalt/active-session.json';
 
 const SECTION_START = '<!-- gestalt-active-start -->';
@@ -54,6 +54,18 @@ export function deleteActiveSession(cwd: string): void {
 
 // ─── AGENTS.md section management ────────────────────────────────
 
+/** gestalt 구간을 뺀 내용. 구간이 없으면 null */
+export function stripAgentsSection(existing: string): string | null {
+  const start = existing.indexOf(SECTION_START);
+  const end = existing.indexOf(SECTION_END);
+  if (start === -1 || end === -1 || end <= start) return null;
+
+  const before = existing.slice(0, start).trimEnd();
+  const after = existing.slice(end + SECTION_END.length).trimStart();
+  const result = before && after ? before + '\n\n' + after : before || after;
+  return result.trim() ? result.trimEnd() + '\n' : '';
+}
+
 /** AGENTS.md의 gestalt 구간을 content로 바꾸고 구간이 없으면 끝에 붙인다 */
 export function upsertAgentsSection(cwd: string, content: string): void {
   const path = join(cwd, AGENTS_FILE);
@@ -81,18 +93,10 @@ export function removeAgentsSection(cwd: string): void {
   const path = join(cwd, AGENTS_FILE);
   if (!existsSync(path)) return;
 
-  const existing = readFileSync(path, 'utf-8');
-  const start = existing.indexOf(SECTION_START);
-  const end = existing.indexOf(SECTION_END);
-
-  if (start === -1 || end === -1 || end <= start) return;
-
-  const before = existing.slice(0, start).trimEnd();
-  const after = existing.slice(end + SECTION_END.length).trimStart();
-
-  const result = before && after ? before + '\n\n' + after : before || after;
-  if (result.trim()) {
-    writeFileSync(path, result + '\n', 'utf-8');
+  const stripped = stripAgentsSection(readFileSync(path, 'utf-8'));
+  if (stripped === null) return;
+  if (stripped) {
+    writeFileSync(path, stripped, 'utf-8');
   } else {
     unlinkSync(path);
   }
