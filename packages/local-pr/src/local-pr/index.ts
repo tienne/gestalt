@@ -5,3 +5,4 @@ export * from './git.js';
 export * from './policy.js';
 export { PullRequestRepository, PrEvent } from './repository.js';
 export { LocalPrEngine, PrError } from './engine.js';
+export { readLocalPrsForOutcome } from './outcome-lookup.js';
