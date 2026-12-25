@@ -171,9 +171,15 @@ async function headBlobs(
 }
 
 /** 커밋에 든 AGENTS.md를 hashFiles와 같은 모양으로 맞춘 해시 */
-async function normalizedAgentsBlob(repoRoot: string, sha: string): Promise<string | null> {
+async function normalizedAgentsBlob(
+  repoRoot: string,
+  rel: string,
+  sha: string,
+): Promise<string | null> {
   const text = normalizeAgents(await git(repoRoot, ['cat-file', 'blob', sha]));
-  return text === null ? null : (await git(repoRoot, ['hash-object', '--stdin'], text)).trim();
+  if (text === null) return null;
+  // CRLF로 커밋된 파일도 작업 트리 쪽과 같은 줄바꿈 변환을 거쳐야 해시가 맞는다
+  return (await git(repoRoot, ['hash-object', '--stdin', '--path', rel], text)).trim();
 }
 
 /** `git status -z` 출력에서 경로만 뽑는다. rename은 새 경로와 옛 경로가 둘 다 나온다 */
@@ -297,7 +303,7 @@ async function compareWithBaseline(
     if (!sha || !isServerAgentsFile(repoRoot, cwd, rel)) continue;
     // 링크로 커밋된 AGENTS.md는 blob이 경로 문자열이라 본문처럼 맞추면 해시가 어긋난다
     if (lstatOrNull(resolve(repoRoot, rel))?.isSymbolicLink()) continue;
-    fromHead.set(rel, await normalizedAgentsBlob(repoRoot, sha));
+    fromHead.set(rel, await normalizedAgentsBlob(repoRoot, rel, sha));
   }
 
   const changed = new Set<string>();

@@ -473,6 +473,28 @@ describe('artifact-verifier', { timeout: 30_000 }, () => {
     it('AGENTS.md가 없던 레포에서 서버가 구간만 든 파일을 만들어도 뺀다', async () => {
       initRepo(dir);
       const baseline = await captureWorkingTreeBaseline(dir);
+    it.each([
+      ['core.autocrlf', () => git(dir, 'config', 'core.autocrlf', 'true')],
+      ['.gitattributes', () => write('.gitattributes', '* text=auto\n')],
+    ])(
+      'CRLF로 커밋된 AGENTS.md는 %s로 줄바꿈 변환이 켜져도 서버가 고친 구간만 뺀다',
+      async (_name, enable) => {
+        initRepo(dir);
+        git(dir, 'config', 'core.autocrlf', 'false');
+        write('AGENTS.md', '# 안내\r\n\r\n본문\r\n');
+        git(dir, 'add', '.');
+        git(dir, 'commit', '-q', '-m', 'agents');
+        enable();
+        const baseline = await captureWorkingTreeBaseline(dir);
+
+        upsertAgentsSection(dir, '첫 태스크');
+        expect(await changedSince(baseline)).toEqual([]);
+
+        write('AGENTS.md', '# 안내\r\n\r\n고친 본문\r\n');
+        expect(await changedSince(baseline)).toEqual(['AGENTS.md']);
+      },
+    );
+
       upsertAgentsSection(dir, '첫 태스크');
       expect(await changedSince(baseline)).toEqual([]);
     });
