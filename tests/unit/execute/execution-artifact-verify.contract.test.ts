@@ -469,6 +469,7 @@ describe('execute_task 완료 보고 대조', { timeout: 30_000 }, () => {
     });
     expect(refused.problems).toBeUndefined();
     expect(refused.message).toContain('fileReasons');
+    expect(refused.message).toContain('되돌리지 말고 똑같이 path를 artifacts에 넣은 뒤');
 
     // artifacts에 안 넣고 이유만 적으면 받지 않는다
     const artifacts = ['app.ts', 'extra.ts'];
