@@ -513,7 +513,7 @@ ges_execute({
 | 1 | **Structural** — lint → build → test 실행 | 조기 종료(short-circuit); 2단계 건너뜀 |
 | 2 | **Contextual** — LLM이 각 AC + goal alignment 검증 | Evolution Loop 진입 |
 
-**성공 조건:** `score ≥ 0.85` AND `goalAlignment ≥ 0.80` AND 실패한 명령 검사 없음 AND `humanEye` AC는 모두 사람이 승인
+**성공 조건:** `score ≥ 0.85` AND `goalAlignment ≥ 0.80` AND 실패한 명령 검사 없음 AND `humanEye` AC는 모두 사람이 승인 AND 막힌 태스크 없음 AND 막힘이 풀렸으면 그 뒤에 다시 평가했음
 
 ---
 
@@ -550,7 +550,7 @@ Spec 패치 범위: AC와 constraints는 자유롭게 수정할 수 있어요. o
 
 | 조건 | 트리거 |
 |-----------|---------|
-| `success` | score ≥ 0.85 AND goalAlignment ≥ 0.80 AND 실패한 명령 검사 없음 AND `humanEye` AC는 모두 사람이 승인 AND 막힌 태스크 없음 |
+| `success` | score ≥ 0.85 AND goalAlignment ≥ 0.80 AND 실패한 명령 검사 없음 AND `humanEye` AC는 모두 사람이 승인 AND 막힌 태스크 없음 AND 막힘이 풀렸으면 그 뒤에 다시 평가했음 |
 | `stagnation` | 2회 연속 delta < 0.05 |
 | `oscillation` | 2회 연속 점수 역전 |
 | `hard_cap` | structural 3회 + contextual 3회 실패 |
