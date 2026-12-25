@@ -519,11 +519,89 @@ describe('실행 기록', () => {
     expect(res).toMatchObject({ artifactCheck: 'verified' });
   });
 
-  it('세션이 레포를 모르면 서버를 띄운 레포에 적지 않는다', async () => {
+  function plainFolder(): string {
     const plain = mkdtempSync(join(tmpdir(), 'gestalt-outcome-plain-'));
     extraDirs.push(plain);
+    return plain;
+  }
+
+  it('start에 git 아닌 cwd와 codeGraphRepoRoot를 같이 줬으면 그 레포에 적는다', async () => {
+    const sessionId = await plannedByStart({ cwd: plainFolder(), codeGraphRepoRoot: worktree });
+
+    await fx.call({ action: 'execute_start', sessionId });
+
+    expect(recordOf(sessionId)).toMatchObject({
+      status: 'running',
+      worktreePath: worktree,
+      branch: 'feature',
+    });
+  });
+
+  it('레포를 모르는 세션도 execute_start에 준 레포에 평가와 메모리를 적는다', async () => {
+    const server = createFakeRepo({ files: { 'package.json': PKG } });
+    vi.spyOn(process, 'cwd').mockReturnValue(server.root);
+    const sessionId = await plannedByStart({ cwd: plainFolder() });
+    await fx.call({ action: 'execute_start', sessionId, cwd: worktree });
+    await finishTask(sessionId);
+
+    await evaluated(sessionId, 0.95);
+
+    expect(recordOf(sessionId)).toMatchObject({
+      status: 'evaluated',
+      worktreePath: worktree,
+      files: ['src/a.ts'],
+    });
+    expect(existsSync(join(worktree, '.gestalt', 'memory.json'))).toBe(true);
+    expect(existsSync(join(server.root, '.gestalt'))).toBe(false);
+  });
+
+  it('레포를 모르는 세션을 다른 레포에서 평가하면 서버를 띄운 레포의 정보를 섞지 않는다', async () => {
+    const server = createFakeRepo({ files: { 'package.json': PKG } });
+    vi.spyOn(process, 'cwd').mockReturnValue(server.root);
+    const sessionId = await plannedByStart({ cwd: plainFolder() });
+    await fx.call({ action: 'execute_start', sessionId });
+    const baseline = fx.engine.getSession(sessionId).workingTreeBaseline!;
+    expect(baseline).toMatchObject({ repoRoot: server.root, head: expect.any(String) });
+
+    await evaluated(sessionId, 0.95, worktree);
+
+    expect(recordOf(sessionId)).toMatchObject({
+      worktreePath: worktree,
+      branch: 'feature',
+      baselineHead: null,
+      startedAt: baseline.capturedAt,
+    });
+  });
+
+  it.each([
+    ['남아 있으면', false],
+    ['지워졌으면', true],
+  ])(
+    '레포를 모르는 세션을 본체에서 평가할 때 시작한 워크트리가 %s 워크트리 정보와 파일이 그대로다',
+    async (_, removed) => {
+      const sessionId = await plannedByStart({ cwd: plainFolder() });
+      await fx.call({ action: 'execute_start', sessionId, cwd: worktree });
+      await finishTask(sessionId, worktree);
+      if (removed) {
+        repo.git('worktree', 'remove', '--force', worktree);
+        // 브랜치 조회 결과가 잠깐 캐시된다
+        vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+      }
+
+      await evaluated(sessionId, 0.95, repo.root);
+
+      expect(recordOf(sessionId)).toMatchObject({
+        status: 'evaluated',
+        worktreePath: worktree,
+        branch: 'feature',
+        files: ['src/a.ts'],
+      });
+    },
+  );
+
+  it('세션이 레포를 모르면 서버를 띄운 레포에 적지 않는다', async () => {
     vi.spyOn(process, 'cwd').mockReturnValue(repo.root);
-    const sessionId = await plannedByStart({ cwd: plain });
+    const sessionId = await plannedByStart({ cwd: plainFolder() });
 
     const res = await fx.call({ action: 'execute_start', sessionId });
 
