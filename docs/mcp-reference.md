@@ -554,7 +554,15 @@ closure 응답과 마지막 단계 응답에는 `dependencyWarnings`가 실릴 �
 - `no_baseline`: git 레포가 아니라 대조하지 않는다
 - `baseline_failed`: git 호출이 실패해 대조하지 않는다. 실패 내용은 `error`에 담긴다
 
-`commitTrailer`는 이 실행의 커밋 메시지 끝에 붙일 `Gestalt-Spec: <specId>` 한 줄이다. 마지막 문단이 이미 트레일러면 빈 줄 없이 그 문단에 잇고 아니면 빈 줄을 두고 그대로 붙인다. `executing`, `all_tasks_completed`, `resume_context`, `terminated` 응답에 실리고 `evaluate`의 `completed`와 `awaiting_human_check` 응답에도 같은 값이 온다. 스펙 번호가 없거나 UUID 꼴이 아니면 필드가 없다. 형식과 읽는 규칙은 [커밋에 붙이는 스펙 줄](./outcome.md#커밋에-붙이는-스펙-줄)에 있다.
+`commitTrailer`는 이 실행의 커밋 메시지 끝에 붙일 `Gestalt-Spec: <specId>` 한 줄이다. 마지막 문단이 이미 트레일러면 빈 줄 없이 그 문단에 잇고 아니면 빈 줄을 두고 그대로 붙인다. 필드가 실리는 응답은 아래와 같다.
+
+- `execute_start`의 `executing`, `all_tasks_completed`. 같은 status 이름을 쓰는 `execute_task` 응답에는 없다
+- `resume`의 `resume_context`, `awaiting_human`
+- `gate_resolve`의 `gate_resolved`, `terminated`
+- `evolve`, `evolve_lateral`의 `terminated`. 이 둘이 돌려주는 `awaiting_human`에는 없다
+- `evaluate`의 `completed`, `awaiting_human_check`
+
+스펙 번호가 없거나 UUID 꼴이 아니면 필드가 없다. 형식과 읽는 규칙은 [커밋에 붙이는 스펙 줄](./outcome.md#커밋에-붙이는-스펙-줄)에 있다.
 
 ```json
 {
