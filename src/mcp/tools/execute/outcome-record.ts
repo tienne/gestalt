@@ -88,11 +88,11 @@ function snapshotSession(session: ExecuteSession, folder: string, path: string):
     ? undefined
     : session.workingTreeBaseline;
   const where = resolveSessionOrigin(baseline?.repoRoot ?? folder);
-  const worktreePath = baseline?.repoRoot ?? where.worktreePath ?? folder;
-  const filesRoot = baseline?.repoRoot ?? recordedWorktree(session, path) ?? worktreePath;
+  const worktreePath =
+    baseline?.repoRoot ?? recordedWorktree(session, path) ?? where.worktreePath ?? folder;
   const pathBase = baseline ?? {
-    repoRoot: filesRoot,
-    cwd: where.worktreePath === filesRoot ? folder : filesRoot,
+    repoRoot: worktreePath,
+    cwd: where.worktreePath === worktreePath ? folder : worktreePath,
     head: null,
     dirty: {},
     capturedAt: session.createdAt,
@@ -118,7 +118,6 @@ function snapshotSession(session: ExecuteSession, folder: string, path: string):
     files: artifacts.flatMap((a) => toRepoRelative(pathBase, a) ?? []),
   });
   // 기준점이 없으면 folder는 호출마다 달라질 수 있어 앞서 적은 워크트리와 브랜치를 남긴다.
-  // files도 그 워크트리 기준으로 적는다(filesRoot).
   // 워크트리를 지운 뒤에는 git에서 브랜치를 못 읽는다
   if (!baseline) return { record, keep: ['branch', 'worktreePath'] };
   return { record, keep: where.worktreePath ? [] : ['branch'] };
