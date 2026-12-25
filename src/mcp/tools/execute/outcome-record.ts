@@ -26,13 +26,19 @@ export function sessionRecordFolder(session: ExecuteSession, cwd?: string): stri
 
 /**
  * 실행을 시작한 레포. 레포를 모르는 세션은 기준점을 서버 프로세스의 cwd에서 잡았을 수 있어서
- * 그 레포에 이 세션의 기록이 있을 때만 믿는다. 기록은 호출하는 쪽이 폴더를 줬을 때만 남는다
+ * 그 레포에 이 세션의 기록이 있을 때만 믿고 기록에 적힌 워크트리를 돌려준다.
+ * 기록은 호출하는 쪽이 폴더를 줬을 때만 남는다
  */
 function trustedBaselineFolder(session: ExecuteSession): string | undefined {
   const folder = session.workingTreeBaseline?.repoRoot;
   if (!folder || knowsRepo(session)) return folder;
   const path = outcomeFilePath(folder);
-  return path && readOutcomeFile(path).executions[session.sessionId] ? folder : undefined;
+  const recorded = path ? recordedWorktree(session, path) : undefined;
+  return recorded && !existsSync(recorded) ? folder : recorded;
+}
+
+function recordedWorktree(session: ExecuteSession, path: string): string | undefined {
+  return readOutcomeFile(path).executions[session.sessionId]?.worktreePath;
 }
 
 function knowsRepo(session: ExecuteSession): boolean {
@@ -78,7 +84,9 @@ interface SessionSnapshot {
 
 function snapshotSession(session: ExecuteSession, folder: string, path: string): SessionSnapshot {
   const { spec } = session;
-  const baseline = isForeignBaseline(session, path) ? undefined : session.workingTreeBaseline;
+  const baseline = isForeignBaseline(session, folder, path)
+    ? undefined
+    : session.workingTreeBaseline;
   const where = resolveSessionOrigin(baseline?.repoRoot ?? folder);
   const worktreePath = baseline?.repoRoot ?? where.worktreePath ?? folder;
   const pathBase = baseline ?? {
@@ -114,11 +122,15 @@ function snapshotSession(session: ExecuteSession, folder: string, path: string):
   return { record, keep: where.worktreePath ? [] : ['branch'] };
 }
 
-/** 기준점 폴더가 지워졌으면 어느 레포였는지 알 수 없어 그대로 쓴다. 버리면 files가 비워진다 */
-function isForeignBaseline(session: ExecuteSession, path: string): boolean {
+/**
+ * 레포를 모르는 세션의 기준점이 실행한 워크트리가 아닌 곳에서 잡혔는지 본다.
+ * 같은 레포의 다른 워크트리면 기록 파일이 같아서 워크트리 경로로 비교한다.
+ * 앞서 적은 기록이 있으면 그 워크트리가 기준이다. 평가는 본체에서 부를 수도 있다
+ */
+function isForeignBaseline(session: ExecuteSession, folder: string, path: string): boolean {
   if (!session.workingTreeBaseline || knowsRepo(session)) return false;
-  const baselinePath = outcomeFilePath(session.workingTreeBaseline.repoRoot);
-  return baselinePath !== null && baselinePath !== path;
+  const worktree = recordedWorktree(session, path) ?? resolveSessionOrigin(folder).worktreePath;
+  return worktree !== session.workingTreeBaseline.repoRoot;
 }
 
 /**
