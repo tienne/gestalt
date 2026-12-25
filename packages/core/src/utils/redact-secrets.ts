@@ -99,8 +99,13 @@ function tokenPatterns(): RegExp[] {
 const PEM_PATTERN =
   /(-----BEGIN [A-Z ]*PRIVATE KEY-----)[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g;
 
-/** `postgres://user:pass@host`의 비밀번호. 사용자 이름이 없는 `redis://:pass@host`도 잡는다 */
-const URL_PASSWORD_PATTERN = /([a-z][a-z0-9+.-]{0,30}:\/\/[^\s:/@'"]*:)[^\s/@'"]+(?=@)/gi;
+/**
+ * `postgres://user:pass@host`의 비밀번호. 사용자 이름이 없는 `redis://:pass@host`도 잡는다.
+ * 비밀번호나 사용자 이름에 `@`가 들 수 있어 마지막 `@`까지 가린다. 그래서 경로 없이 쿼리에 `@`가 있는
+ * `http://localhost:8080?to=a@b.com`은 포트부터 가려진다. 인코딩하지 않은 `/`나 따옴표가 든 비밀번호는 못 가린다.
+ * `secret-mask.ts`의 `DB_URL`이 같은 주소를 다루므로 경계를 바꾸면 함께 고친다
+ */
+const URL_PASSWORD_PATTERN = /([a-z][a-z0-9+.-]{0,30}:\/\/[^\s:/'"]*:)[^\s/'"]+(?=@)/gi;
 
 /**
  * 순서가 바꾸는 건 어느 접두어가 남는지뿐이다. 가려지는지 여부와 남는 길이는 안 바뀐다.

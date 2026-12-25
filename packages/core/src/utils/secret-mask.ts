@@ -276,8 +276,9 @@ const KNOWN_FORMATS: KnownFormat[] = [
 const AZURE_ACCOUNT_KEY = /(AccountKey=)([A-Za-z0-9+/]{40,100}={0,2})/g;
 const JWT =
   /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,2000}\.eyJ[A-Za-z0-9_-]{8,4000}\.[A-Za-z0-9_-]{0,2000}(?![A-Za-z0-9_-])/g;
-// scheme://user:pw@ 의 pw만 가린다. 사용자 이름과 호스트는 그림에 필요하다
-const DB_URL = /\b([a-z][a-z0-9+.-]{1,30}:\/\/[^\s:/@'"`<>]{0,256}:)([^\s@/'"`<>]{1,256})@/gi;
+// scheme://user:pw@ 의 pw만 가린다. 사용자 이름과 호스트는 그림에 필요하다. pw와 사용자 이름에 `@`가 들 수 있어
+// 마지막 `@`까지 본다. `redact-secrets.ts`의 URL_PASSWORD_PATTERN과 경계를 맞춘다
+const DB_URL = /\b([a-z][a-z0-9+.-]{1,30}:\/\/[^\s:/'"`<>]{0,256}:)([^\s/'"`<>]{1,256})@/gi;
 // name = "value", "name": 'value', name: `value` 같은 대입. 이름 앞뒤 따옴표는 같아야 한다
 const QUOTED_ASSIGN =
   /(?<![\w.-])(["']?)([A-Za-z_][\w.-]{0,100})\1(\s{0,10}(?::=|=>|=|:)\s{0,10})(["'`])([^"'`\n]{0,2000})\4/g;

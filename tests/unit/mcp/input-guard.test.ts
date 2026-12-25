@@ -19,7 +19,11 @@ import {
   verboseErrorMap,
   snippetAround,
 } from '../../../src/mcp/input-guard.js';
-import { secretPatternsForTest, tokenRulesForTest } from '#core/utils/redact-secrets.js';
+import {
+  redactSecrets,
+  secretPatternsForTest,
+  tokenRulesForTest,
+} from '#core/utils/redact-secrets.js';
 
 const dbPaths: string[] = [];
 
@@ -531,6 +535,24 @@ describe('마스킹 계약', () => {
     ]) {
       expect(formatReceived({ k: word })).toContain(word);
     }
+  });
+
+  it.each([
+    [
+      'postgres://user:hunter2@db/app redis://:hunter2@cache http://localhost:3000/a',
+      'postgres://user:***@db/app redis://:***@cache http://localhost:3000/a',
+    ],
+    ['mongodb://admin:P@ssw0rd!@db.internal:27017/x', 'mongodb://admin:***@db.internal:27017/x'],
+    [
+      'smtp://noreply@corp.com:S3cretPw@smtp.corp.com:587',
+      'smtp://noreply@corp.com:***@smtp.corp.com:587',
+    ],
+    ['postgres://admin@srv:secret@srv.host/x', 'postgres://admin@srv:***@srv.host/x'],
+    ['redis://:p@ss@host:6379', 'redis://:***@host:6379'],
+    ['redis://:12#ab@h', 'redis://:***@h'],
+    ['http://localhost:3000/@vite/client', 'http://localhost:3000/@vite/client'],
+  ])('접속 주소는 비밀번호만 가린다: %s', (raw, masked) => {
+    expect(redactSecrets(raw)).toBe(masked);
   });
 
   it('하한을 유지한 접두어도 진짜 키는 가린다', () => {
