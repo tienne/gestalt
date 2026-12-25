@@ -342,7 +342,11 @@ describe('같은 태스크의 연속 실패 차단', () => {
       files: [{ path: 'src/a.ts', status: 'unchanged' }],
     });
     await submit(sessionId, 'd', 'completed');
-    expect(failures(engine.getSession(sessionId), 'd')).toBe(1);
+    expect(engine.getSession(sessionId).taskFailures!['d']).toMatchObject({
+      count: 1,
+      lastKind: 'verification_failed',
+      lastReason: expect.stringMatching(/^바꾼 이유를 안 적은 파일도 \d개 있다\. .*src\/a\.ts/),
+    });
 
     await submit(sessionId, 'a', 'completed');
     expect(isBlocked(sessionId, 'a')).toBe(true);
@@ -358,6 +362,22 @@ describe('같은 태스크의 연속 실패 차단', () => {
     // 파일 이름은 에이전트가 정한 글이라 비밀 값을 가리고 따옴표 안에 둔다
     expect(question).toContain('src/\\"몰래\\"');
     expect(question).not.toContain(token);
+  });
+
+  it('안 바뀐 파일이 많아도 이유가 빠졌다는 사실은 마지막 사유에 남는다', async () => {
+    const sessionId = start(TASKS.map((t) => ({ ...t, files: [`src/${t.taskId}.ts`] })));
+    changed.mockResolvedValue(['src/stray.ts']);
+    verify.mockResolvedValueOnce({
+      verified: false,
+      files: Array.from({ length: 100 }, (_, i) => ({
+        path: `src/unchanged-${i}.ts`,
+        status: 'unchanged' as const,
+      })),
+    });
+    await submit(sessionId, 'd', 'completed');
+    expect(engine.getSession(sessionId).taskFailures!['d']!.lastReason).toMatch(
+      /^바꾼 이유를 안 적은 파일도 1개 있다/,
+    );
   });
 
   it('같은 태스크가 성공하면 연속 실패 수가 0으로 돌아간다', async () => {

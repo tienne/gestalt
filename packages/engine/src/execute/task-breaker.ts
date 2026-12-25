@@ -102,9 +102,14 @@ export function failureOfVerification(record: VerificationFailureRecord): TaskFa
     };
   }
   const files = failed.map((f) => `${f.path}(${f.status})`).join(', ');
-  const reason = record.missingArtifacts
+  const mismatch = record.missingArtifacts
     ? '완료로 보고했지만 바뀐 파일을 하나도 안 적었다'
     : `완료로 보고한 파일이 실제 작업 트리와 다르다: ${files}`;
+  // 파일 목록이 길면 뒤가 잘리므로 이유가 빠졌다는 사실을 맨 앞에 둔다
+  const reason =
+    gaps.length > 0
+      ? `바꾼 이유를 안 적은 파일도 ${record.reasonGapCount ?? gaps.length}개 있다. ${mismatch}. ${reasonGapText(gaps)}`
+      : mismatch;
   return { kind: 'verification_failed', reason: clipReason(reason) };
 }
 
