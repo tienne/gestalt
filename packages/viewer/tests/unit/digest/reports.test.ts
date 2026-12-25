@@ -353,9 +353,9 @@ describe('리포트 여럿 렌더', () => {
       inlineFrames: true,
       loadFrame: () => Buffer.alloc(3 * 1024 * 1024),
     });
-    const bytes = inlineJpegs(html).reduce((n, b64) => n + Buffer.from(b64, 'base64').length, 0);
-    expect(bytes).toBeGreaterThan(0);
-    expect(bytes).toBeLessThanOrEqual(15 * 1024 * 1024);
+    const sizes = inlineJpegs(html).map((b64) => Buffer.from(b64, 'base64').length);
+    // 3MB짜리 다섯 장이면 15MB를 꽉 채운다
+    expect(sizes).toEqual(Array(5).fill(3 * 1024 * 1024));
     expect(warnings.some((w) => w.includes('합계가 15MB'))).toBe(true);
   });
 
