@@ -243,7 +243,7 @@
         "autoCollect": {
           "type": "boolean",
           "default": true,
-          "description": "Collect outcomes of earlier specs when execute_start runs. Stops after 3 seconds and never blocks the execution"
+          "description": "Collect outcomes of earlier specs when execute_start runs. Stops collecting after 2.5 seconds. It can delay the execute_start response by about 3 seconds, and a failure never fails the execution"
         }
       },
       "additionalProperties": false
