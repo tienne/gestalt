@@ -324,7 +324,7 @@ function relink(
   return withLink(target, link, { now, windowDays, kept });
 }
 
-/** 다른 스펙의 것으로 밝혀진 커밋을 뺀다. 확정한 스펙과 바뀔 게 없는 스펙은 그대로 둔다 */
+/** 다른 스펙의 것이나 되돌림으로 밝혀진 커밋을 뺀다. 확정한 스펙과 바뀔 게 없는 스펙은 그대로 둔다 */
 function releaseCommits(target: Target, stored: SpecOutcome, scan: Scan, now: Date): SpecOutcome {
   if (stored.status === 'final') return stored;
   // 이 스펙이 더 강한 근거로 다시 잡은 커밋도 notInferable에 들어 있다
