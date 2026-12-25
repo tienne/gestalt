@@ -11,7 +11,7 @@ import { formatRuleContent } from '#engine/execute/rule-writer.js';
 import type { IHostAdapter } from '../../host-adapter.js';
 import { logger } from '#core/core/logger.js';
 import { asMemoryNote, releaseActiveSession } from './utils.js';
-import { recordExecutionOutcome } from './outcome-record.js';
+import { recordExecutionOutcome, sessionRecordFolder } from './outcome-record.js';
 import { formatError } from '../tool-failure.js';
 import { artifactCheckFields, formatVerificationFailure } from './execution.js';
 import { blockedTaskNote, taskAttemptFields } from './blocked-tasks.js';
@@ -517,7 +517,7 @@ export function handleGateResolve(
   // 게이트는 이미 해소됐으므로 memory 기록이 실패해도 응답은 낸다. 대신 빠졌다는 사실을 응답에 싣는다
   let memoryRecorded = true;
   try {
-    const memoryStore = new ProjectMemoryStore(input.cwd);
+    const memoryStore = new ProjectMemoryStore(sessionRecordFolder(session, input.cwd));
     memoryStore.addArchitectureDecision({
       decision: `[Escalation:${resolution.optionId}] ${asMemoryNote(resolution.decision)}`,
       rationale: asMemoryNote(resolution.rationale),

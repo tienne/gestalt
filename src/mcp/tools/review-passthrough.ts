@@ -399,8 +399,8 @@ function handleReviewConsensus(
         timestamp: now,
       });
     }
-  } catch {
-    // Memory update failure should not block the response
+  } catch (e) {
+    log(`[review_consensus] project memory update failed: ${errorMessage(e)}`);
   }
 
   // escalate가 걸렸고 자동 수정 대상이 아니면(결함 없음) 재설계 신호를 준다.
