@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readLocalPrForShip } from '#local-pr/local-pr/ship-lookup.js';
-import { readLocalPrsForOutcome } from '#local-pr/local-pr/index.js';
+import { readLocalPrsForOutcome } from '#local-pr/local-pr/outcome-lookup.js';
 import { openCoChangeReader } from '#code-graph/code-graph/co-change-reader.js';
 import { codeGraphEngine } from '#code-graph/code-graph/index.js';
 
@@ -40,6 +40,7 @@ vi.mock('#core/memory/outcome/collect.js', async (importOriginal) => ({
 afterEach(() => {
   vi.clearAllMocks();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('apps가 아래 층 포트에 구현을 넣는 자리', () => {
@@ -91,12 +92,17 @@ describe('apps가 아래 층 포트에 구현을 넣는 자리', () => {
       await import('../../../src/mcp/tools/execute/outcome-auto-collect.js');
 
     await outcomeCollectCommand({ json: true });
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     await autoCollectOutcomes({ sessionId: 's' } as never, { path: 'p', repoRoot: '.' });
 
     expect(collectOutcomes).toHaveBeenCalledTimes(2);
     for (const [options] of collectOutcomes.mock.calls) {
       expect(options).toMatchObject({ localPrs: readLocalPrsForOutcome });
     }
-    expect(collectOutcomes.mock.calls[1]![0]).toMatchObject({ lockWaitMs: 200, count: 'ended' });
+    expect(collectOutcomes.mock.calls[1]![0]).toMatchObject({
+      lockWaitMs: 200,
+      count: 'ended',
+      deadline: Date.now() + 2_500,
+    });
   });
 });

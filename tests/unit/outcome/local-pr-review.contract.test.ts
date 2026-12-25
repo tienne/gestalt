@@ -3,7 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { collectOutcomes } from '#core/memory/outcome/collect.js';
 import { upsertExecutionRecord } from '#core/memory/outcome/store.js';
-import { LocalPrEngine, readLocalPrsForOutcome, reviewsDbPath } from '#local-pr/local-pr/index.js';
+import { LocalPrEngine, reviewsDbPath } from '#local-pr/local-pr/index.js';
+import { readLocalPrsForOutcome } from '#local-pr/local-pr/outcome-lookup.js';
 import {
   DatedRepo,
   day,
@@ -110,7 +111,7 @@ describe('로컬 PR 리뷰 합계', () => {
     openPr('one', 'a.ts', SPEC_A);
 
     expect(() => readLocalPrsForOutcome(repo.root, [SPEC_A], { deadline: Date.now() - 1 })).toThrow(
-      '시간 안에',
+      /시간 안에 .*gestalt outcome collect/,
     );
     expect(
       readLocalPrsForOutcome(repo.root, [SPEC_A], { deadline: Date.now() + DEADLINE_MS }),

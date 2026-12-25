@@ -26,7 +26,9 @@ export const readLocalPrsForOutcome: LocalPrOutcomeLookup = (
     return store.getByType(PrEvent.CREATED, Number.MAX_SAFE_INTEGER).flatMap((created) => {
       const specId = wanted.get((created.payload as PrCreatedPayload).specId?.toLowerCase() ?? '');
       if (Date.now() > deadline) {
-        throw new Error('로컬 PR 조회가 시간 안에 안 끝나서 멈췄어요');
+        throw new Error(
+          '로컬 PR 조회가 시간 안에 안 끝나서 멈췄어요. gestalt outcome collect로 이어서 모을 수 있어요',
+        );
       }
       const pr = specId === undefined ? null : repository.reconstruct(created.aggregateId);
       if (specId === undefined || !pr) return [];
