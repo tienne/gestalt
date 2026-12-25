@@ -308,10 +308,10 @@ Ontology:   1 - Jaccard(task.entities, spec.ontologySchema.entities)
 
 - 보고와 계획 양쪽에 없는 파일은 한 번만 세요. 이유를 적어 받은 파일도 세요.
 - 다른 태스크가 바꿨을 수 있는 파일은 바뀐 파일 수에만 넣고 벗어난 것으로 치지 않아요.
-- `files`가 없는 옛 계획이면 보고에 없던 파일만 세요.
+- `files`가 없는 옛 계획이면 보고에 없던 파일만 세요. 이때 벗어난 파일이 0개인데 다른 태스크가 바꿨을 수 있는 파일이 있으면, 빠뜨린 파일이 있는지 확인할 수 없어 0점 대신 `skipped: "unattributable"`로 건너뛰어요.
 - 못 쟀으면 0으로 적지 않고 `status: "skipped"`와 사유를 남겨요.
 
-기록만 하는 값이라 이 점수 때문에 할 일은 없어요. 위 계산식의 점수나 경고를 바꾸지 않고 대조를 통과시킬지, 어떤 태스크를 재실행할지 정할 때도 쓰지 않아요. `evolve_re_execute`는 드리프트를 재지 않아서 이 점수도 없어요. 응답 칸은 [MCP 레퍼런스](./mcp-reference.md#execute_task--example-request--response)를 보세요.
+기록만 하는 값이라 이 점수 때문에 할 일은 없어요. 위 계산식의 점수나 경고를 바꾸지 않아요. 대조를 통과시킬지, 어떤 태스크를 재실행할지 정할 때도 쓰지 않아요. `evolve_re_execute`는 드리프트를 재지 않아서 이 점수도 없어요. 응답 칸은 [MCP 레퍼런스](./mcp-reference.md#execute_task--example-request--response)를 보세요.
 
 소스: `packages/engine/src/execute/drift-detector.ts`, `packages/engine/src/execute/code-drift.ts`, `packages/core/src/core/constants.ts`
 
