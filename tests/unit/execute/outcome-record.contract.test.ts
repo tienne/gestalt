@@ -466,7 +466,9 @@ describe('실행 기록', () => {
   it('실행 기준점을 잃은 세션을 본체에서 평가해도 브랜치와 워크트리 경로, 파일을 남긴다', async () => {
     const sessionId = await started(worktree, 1, repo.root);
     await finishTask(sessionId, worktree);
-    fx.engine.getSession(sessionId).workingTreeBaseline = undefined;
+    const session = fx.engine.getSession(sessionId);
+    session.workingTreeBaseline = undefined;
+    session.fixArtifacts = ['src/b.ts'];
 
     await evaluated(sessionId, 0.95, repo.root);
 
@@ -474,7 +476,7 @@ describe('실행 기록', () => {
       status: 'evaluated',
       branch: 'feature',
       worktreePath: worktree,
-      files: ['src/a.ts'],
+      files: ['src/a.ts', 'src/b.ts'],
     });
   });
 
