@@ -70,13 +70,13 @@ export interface BlockedTaskGuard {
   finish(reply: string): string;
 }
 
-function findSession(engine: PassthroughExecuteEngine, sessionId: string | undefined) {
+export function findSession(engine: PassthroughExecuteEngine, sessionId: string | undefined) {
   if (!sessionId) return undefined;
   try {
     return engine.getSession(sessionId);
   } catch (e) {
     // 없는 세션은 핸들러가 제 문구로 알린다
-    log(`[blocked-task] session lookup failed: ${errorMessage(e)}`);
+    log(`[execute] session lookup failed: ${errorMessage(e)}`);
     return undefined;
   }
 }

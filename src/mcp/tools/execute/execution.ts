@@ -24,8 +24,17 @@ import {
   parallelHint,
 } from './utils.js';
 import { formatError } from '../tool-failure.js';
-import { blockedTaskNote, taskAttemptFields } from './blocked-tasks.js';
+import { blockedTaskNote, findSession, taskAttemptFields } from './blocked-tasks.js';
 import { recordExecutionOutcome } from './outcome-record.js';
+
+/**
+ * cwd 없이 시작한 실행의 기준 폴더. 안 넘기면 엔진이 서버 프로세스의 cwd를 쓰는데
+ * 서버는 다른 레포에 떠 있을 수 있다
+ */
+function sessionStartFolder(engine: PassthroughExecuteEngine, sessionId: string) {
+  const session = findSession(engine, sessionId);
+  return session?.codeGraphRepoRoot ?? session?.origin?.worktreePath;
+}
 
 export async function handleExecuteStart(
   engine: PassthroughExecuteEngine,
@@ -37,7 +46,10 @@ export async function handleExecuteStart(
   if (!input.sessionId) return formatError('sessionId is required for execute_start action');
 
   if (input.conductor) return formatError('Submit the finalized plan using the conductor handoff');
-  const capture = await engine.captureBaseline(input.sessionId, input.cwd);
+  const capture = await engine.captureBaseline(
+    input.sessionId,
+    input.cwd ?? sessionStartFolder(engine, input.sessionId),
+  );
   const result = engine.startExecution(input.sessionId, capture);
   if (!result.ok) return formatPlanError(result.error, input.sessionId);
 
