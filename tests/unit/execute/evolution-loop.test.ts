@@ -1563,6 +1563,15 @@ describe('재실행 완료 보고 대조', { timeout: 30_000 }, () => {
     });
   });
 
+  it('계획을 세운 작업 폴더가 지워졌으면 재실행을 대조 없이 받고 그 사실을 드러낸다', async () => {
+    const sessionId = await startReExecution();
+    rmSync(repo, { recursive: true, force: true });
+    const reply = await reExecute(sessionId, { taskId: 'task-0', artifacts: [PATHS['task-0']!] });
+    expect(reply).toMatchObject({ status: 're_executing', artifactCheck: 'worktree_missing' });
+    expect(reply.baselineScope).toBeUndefined();
+    expect(recorded(sessionId, 'task-0')).toMatchObject({ status: 'completed' });
+  });
+
   it('lateral 패치로 시작한 재실행도 새 기준점으로 대조한다', async () => {
     const sessionId = await failedEvaluation();
     const applied = await call({

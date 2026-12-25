@@ -541,7 +541,7 @@ export interface BaselineCapture {
 export interface ArtifactVerification {
   verified: boolean;
   /** 확인을 건너뛴 이유. 건너뛰었으면 verified는 true다 */
-  skipped?: BaselineSkipReason | 'no_code_change';
+  skipped?: BaselineSkipReason | 'no_code_change' | 'worktree_missing';
   /** artifacts가 비었는데 noCodeChange 선언도 없을 때 */
   missingArtifacts?: boolean;
   /** git 호출 자체가 실패했을 때의 메시지 */

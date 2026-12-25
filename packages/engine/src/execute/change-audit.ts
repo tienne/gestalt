@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import type {
   ArtifactVerification,
   AtomicTask,
@@ -200,6 +201,21 @@ export async function verifyCompletion(
     log(`execute: artifact verification failed for ${taskResult.taskId}:`, e);
     return { verified: false, error: errorMessage(e), files: [], baselineScope };
   }
+}
+
+/**
+ * 재실행은 계획을 세운 작업 폴더를 지운 뒤 다른 체크아웃에서 이어 받기도 한다.
+ * 견줄 폴더가 없으면 다시 내도 계속 실패해서 대조를 건너뛰고 응답에 드러낸다
+ */
+export async function verifyReExecution(
+  session: ExecuteSession,
+  taskResult: TaskExecutionResult,
+): Promise<ArtifactVerification | undefined> {
+  const root = session.workingTreeBaseline?.repoRoot;
+  if (taskResult.status === 'completed' && root && !existsSync(root)) {
+    return { verified: true, skipped: 'worktree_missing', files: [] };
+  }
+  return verifyCompletion(session, taskResult);
 }
 
 /** 대조 실패 이벤트는 재제출마다 쌓이므로 통과 못 한 파일만 상한까지 남긴다 */

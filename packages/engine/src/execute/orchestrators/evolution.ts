@@ -45,7 +45,7 @@ import {
   sessionNextTask,
   unfinishedAcs,
 } from '../task-breaker.js';
-import { acceptedResult, verificationFailureRecord, verifyCompletion } from '../change-audit.js';
+import { acceptedResult, verificationFailureRecord, verifyReExecution } from '../change-audit.js';
 import { recordWithCheckpoint, stackTaskCheckpoint } from '../task-checkpoint.js';
 import { hasFailedAcCheck } from '../ac-checks.js';
 import { blockedByHumanEye, humanEyeAcIds, waitingHumanEye } from '../human-eye-checks.js';
@@ -303,7 +303,7 @@ export class EvolutionOrchestrator {
       const found = findPlanTask(session.executionPlan, taskResult.taskId);
       if (!found.ok) return found;
 
-      const verification = await verifyCompletion(session, taskResult);
+      const verification = await verifyReExecution(session, taskResult);
       // git을 기다리는 사이에 막히거나 사람이 답했을 수 있어 대조 뒤의 세션으로 본다
       const refused = refusedSubmission(this.sessionManager.get(sessionId), taskResult.taskId);
       if (refused) return err(new TaskExecutionError(refused));
