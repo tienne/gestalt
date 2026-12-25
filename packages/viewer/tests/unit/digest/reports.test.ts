@@ -29,6 +29,17 @@ import { SLUG, sampleDigest, sampleTranscript } from './fixture.js';
 
 const codes = (issues: DigestIssue[]) => issues.map((i) => i.code);
 
+/**
+ * 인라인 JPEG의 base64만 뽑는다. `[A-Za-z0-9+/=]+`로 한 번에 잡으면 안 된다.
+ * 재사용한 워커에 정규식 코드가 쌓이면 새로 컴파일한 정규식이 몇 MB짜리 문자열을 반복으로 잡다가
+ * 스택을 넘기기 때문이다(V8이 정규식 최적화를 끄는 것으로 추정)
+ */
+const inlineJpegs = (html: string) =>
+  html
+    .split('data:image/jpeg;base64,')
+    .slice(1)
+    .map((rest) => rest.slice(0, rest.search(/[^A-Za-z0-9+/=]/)));
+
 function variant(options: Partial<Report['options']>): Report {
   const base = structuredClone(sampleDigest().reports[0]!);
   return { ...base, options: { ...base.options, ...options } };
@@ -343,9 +354,9 @@ describe('리포트 여럿 렌더', () => {
       inlineFrames: true,
       loadFrame: () => Buffer.alloc(3 * 1024 * 1024),
     });
-    const uris = html.match(/data:image\/jpeg;base64,[A-Za-z0-9+/=]+/g) ?? [];
-    const bytes = uris.reduce((n, u) => n + Buffer.from(u.split(',')[1]!, 'base64').length, 0);
-    expect(bytes).toBeLessThanOrEqual(15 * 1024 * 1024);
+    const sizes = inlineJpegs(html).map((b64) => Buffer.from(b64, 'base64').length);
+    // 3MB짜리 다섯 장이면 15MB를 꽉 채운다
+    expect(sizes).toEqual(Array(5).fill(3 * 1024 * 1024));
     expect(warnings.some((w) => w.includes('합계가 15MB'))).toBe(true);
   });
 
