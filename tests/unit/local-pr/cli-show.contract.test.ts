@@ -14,8 +14,8 @@ import {
   prPruneCommand,
   prServeCommand,
   prShowCommand,
-  prCreateCommand,
 } from '../../../src/cli/commands/pr.js';
+import { createCli } from '../../../src/cli/index.js';
 
 /**
  * CLI가 정책 층에서 값을 가져다 쓰는지 본다.
@@ -96,9 +96,15 @@ describe('gestalt pr 출력', () => {
 
   it('create --spec으로 준 번호를 show가 보여주고 없으면 줄을 뺀다', async () => {
     const spec = randomUUID();
-    await prCreateCommand({ title: 't', repoRoot: repo, spec });
+    await createCli().parseAsync([
+      ...['node', 'gestalt', 'pr', '--repo-root', repo],
+      ...['create', '--title', 't', '--spec', spec],
+    ]);
+    expect(lines).toContain(`  스펙 ${spec}`);
     const pr = engine.list()[0]!;
     expect(pr.specId).toBe(spec);
+
+    lines.length = 0;
 
     prShowCommand({ id: pr.id, repoRoot: repo });
     expect(lines).toContain(`  스펙 ${spec}`);

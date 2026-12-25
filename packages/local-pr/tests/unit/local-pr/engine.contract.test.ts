@@ -619,6 +619,7 @@ describe('LocalPrEngine', () => {
       // 스펙 줄이 하나도 없으면 비운다
       expect(create()).not.toHaveProperty('specId');
       expect(create(SPEC_B).specId).toBe(SPEC_B);
+      expect(create(SPEC_A.toUpperCase()).specId).toBe(SPEC_A);
 
       // 같은 스펙이면 커밋이 여럿이어도 하나로 본다
       commitWith(`feat(x): 첫 커밋\n\nGestalt-Spec: ${SPEC_A}`);
