@@ -97,6 +97,16 @@ describe('실행 기록 저장소', () => {
     });
   });
 
+  it('같은 세션을 고쳐 쓸 때 그 기록의 모르는 칸도 남는다', () => {
+    const later = { ...record(), laterField: 'x' };
+    writeFileSync(path, JSON.stringify({ schemaVersion: 1, executions: { e1: later } }));
+
+    const next = record({ snapshotAt: '2026-01-03T00:00:00.000Z', finalScore: 0.9 });
+    upsertExecutionRecord(path, next);
+
+    expect(readOutcomeFile(path).executions).toEqual({ e1: { ...next, laterField: 'x' } });
+  });
+
   it('파일이 없거나 깨졌으면 빈 기록으로 읽고 깨진 파일을 안 옮긴다', () => {
     const empty = { schemaVersion: 1, executions: {} };
     expect(readOutcomeFile(path)).toEqual(empty);

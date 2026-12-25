@@ -65,13 +65,15 @@ export function upsertExecutionRecord(path: string, record: ExecutionRecord): Ou
   return updateOutcomeFile(path, (file) => {
     const current = file.executions[record.executeSessionId];
     if (current && current.snapshotAt > record.snapshotAt) return false;
-    file.executions[record.executeSessionId] = current ? keepStart(current, record) : record;
+    file.executions[record.executeSessionId] = current ? mergeRecord(current, record) : record;
   });
 }
 
-// 실행 시작은 세션당 한 번이다. 바뀐 파일이 많은 레포는 서버가 다시 뜨면 기준점을 잃어서 처음 적은 값을 남긴다
-function keepStart(current: ExecutionRecord, record: ExecutionRecord): ExecutionRecord {
+// 실행 시작은 세션당 한 번이다. 바뀐 파일이 많은 레포는 서버가 다시 뜨면 기준점을 잃어서 처음 적은 값을 남긴다.
+// current를 먼저 펴는 건 다른 버전이 이 기록에 더한 칸을 지우지 않으려는 것이다
+function mergeRecord(current: ExecutionRecord, record: ExecutionRecord): ExecutionRecord {
   return {
+    ...current,
     ...record,
     startedAt: current.startedAt,
     baselineHead: current.baselineHead ?? record.baselineHead,
