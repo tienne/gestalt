@@ -425,6 +425,9 @@ describe('artifact-verifier', { timeout: 30_000 }, () => {
 
       // 링크를 거쳐 적은 실제 파일은 전처럼 실제 파일로 푼다
       const next = await captureWorkingTreeBaseline(dir);
+      expect((await verifyArtifacts(next!, ['docs/b.md'])).files).toEqual([
+        { path: 'docs/b.md', status: 'unchanged' },
+      ]);
       write('real/b.md', '# bb\n');
       expect(await changedSince(next)).toEqual(['real/b.md']);
       expect((await verifyArtifacts(next!, ['docs/b.md'])).verified).toBe(true);
@@ -470,9 +473,6 @@ describe('artifact-verifier', { timeout: 30_000 }, () => {
       expect(await changedSince(baseline)).toEqual([]);
     });
 
-    it('AGENTS.md가 없던 레포에서 서버가 구간만 든 파일을 만들어도 뺀다', async () => {
-      initRepo(dir);
-      const baseline = await captureWorkingTreeBaseline(dir);
     it.each([
       ['core.autocrlf', () => git(dir, 'config', 'core.autocrlf', 'true')],
       ['.gitattributes', () => write('.gitattributes', '* text=auto\n')],
@@ -495,6 +495,9 @@ describe('artifact-verifier', { timeout: 30_000 }, () => {
       },
     );
 
+    it('AGENTS.md가 없던 레포에서 서버가 구간만 든 파일을 만들어도 뺀다', async () => {
+      initRepo(dir);
+      const baseline = await captureWorkingTreeBaseline(dir);
       upsertAgentsSection(dir, '첫 태스크');
       expect(await changedSince(baseline)).toEqual([]);
     });

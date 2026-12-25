@@ -486,4 +486,16 @@ describe('태스크별 기준점', { timeout: 30_000 }, () => {
     expect(check.changedFiles).toHaveLength(CHANGED_FILE_LIST_LIMIT);
     expect(check).toMatchObject({ truncated: true, counts: { changed: names.length } });
   });
+
+  it('이유는 목록을 자르는 상한과 상관없이 요구받은 파일 것을 모두 남긴다', async () => {
+    const sessionId = await start([task('a', [])]);
+    const names = Array.from({ length: CHANGED_FILE_LIST_LIMIT + 5 }, (_, i) => `n${i}.ts`);
+    for (const name of names) write(name, '');
+    await submit(sessionId, { taskId: 'a', artifacts: [] });
+    expect(recorded(sessionId, 'a')).toBeUndefined();
+
+    const fileReasons = names.map((path) => ({ path, reason: '도우미' }));
+    await submit(sessionId, { taskId: 'a', artifacts: names, fileReasons });
+    expect(recorded(sessionId, 'a')!.fileReasons).toHaveLength(names.length);
+  });
 });

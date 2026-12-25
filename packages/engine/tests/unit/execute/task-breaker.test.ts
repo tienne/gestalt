@@ -345,7 +345,9 @@ describe('같은 태스크의 연속 실패 차단', () => {
     expect(engine.getSession(sessionId).taskFailures!['d']).toMatchObject({
       count: 1,
       lastKind: 'verification_failed',
-      lastReason: expect.stringMatching(/^바꾼 이유를 안 적은 파일도 \d개 있다\. .*src\/a\.ts/),
+      lastReason: expect.stringMatching(
+        /^바꾼 이유를 안 적은 파일도 1개 있다\. .*src\/a\.ts\(unchanged\)\. 보고에 빠졌던 파일 src\/"몰래"/,
+      ),
     });
 
     await submit(sessionId, 'a', 'completed');
