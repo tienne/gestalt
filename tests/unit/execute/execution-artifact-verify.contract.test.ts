@@ -27,7 +27,8 @@ beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
 
 /**
  * execute_task의 completed 보고를 git 작업 트리와 대조하는 경로.
- * 실행 시작 시점이 기준이다. 대조에 실패하면 결과를 기록하지 않고 재확인을 요구한다.
+ * 태스크별 기준점과 대조하고 태스크 기준점이 없으면 실행 시작 기준점을 쓴다.
+ * 대조에 실패하면 결과를 기록하지 않고 재확인을 요구한다.
  */
 
 function makeTask(taskId: string, dependsOn: string[], acIndex: number): AtomicTask {
