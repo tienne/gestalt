@@ -411,6 +411,7 @@ describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
         expect(reply.personDecidedTasks).toEqual([
           { taskId: 'task-0', choice: 'abort', answeredFrom: '/repo/wt' },
         ]);
+        expect(reply.hint).toContain('직접 답한 것이 맞는지');
       }
       expect(fx.engine.getSession(sessionId)).toMatchObject({
         status: 'failed',

@@ -2073,13 +2073,15 @@ describe('막힌 태스크가 있는 세션의 평가', { timeout: 30_000 }, () 
   }
 
   /** task-0이 막히고 task-1은 그걸 기다린다. 상관없는 task-2만 끝난다 */
-  async function blockedSession(): Promise<{ sessionId: string; last: Reply }> {
+  async function blockedSession(
+    spec: Spec = makeSpec(),
+  ): Promise<{ sessionId: string; last: Reply }> {
     const tasks = [
       makeTask('task-0', [], 0),
       makeTask('task-1', ['task-0'], 1),
       makeTask('task-2', [], 2),
     ];
-    const { sessionId } = fx.plannedSession(tasks, makeSpec(), repo.root);
+    const { sessionId } = fx.plannedSession(tasks, spec, repo.root);
     const started = fx.engine.startExecution(sessionId);
     if (!started.ok) throw started.error;
     for (let i = 0; i < 3; i += 1) await report(sessionId, 'task-0', 'failed');
@@ -2156,6 +2158,58 @@ describe('막힌 태스크가 있는 세션의 평가', { timeout: 30_000 }, () 
       personDecidedTasks: [{ taskId: 'task-0', choice: 'retry', answeredFrom: null }],
     });
     expect(done.hint).toContain('직접 답한 것이 맞는지');
+  });
+
+  it('사람이 눈으로 볼 AC를 기다리는 응답도 받은 답을 확인받게 한다', async () => {
+    const base = makeSpec();
+    const [first, ...rest] = base.acceptanceCriteria;
+    const { sessionId } = await blockedSession({
+      ...base,
+      acceptanceCriteria: [{ ...first!, verifyBy: 'manual', humanEye: true }, ...rest],
+    });
+    answerBlockedTask(listBlockedTasks()[0]!.id, 'retry', { answeredAt: new Date().toISOString() });
+    await report(sessionId, 'task-0', 'completed');
+    await report(sessionId, 'task-1', 'completed');
+
+    const waiting = await evaluateAll(sessionId);
+
+    expect(waiting).toMatchObject({
+      status: 'awaiting_human_check',
+      personDecidedTasks: [{ taskId: 'task-0', choice: 'retry', answeredFrom: null }],
+    });
+    expect(waiting.hint).toContain('직접 답한 것이 맞는지');
+  });
+
+  it('구조 검사가 실패한 응답과 끝낸 응답에도 받은 답을 싣는다', async () => {
+    const { sessionId } = await blockedSession();
+    answerBlockedTask(listBlockedTasks()[0]!.id, 'manual', {
+      answeredAt: new Date().toISOString(),
+      answeredFrom: '/repo/wt',
+    });
+    await report(sessionId, 'task-1', 'completed');
+    const started = await call({ action: 'evaluate', sessionId });
+    const failed = await call({
+      action: 'evaluate',
+      sessionId,
+      structuralResult: {
+        commands: started.structuralContext!.commands.map((c) => ({
+          ...c,
+          exitCode: 1,
+          output: 'boom',
+        })),
+        allPassed: false,
+      },
+    });
+    const ended = await call({ action: 'evolve', sessionId, terminateReason: 'caller' });
+
+    expect(failed).toMatchObject({ status: 'completed', nextAction: 'evolve_fix' });
+    expect(ended).toMatchObject({ status: 'terminated' });
+    for (const reply of [failed, ended]) {
+      expect(reply).toMatchObject({
+        personDecidedTasks: [{ taskId: 'task-0', choice: 'manual', answeredFrom: '/repo/wt' }],
+      });
+      expect(reply.hint!.match(/직접 답한 것이 맞는지/g)).toHaveLength(1);
+    }
   });
 
   it('건너뛴 태스크 말고도 고칠 AC가 있으면 평소처럼 evolve로 보낸다', async () => {

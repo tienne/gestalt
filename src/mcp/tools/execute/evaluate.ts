@@ -374,7 +374,7 @@ export async function handleEvaluate(
       const evalShortCircuitGuide: NextActionGuide = {
         nextAction: 'evolve_fix',
         nextActionParams: { sessionId: result.value.session.sessionId },
-        hint: 'Structural 검사 실패. evolve_fix를 호출해 실패한 명령을 고치세요.',
+        hint: `Structural 검사 실패. evolve_fix를 호출해 실패한 명령을 고치세요.${personDecidedNote(result.value.session)}`,
       };
       return JSON.stringify(
         {
@@ -385,6 +385,7 @@ export async function handleEvaluate(
           evaluationResult,
           ...(structureVerdict ? { structureVerdict } : {}),
           ...acCheckRunFields(result.value.session.acCheckRuns),
+          ...personDecidedFields(result.value.session),
           message:
             structureVerdict && !structureVerdict.passed
               ? 'Structural checks failed: the built structure does not match plannedStructure (see structureVerdict.mismatches). Fix the code or the plan and retry.'

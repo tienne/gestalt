@@ -124,8 +124,9 @@ export function guardBlockedTasks(
     releaseWhenAborted();
     const now = engine.getSession(sessionId);
     const open = waitingTaskBlocks(now);
-    const ended = isAborted(now);
-    if (open.length === 0 && after.size === 0 && !ended) return reply;
+    const ended = now.terminationReason !== undefined;
+    const decided = ended ? personDecidedFields(now) : {};
+    if (open.length === 0 && after.size === 0 && !decided.personDecidedTasks) return reply;
 
     const added = open.filter((b) => !blockedBefore.has(b.blockId));
     if (added.length > 0) {
@@ -134,11 +135,15 @@ export function guardBlockedTasks(
         message: `연속 실패로 막힌 태스크: ${added.map((b) => b.taskId).join(', ')} — 답을 기다립니다`,
       });
     }
-    return mergeFields(reply, {
-      ...(open.length > 0 ? blockedTaskFields(now, cwd) : {}),
-      ...(ended ? personDecidedFields(now) : {}),
-      ...(after.size > 0 ? { blockedTaskWarnings: [...after] } : {}),
-    });
+    return mergeFields(
+      reply,
+      {
+        ...(open.length > 0 ? blockedTaskFields(now, cwd) : {}),
+        ...decided,
+        ...(after.size > 0 ? { blockedTaskWarnings: [...after] } : {}),
+      },
+      ended ? personDecidedNote(now) : '',
+    );
   };
 
   if (aborted && !ALLOWED_AFTER_ABORT.has(input.action)) {
@@ -164,8 +169,8 @@ function blockedTaskFields(session: ExecuteSession, cwd: string): Record<string,
   };
 }
 
-/** 핸들러가 이미 실은 칸은 그대로 둔다. JSON 객체가 아닌 응답은 손대지 않는다 */
-function mergeFields(reply: string, fields: Record<string, unknown>): string {
+/** 핸들러가 이미 실은 칸은 그대로 두고 note만 hint 뒤에 붙인다. JSON 객체가 아닌 응답은 손대지 않는다 */
+function mergeFields(reply: string, fields: Record<string, unknown>, note: string): string {
   let parsed: unknown;
   try {
     parsed = JSON.parse(reply);
@@ -174,5 +179,8 @@ function mergeFields(reply: string, fields: Record<string, unknown>): string {
     return reply;
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return reply;
-  return JSON.stringify({ ...fields, ...parsed }, null, reply.startsWith('{\n') ? 2 : undefined);
+  const merged: Record<string, unknown> = { ...fields, ...parsed };
+  const hint = typeof merged['hint'] === 'string' ? merged['hint'] : '';
+  if (note && !hint.includes(note.trim())) merged['hint'] = `${hint}${note}`.trim();
+  return JSON.stringify(merged, null, reply.startsWith('{\n') ? 2 : undefined);
 }
