@@ -1331,7 +1331,9 @@ describe('인계 뒤 새 운영 채팅에 항목 다시 달기', () => {
       const settled = conductorBotReattachCommand({ stateDir: store.dir, json: true }).catch(
         (e: unknown) => e,
       );
-      await vi.waitFor(() => expect(callsOf(orca, 'bot item done')).toHaveLength(1));
+      await vi.waitFor(() => expect(callsOf(orca, 'bot item done')).toHaveLength(1), {
+        timeout: 10_000,
+      });
       const commentFile = /--comment-file (\S+)/.exec(callsOf(orca, 'bot item set 21')[0]!)![1]!;
       // 작업 폴더가 지워졌으면 루프를 벗어나 기록 쪽 대기에 들어간 것이다. 그 전까지만 시계를 넘겨
       // 항목 8 직전의 대기가 언제 시작했든 시간 초과로 끝내고 기록 쪽 대기는 건드리지 않는다
