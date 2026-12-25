@@ -573,6 +573,54 @@ describe('실행 기록', () => {
     });
   });
 
+  it('레포를 모르는 세션을 다른 워크트리에서 평가하면 서버를 띄운 본체의 정보를 섞지 않는다', async () => {
+    vi.spyOn(process, 'cwd').mockReturnValue(repo.root);
+    const sessionId = await plannedByStart({ cwd: plainFolder() });
+    await fx.call({ action: 'execute_start', sessionId });
+    expect(fx.engine.getSession(sessionId).workingTreeBaseline?.repoRoot).toBe(repo.root);
+
+    await evaluated(sessionId, 0.95, worktree);
+
+    const ranIn = { worktreePath: worktree, branch: 'feature', baselineHead: null };
+    expect(recordOf(sessionId)).toMatchObject({ status: 'evaluated', ...ranIn });
+
+    await fx.call({ action: 'evolve', sessionId, terminateReason: 'caller' });
+
+    expect(recordOf(sessionId)).toMatchObject({ status: 'terminated', ...ranIn });
+    expect(sessionRecordFolder(fx.engine.getSession(sessionId))).toBe(worktree);
+  });
+
+  it('레포를 모르는 세션이 평가받은 워크트리를 지운 뒤 끝나도 같은 기록에 적는다', async () => {
+    vi.spyOn(process, 'cwd').mockReturnValue(repo.root);
+    const sessionId = await plannedByStart({ cwd: plainFolder() });
+    await fx.call({ action: 'execute_start', sessionId });
+    await evaluated(sessionId, 0.95, worktree);
+    repo.git('worktree', 'remove', '--force', worktree);
+
+    await fx.call({ action: 'evolve', sessionId, terminateReason: 'caller' });
+
+    expect(recordOf(sessionId)).toMatchObject({
+      status: 'terminated',
+      worktreePath: worktree,
+      branch: 'feature',
+    });
+  });
+
+  it('레포를 아는 세션은 다른 레포에서 평가해도 시작한 워크트리의 정보와 파일을 적는다', async () => {
+    const other = createFakeRepo({ files: { 'package.json': PKG } });
+    const sessionId = await started(worktree);
+    await finishTask(sessionId, worktree);
+
+    await evaluated(sessionId, 0.95, other.root);
+
+    const { executions } = readOutcomeFile(join(other.root, '.gestalt', 'outcomes.json'));
+    expect(executions[sessionId]).toMatchObject({
+      worktreePath: worktree,
+      branch: 'feature',
+      files: ['src/a.ts'],
+    });
+  });
+
   it.each([
     ['남아 있으면', false],
     ['지워졌으면', true],
@@ -600,6 +648,7 @@ describe('실행 기록', () => {
   );
 
   it('세션이 레포를 모르면 서버를 띄운 레포에 적지 않는다', async () => {
+    const other = await started(worktree);
     vi.spyOn(process, 'cwd').mockReturnValue(repo.root);
     const sessionId = await plannedByStart({ cwd: plainFolder() });
 
@@ -607,7 +656,7 @@ describe('실행 기록', () => {
 
     expect(res).toMatchObject({ status: 'executing' });
     expect(fx.engine.getSession(sessionId).workingTreeBaseline?.repoRoot).toBe(repo.root);
-    expect(existsSync(outcomesPath())).toBe(false);
+    expect(Object.keys(readOutcomeFile(outcomesPath()).executions)).toEqual([other]);
   });
 
   it('cwd를 execute_start에만 넘겼어도 평가를 같은 레포에 적는다', async () => {
