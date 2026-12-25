@@ -463,7 +463,7 @@ describe('실행 기록', () => {
     });
   });
 
-  it('실행 기준점을 잃은 세션을 본체에서 평가해도 브랜치와 워크트리 경로를 남긴다', async () => {
+  it('실행 기준점을 잃은 세션을 본체에서 평가해도 브랜치와 워크트리 경로, 파일을 남긴다', async () => {
     const sessionId = await started(worktree, 1, repo.root);
     await finishTask(sessionId, worktree);
     fx.engine.getSession(sessionId).workingTreeBaseline = undefined;
@@ -474,7 +474,20 @@ describe('실행 기록', () => {
       status: 'evaluated',
       branch: 'feature',
       worktreePath: worktree,
+      files: ['src/a.ts'],
     });
+  });
+
+  it('실행 기준점을 잃은 세션을 하위 폴더에서 평가하면 상대 경로 산출물을 그 폴더 기준으로 읽는다', async () => {
+    const sessionId = await started(worktree, 1, repo.root);
+    await finishTask(sessionId, worktree);
+    const session = fx.engine.getSession(sessionId);
+    session.workingTreeBaseline = undefined;
+    session.fixArtifacts = ['b.ts'];
+
+    await evaluated(sessionId, 0.95, join(worktree, 'src'));
+
+    expect(recordOf(sessionId)).toMatchObject({ files: ['src/a.ts', 'src/b.ts'] });
   });
 
   it('start에만 cwd를 줬으면 서버를 띄운 폴더가 아니라 그 레포에서 시작한 것으로 적는다', async () => {
@@ -629,6 +642,10 @@ describe('실행 기록', () => {
     async (_, removed) => {
       const sessionId = await plannedByStart({ cwd: plainFolder() });
       await fx.call({ action: 'execute_start', sessionId, cwd: worktree });
+      expect(recordOf(sessionId)).toMatchObject({
+        worktreePath: worktree,
+        baselineHead: repo.head(),
+      });
       await finishTask(sessionId, worktree);
       if (removed) {
         repo.git('worktree', 'remove', '--force', worktree);
