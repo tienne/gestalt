@@ -426,9 +426,15 @@ describe('ges_execute execute_start 핸들러', () => {
     const start = (sessionId: string): Promise<ExecuteStartResponse> =>
       fx.call<ExecuteStartResponse>({ action: 'execute_start', sessionId, cwd: repo.root });
 
+    /** 진짜 git이 느린 날에도 시간 상한에 안 걸리게 시계를 멈춘다 */
+    const stopClock = (): void => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    };
+
     it('관찰이 끝난 앞선 스펙을 세고 방금 시작한 스펙은 뺀다', async () => {
       mergeEarlierSpec();
       const { sessionId, spec } = fx.plannedSession();
+      stopClock();
 
       expect((await start(sessionId)).status).toBe('executing');
 
@@ -440,6 +446,28 @@ describe('ges_execute execute_start 핸들러', () => {
       });
       expect(file.outcomes).not.toHaveProperty(spec.metadata.specId);
       expect(file.executions).toHaveProperty(sessionId);
+    });
+
+    it('설정한 기간으로 관찰하고 아직 관찰 중인 스펙은 수치를 안 센다', async () => {
+      const RECENT = '33333333-3333-4333-8333-333333333333';
+      mergeEarlierSpec();
+      upsertExecutionRecord(path, executionRecord({ specId: RECENT, executeSessionId: 'recent' }));
+      const twentyDaysAgo = new Date(Date.now() - 20 * 24 * 60 * 60 * 1_000);
+      repo.commit(twentyDaysAgo, `feat(b): 작업\n\nGestalt-Spec: ${RECENT}`, ['b.ts']);
+      const { sessionId } = fx.plannedSession();
+      writeFileSync(
+        join(cwd, 'gestalt.json'),
+        JSON.stringify({ outcome: { reworkWindowDays: 30 } }),
+      );
+      vi.spyOn(process, 'cwd').mockReturnValue(cwd);
+      stopClock();
+
+      expect((await start(sessionId)).status).toBe('executing');
+
+      expect(readOutcomeFile(path).outcomes).toMatchObject({
+        [EARLIER]: { windowDays: 30, status: 'final' },
+        [RECENT]: { windowDays: 30, status: 'observing', rework: null, countedAt: null },
+      });
     });
 
     it('방금 시작한 실행밖에 없으면 수집용 git을 안 부른다', async () => {
@@ -482,30 +510,31 @@ describe('ges_execute execute_start 핸들러', () => {
       mergeEarlierSpec();
       const first = fx.plannedSession();
       const second = fx.plannedSession();
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-      const hung = new Promise<void>((resolve) => {
+      stopClock();
+      const hung = new Promise<AbortSignal>((resolve) => {
         git.mockImplementation(
           (_cwd, _args, opts) =>
             new Promise((_, reject) => {
               opts!.signal!.addEventListener('abort', () => reject(new Error('aborted')));
-              resolve();
+              resolve(opts!.signal!);
             }),
         );
       });
 
       const pending = start(first.sessionId);
-      await hung;
-      vi.advanceTimersByTime(3_000);
+      const signal = await hung;
+      vi.advanceTimersByTime(2_499);
+      expect(signal.aborted).toBe(false);
+      vi.advanceTimersByTime(1);
       const res = await pending;
 
       expect(res.status).toBe('executing');
       expect(res.taskContext?.currentTask.taskId).toBe('task-0');
       expect(readOutcomeFile(path)).toMatchObject({
-        lastCollectError: expect.stringContaining('시간 안에'),
+        lastCollectError: expect.stringContaining('gestalt outcome collect로 이어서'),
       });
       expect(readOutcomeFile(path)).not.toHaveProperty('scannedTip');
 
-      vi.useRealTimers();
       git.mockReset();
       await start(second.sessionId);
       expect(readOutcomeFile(path).outcomes?.[EARLIER]).toMatchObject({ status: 'final' });

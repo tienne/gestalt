@@ -97,5 +97,6 @@ describe('apps가 아래 층 포트에 구현을 넣는 자리', () => {
     for (const [options] of collectOutcomes.mock.calls) {
       expect(options).toMatchObject({ localPrs: readLocalPrsForOutcome });
     }
+    expect(collectOutcomes.mock.calls[1]![0]).toMatchObject({ lockWaitMs: 200, count: 'ended' });
   });
 });

@@ -6,9 +6,10 @@ import { collectOutcomes } from '#core/memory/outcome/collect.js';
 import { readLocalPrsForOutcome } from '#local-pr/local-pr/index.js';
 import type { RecordedAt } from './outcome-record.js';
 
-// 멈춘 뒤 실패를 적는 시간까지 합쳐 응답이 3초를 넘지 않게 한다
+// 비동기 git은 2.5초에 끊어 실패를 적는 시간까지 3초 안에 끝나게 잡았다. 잠금 대기와 로컬 PR 조회 같은
+// 동기 구간, 수집 전의 실행 기록 저장은 이 상한에 안 든다
 const COLLECT_TIMEOUT_MS = 2_500;
-/** 잠금 대기는 동기라 타이머가 못 끊는다. 한 번 수집에 많으면 두 번 기다린다 */
+/** 잠금 대기는 동기라 타이머가 못 끊는다. 저장 두 번에 실패 기록까지 많으면 세 번 기다린다 */
 const LOCK_WAIT_MS = 200;
 
 /** 앞선 스펙들의 머지 뒤 결과를 모은다. 실패하거나 시간이 넘으면 로그와 기록 파일에만 남긴다 */
@@ -17,9 +18,15 @@ export async function autoCollectOutcomes(
   recorded: RecordedAt | undefined,
 ): Promise<void> {
   if (!recorded) return;
+  const deadline = Date.now() + COLLECT_TIMEOUT_MS;
   const timeout = new AbortController();
   const timer = setTimeout(
-    () => timeout.abort(new Error('자동 수집이 시간 안에 안 끝나서 멈췄어요')),
+    () =>
+      timeout.abort(
+        new Error(
+          '자동 수집이 시간 안에 안 끝나서 멈췄어요. gestalt outcome collect로 이어서 모을 수 있어요',
+        ),
+      ),
     COLLECT_TIMEOUT_MS,
   );
   try {
@@ -32,6 +39,7 @@ export async function autoCollectOutcomes(
       excludeSessionId: session.sessionId,
       count: 'ended',
       signal: timeout.signal,
+      deadline,
       lockWaitMs: LOCK_WAIT_MS,
     });
   } catch (e) {
