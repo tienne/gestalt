@@ -38,6 +38,7 @@ export function handleResume(
           status: 'awaiting_human',
           sessionId: session.sessionId,
           gate,
+          ...commitTrailerField(session),
           message:
             'The session is waiting for a human decision. Show gate.question and gate.options, then call gate_resolve.',
           nextAction: 'gate_resolve',

@@ -103,7 +103,8 @@ git 훅으로 넣지 않고 커밋하는 에이전트에게 안내한다. 에이
 | 활성 규칙 파일(`.claude/rules/gestalt-active.md` 등)     | 모든 커밋 메시지 끝에 이 줄을 붙이라는 지시. `execute_start`에 `cwd`를 줬을 때 생기고 `cwd`를 준 평가가 끝나면 지워진다. 응답을 잃었을 때 여기서 다시 찾을 수 있다 |
 | `execute_start` 응답(`executing`, `all_tasks_completed`) | `commitTrailer` 필드에 줄이 통째로 온다                                                                                                                            |
 | 평가 완료 응답(`completed`, `awaiting_human_check`)      | 같은 필드가 온다. 구조 검사에서 멈춘 `completed`에도 온다. 규칙 파일이 지워진 뒤에 커밋해도 붙일 수 있다                                                           |
-| `resume` 응답(`resume_context`)                          | 같은 필드가 온다                                                                                                                                                   |
+| `resume` 응답(`resume_context`, `awaiting_human`)        | 같은 필드가 온다                                                                                                                                                   |
+| 게이트 해소 응답(`gate_resolve`의 `gate_resolved`)       | 같은 필드가 온다                                                                                                                                                   |
 | 종료 응답(`terminated`)                                  | 같은 필드가 온다. `evolve`, `evolve_lateral`, `gate_resolve`에서 온다                                                                                              |
 | 다른 워커에게 넘기는 지시서                              | 워커는 맡긴 쪽 세션의 응답을 못 보므로 맡긴 쪽이 줄을 옮겨 적는다                                                                                                  |
 

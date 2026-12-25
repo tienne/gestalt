@@ -896,7 +896,7 @@ evolve와 lateral 프롬프트는 현재 AC를 `[0] AC-1 (manual) 만료 토큰�
 
 `evolutionHistory`는 `evolve`에서 열렸을 때만 실린다. 세션의 `terminationReason`은 비어 있고 `.gestalt/active-session.json`도 그대로 남는다. 이전 버전은 같은 자리에서 `status: "human_escalation"`, `terminationReason: "human_escalation"`으로 세션을 끝냈다.
 
-`awaiting_human`인 동안에는 `status`, `resume`, `gate_resolve`, `evolution_viz`만 받는다. 나머지 액션은 `gate_resolve`를 먼저 부르라는 에러로 거절한다. `resume`은 에러 대신 `{ status: "awaiting_human", gate, nextAction: "gate_resolve", nextActionParams }`를 돌려준다.
+`awaiting_human`인 동안에는 `status`, `resume`, `gate_resolve`, `evolution_viz`만 받는다. 나머지 액션은 `gate_resolve`를 먼저 부르라는 에러로 거절한다. `resume`은 에러 대신 `{ status: "awaiting_human", gate, nextAction: "gate_resolve", nextActionParams, commitTrailer }`를 돌려준다.
 
 #### 요청
 
@@ -931,7 +931,7 @@ ges_execute({
 | `restart` | `failed`, `terminationReason: "human_escalation"`으로 종료됨 | `terminated` | `start` |
 | `abort` | `failed`, `terminationReason: "human_escalation"`으로 종료됨 | `terminated` | `null` |
 
-세션이 이어지는 두 경우는 `{ status: "gate_resolved", sessionId, gateId, resolution, sessionStatus: "executing", memoryRecorded, nextAction, nextActionParams: { sessionId }, hint }`가 온다. 종료되는 두 경우는 `status: "terminated"`와 `terminationReason: "human_escalation"`이 실리고 `.gestalt/active-session.json`이 지워진다. `memoryRecorded`는 네 경우 모두 실린다. `false`면 해소는 됐지만 Memory 기록이 빠진 것이다.
+세션이 이어지는 두 경우는 `{ status: "gate_resolved", sessionId, gateId, resolution, sessionStatus: "executing", commitTrailer, memoryRecorded, nextAction, nextActionParams: { sessionId }, hint }`가 온다. 종료되는 두 경우는 `status: "terminated"`와 `terminationReason: "human_escalation"`이 실리고 `.gestalt/active-session.json`이 지워진다. `memoryRecorded`는 네 경우 모두 실린다. `false`면 해소는 됐지만 Memory 기록이 빠진 것이다. `commitTrailer`도 네 경우 모두 실리고 스펙 번호가 없거나 UUID 꼴이 아니면 빠진다.
 
 #### Memory 기록
 

@@ -564,8 +564,8 @@ export function handleGateResolve(
         : {
             terminationReason: session.terminationReason,
             ...pendingDecisionFields(sessionRepoRoot(session, input.cwd)),
-            ...commitTrailerField(session),
           }),
+      ...commitTrailerField(session),
       memoryRecorded,
       nextAction,
       ...(nextAction && nextAction !== 'start'

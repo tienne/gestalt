@@ -594,7 +594,7 @@ describe('Human Gate', () => {
   });
 
   it('대기 중에는 흐름을 미는 action을 막고 status와 resume은 통과시킨다', async () => {
-    const { sessionId } = await openGate();
+    const { sessionId, spec } = await openGate();
 
     const blocked = await call({ action: 'evaluate', sessionId });
     expect(String(blocked.error)).toContain('gate_resolve');
@@ -602,6 +602,7 @@ describe('Human Gate', () => {
     const resumed = await call({ action: 'resume', sessionId });
     expect(resumed.status).toBe('awaiting_human');
     expect(resumed.nextAction).toBe('gate_resolve');
+    expect(resumed.commitTrailer).toBe(`Gestalt-Spec: ${spec.metadata.specId}`);
 
     const status = await call({ action: 'status', sessionId });
     const session = status.session as { status: string; openGate?: { gateId: string } };
@@ -763,14 +764,14 @@ describe('Human Gate', () => {
   });
 
   it('memory 기록이 되면 memoryRecorded가 true로 온다', async () => {
-    const { sessionId } = await openGate();
+    const { sessionId, spec } = await openGate();
     const res = await call({
       action: 'gate_resolve',
       sessionId,
       gateResolution: { optionId: 'manual_task', decision: 'd', rationale: 'r' },
     });
     expect(res.memoryRecorded).toBe(true);
-    expect(res).not.toHaveProperty('commitTrailer');
+    expect(res.commitTrailer).toBe(`Gestalt-Spec: ${spec.metadata.specId}`);
     expect(readDecisions()).toHaveLength(1);
   });
 
