@@ -39,7 +39,7 @@ export interface LinkTarget {
 export interface LinkResult {
   /** 이번 구간에서 찾은 연결. 키는 specId */
   links: Map<string, OutcomeLink>;
-  /** 추정으로 이으면 안 되는 커밋. 두 스펙 이상이 추정으로 잡았거나 확실한 근거로 이은 스펙이 있다 */
+  /** 추정으로 이으면 안 되는 커밋. 두 스펙 이상이 추정으로 잡았거나, 앞선 작업을 되돌렸거나, 확실한 근거로 이은 스펙이 있다 */
   notInferable: Set<string>;
 }
 
@@ -75,7 +75,7 @@ export async function linkCommits(
     .flatMap((link) => link.commits);
   const notInferable = new Set(exact.map((c) => c.sha));
   const claims = await inferredClaims(git, log, open('time_and_files'), exact);
-  for (const [sha, by] of claims) if (by.length > 1) notInferable.add(sha);
+  for (const [sha, by] of claims) if (by.length !== 1) notInferable.add(sha);
   linkAll(
     'time_and_files',
     pick(targets, ({ specId }) =>
@@ -210,23 +210,28 @@ function ownCommits(
   });
 }
 
-/** 시각과 파일로 추정한 커밋마다 그 커밋을 잡은 스펙들. `exact`는 다른 스펙이 확실한 근거로 이은 커밋이다 */
+/**
+ * 시각과 파일로 추정한 커밋마다 그 커밋을 잡은 스펙들. 앞선 작업을 되돌린 커밋은 빈 배열로 남긴다.
+ * `exact`는 확실한 근거로 이은 커밋이다
+ */
 async function inferredClaims(
   git: GitReader,
   log: CommitLog,
   targets: readonly LinkTarget[],
   exact: readonly LinkedCommit[],
 ): Promise<Map<string, string[]>> {
-  const claims = new Map<string, string[]>();
   const skip = new Set(exact.map((c) => c.sha));
   const exactShas = shasOf(exact);
   const orderOf = (sha: string): number => log.landingOf(sha)?.order ?? -1;
+  // 같은 머지로 들어온 커밋도 되돌린 커밋이 그 대상보다 뒤에 온다
   const commits = [...log.commits.values()]
+    .reverse()
     .filter((c) => !skip.has(c.sha))
     .sort((a, b) => orderOf(a.sha) - orderOf(b.sha));
   const landedAfter = new Map<string, ReadonlySet<string>>();
+  const specs: { specId: string; own: string[]; runs: InferredRun[] }[] = [];
   for (const { specId, executions, known } of targets) {
-    const runs: { candidates: ReadonlySet<LoggedCommit>; others: string[] }[] = [];
+    const runs: InferredRun[] = [];
     for (const execution of executions) {
       const { baselineHead } = execution;
       const candidates = commits.filter((c) => looksLikeWorkOf(c, execution));
@@ -241,34 +246,38 @@ async function inferredClaims(
         others: exactShas.filter((sha) => landed.has(sha)),
       });
     }
+    specs.push({ specId, own: shasOf(known?.commits ?? []), runs });
+  }
 
-    const own = shasOf(known?.commits ?? []);
-    for (const commit of commits) {
-      // 이은 작업을 되돌린 커밋까지 이으면 되돌림으로 못 센다. 뺀 커밋은 own에 없으니 그걸 다시 되돌린 커밋은 잇는다
-      const isWork = runs.some(
-        ({ candidates, others }) =>
-          candidates.has(commit) && !revertsEarlier(log, commit, [...own, ...others]),
-      );
-      if (!isWork) continue;
-      own.push(commit.sha, log.landingOf(commit.sha)!.sha);
-      claims.set(commit.sha, [...(claims.get(commit.sha) ?? []), specId]);
-    }
+  const claims = new Map<string, string[]>();
+  for (const commit of commits) {
+    const found = specs
+      .map((spec) => ({ ...spec, runs: spec.runs.filter((r) => r.candidates.has(commit)) }))
+      .filter(({ runs }) => runs.length > 0);
+    if (found.length === 0) continue;
+    // 한 스펙에라도 되돌림이면 다른 스펙의 작업으로도 안 잇는다. 이으면 되돌림으로 못 센다
+    const isRevert = found.some(({ own, runs }) =>
+      runs.every(({ others }) => revertsAny(commit, [...own, ...others])),
+    );
+    claims.set(commit.sha, isRevert ? [] : found.map(({ specId }) => specId));
+    if (isRevert) continue;
+    for (const { own } of found) own.push(commit.sha, log.landingOf(commit.sha)!.sha);
   }
   return claims;
+}
+
+/** 실행 하나가 추정으로 잡을 만한 커밋과, 그 실행 뒤에 들어온 확실한 커밋 */
+interface InferredRun {
+  candidates: ReadonlySet<LoggedCommit>;
+  others: readonly string[];
 }
 
 function shasOf(commits: readonly LinkedCommit[]): string[] {
   return commits.flatMap((c) => [c.sha, c.mergeSha]);
 }
 
-/** `shas` 가운데 이 커밋보다 먼저 기본 브랜치에 들어온 것을 되돌렸는지. 같은 머지로 들어왔으면 아니다 */
-function revertsEarlier(log: CommitLog, commit: LoggedCommit, shas: readonly string[]): boolean {
-  const { order } = log.landingOf(commit.sha)!;
-  // 읽은 구간에 없는 커밋은 앞서 들어온 것이다
-  const isEarlier = (sha: string): boolean => (log.landingOf(sha)?.order ?? -1) < order;
-  return revertedShas(commit).some((prefix) =>
-    shas.some((sha) => sha.startsWith(prefix) && isEarlier(sha)),
-  );
+function revertsAny(commit: LoggedCommit, shas: readonly string[]): boolean {
+  return revertedShas(commit).some((prefix) => shas.some((sha) => sha.startsWith(prefix)));
 }
 
 function looksLikeWorkOf(commit: LoggedCommit, execution: ExecutionRecord): boolean {

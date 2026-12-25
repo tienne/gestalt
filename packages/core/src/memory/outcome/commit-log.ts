@@ -134,6 +134,8 @@ export async function readCommitLog(
   const out = await git.run([
     'log',
     '-z',
+    // 시각이 뒤섞여도 조상이 자손보다 뒤에 나온다
+    '--topo-order',
     '--encoding=UTF-8',
     '--name-only',
     // 이름을 바꾼 파일은 옛 이름과 새 이름이 다 나오게 한다

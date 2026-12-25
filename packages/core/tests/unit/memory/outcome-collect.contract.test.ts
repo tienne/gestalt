@@ -268,8 +268,8 @@ describe('collectOutcomes', () => {
       ['나눠 모으면', true],
     ])('%s 되돌림은 안 잇고 되돌림으로 센다', async (_, split) => {
       const work = repo.commit(day(1.5), 'feat(a): 작업', ['a.ts']);
-      if (split) await collect(day(1.6));
-      revert(day(2), work);
+      if (split) await collect(day(2.1));
+      revert(day(2.5), work);
 
       await collect(day(20));
 
@@ -292,15 +292,69 @@ describe('collectOutcomes', () => {
       expect(saved()?.rework).toEqual({ reverts: 1, fixCandidates: 0 });
     });
 
-    it('머지 커밋을 되돌려도 되돌림으로 센다', async () => {
+    it.each([
+      ['한 번에 모아도', false],
+      ['나눠 모아도', true],
+    ])('%s 머지 커밋을 되돌린 커밋은 되돌림으로 센다', async (_, split) => {
       repo.git(['checkout', '-q', '-b', 'feature']);
       const work = repo.commit(day(1.2), 'feat(a): 작업', ['a.ts']);
       const merged = repo.merge(day(1.5), 'feature');
-      repo.git(['revert', '--no-edit', '-m', '1', merged], day(2));
+      if (split) await collect(day(2.1));
+      repo.git(['revert', '--no-edit', '-m', '1', merged], day(2.5));
 
       await collect(day(20));
 
       expect(linkedShas()).toEqual([work]);
+      expect(saved()?.rework?.reverts).toBe(1);
+    });
+
+    it('한 머지 안에서 되돌린 커밋은 잇지도 세지도 않고 다시 되돌린 커밋은 잇는다', async () => {
+      repo.git(['checkout', '-q', '-b', 'feature']);
+      const work = repo.commit(day(1.2), 'feat(a): 작업', ['a.ts']);
+      const reverted = revert(day(1.3), work);
+      repo.merge(day(1.5), 'feature');
+      const again = revert(day(2), reverted, 'Reapply "작업"');
+
+      await collect(day(20));
+
+      expect(linkedShas()).toEqual([work, again]);
+      expect(saved()?.rework?.reverts).toBe(0);
+    });
+
+    it('커밋 시각이 앞선 커밋보다 이르게 찍혀도 되돌림은 안 잇는다', async () => {
+      repo.git(['checkout', '-q', '-b', 'feature']);
+      const work = repo.commit(day(1.3), 'feat(a): 작업', ['a.ts']);
+      repo.git(['branch', 'side']);
+      revert(day(1.2), work);
+      repo.git(['checkout', '-q', 'side']);
+      repo.commit(day(1.4), 'chore: 딴 작업', ['x.ts']);
+      repo.git(['merge', '-q', '--no-ff', '-m', 'Merge feature', 'feature'], day(1.5));
+      repo.merge(day(1.6), 'side');
+
+      await collect(day(20));
+
+      expect(linkedShas()).toEqual([work]);
+    });
+
+    it.each([
+      ['앞선 작업 전에 시작했고 한 번에 모으면', false, false],
+      ['앞선 작업 전에 시작했고 나눠 모으면', false, true],
+      ['앞선 작업 뒤에 시작했고 한 번에 모으면', true, false],
+      ['앞선 작업 뒤에 시작했고 나눠 모으면', true, true],
+    ])('다른 스펙이 %s 되돌림을 그 스펙에도 안 잇는다', async (_, isAfter, split) => {
+      const work = repo.commit(day(1.2), 'feat(a): 작업', ['a.ts']);
+      record(SPEC_B, {
+        files: ['a.ts', 'b.ts'],
+        startedAt: day(1.3).toISOString(),
+        baselineHead: isAfter ? work : base,
+      });
+      if (split) await collect(day(2.1));
+      revert(day(2.5), work);
+
+      await collect(day(20));
+
+      expect(linkedShas()).toEqual([work]);
+      expect(saved(SPEC_B)?.link).toBeNull();
       expect(saved()?.rework?.reverts).toBe(1);
     });
 
@@ -322,6 +376,18 @@ describe('collectOutcomes', () => {
       await collect(day(3));
 
       expect(saved(SPEC_A)?.link).toBeNull();
+      expect(saved(SPEC_B)?.rework?.reverts).toBe(1);
+    });
+
+    it('실행 전에 다른 스펙이 확실하게 이은 커밋을 되돌린 커밋은 작업으로 잇는다', async () => {
+      record(SPEC_B, { startedAt: day(0.3).toISOString() });
+      const other = repo.commit(day(0.5), `feat(b): 작업\n\n${TRAILER_B}`, ['a.ts']);
+      record(SPEC_A, { files: ['a.ts'], baselineHead: other });
+      const reverted = revert(day(1.5), other);
+
+      await collect(day(20));
+
+      expect(linkedShas()).toEqual([reverted]);
       expect(saved(SPEC_B)?.rework?.reverts).toBe(1);
     });
   });
