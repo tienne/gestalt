@@ -11,6 +11,8 @@ const DOCS = [
   'plugin/skills/handoff/SKILL.md',
   'plugin/skills/dispatch/SKILL.md',
   'plugin/skills/local-pr/SKILL.md',
+  'plugin/skills/execute/SKILL.md',
+  'plugin/skills/review-reply/SKILL.md',
   'plugin/skills/_shared/multi-pr.md',
 ];
 
