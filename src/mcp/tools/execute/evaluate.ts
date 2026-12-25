@@ -17,7 +17,7 @@ import { unmetHumanEyeAcIds } from '#engine/execute/human-eye-checks.js';
 import { humanEyeCheckId } from '#engine/execute/human-eye-pending.js';
 import { unfinishedAcs, waitingTaskBlocks } from '#engine/execute/task-breaker.js';
 import { findAc } from '#core/core/ac-refs.js';
-import { blockedTaskNote, personDecidedFields } from './blocked-tasks.js';
+import { blockedTaskNote, personDecidedFields, personDecidedNote } from './blocked-tasks.js';
 import { assertPersonPresent } from './person-present.js';
 import { acCheckRunFields, pendingDecisionFields } from '../pending-decisions.js';
 
@@ -53,6 +53,7 @@ function formatCompletedEvaluation(
     ...(warnings ? { warnings } : {}),
   };
   const graderNote = selfGradedNote(evaluationResult);
+  const answersNote = personDecidedNote(session);
   const decisions = () => pendingDecisionFields(sessionRepoRoot(session, input.cwd));
 
   if (humanEyeChecks) {
@@ -75,7 +76,7 @@ function formatCompletedEvaluation(
         ].join(' '),
         nextAction: 'evaluate',
         nextActionParams: { sessionId, humanVerdicts: [] },
-        hint: `${graderNote}${waitingAcIds.join(', ')}은(는) 사람이 눈으로 보고 답해야 평가가 성공해요. 답이 다른 곳에서 적혔으면 sessionId와 빈 humanVerdicts만 보내 반영하세요. 평가는 다시 시작하지 않아요. 답이 나기 전에는 머지하지 마세요.`,
+        hint: `${graderNote}${waitingAcIds.join(', ')}은(는) 사람이 눈으로 보고 답해야 평가가 성공해요. 답이 다른 곳에서 적혔으면 sessionId와 빈 humanVerdicts만 보내 반영하세요. 평가는 다시 시작하지 않아요. 답이 나기 전에는 머지하지 마세요.${answersNote}`,
       },
       null,
       2,
@@ -101,13 +102,13 @@ function formatCompletedEvaluation(
         ? {
             nextAction: next.action,
             nextActionParams: { sessionId, ...next.params },
-            hint: `${graderNote}${failure.hint}${blockedTaskNote(session)}`,
+            hint: `${graderNote}${failure.hint}${blockedTaskNote(session)}${answersNote}`,
           }
         : {
             // 미달이면 evolve나 resume으로 이어지는 중간 응답이라 여기서는 결정을 안 싣는다. 막힌 태스크의 결정은
             // guardBlockedTasks가 붙인다
             ...decisions(),
-            hint: `${graderNote}구현 완료! score ≥ ${thresholds.success}, alignment ≥ ${thresholds.goalAlignment.toFixed(2)} 달성.`,
+            hint: `${graderNote}구현 완료! score ≥ ${thresholds.success}, alignment ≥ ${thresholds.goalAlignment.toFixed(2)} 달성.${answersNote}`,
           }),
     },
     null,

@@ -11,7 +11,7 @@ import { parallelHint } from './utils.js';
 import { blockedTaskNote } from './blocked-tasks.js';
 import { formatError } from '../tool-failure.js';
 import { generateEvolutionHtml } from '#code-graph/graph-viz/evolution-html-generator.js';
-import { sessionReadyTaskIds } from '#engine/execute/task-breaker.js';
+import { breakerThreshold, sessionReadyTaskIds } from '#engine/execute/task-breaker.js';
 import { errorMessage } from '#core/core/errors.js';
 
 export function handleStatusAction(
@@ -267,6 +267,7 @@ function handleStatus(engine: PassthroughExecuteEngine, sessionId?: string, cwd?
               : {}),
             ...(session.planBoundaryError ? { planBoundaryError: session.planBoundaryError } : {}),
             taskResults: session.taskResults.length,
+            taskBreakerThreshold: breakerThreshold(session),
             evaluateStage: session.evaluateStage ?? null,
             hasEvaluation: !!session.evaluationResult,
             driftAlerts: session.driftHistory.filter((d) => d.thresholdExceeded).length,

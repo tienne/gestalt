@@ -1,4 +1,4 @@
-import type { ExecuteSession } from '#core/core/types.js';
+import type { BlockedTaskChoice, ExecuteSession } from '#core/core/types.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
 import { errorMessage } from '#core/core/errors.js';
 import { log } from '#core/core/log.js';
@@ -35,23 +35,27 @@ export function blockedTaskNote(session: ExecuteSession): string {
 
 export interface PersonDecidedTask {
   taskId: string;
-  choice: 'manual' | 'skip';
+  choice: BlockedTaskChoice;
   /** 답한 명령을 돌린 폴더. 대기 파일에 직접 적은 답이면 null */
   answeredFrom: string | null;
 }
 
-/** 사람 답으로 끝난 태스크. 검증 없이 끝난 것이라 평가 응답에 드러낸다. 없으면 칸을 안 만든다 */
+/** 막힌 태스크에 받은 사람 답 전부. 에이전트가 대신 답했으면 사람이 알아채도록 드러낸다. 없으면 칸을 안 만든다 */
 export function personDecidedFields(session: ExecuteSession): {
   personDecidedTasks?: PersonDecidedTask[];
 } {
-  const decided = session.taskResults.flatMap(({ taskId, personDecision }) => {
-    if (!personDecision) return [];
-    const block = session.taskBlocks?.filter((b) => b.taskId === taskId).at(-1);
-    return [
-      { taskId, choice: personDecision, answeredFrom: block?.resolution?.answeredFrom ?? null },
-    ];
-  });
+  const decided = (session.taskBlocks ?? []).flatMap(({ taskId, resolution }) =>
+    resolution
+      ? [{ taskId, choice: resolution.choice, answeredFrom: resolution.answeredFrom ?? null }]
+      : [],
+  );
   return decided.length > 0 ? { personDecidedTasks: decided } : {};
+}
+
+/** personDecidedTasks를 실은 응답에만 붙는 안내 문구 */
+export function personDecidedNote(session: ExecuteSession): string {
+  if (!personDecidedFields(session).personDecidedTasks) return '';
+  return ' personDecidedTasks의 태스크와 선택, answeredFrom을 사람에게 그대로 보여 주고 직접 답한 것이 맞는지 확인받으세요.';
 }
 
 /** 사람이 실행을 끝낸 세션에서도 부를 수 있는 action. 나머지는 끝낸 실행을 되살릴 수 있다 */
@@ -120,7 +124,8 @@ export function guardBlockedTasks(
     releaseWhenAborted();
     const now = engine.getSession(sessionId);
     const open = waitingTaskBlocks(now);
-    if (open.length === 0 && after.size === 0) return reply;
+    const ended = isAborted(now);
+    if (open.length === 0 && after.size === 0 && !ended) return reply;
 
     const added = open.filter((b) => !blockedBefore.has(b.blockId));
     if (added.length > 0) {
@@ -131,6 +136,7 @@ export function guardBlockedTasks(
     }
     return mergeFields(reply, {
       ...(open.length > 0 ? blockedTaskFields(now, cwd) : {}),
+      ...(ended ? personDecidedFields(now) : {}),
       ...(after.size > 0 ? { blockedTaskWarnings: [...after] } : {}),
     });
   };

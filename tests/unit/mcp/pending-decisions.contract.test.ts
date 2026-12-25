@@ -312,6 +312,9 @@ describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
       blockedTasks?: { taskId: string; decisionId: string; failures: number; lastReason: string }[];
       waitingOnBlockedTaskIds?: string[];
       blockedTaskWarnings?: string[];
+      personDecidedTasks?: { taskId: string; choice: string; answeredFrom: string | null }[];
+      message?: string;
+      resumeContext?: { nextTaskId: string | null; nextTaskIds: string[] };
     }
 
     const fail = (sessionId: string, taskId = 'task-0') =>
@@ -390,7 +393,10 @@ describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
     it('실행 종료로 답하면 상태 조회만 받고 나머지 호출은 돌려보낸다', async () => {
       const { sessionId, third } = await blockFirstTask();
       writeActiveSession(repo.root, sessionId, 'spec-1');
-      answerBlockedTask(third.decisions![0]!.id, 'abort', { answeredAt: LATER });
+      answerBlockedTask(third.decisions![0]!.id, 'abort', {
+        answeredAt: LATER,
+        answeredFrom: '/repo/wt',
+      });
       const evaluated = await fx.call<TaskReply>({
         action: 'evaluate',
         sessionId,
@@ -400,6 +406,12 @@ describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
       expect(evaluated).not.toHaveProperty('decisions');
       const status = await fx.call<TaskReply>({ action: 'status', sessionId });
       expect(status.error).toBeUndefined();
+      // 누가 끝냈는지 사람이 알아볼 수 있게 끝난 뒤의 응답마다 답한 자리를 싣는다
+      for (const reply of [evaluated, status]) {
+        expect(reply.personDecidedTasks).toEqual([
+          { taskId: 'task-0', choice: 'abort', answeredFrom: '/repo/wt' },
+        ]);
+      }
       expect(fx.engine.getSession(sessionId)).toMatchObject({
         status: 'failed',
         terminationReason: 'blocked_task_abort',
@@ -446,7 +458,7 @@ describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
         true,
       );
       const complete = () =>
-        fx.call<TaskReply & { resumeContext?: { nextTaskId?: string } }>({
+        fx.call<TaskReply>({
           action: 'execute_task',
           sessionId,
           cwd: repo.root,
@@ -466,7 +478,28 @@ describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
         nextTaskIds: ['task-2'],
         taskAttempts: { blocked: true },
       });
-      if (third.resumeContext) expect(third.resumeContext.nextTaskId).toBe('task-2');
+      expect(third.message).toContain('다시 제출하지 마세요');
+      const resumed = await fx.call<TaskReply>({ action: 'resume', sessionId, cwd: repo.root });
+      expect(resumed.resumeContext).toMatchObject({
+        nextTaskId: 'task-2',
+        nextTaskIds: ['task-2'],
+      });
+    });
+
+    it('막힌 태스크만 남았으면 resume이 끝났다고 하지 않고 돌릴 태스크가 없다고 알린다', async () => {
+      const { sessionId } = await blockFirstTask([makeTask('task-0', [], 0)]);
+      const resumed = await fx.call<TaskReply>({ action: 'resume', sessionId, cwd: repo.root });
+      expect(resumed.resumeContext).toMatchObject({ nextTaskId: null, nextTaskIds: [] });
+      expect(resumed.message).toContain('No task can run right now.');
+      expect(resumed.message).toContain('막힌 태스크: task-0');
+    });
+
+    it.each([0, 3])('status는 세션의 차단 기준 %i을 싣는다', async (threshold) => {
+      const { sessionId } = fx.executingSession();
+      const session = fx.engine.getSession(sessionId);
+      session.taskBreakerThreshold = threshold;
+      const status = await fx.call<TaskReply>({ action: 'status', sessionId });
+      expect(status).toMatchObject({ session: { taskBreakerThreshold: threshold } });
     });
 
     it('목록이 깨져 있어도 태스크는 막히고 깨진 파일은 옮긴 뒤 다시 올린다', async () => {

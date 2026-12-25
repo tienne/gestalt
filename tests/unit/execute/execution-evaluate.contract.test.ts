@@ -2139,9 +2139,23 @@ describe('막힌 태스크가 있는 세션의 평가', { timeout: 30_000 }, () 
       nextActionParams: { terminateReason: 'caller' },
       personDecidedTasks: [{ taskId: 'task-0', choice: 'skip', answeredFrom: '/repo/wt' }],
     });
+    expect(done.hint).toContain('직접 답한 것이 맞는지');
 
     await call({ action: 'evolve', sessionId, terminateReason: 'caller' });
     expect(fx.engine.getSession(sessionId).terminationReason).toBe('caller');
+  });
+
+  it('다시 시도하라는 답도 평가 응답에 실어 사람에게 확인받게 한다', async () => {
+    const { sessionId } = await blockedSession();
+    answerBlockedTask(listBlockedTasks()[0]!.id, 'retry', { answeredAt: new Date().toISOString() });
+    await report(sessionId, 'task-0', 'completed');
+    await report(sessionId, 'task-1', 'completed');
+    const done = await evaluateAll(sessionId);
+    expect(done).toMatchObject({
+      status: 'completed',
+      personDecidedTasks: [{ taskId: 'task-0', choice: 'retry', answeredFrom: null }],
+    });
+    expect(done.hint).toContain('직접 답한 것이 맞는지');
   });
 
   it('건너뛴 태스크 말고도 고칠 AC가 있으면 평소처럼 evolve로 보낸다', async () => {

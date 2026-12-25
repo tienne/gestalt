@@ -219,7 +219,7 @@ gestalt conductor decision resolve <id> --choose <retry|manual|skip|abort>
 
 답은 대기 목록(`~/.gestalt/blocked-tasks/pending.json`)에 적히고 그 세션이 다음에 `ges_execute`를 부를 때(예: `resume`) 반영돼요. 답은 그 막힘 하나에만 먹혀서 다시 막히면 새 id로 다시 물어요. 워커 세션과 봇 채팅에서는 [답할 수 없어요](./configuration.md#워커-세션에서는-답하지-못한다).
 
-사람이 `manual`이나 `skip`으로 정한 태스크는 평가 완료 응답과 사람 확인을 기다리는 응답의 `personDecidedTasks: [{ taskId, choice, answeredFrom }]`에 실려요. `answeredFrom`은 답한 명령을 부른 폴더이고 기록이 없으면 `null`이에요. 사람은 이 칸을 보고 자기가 답한 게 맞는지 확인할 수 있어요.
+막힌 태스크에 받은 사람 답(`retry`, `manual`, `skip`, `abort`)은 모두 평가 완료 응답과 사람 확인을 기다리는 응답의 `personDecidedTasks: [{ taskId, choice, answeredFrom }]`에 실려요. `abort`로 끝난 세션은 그 뒤의 모든 응답에 실려요. `answeredFrom`은 답한 명령을 부른 폴더이고 기록이 없으면 `null`이에요. 사람은 이 칸을 보고 자기가 답한 게 맞는지 확인할 수 있어요.
 
 건너뛴 태스크는 evolve의 재실행 대상에도 다시 들지 않아요. Spec 패치가 그 태스크의 AC를 고쳐도 사람의 결정이 먼저예요.
 
