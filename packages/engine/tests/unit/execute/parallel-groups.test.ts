@@ -3,6 +3,7 @@ import {
   computeParallelGroups,
   computeReadyTaskIds,
   buildDepMap,
+  dependentTaskIds,
   findNextReadyTask,
   findPlanTask,
   taskIdsWithStatus,
@@ -289,21 +290,22 @@ describe('findNextReadyTask', () => {
     expect(findNextReadyTask(plan, done)?.taskId).toBe('b');
   });
 
-  it('같은 결과를 넣어도 nextTaskIds는 skipped를 안 끝난 것으로 보고 재실행 기준은 끝난 것으로 본다', () => {
-    const session = {
-      taskResults: [],
-      completedTaskIds: [],
-      nextTaskIds: [],
-      nextTaskId: null,
-      executionPlan: plan,
-    } as unknown as ExecuteSession;
-    for (const result of results) applyTaskResult(session, result);
+  it('nextTaskIds는 skipped를 끝난 것으로 보고 차단을 끄면 예전처럼 안 끝난 것으로 본다', () => {
+    const nextTaskIds = (taskBreakerThreshold?: number): string[] => {
+      const session = {
+        taskResults: [],
+        completedTaskIds: [],
+        nextTaskIds: [],
+        nextTaskId: null,
+        executionPlan: plan,
+        taskBreakerThreshold,
+      } as unknown as ExecuteSession;
+      for (const result of results) applyTaskResult(session, result);
+      return session.nextTaskIds;
+    };
 
-    expect(session.nextTaskIds).toEqual(['a']);
-    expect(
-      findNextReadyTask(plan, taskIdsWithStatus(session.taskResults, ['completed', 'skipped']))
-        ?.taskId,
-    ).toBe('b');
+    expect(nextTaskIds()).toEqual(['b']);
+    expect(nextTaskIds(0)).toEqual(['a']);
   });
 
   it('candidates를 주면 그 안에서만 고른다', () => {
@@ -326,6 +328,49 @@ describe('findNextReadyTask', () => {
     expect(findNextReadyTask(plan, new Set())).toBeNull();
     // computeReadyTaskIds는 없는 의존을 걸러내서 x를 착수 가능으로 본다
     expect(computeReadyTaskIds(tasks, ['x'], [])).toEqual(['x']);
+  });
+});
+
+describe('막힌 태스크와 실패한 태스크가 있을 때의 착수 판정', () => {
+  // a → b → c로 이어지고 d와 e는 따로 돈다
+  const plan = {
+    atomicTasks: [
+      makeTask('a'),
+      makeTask('b', ['a']),
+      makeTask('c', ['b']),
+      makeTask('d'),
+      makeTask('e', ['d']),
+    ],
+    dagValidation: { topologicalOrder: ['a', 'b', 'c', 'd', 'e'] },
+  };
+  const ready = (done: string[], hold: { failed: string[]; blocked: string[] }) => {
+    const taskHold = { failed: new Set(hold.failed), blocked: new Set(hold.blocked) };
+    const { atomicTasks, dagValidation } = plan;
+    return {
+      ids: computeReadyTaskIds(atomicTasks, dagValidation.topologicalOrder, done, taskHold),
+      next: findNextReadyTask(plan, new Set(done), undefined, taskHold)?.taskId ?? null,
+    };
+  };
+
+  it('막힌 태스크와 간접 의존 태스크만 착수 목록에서 빠진다', () => {
+    expect(ready([], { failed: [], blocked: ['a'] })).toEqual({ ids: ['d'], next: 'd' });
+    // b가 앞서 끝났어도 c는 막힌 a에 간접으로 의존한다
+    expect(ready(['b', 'd'], { failed: ['a'], blocked: ['a'] })).toEqual({
+      ids: ['e'],
+      next: 'e',
+    });
+    expect(ready(['d', 'e'], { failed: [], blocked: ['a'] })).toEqual({ ids: [], next: null });
+  });
+
+  it('아직 막히지 않은 실패 태스크의 의존 태스크는 기다린다', () => {
+    expect(ready(['b'], { failed: ['a'], blocked: [] })).toEqual({ ids: ['a', 'd'], next: 'a' });
+    expect(ready(['a', 'b'], { failed: [], blocked: [] })).toEqual({ ids: ['c', 'd'], next: 'c' });
+  });
+
+  it('의존 관계를 따라가 간접 의존 태스크까지 모으고 자기 자신은 뺀다', () => {
+    expect([...dependentTaskIds(plan.atomicTasks, new Set(['a']))]).toEqual(['b', 'c']);
+    const cyclic = [makeTask('x', ['y']), makeTask('y', ['x'])];
+    expect([...dependentTaskIds(cyclic, new Set(['x']))]).toEqual(['y']);
   });
 });
 

@@ -396,9 +396,51 @@ export interface TaskExecutionResult {
   artifacts: string[];
   /** 조사나 판단처럼 파일을 원래 안 바꾸는 태스크. artifacts가 비어 있을 때만 의미가 있다 */
   noCodeChange?: boolean;
+  /** 보고에 빠졌거나 계획에 없던 파일을 바꾼 이유 */
+  fileReasons?: FileReason[];
+  /** 완료로 받을 때의 대조 결과. 서버가 채우고 목록은 잘려 있을 수 있다 */
+  changeCheck?: ChangeCheck;
+  /** 막힌 태스크를 사람이 끝낸 방식. manual은 직접 고침, skip은 건너뛰기다. 제출로 끝난 결과에는 없다 */
+  personDecision?: 'manual' | 'skip';
 }
 
-/** 실행 시작 시점의 git 작업 트리. 완료 보고된 artifacts가 그 뒤로 바뀌었는지 비교할 기준이다 */
+export interface FileReason {
+  path: string;
+  reason: string;
+}
+
+/** 연속 실패로 센 사유의 종류. 실패를 세는 자리를 늘리면 여기에 더한다 */
+export type TaskFailureKind = 'reported_failed' | 'verification_failed' | 'reason_missing';
+
+/** 한 태스크가 마지막으로 성공한 뒤 이어진 실패 */
+export interface TaskFailureStreak {
+  count: number;
+  lastKind: TaskFailureKind;
+  lastReason: string;
+}
+
+/** 막힌 태스크를 두고 사람이 고르는 답 */
+export type BlockedTaskChoice = 'retry' | 'manual' | 'skip' | 'abort';
+
+/** 연속 실패로 태스크가 막힌 기록 하나. 풀린 뒤에도 이력으로 남는다 */
+export interface TaskBlock {
+  /** 막힐 때마다 다르다. 앞 막힘에 한 답이 다음 막힘의 답으로 읽히지 않게 한다 */
+  blockId: string;
+  taskId: string;
+  failures: number;
+  lastKind: TaskFailureKind;
+  lastReason: string;
+  blockedAt: string;
+  /** 사람이 답하기 전에는 없다 */
+  resolution?: {
+    choice: BlockedTaskChoice;
+    resolvedAt: string;
+    /** 답한 명령을 돌린 폴더. 대기 파일에 직접 적은 답이면 없다 */
+    answeredFrom?: string;
+  };
+}
+
+/** 기준점(실행 시작이나 태스크별)에서 잡은 git 작업 트리. 완료 보고된 artifacts가 그 뒤로 바뀌었는지 비교한다 */
 export interface WorkingTreeBaseline {
   /** git 최상위 디렉토리 */
   repoRoot: string;
@@ -406,9 +448,64 @@ export interface WorkingTreeBaseline {
   cwd: string;
   /** 커밋이 하나도 없는 레포면 null */
   head: string | null;
-  /** 시작 시점에 이미 HEAD와 달랐던 파일의 blob 해시. 지워진 상태였으면 null */
+  /** 기준점을 잡을 때 이미 HEAD와 달랐던 파일의 blob 해시. 지워진 상태였으면 null */
   dirty: Record<string, string | null>;
   capturedAt: string;
+}
+
+/** 기준점을 잡은 계기 */
+export type TaskCheckpointReason =
+  | 'execution_start'
+  | 'task_recorded'
+  | 're_execution_start'
+  | 'task_unblocked';
+
+/** 태스크를 견줄 기준점 하나. 태스크가 처음 착수 가능해진 때의 것을 그 태스크에 배정한다 */
+export interface TaskCheckpoint {
+  checkpointId: string;
+  reason: TaskCheckpointReason;
+  /** 이 기준점을 잡게 한 결과의 태스크. task_recorded에만 있다 */
+  taskId?: string;
+  /** execution_start는 세션의 workingTreeBaseline을 그대로 쓰고 배정할 태스크가 없는 기준점은 견줄 일이 없어 비어 있다 */
+  baseline?: WorkingTreeBaseline;
+  /** baseline을 못 쓰는 이유. 있으면 세션 기준점으로 견준다 */
+  baselineSkipped?: BaselineSkipReason;
+  /** 이때 착수할 수 있었거나 막혀 있던 태스크. 형제 태스크를 가릴 때 쓴다 */
+  activeTaskIds: string[];
+}
+
+/** 무엇과 견줬는지. session이면 앞 태스크가 바꾼 파일도 섞여 보인다 */
+export type BaselineScope = 'task' | 'session';
+
+export interface ChangeCounts {
+  changed: number;
+  unreported: number;
+  unplanned: number;
+  shared: number;
+}
+
+/** 기준점 뒤로 실제로 바뀐 파일을 보고와 계획에 견준 결과. 경로는 레포 루트 기준이다 */
+export interface ChangeCheck {
+  baselineScope: BaselineScope;
+  /** 형제 태스크가 바꿨을 수 있어 이유를 안 물은 파일이 있으면 shared */
+  attribution: 'exclusive' | 'shared';
+  /** 목록을 잘라도 그대로인 개수 */
+  counts: ChangeCounts;
+  changedFiles: string[];
+  /** 보고에 없던 파일. 돌려보낸 뒤 이유를 적어 받은 파일도 남긴다 */
+  unreportedFiles: string[];
+  /** 계획의 files에 없는 파일. 이유를 적어 받은 파일도 든다. files가 없는 옛 계획이면 비어 있다 */
+  unplannedFiles: string[];
+  sharedFiles: string[];
+  truncated?: true;
+}
+
+/** 이유를 받아야 하는 파일 */
+export interface ReasonGap {
+  path: string;
+  cause: 'unreported' | 'unplanned';
+  /** false면 artifacts에도 넣어야 한다 */
+  reported: boolean;
 }
 
 export type ArtifactCheckStatus =
@@ -443,13 +540,18 @@ export interface BaselineCapture {
 
 export interface ArtifactVerification {
   verified: boolean;
-  /** 확인을 건너뛴 이유. 건너뛰었으면 verified는 true다 */
-  skipped?: BaselineSkipReason | 'no_code_change';
+  /** artifacts 확인을 건너뛴 이유. no_code_change는 바뀐 파일 대조에 걸리면 verified가 false일 수 있다 */
+  skipped?: BaselineSkipReason | 'no_code_change' | 'worktree_missing';
   /** artifacts가 비었는데 noCodeChange 선언도 없을 때 */
   missingArtifacts?: boolean;
   /** git 호출 자체가 실패했을 때의 메시지 */
   error?: string;
   files: ArtifactCheck[];
+  baselineScope?: BaselineScope;
+  /** 바뀐 파일 대조. execute.taskBaseline이 session이면 없다. 목록을 안 자른다 */
+  changeCheck?: ChangeCheck;
+  /** 비어 있지 않으면 verified는 false다 */
+  reasonGaps?: ReasonGap[];
 }
 
 // ─── Evaluate Phase ─────────────────────────────────────────────
@@ -580,7 +682,7 @@ export interface EvidenceFailure {
 }
 
 /** AC를 서버가 내린 사유 */
-export type ScoreAdjustmentReason = 'ac_check' | 'evidence';
+export type ScoreAdjustmentReason = 'ac_check' | 'evidence' | 'unfinished_task';
 
 export interface ACVerification {
   acIndex: number;
@@ -609,7 +711,7 @@ export interface EvaluationResult {
    * 기록과 채점 없이 구조 검사에서 끝난 평가에는 없다. 점수와 성공 여부에는 쓰지 않는다
    */
   selfGraded?: boolean;
-  /** 명령 검사나 근거 대조에 실패한 AC가 있어 서버가 호스트의 제출을 고쳤을 때만 있다 */
+  /** 명령 검사나 근거 대조에 실패했거나 막히거나 건너뛰어 못 끝낸 태스크의 AC가 있어 서버가 호스트의 제출을 고쳤을 때만 있다 */
   scoreAdjustment?: {
     reportedScore: number;
     appliedScore: number;
@@ -635,6 +737,32 @@ export interface DriftDimension {
   detail: string;
 }
 
+/**
+ * 이탈 점수를 못 낸 이유. task_baseline_off는 execute.taskBaseline이 session인 경우다.
+ * unattributable은 계획에 files가 없는데 다른 태스크의 것일 수 있는 파일이 섞여 0점인지 확인할 수 없는 경우다
+ */
+export type CodeDriftSkipReason =
+  | Exclude<NonNullable<ArtifactVerification['skipped']>, 'no_code_change'>
+  | 'task_baseline_off'
+  | 'unattributable'
+  | 'error';
+
+/** 바뀐 파일이 보고와 계획에서 벗어난 정도. 기록만 하고 판정에는 안 쓴다. 경로는 레포 루트 기준이다 */
+export type CodeDrift =
+  | {
+      status: 'measured';
+      /** 바뀐 파일 중 보고에 없었거나 계획에 없는 파일의 비율(0~1). 이유를 적어 받은 파일도 센다 */
+      score: number;
+      baselineScope: BaselineScope;
+      attribution: ChangeCheck['attribution'];
+      /** 목록을 잘라도 그대로인 개수. 양쪽에 다 든 파일은 drifted에 한 번만 센다 */
+      counts: ChangeCounts & { drifted: number };
+      unreportedFiles: string[];
+      unplannedFiles: string[];
+      truncated?: true;
+    }
+  | { status: 'skipped'; skipped: CodeDriftSkipReason; error?: string };
+
 export interface DriftScore {
   taskId: string;
   overall: number; // weighted sum of dimensions
@@ -643,6 +771,8 @@ export interface DriftScore {
   status: 'OK' | 'WARNING' | 'CRITICAL';
   threshold: number;
   hint: string;
+  /** 옛 이벤트에는 없다 */
+  code?: CodeDrift;
 }
 
 export interface RetrospectiveResult {
@@ -660,7 +790,8 @@ export type TerminationReason =
   | 'oscillation'
   | 'hard_cap'
   | 'caller'
-  | 'human_escalation';
+  | 'human_escalation'
+  | 'blocked_task_abort';
 
 // ─── Human Gate ───────────────────────────────────────────────
 /**
@@ -799,6 +930,14 @@ export interface ExecuteSession {
    */
   fixArtifacts?: string[];
   completedTaskIds: string[];
+  /** 태스크별 연속 실패. 실패한 적이 없거나 다시 성공한 태스크는 없다 */
+  taskFailures?: Record<string, TaskFailureStreak>;
+  /** 연속 실패로 막힌 이력. 막힌 적이 없으면 없다 */
+  taskBlocks?: TaskBlock[];
+  /** 세션을 시작할 때의 execute.taskBreakerThreshold. 시작 이벤트에 없는 옛 세션은 읽는 쪽의 설정을 쓴다 */
+  taskBreakerThreshold?: number;
+  /** 마지막 평가 뒤에 막힘이 풀렸을 때만 true. 그 평가는 풀린 태스크를 못 봤으니 성공 근거로 안 쓴다 */
+  unblockedSinceEvaluation?: true;
   nextTaskId: string | null;
   /** 지금 동시에 착수 가능한 태스크 집합. nextTaskId는 nextTaskIds[0]에서 파생된다. */
   nextTaskIds: string[];
@@ -844,6 +983,14 @@ export interface ExecuteSession {
   origin?: SessionOrigin;
   workingTreeBaseline?: WorkingTreeBaseline;
   workingTreeBaselineSkipped?: BaselineSkipReason;
+  /** 세션을 시작할 때의 execute.taskBaseline. 시작 이벤트에 없는 옛 세션은 읽는 쪽의 설정을 쓴다 */
+  taskBaseline?: 'per_task' | 'session';
+  /** 쌓은 순서대로다. 태스크별 기준점이 없던 옛 세션에는 없다 */
+  taskCheckpoints?: TaskCheckpoint[];
+  /** 태스크별로 배정된 checkpointId */
+  taskCheckpointIds?: Record<string, string>;
+  /** 보고에 없다고 돌려보낸 파일. artifacts에만 넣고 이유를 빼면 다시 돌려보내려고 기억한다 */
+  reasonPendingFiles?: Record<string, string[]>;
   createdAt: string;
   updatedAt: string;
 }

@@ -18,8 +18,13 @@ import type { ExecuteCodeGraph } from './code-graph-port.js';
 import type { StructureVerdict } from './structure-verdict.js';
 import { ExecuteError } from '#core/core/errors.js';
 import { type Result } from '#core/core/result.js';
-import { EVOLVE_SUCCESS_THRESHOLD, EVOLVE_GOAL_ALIGNMENT_THRESHOLD } from '#core/core/constants.js';
+import {
+  EVOLVE_SUCCESS_THRESHOLD,
+  EVOLVE_GOAL_ALIGNMENT_THRESHOLD,
+  TASK_BREAKER_THRESHOLD,
+} from '#core/core/constants.js';
 import { EventStore } from '#core/events/store.js';
+import { breakerHoldsSuccess } from './task-breaker.js';
 import { hasFailedAcCheck } from './ac-checks.js';
 import { blockedByHumanEye } from './human-eye-checks.js';
 import { ExecuteSessionManager } from './session.js';
@@ -95,7 +100,11 @@ export class PassthroughExecuteEngine {
     executeConfig?: ExecuteConfig,
     codeGraph?: ExecuteCodeGraph,
   ) {
-    this.sessionManager = new ExecuteSessionManager(eventStore);
+    this.sessionManager = new ExecuteSessionManager(
+      eventStore,
+      executeConfig?.taskBreakerThreshold ?? TASK_BREAKER_THRESHOLD,
+      executeConfig?.taskBaseline,
+    );
     this.sessionManager.loadFromStore();
     this.evaluateThresholds = {
       success: executeConfig?.successThreshold ?? EVOLVE_SUCCESS_THRESHOLD,
@@ -145,7 +154,16 @@ export class PassthroughExecuteEngine {
 
   /** 마지막 평가가 성공 조건을 채웠는지. evolve가 종료를 정할 때와 같은 조건을 쓴다 */
   meetsSuccessCondition(
-    session: Pick<ExecuteSession, 'spec' | 'evaluationResult' | 'acCheckRuns' | 'humanEyeCheck'>,
+    session: Pick<
+      ExecuteSession,
+      | 'spec'
+      | 'evaluationResult'
+      | 'acCheckRuns'
+      | 'humanEyeCheck'
+      | 'taskBlocks'
+      | 'taskBreakerThreshold'
+      | 'unblockedSinceEvaluation'
+    >,
   ): boolean {
     if (!session.evaluationResult) return false;
     return meetsSuccessCondition({
@@ -153,6 +171,7 @@ export class PassthroughExecuteEngine {
       currentGoalAlignment: session.evaluationResult.goalAlignment,
       hasFailedAcCheck: hasFailedAcCheck(session),
       blockedByHumanEye: blockedByHumanEye(session),
+      breakerHoldsSuccess: breakerHoldsSuccess(session),
       successThreshold: this.evaluateThresholds.success,
       goalAlignmentThreshold: this.evaluateThresholds.goalAlignment,
     });
@@ -302,10 +321,14 @@ export class PassthroughExecuteEngine {
     return this.evolutionOrch.submitSpecPatch(sessionId, patch);
   }
 
+  captureReExecutionBaseline(sessionId: string, taskIds: string[]): Promise<void> {
+    return this.evolutionOrch.captureReExecutionBaseline(sessionId, taskIds);
+  }
+
   submitReExecuteTaskResult(
     sessionId: string,
     taskResult: TaskExecutionResult,
-  ): Result<PassthroughReExecuteResult, ExecuteError> {
+  ): Promise<Result<PassthroughReExecuteResult, ExecuteError>> {
     return this.evolutionOrch.submitReExecuteTaskResult(sessionId, taskResult);
   }
 

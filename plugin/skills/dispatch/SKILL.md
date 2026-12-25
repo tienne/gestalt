@@ -50,7 +50,9 @@ routing:
 |---------|---------------|
 | 워커별로 다른 에이전트 CLI (codex, gemini 등 혼용) | 불가 — 호스트 모델 하나 |
 | 사람이 워커 진행을 터미널로 들여다보기 | 불가 — Agent 도구 내부는 안 보임 |
-| `worker_done` 생애주기, 사람 판단 요청, 연속 실패 차단 | 없음 |
+| `worker_done` 생애주기, 사람 판단 요청 | 없음 |
+
+같은 태스크의 연속 실패는 서버가 막으므로 어느 경로든 같다([execute 스킬의 막힌 태스크](../execute/SKILL.md#막힌-태스크)).
 
 셋 다 필요하지 않으면 이 스킬을 쓰지 않는다. 사용자가 "orca로", "codex로", "워커 띄워서"처럼 **명시적으로 외부 런타임이나 다른 CLI를 지목했을 때만** 발동한다. 단지 병렬로 빠르게 돌리고 싶다는 요청은 execute 스킬로 보낸다.
 
@@ -89,7 +91,7 @@ Orca 런타임이 붙지 않아 워커 디스패치는 못 합니다.
 
 응답의 `nextTaskIds`가 지금 동시에 착수 가능한 태스크 집합이다. `sessionId`에는 `active`나 `latest`를 그대로 넣을 수 있다.
 
-- `nextTaskIds`가 비어 있으면 진행할 게 없다. 모든 태스크가 끝났으면 evaluate로 넘긴다. 계획이 PR 여러 개로 나뉘었으면 넘기지 않고 2단계 아래 소절대로 PR이 다 머지될 때까지 미룬다. 남은 태스크가 있는데 비었으면 왜 비었는지(의존성 미충족, 실패 태스크) 확인해 보고한다.
+- `nextTaskIds`가 비어 있으면 진행할 게 없다. 모든 태스크가 끝났으면 evaluate로 넘긴다. 계획이 PR 여러 개로 나뉘었으면 넘기지 않고 2단계 아래 소절대로 PR이 다 머지될 때까지 미룬다. 남은 태스크가 있는데 비었으면 왜 비었는지(의존성 미충족, 막힌 태스크) 확인해 보고한다. 응답에 `blockedTasks`가 있고 돌릴 태스크가 더 없으면 evaluate로 넘긴다. 이때도 계획이 PR 여러 개로 나뉘었으면 낸 PR이 다 머지될 때까지 미룬다.
 - `nextTaskIds`가 1개면 디스패치 이득이 없다. 그 사실을 말하고 기본 경로를 권한다. 다만 계획이 PR 여러 개로 나뉘었으면 개수로 거르지 않고 2단계로 간다. ready가 PR 하나 쪽뿐이어도 그 PR은 새 워커 세션과 자기 브랜치에서 시작해야 해서다.
 - 그 밖에는 2개 이상일 때만 아래로 간다.
 
@@ -118,7 +120,7 @@ Orca 런타임이 붙지 않아 워커 디스패치는 못 합니다.
 1. 스펙의 PR 목록과 태스크 제목, 설명을 보고 태스크마다 어느 PR에 드는지 정한다. 어느 PR에도 못 넣는 태스크가 있으면 띄우기 전에 사용자에게 묻는다.
 2. PR 묶음 밖 태스크에 걸린 의존이 다 끝난 PR 묶음을 [`handoff`](../handoff/SKILL.md)의 PR 여러 개 경로로 넘긴다. PR 묶음 하나가 워커 하나의 일이다. handoff가 PR마다 하위 워크트리와 브랜치를 따로 만들고 base는 공용 문서 2절 표대로 고른다. 의존 없는 PR 묶음끼리는 동시에 넘기고 그 수는 3단계의 `maxConcurrent` 상한을 따른다.
 3. 워커는 PR 묶음의 태스크를 다 하고 PR을 올린 뒤 인계 문서를 쓰고 `worker_done`으로 멈춘다. 워커는 `execute_task`를 내지 않는다.
-4. `worker_done`을 받으면 코디네이터가 이 머신에서 PR 묶음의 태스크를 서로 의존하는 순서대로 `execute_task`로 대신 제출한다. 바뀐 파일은 PR 브랜치에만 있고 이 워크트리에는 없어서 `artifacts`에 적으면 대조에서 거절된다. 그래서 `artifacts`는 비우고 `noCodeChange: true`를 내고 `output`에 PR URL과 브랜치, 인계 문서 경로를 적는다.
+4. `worker_done`을 받으면 코디네이터가 이 머신에서 PR 묶음의 태스크를 서로 의존하는 순서대로 `execute_task`로 대신 제출한다. 바뀐 파일은 PR 브랜치에만 있고 이 워크트리에는 없어서 `artifacts`에 적으면 대조에서 거절된다. 그래서 `artifacts`는 비우고 `noCodeChange: true`를 내고 `output`에 PR URL과 브랜치, 인계 문서 경로를 적는다. 기본 브랜치는 PR 묶음의 결과를 다 낸 뒤에 받는다. 먼저 받으면 들어온 파일마다 이유를 요구받는다.
 
 넘긴 PR 묶음의 태스크는 제출하기 전까지 ready 집합에 남아 있다. 워커가 끝나기 전에 다시 넘기지 않는다. 그 워커의 `worker_done`은 handoff가 띄운 Run의 메일함으로 온다. 4단계 대기에 안 잡히면 `check --run <id> --wait`로 그 Run을 따로 기다린다. 두 메일함을 대기 하나로 같이 보는지는 돌려보지 않았다.
 
@@ -134,7 +136,7 @@ PR 하나로 끝나는 계획은 지금처럼 이 스킬대로 같은 워크트�
 - 결과를 같은 실행 세션에 못 낸다. 게슈탈트 이벤트 DB가 홈 디렉토리 아래라서 원격 워커의 MCP 서버는 저쪽 DB를 연다. 워커가 `ges_execute action=execute_task`로 낸 결과가 이 머신의 세션에 안 들어간다. 이건 구조를 보고 판단한 것이고 원격에서 돌려보지는 않았다.
 - 3단계 명령이 그대로 안 통한다. `terminal create --environment <이름>`이 낸 핸들은 원격 서버 것이라 이 머신의 `orchestration dispatch --to <핸들>`로 넣을 수 없다. `dispatch`에도 `--environment`를 붙이면 태스크가 원격 서버의 Run에 생겨 코디네이터의 Run과 갈라진다. 오르카 가이드는 원격 워커를 `worker-start --on` 하나로만 띄우고 Run과 Task는 지금 서버에 둔다(`orca skills get orchestration --reference placement-and-remote`).
 
-그래서 태스크를 원격 머신에 맡겨야 하면 [`handoff`](../handoff/SKILL.md)의 원격 경로로 보낸다. 그 태스크는 브랜치 단위의 독립 작업으로 넘기고 워커의 `worker_done` 보고를 받아 코디네이터가 이 머신에서 `execute_task`로 대신 제출한다. ready 집합의 나머지 태스크는 이 스킬대로 같은 워크트리에 뿌린다.
+그래서 태스크를 원격 머신에 맡겨야 하면 [`handoff`](../handoff/SKILL.md)의 원격 경로로 보낸다. 그 태스크는 브랜치 단위의 독립 작업으로 넘기고 워커의 `worker_done` 보고를 받아 코디네이터가 이 머신에서 `execute_task`로 대신 제출한다. 바뀐 파일이 이 워크트리에 없으니 PR 묶음을 대신 제출할 때처럼 `artifacts`는 비우고 `noCodeChange: true`로 낸다. ready 집합의 나머지 태스크는 이 스킬대로 같은 워크트리에 뿌린다.
 
 원격 위임은 메인 세션이 맡는다. 디스패치된 워커가 `worker-start`를 부르면 기본 설정에서 `nested_worker_depth_exceeded`로 거절된다. handoff 쪽 시험에서 확인했다. 이 스킬의 `terminal create`와 `dispatch --inject` 경로도 같은 제한에 걸리는지는 확인하지 않았다.
 
@@ -152,7 +154,7 @@ PR 하나로 끝나는 계획은 지금처럼 이 스킬대로 같은 워크트�
 - 게슈탈트 실행 세션 ID(UUID 원문 — 워커는 다른 프로세스라 `active`가 다르게 해석될 수 있다)
 - 이 워커가 맡은 게슈탈트 taskId
 - `taskContext.taskPrompt` 내용
-- 완료 후 `ges_execute action=execute_task`로 결과를 제출하라는 지시. 바꾼 파일은 전부 `artifacts`에 적고 파일을 안 바꾸는 태스크면 `noCodeChange: true`를 같이 낸다. `verification_failed`가 오면 고쳐서 다시 제출하고 끝내지 못했으면 `status: "failed"`로 낸다. `serverError: true`가 함께 오면 고치지 말고 잠시 뒤 같은 결과를 다시 내고 계속 실패하면 `status: "failed"`로 낸다
+- 완료 후 `ges_execute action=execute_task`로 결과를 제출하라는 지시. 바꾼 파일은 전부 `artifacts`에 적고 파일을 안 바꾸는 태스크면 `noCodeChange: true`를 같이 낸다. `verification_failed`가 오면 고쳐서 다시 제출하고 끝내지 못했으면 `status: "failed"`로 낸다. `reasonRequired`가 있으면 그 `path`를 `artifacts`에 넣고 `fileReasons`에 이유를 적어 다시 낸다. 내가 바꾸지 않은 파일이면 되돌리지 말고 이유에 그렇게 적는다. `serverError: true`가 함께 오면 고치지 말고 잠시 뒤 같은 결과를 다시 내고 계속 실패하면 `status: "failed"`로 내지 말고 그 오류를 사람에게 알린다. 태스크가 막혔다는 응답(`taskAttempts.blocked: true`나 `is blocked after` 오류)을 받으면 다시 제출하지 않고 보고한다
 - **다른 태스크는 건드리지 말라는 경계** — 워커가 ready 집합을 보고 남의 태스크까지 하려 들면 충돌한다
 
 PR 여러 개로 나뉜 계획의 태스크는 이 브리핑으로 넣지 않는다. handoff 지시서가 그 자리를 맡는다. 맡은 PR 묶음의 태스크를 지시서에 다 적는다. 마지막으로 받은 `taskContext`가 그 태스크 것이면 `taskContext.taskPrompt`를 적고 아니면 실행 계획에 있는 제목과 설명, `sourceACIds`의 id로 현재 스펙에서 찾은 완료 조건을 적는다. 스펙에서 지워진 id는 적지 않는다. `sourceACIds`가 없는 옛 계획만 `sourceAC` 순번으로 찾는다. Evolve로 다시 보내는 PR 묶음이면 그 AC의 `gaps`와 실패한 명령, 종료 코드, 출력도 미룬 기록(`evaluate-deferred.md`)의 "직전 평가" 칸에서 비밀 값을 가린 채로 옮겨 적는다. 엔진은 아직 안 끝난 첫 태스크의 `taskContext` 하나만 주고 PR 묶음의 태스크는 `worker_done` 전에 제출하지 않아서 PR 묶음에서 뒤에 오는 태스크의 `taskPrompt`는 지시서를 쓸 때 받을 길이 없다. 이 PR이 인계 문서를 쓸 경로와 앞 PR이 남긴 인계 문서의 경로도 거기 적는다. `execute_task`는 워커가 아니라 코디네이터가 낸다는 것도 적는다(2단계 아래 "PR 여러 개로 나뉜 계획은 PR마다 handoff로 보낸다" 소절).
@@ -225,10 +227,10 @@ Orca 쪽에서 사람이 답해 해소되면(`gate-resolve`) 그 답을 게슈�
 | 상황 | 대응 |
 |------|------|
 | CLI 없음 또는 `status --json` 실패 | 0단계에서 멈추고 기본 경로 제안 |
-| `ready` 집합이 0개 | 이유(전체 완료/의존성 미충족/실패 태스크)를 확인해 보고 |
+| `ready` 집합이 0개 | 이유(전체 완료/의존성 미충족/막힌 태스크)를 확인해 보고 |
 | `ready` 집합이 1개 | 디스패치 이득 없음을 말하고 기본 경로 권유. PR 여러 개로 나뉜 계획이면 2단계로 간다 |
 | 터미널 핸들이 `terminal_handle_stale` | `terminal list`로 다시 조회해 교체 핸들만 쓴다. 낡은 핸들과 새 핸들에 이중 전송하지 않는다 |
-| 워커가 같은 태스크를 3회 연속 실패 | 그 태스크 디스패치를 멈추고 사용자에게 보고. evolve 파이프라인으로 넘길지 확인 |
+| 응답에 `blockedTasks`가 있다 (같은 태스크가 연속 실패) | 그 태스크와 `waitingOnBlockedTaskIds`는 뿌리지 않는다. 코디네이터가 `decisions`를 [결정 처리](../_shared/pending-decisions.md)대로 사람에게 묻고 나머지 태스크는 계속 뿌린다 |
 | `check --wait` 타임아웃 | 실패가 아니다. `task-list`나 `terminal read`로 생존을 확인하고 대기를 다시 건다 |
 | 실행 계획이 PR 여러 개로 나뉘었다 | 이 스킬로 뿌리지 않는다. 태스크를 PR 묶음으로 나눠 handoff의 PR 여러 개 경로로 보내고 결과는 코디네이터가 `execute_task`로 제출한다. evaluate는 PR이 다 머지된 뒤에 돌린다([execute 스킬의 미룬 evaluate 이어 받기](../execute/SKILL.md#미룬-evaluate-이어-받기)) |
 | 태스크를 원격 머신에 맡겨 달라는 요청 | 이 스킬로 뿌리지 않는다. 그 태스크만 handoff의 원격 경로로 보내고 결과는 코디네이터가 `execute_task`로 제출한다 |
@@ -239,7 +241,7 @@ Orca 쪽에서 사람이 답해 해소되면(`gate-resolve`) 그 답을 게슈�
 - 어느 경로로 실행했는지 (외부 런타임 워커 / 호스트 Agent 도구)
 - 디스패치한 태스크와 각 결과
 - 워커별로 어떤 에이전트를 썼는지
-- 실패한 태스크와 다음 행동
+- 실패한 태스크와 다음 행동. 막힌 태스크는 결정 id와 마지막 실패까지
 - 워크트리를 나눴다면 그 워커의 코드 그래프와 memory가 비어 있었다는 사실
 - PR 여러 개로 나뉜 계획을 handoff로 보냈다면 PR마다 URL과 브랜치, 인계 문서 경로와 그 PR 묶음에 넣은 태스크
 - PR 여러 개로 나뉜 계획이면 evaluate를 미뤘다는 사실과 미룬 기록 경로, 실행 세션 UUID, PR마다 워커가 돌린 검증 결과

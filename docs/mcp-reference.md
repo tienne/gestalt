@@ -409,7 +409,7 @@ Spec에서 실행 계획을 수립하고 태스크를 실행한다. Planning →
 | `action` | `string` | Y | — | 수행할 액션 (위 테이블 참고) |
 | `sessionId` | `string` | 대부분의 액션 | — | 실행 세션 ID |
 | `spec` | `Spec` | `start` | — | `ges_generate_spec`에서 받은 완성된 Spec 객체 |
-| `cwd` | `string` | N | — | 작업 디렉터리. `execute_start`에서 client 설정에 맞는 active context(`.claude/rules/gestalt-active.md`, `AGENTS.md` managed section, `.grok/rules/gestalt-active.md`, 또는 Claude+Codex 둘 다)와 `.gestalt/active-session.json` 생성에 사용. `execute_start`에서는 이 디렉터리에서 git 작업 트리가 실행 시작 시점에 어떤 상태였는지 잡아 두고 나중에 `completed` 보고의 `artifacts`를 그 상태와 대조한다. 비우면 세션의 `codeGraphRepoRoot`를 쓰고 그것도 없으면 서버 프로세스의 cwd를 쓴다. `status`에서 `resumeHint` 읽기에 사용. |
+| `cwd` | `string` | N | — | 작업 디렉터리. `execute_start`에서 client 설정에 맞는 active context(`.claude/rules/gestalt-active.md`, `AGENTS.md` managed section, `.grok/rules/gestalt-active.md`, 또는 Claude+Codex 둘 다)와 `.gestalt/active-session.json` 생성에 사용. `execute_start`에서는 이 디렉터리의 git 작업 트리를 기준점으로 잡아 두고 나중에 `completed` 보고를 그 뒤로 바뀐 파일과 대조한다. 비우면 세션의 `codeGraphRepoRoot`를 쓰고 그것도 없으면 서버 프로세스의 cwd를 쓴다. `status`에서 `resumeHint` 읽기에 사용. |
 | `client` | `"claude-code" \| "codex" \| "both" \| "grok"` | N | 서버 `config.client` | 호출 단위 호스트 override. `grok`는 `.grok/rules/gestalt-active.md`만 쓰고, `"both"`는 Claude와 Codex만 쓴다. |
 | `codeGraphRepoRoot` | `string` | N | — | `start`에서 설정 시 태스크 실행마다 관련 파일을 자동 추출해 `suggestedFiles`로 반환 |
 | `prId` | `string` | N | — | `review_start`에서 주면 그 로컬 PR의 변경 파일로 리뷰를 연다. `sessionId`와 `changedFiles + repoRoot`보다 우선한다 — 함께 주면 나머지는 안 본다. `review_publish`에서는 쓸 대상 PR이고, `review_start`를 `prId`로 열었으면 세션에서 이어받으므로 생략할 수 있다 |
@@ -591,6 +591,7 @@ ges_execute({
     output: "Description of what was done",
     artifacts: ["src/auth/oauth.ts", "tests/auth.test.ts"]
     // noCodeChange: true  — 조사나 판단처럼 파일을 안 바꾸는 태스크일 때 (artifacts가 비어 있을 때만 인정)
+    // fileReasons: [{ path, reason }]  — 계획의 files에 없거나 reasonRequired로 돌아온 파일을 바꾼 이유. 그 파일은 artifacts에도 넣는다
   }
 })
 ```
@@ -611,7 +612,16 @@ ges_execute({
     "dimensions": [
       { "name": "goal", "score": 0.05, "detail": "Goal-output Jaccard: 0.95" }
     ],
-    "thresholdExceeded": false
+    "thresholdExceeded": false,
+    "code": {
+      "status": "measured",
+      "score": 0.5,
+      "baselineScope": "task",
+      "attribution": "exclusive",
+      "counts": { "changed": 4, "unreported": 1, "unplanned": 2, "shared": 0, "drifted": 2 },
+      "unreportedFiles": ["src/auth/session.ts"],
+      "unplannedFiles": ["src/auth/session.ts", "src/auth/token.ts"]
+    }
   },
   "suggestedFiles": ["src/auth/oauth.ts", "src/middleware/auth.ts"],
   "message": "Task recorded. Use taskContext.taskPrompt to implement the next task."
@@ -623,29 +633,77 @@ ges_execute({
 - `suggestedFiles`: `codeGraphRepoRoot` 설정 시 포함 (최대 10개)
 - `artifactCheck`: `completed` 보고가 대조를 통과했을 때 포함. 값은 아래 중 하나다
   - `verified`: 대조를 통과한 경우
-  - `no_code_change`: `noCodeChange: true`로 대조를 건너뛴 경우
+  - `no_code_change`: `artifacts` 없이 `noCodeChange: true`로 내서 받은 경우
   - `no_baseline`: git 레포가 아니라 시작 시점 상태가 없는 경우
   - `baseline_failed`: `execute_start` 때 git 호출이 실패해 시작 시점 상태를 못 잡은 경우
   - `baseline_truncated`: 시작 시점에 커밋 안 된 파일이 2000개(`BASELINE_EVENT_DIRTY_LIMIT`)를 넘어 이벤트에 해시를 다 못 남겼고 이 세션을 다른 서버 프로세스가 이벤트에서 불러와 대조하지 못한 경우. 해시는 실행을 시작한 프로세스 메모리에만 있고 이벤트에는 사유만 남는다. 그래서 서버가 재시작됐거나 MCP 서버를 따로 띄우는 dispatch 워커가 보고하면 대조 없이 통과한다. 시작한 프로세스는 상태를 잡았으므로 `execute_start` 응답의 `artifactCheck.baseline`은 이때도 `captured`로 나간다. dispatch를 쓸 땐 시작 전에 커밋 안 된 파일을 줄여 둔다
+  - `worktree_missing`: 계획을 세운 작업 폴더가 지워져 견줄 곳이 없어 대조 없이 받은 경우. `evolve_re_execute`의 `completed`에서만 나온다. `execute_task`는 이때 `serverError: true`로 돌아온다
+- `baselineScope`: 무엇과 견줬는지. `task`면 태스크 기준점이고 `session`이면 실행 시작 시점이다. `execute.taskBaseline`이 `session`이거나 태스크 기준점이 없을 때(이전 버전에서 시작한 세션, 태스크 기준점의 커밋 안 된 파일이 2000개를 넘었고 그 기준점을 다른 프로세스가 불러온 경우 등) `session`이 온다. 돌려보낸 응답에도 붙고 대조하지 않은 응답에는 없다
+- `attribution: "shared"`, `sharedFiles`(20개까지), `sharedFileCount`: 보고에 없는 파일 중 형제 태스크가 바꿨을 수 있어 이유를 묻지 않고 통과시킨 파일. 형제는 동시에 열려 있거나 이 태스크가 시작한 뒤 끝난 태스크다. 형제의 `files`나 이미 기록된 `artifacts`에 있는 파일이 여기 들고 `files`가 없는 형제가 있으면 보고에 없는 파일이 전부 든다
+- `driftScore.code`: 바뀐 파일이 보고와 계획에서 벗어난 정도. `completed`가 기록되면 붙고 `EXECUTE_DRIFT_MEASURED` 이벤트의 `driftScore`에도 실린다. 옛 이벤트에는 없다. 기록만 하는 값이라 `overall`, `status`, `thresholdExceeded`, 대조 통과 여부, 재실행 대상 선별에 안 쓰고 `retrospectiveContext`에도 안 넣는다. 호스트가 이 값 때문에 할 일은 없다
+  - `status: "measured"`: 잰 경우. `score`(0~1)는 `counts.drifted`를 `counts.changed`로 나눈 값이고 바뀐 파일이 없으면 0이다. `drifted`는 보고에 없었거나(`unreported`) 계획에 없는(`unplanned`) 파일 수다. 양쪽에 다 든 파일은 한 번만 세고 이유를 적어 받은 파일도 센다. 다른 태스크가 바꿨을 수 있는 파일(`shared`)은 `changed`에만 든다. `files`가 없는 옛 계획이면 `unreported`만 센다. `unreportedFiles`와 `unplannedFiles`는 레포 루트 기준 경로로 각각 20개까지 싣고 잘렸으면 `truncated: true`가 붙는다. `counts`는 자르기 전 개수다. `noCodeChange: true`로 낸 태스크는 자기가 바꾼 파일이 없어 재면 늘 0점이다. 다른 태스크의 파일만 바뀌었으면 `counts.changed`와 `counts.shared`가 같으니 점수 평균을 낼 때 그런 표본은 뺀다
+  - `status: "skipped"`: 못 잰 경우. 점수 0은 안 벗어났다는 뜻이라 0으로 적지 않고 `skipped`에 사유를 남긴다. `no_baseline`, `baseline_failed`, `baseline_truncated`는 `artifactCheck`의 같은 값과 뜻이 같다. `task_baseline_off`는 `execute.taskBaseline`이 `session`이라 바뀐 파일을 대조하지 않은 경우다. `unattributable`은 계획에 `files`가 없는 태스크에서 벗어난 것으로 센 파일이 0개인데 다른 태스크가 바꿨을 수 있는 파일(`shared`)이 있는 경우다. 빠뜨린 파일이 있어도 다른 태스크의 것으로 넘어가 0점인지 확인할 수 없어서다. `error`는 계산하다 예외가 난 경우이고 `error` 칸에 내용이 붙는다
 
-`completed` 보고는 `artifacts`의 파일이 `execute_start` 시점보다 실제로 바뀌었는지 대조한다. 수정, 새로 만듦, 커밋, 삭제 모두 바뀐 것으로 친다. 빈 `artifacts`는 `noCodeChange: true` 없이는 거절된다. 하나라도 안 바뀌었으면 결과를 기록하지 않고 다음처럼 돌려준다. `failed`와 `skipped`는 대조하지 않는다.
+`completed` 보고는 태스크 기준점 뒤로 실제로 바뀐 파일 전부와 견준다. 기준점은 그 태스크가 처음 착수 가능해진 때의 작업 트리다. `evolve_patch`와 `evolve_lateral_result`로 재실행을 시작하면 새로 잡고 앞 태스크를 기다리던 태스크는 열릴 때 잡는다. 수정, 새로 만듦, 커밋, 삭제 모두 바뀐 것으로 친다. `evolve_re_execute`의 `completed`도 똑같이 대조한다. `failed`와 `skipped`, `evolve_fix`로 낸 결과는 대조하지 않는다.
+
+아래 중 하나라도 있으면 결과를 기록하지 않고 돌려준다.
+
+- `artifacts`에 기준점 뒤로 안 바뀐 파일이 있다. 앞 태스크가 바꾼 파일도 여기 걸린다
+- `artifacts`가 비었는데 `noCodeChange: true`가 없다
+- 바뀐 파일이 `artifacts`에 없거나(`unreported`) 계획의 `AtomicTask.files`에 없는데(`unplanned`) 이유가 없다. `noCodeChange: true`로 내도 본다. `files`가 없는 옛 계획은 `unreported`만 보고 `files: []`면 바뀐 파일이 전부 계획 밖이다. `suggestedFiles`는 판정에 안 쓴다
 
 ```json
 {
   "status": "verification_failed",
   "recorded": false,
-  "problems": [{ "path": "src/auth/oauth.ts", "status": "unchanged", "hint": "실행 시작 뒤로 내용이 그대로입니다" }],
+  "baselineScope": "task",
+  "problems": [{ "path": "src/auth/oauth.ts", "status": "unchanged", "hint": "기준점 뒤로 내용이 그대로입니다. ..." }],
+  "reasonRequired": [{ "path": "src/auth/session.ts", "cause": "unreported", "reported": false }],
+  "reasonRequiredCount": 1,
+  "taskAttempts": { "taskId": "task-0", "consecutiveFailures": 1, "threshold": 3, "remaining": 2, "blocked": false },
   "nextAction": "execute_task"
 }
 ```
 
-`problems[].status`는 `unchanged`, `missing`, `outside_repo`, `ignored`(gitignore), `directory`, `invalid_path`(경로에 개행이나 NUL 문자), `not_regular_file`(FIFO나 소켓처럼 일반 파일이 아님) 중 하나다. 파일을 실제로 고치거나 목록을 바로잡아 같은 태스크를 다시 제출한다. 끝내지 못했으면 `status: "failed"`로 낸다. 시작 시점 상태는 실행 시작 때 한 번만 잡으므로 앞선 태스크가 바꾼 파일을 뒤 태스크가 적어도 통과한다.
+`nextAction`은 재실행이면 `evolve_re_execute`다. 이 거절로 태스크가 막혔고 더 돌릴 태스크가 없으면 `evaluate`다.
 
-응답에 `serverError: true`가 있으면 보고 내용 문제가 아니라 서버 쪽 git 호출이 실패한 것이다. 잠시 뒤 같은 결과를 그대로 다시 내고 계속 실패하면 `status: "failed"`로 내면서 `output`에 오류 내용을 적는다.
+`problems[].status`는 `unchanged`, `missing`, `outside_repo`, `ignored`(gitignore), `directory`, `invalid_path`(경로에 개행이나 NUL 문자), `not_regular_file`(FIFO나 소켓처럼 일반 파일이 아님) 중 하나다. 파일을 실제로 고치거나 목록을 바로잡아 같은 태스크를 다시 제출한다. 끝내지 못했으면 `status: "failed"`로 낸다. 이 거절도 [연속 실패](#막힌-태스크-blockedtasks-taskattempts)로 센다.
+
+`reasonRequired`의 `path`는 `artifacts`에 그대로 적을 수 있는 `cwd` 기준 경로이고 `reported`는 그 파일이 `artifacts`에 있었는지다. 필요한 변경이면 `path`를 `artifacts`에 넣고 `fileReasons`에 파일마다 이유를 한 줄씩 적어 다시 낸다. 사람 승인은 필요 없다. 빈 이유는 없는 것으로 친다. `unreported`로 한 번 돌려보낸 파일은 `artifacts`에 넣어도 이유가 없으면 다시 돌려보낸다. 내가 바꿨는데 필요 없는 변경이면 되돌리고 낸다. 다른 태스크나 사람이 바꾼 파일은 되돌리지 않고 같은 방법으로 내되 이유에 내가 바꾸지 않았다고 적는다. 누가 바꿨는지 모르면 되돌리기 전에 확인한다. 목록은 200개까지 실리고 넘으면 `reasonRequiredTruncated: true`가 붙는다. 전체 개수는 `reasonRequiredCount`에 있다.
+
+응답에 `serverError: true`가 있으면 보고 내용 문제가 아니라 서버 쪽 git 호출이 실패한 것이다. 잠시 뒤 같은 결과를 그대로 다시 낸다. 계속 실패하면 `status: "failed"`로 내지 말고 사람에게 오류를 알린다. `failed`로 내면 태스크의 연속 실패로 센다.
 
 git은 `-c core.fsmonitor=false`로 부른다. 다만 `hash-object`의 clean 필터는 끄면 HEAD blob과 해시가 어긋나서 끌 수 없다. 대조 중에 `cwd` 레포의 `filter.*.clean` 설정이 실행되므로 믿지 않는 레포를 `cwd`로 넘기지 않는다.
 
-대조는 `execute_task`에만 있다. `evolve_re_execute`와 `evolve_fix`로 낸 결과는 대조하지 않는다.
+태스크 도중 다른 브랜치를 merge하면 들어온 파일이 전부 바뀐 파일로 잡힌다. 실행 권한만 바뀐 파일은 안 잡힌다. 견주기에서 빼는 파일과 이전 동작으로 돌리는 설정은 [설정 문서](./configuration.md#완료-보고-대조-executetaskbaseline-executechangecheckignore)에 있다.
+
+### 막힌 태스크 (`blockedTasks`, `taskAttempts`)
+
+같은 태스크가 연속으로 `execute.taskBreakerThreshold`(기본 3)번 실패하면 서버가 막는다. 이유가 빠져 돌려보낸 것도 한 번으로 센다. 세는 기준과 답마다 바뀌는 것은 [Execute 문서](./03-execute.md#연속-실패-차단)에 있다.
+
+태스크 결과를 낸 응답(`execute_task`, `evolve_re_execute`)에는 `taskAttempts`가 실린다. 기준을 `0`으로 두면 없다.
+
+```json
+{ "taskAttempts": { "taskId": "task-1", "consecutiveFailures": 3, "threshold": 3, "remaining": 0, "blocked": true } }
+```
+
+막힌 태스크가 있는 동안에는 그 세션의 모든 `ges_execute` 응답에 다음 칸이 실린다.
+
+| 칸 | 내용 |
+|----|------|
+| `blockedTasks` | `[{ taskId, decisionId, failures, lastReason }]` |
+| `waitingOnBlockedTaskIds` | 막힌 태스크에 직접, 간접으로 의존해서 기다리는 태스크. 있을 때만 |
+| `decisions` | `blocked-task` [결정](#결정-칸-decisions) |
+| `blockedTaskWarnings` | 막힌 태스크 목록 파일을 못 읽거나 못 쓴 이유. 있을 때만 실리고 사람에게 알린다 |
+
+- 막힌 태스크를 다시 내면 `is blocked after N consecutive failures` 오류로 거절한다. `manual`이나 `skip`으로 사람이 정한 태스크의 늦은 제출도 거절한다.
+- 답하는 곳은 `gestalt conductor decision resolve <id> --choose <retry|manual|skip|abort>` 하나다. `ges_execute`에는 답을 넣는 칸이 없다. 답은 그 세션의 다음 호출(예: `resume`)에 반영된다.
+- `evaluate`의 완료 응답에서 미충족 AC가 막힌 태스크, 기다리는 태스크, 건너뛴 태스크의 것뿐이면 `nextAction`이 `evolve` 대신 `resume`이다. 막힌 태스크가 남아 있을 때만 그렇다.
+- 막힌 태스크가 없고 미충족이 사람이 건너뛴 태스크의 AC뿐이면 `nextAction: "evolve"`와 `nextActionParams.terminateReason: "caller"`가 온다.
+- 막힌 태스크에 받은 사람 답은 `evaluate`의 완료 응답(구조 검사 실패로 일찍 끝난 응답 포함)과 사람 확인 대기 응답의 `personDecidedTasks: [{ taskId, choice, answeredFrom }]`에 실린다. `choice`는 `retry`, `manual`, `skip`, `abort` 중 하나이고 종료 사유(`terminationReason`)가 정해진 세션에서는 모든 응답에 이 칸이 실린다(`evolve`, `evolve_lateral`, `gate_resolve`가 세션을 끝낸 응답과 `abort`로 끝난 세션의 거절 응답 포함). 평가로 `completed`가 되기만 한 세션은 여기에 들지 않는다. `answeredFrom`은 답한 명령을 부른 폴더이고 기록이 없으면 `null`이다.
+- 사람이 `abort`를 고른 세션은 `status`, `audit`, `evolution_viz`만 받는다.
+- 세션 상태 `awaiting_human`과는 다르다. 평가 전의 세션은 `executing`이고 평가를 마치면 `completed`다. 사람이 `abort`가 아닌 답을 한 뒤 `resume`을 불러야 다시 `executing`이 된다. `gate_resolve`로 풀지 않는다.
+- `status`로 단일 세션을 조회하면 `session.taskBreakerThreshold`에 그 세션의 차단 기준이 실린다. `0`이면 차단이 꺼져 있다.
 
 ### `evaluate` — Example Requests
 
@@ -734,7 +792,7 @@ ges_execute({
 
 ### 결정 칸 (`decisions`)
 
-그 레포에 사람이 답할 것이 남아 있으면 응답에 `decisions`가 실린다. 평가가 믿지 못한 AC 명령의 승인(`command-approval`)과 `humanEye` AC의 사람 확인(`human-eye-check`) 두 종류다. 없으면 칸 자체가 없다. 둘을 합쳐 최근 평가에 나온 것부터 다섯 개까지 싣는다. 넘치면 `decisionsOmitted`에 안 실은 수가 온다. 나머지 명령은 `gestalt commands pending`으로 보고 사람 확인은 `gestalt conductor tick` 출력에서 본다. 한쪽 대기 목록을 못 읽었으면 `decisionsError`에 이유가 문자열로 오고 읽은 쪽은 `decisions`에 그대로 실린다. 하던 요청은 그대로 처리된다.
+그 레포에 사람이 답할 것이 남아 있으면 응답에 `decisions`가 실린다. 평가가 믿지 못한 AC 명령의 승인(`command-approval`), `humanEye` AC의 사람 확인(`human-eye-check`), [막힌 태스크](#막힌-태스크-blockedtasks-taskattempts)(`blocked-task`) 세 종류다. 없으면 칸 자체가 없다. 셋을 합쳐 최근에 올라온 것부터 다섯 개까지 싣는다. 넘치면 `decisionsOmitted`에 안 실은 수가 온다. 나머지 명령은 `gestalt commands pending`으로 보고 사람 확인은 `gestalt conductor tick` 출력에서 본다. 일부 대기 목록을 못 읽었으면 `decisionsError`에 이유가 문자열로 오고 읽은 것은 `decisions`에 그대로 실린다. 하던 요청은 그대로 처리된다.
 
 ```json
 {
@@ -756,13 +814,15 @@ ges_execute({
 
 사람 확인도 꼴이 같다. `id`는 `eye-`로 시작하고 `options`는 `approve`("봤고 맞아요")와 `reject`("아니에요")다. `onAnswer`의 이름은 `confirm-human-eye`와 `reject-human-eye`다.
 
+막힌 태스크의 `id`는 `block-`로 시작하고 `options`는 `retry`("다시 시도"), `manual`("직접 고쳤어요"), `skip`("건너뛰기"), `abort`("실행 종료")다. `onAnswer`의 이름은 차례로 `retry-blocked-task`, `fix-blocked-task`, `skip-blocked-task`, `abort-blocked-session`이고 `args`는 `{ id }`다. 막힌 태스크 때문에 기다리는 태스크는 결정으로 올리지 않는다.
+
 | 도구 | 실리는 응답 |
 |------|-------------|
 | `ges_interview` | `start` |
 | `ges_generate_spec` | 생성을 시작하는 `status: "prompt"` 응답. LLM을 직접 부르는 모드는 생성 응답 |
-| `ges_execute` | `start`와 `prepare_conductor`의 플래닝 시작, 성공으로 끝났거나 `awaiting_human_check`를 돌려준 `evaluate`, `evolve`와 `evolve_lateral`, `gate_resolve`의 `terminated`. 루프가 이어지는 응답(점수 미달, Short-Circuit)에는 없다 |
+| `ges_execute` | `start`와 `prepare_conductor`의 플래닝 시작, 성공으로 끝났거나 `awaiting_human_check`를 돌려준 `evaluate`, `evolve`와 `evolve_lateral`, `gate_resolve`의 `terminated`. 루프가 이어지는 응답(점수 미달, Short-Circuit)에는 없다. 막힌 태스크가 있는 세션은 모든 응답에 실린다 |
 
-사람이 있으면 `question`과 `options`를 보여 주고 고른 답의 `onAnswer`를 CLI로 실행한다. `approve-command`는 `gestalt commands approve <id>`, `reject-command`는 `gestalt commands reject <id>`다. `confirm-human-eye`는 `gestalt conductor decision resolve <id> --approve`, `reject-human-eye`는 `gestalt conductor decision resolve <id> --reject`다. 사람이 없으면 답하지 않고 넘어간다. 에이전트가 스스로 승인하지 않는다. 컨덕터 워커 세션이나 봇 채팅에서 부른 승인과 거절은 CLI가 [받지 않는다](./configuration.md#워커-세션에서는-답하지-못한다).
+사람이 있으면 `question`과 `options`를 보여 주고 고른 답의 `onAnswer`를 CLI로 실행한다. `approve-command`는 `gestalt commands approve <id>`, `reject-command`는 `gestalt commands reject <id>`다. `confirm-human-eye`는 `gestalt conductor decision resolve <id> --approve`, `reject-human-eye`는 `gestalt conductor decision resolve <id> --reject`다. 막힌 태스크의 넷은 `gestalt conductor decision resolve <id> --choose <선택지 id>`다. 사람이 없으면 답하지 않고 넘어간다. 에이전트가 스스로 승인하지 않는다. 컨덕터 워커 세션이나 봇 채팅에서 부른 승인과 거절은 CLI가 [받지 않는다](./configuration.md#워커-세션에서는-답하지-못한다).
 
 ### `evolve_patch` — AC 패치 규칙
 

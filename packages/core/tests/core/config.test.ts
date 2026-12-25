@@ -45,6 +45,8 @@ const GESTALT_ENV_KEYS = [
   'GESTALT_DRIFT_THRESHOLD',
   'GESTALT_EVOLVE_SUCCESS_THRESHOLD',
   'GESTALT_EVOLVE_GOAL_ALIGNMENT_THRESHOLD',
+  'GESTALT_TASK_BREAKER_THRESHOLD',
+  'GESTALT_TASK_BASELINE',
   'GESTALT_NOTIFICATIONS',
   'GESTALT_LLM_FRUGAL_PROVIDER',
   'GESTALT_LLM_FRUGAL_API_KEY',
@@ -110,6 +112,7 @@ describe('loadConfig — default values', () => {
     expect(config.execute.driftThreshold).toBe(0.6);
     expect(config.execute.successThreshold).toBe(0.85);
     expect(config.execute.goalAlignmentThreshold).toBe(0.8);
+    expect(config.execute.taskBreakerThreshold).toBe(3);
   });
 
   it('returns default logLevel = info', () => {

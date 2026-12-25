@@ -1,6 +1,7 @@
 import type { AcCheckRun, ExecuteSession } from '#core/core/types.js';
 import { findAc } from '#core/core/ac-refs.js';
 import { waitsForPerson } from './ac-checks.js';
+import { unfinishedAcs } from './task-breaker.js';
 
 export interface UnmetAc {
   acId: string;
@@ -12,7 +13,10 @@ export interface UnmetAc {
 export interface UnmetAcs {
   /** 코드를 고쳐야 하는 AC */
   toFix: UnmetAc[];
-  /** 사람이 명령을 승인하거나 판정하거나 눈으로 확인해야 풀리는 AC. 태스크를 다시 돌려도 결과가 안 바뀐다 */
+  /**
+   * 사람이 명령을 승인하거나 판정하거나 눈으로 확인하거나 막힌 태스크를 정해야 풀리는 AC와 사람이 건너뛴 AC.
+   * 태스크를 다시 돌려도 결과가 안 바뀌거나 사람 결정을 덮는다
+   */
   waitingAcIds: string[];
 }
 
@@ -20,17 +24,16 @@ export interface UnmetAcs {
  * 직전 평가에서 충족되지 않은 AC를 현재 스펙 순서로 모은다. 그 뒤 패치로 지워진 AC는 빠진다.
  * 구조 검사가 실패해 끊긴 평가는 AC를 하나도 안 보고 전부 미충족으로 적으므로 명령 검사 결과만 쓴다.
  */
-export function findUnmetAcs(
-  session: Pick<
-    ExecuteSession,
-    'spec' | 'evaluationResult' | 'structuralResult' | 'acCheckRuns' | 'humanEyeCheck'
-  >,
-): UnmetAcs {
+export function findUnmetAcs(session: ExecuteSession): UnmetAcs {
   const runs = session.acCheckRuns ?? [];
   const failedById = new Map(runs.filter((r) => r.result === 'failed').map((r) => [r.acId, r]));
   // 채점자가 충족으로 본 AC만 사람에게 묻는다. 그래서 아래 미충족 목록과 따로 더한다
   const unseen = session.humanEyeCheck?.status === 'waiting' ? session.humanEyeCheck.acIds : [];
-  const waiting = new Set([...runs.filter(waitsForPerson).map((r) => r.acId), ...unseen]);
+  const waiting = new Set([
+    ...runs.filter(waitsForPerson).map((r) => r.acId),
+    ...unseen,
+    ...unfinishedAcs(session).map((u) => u.acId),
+  ]);
   const verifications =
     session.structuralResult?.allPassed === false
       ? []

@@ -36,7 +36,17 @@ import { applySpecPatch, foldSpecChanges, type SpecChanges } from '../spec-patch
 import { computeAcIdFloor, mergeCriteriaPatch } from '../../spec/acceptance-criteria.js';
 import { findUnclaimedAcIds, identifyImpactedTasks } from '../impact-identifier.js';
 import { findUnmetAcs, type UnmetAcs } from '../unmet-acs.js';
-import { findNextReadyTask, findPlanTask, taskIdsWithStatus } from '../parallel-groups.js';
+import { findPlanTask } from '../parallel-groups.js';
+import {
+  breakerHoldsSuccess,
+  findOpenTaskBlock,
+  personSkippedTaskIds,
+  refusedSubmission,
+  sessionNextTask,
+  unfinishedAcs,
+} from '../task-breaker.js';
+import { acceptedResult, verificationFailureRecord, verifyReExecution } from '../change-audit.js';
+import { recordWithCheckpoint, stackTaskCheckpoint } from '../task-checkpoint.js';
 import { hasFailedAcCheck } from '../ac-checks.js';
 import { blockedByHumanEye, humanEyeAcIds, waitingHumanEye } from '../human-eye-checks.js';
 import { pendingRejections, readStoredCheck } from '../human-eye-sync.js';
@@ -222,17 +232,21 @@ export class EvolutionOrchestrator {
       const changes = this.changesSinceEvaluation(patched);
       const unmet = this.unmetAcs(patched);
       const driftThreshold = this.executeConfig?.driftThreshold ?? DRIFT_THRESHOLD;
+      const skipped = personSkippedTaskIds(patched);
       const impactedTaskIds = identifyImpactedTasks(
         plan.atomicTasks,
         patched.driftHistory,
         changes,
         driftThreshold,
         unmet.toFix.map((ac) => ac.acId),
-      );
+      ).filter((id) => !skipped.includes(id));
+      const heldAcIds = new Set(unfinishedAcs(patched).map((ac) => ac.acId));
       const acFields = {
         unclaimedAcIds: this.reExecutionAcs(patched).unclaimedIds,
-        // 패치로 고친 AC는 승인을 기다리던 검사와 상관없이 재실행 대상에 든다
-        waitingAcIds: unmet.waitingAcIds.filter((id) => !changes.acChanges?.modified.includes(id)),
+        // 패치로 고친 AC는 승인을 기다리던 검사와 상관없이 재실행 대상에 든다. 막혔거나 건너뛴 태스크의 AC는 아니다
+        waitingAcIds: unmet.waitingAcIds.filter(
+          (id) => heldAcIds.has(id) || !changes.acChanges?.modified.includes(id),
+        ),
       };
 
       if (impactedTaskIds.length === 0) {
@@ -263,13 +277,22 @@ export class EvolutionOrchestrator {
     }
   }
 
+  /** 재실행 대상의 기준점을 새로 잡는다. submitSpecPatch와 submitLateralResult가 성공한 뒤, 호스트가 파일을 바꾸기 전에 부른다 */
+  async captureReExecutionBaseline(sessionId: string, taskIds: string[]): Promise<void> {
+    if (taskIds.length === 0) return;
+    await stackTaskCheckpoint(this.sessionManager, sessionId, {
+      reason: 're_execution_start',
+      taskIds,
+    });
+  }
+
   /**
    * evolve_re_execute: Re-execution 중 태스크 결과 제출
    */
-  submitReExecuteTaskResult(
+  async submitReExecuteTaskResult(
     sessionId: string,
     taskResult: TaskExecutionResult,
-  ): Result<PassthroughReExecuteResult, ExecuteError> {
+  ): Promise<Result<PassthroughReExecuteResult, ExecuteError>> {
     try {
       const session = this.sessionManager.get(sessionId);
 
@@ -280,7 +303,32 @@ export class EvolutionOrchestrator {
       const found = findPlanTask(session.executionPlan, taskResult.taskId);
       if (!found.ok) return found;
 
-      this.sessionManager.addEvolveTaskResult(sessionId, taskResult);
+      const verification = await verifyReExecution(session, taskResult);
+      // git을 기다리는 사이에 막히거나 사람이 답했을 수 있어 대조 뒤의 세션으로 본다
+      const refused = refusedSubmission(this.sessionManager.get(sessionId), taskResult.taskId);
+      if (refused) return err(new TaskExecutionError(refused));
+
+      if (verification && !verification.verified) {
+        this.sessionManager.recordVerificationFailure(
+          sessionId,
+          verificationFailureRecord(taskResult.taskId, verification),
+        );
+        const failedSession = this.sessionManager.get(sessionId);
+        // 막히지 않았으면 같은 태스크를 다시 내야 해서 다음 태스크를 안 준다
+        const blocked = findOpenTaskBlock(failedSession, taskResult.taskId) !== undefined;
+        const reExecuteContext = blocked ? this.buildReExecuteContext(failedSession) : null;
+        return ok({
+          session: failedSession,
+          reExecuteContext: reExecuteContext ?? undefined,
+          allTasksCompleted: blocked && reExecuteContext === null,
+          verification,
+        });
+      }
+
+      const accepted = acceptedResult(session, taskResult, verification);
+      await recordWithCheckpoint(this.sessionManager, sessionId, taskResult.taskId, () =>
+        this.sessionManager.addEvolveTaskResult(sessionId, accepted),
+      );
 
       const updatedSession = this.sessionManager.get(sessionId);
       const nextContext = this.buildReExecuteContext(updatedSession);
@@ -289,6 +337,7 @@ export class EvolutionOrchestrator {
         session: updatedSession,
         reExecuteContext: nextContext ?? undefined,
         allTasksCompleted: nextContext === null,
+        verification,
       });
     } catch (e) {
       if (e instanceof ExecuteSessionNotFoundError) return err(e);
@@ -582,6 +631,7 @@ export class EvolutionOrchestrator {
       currentGoalAlignment: evaluationResult.goalAlignment,
       hasFailedAcCheck: hasFailedAcCheck(session),
       blockedByHumanEye: blockedByHumanEye(session),
+      breakerHoldsSuccess: breakerHoldsSuccess(session),
       structuralFixCount: this.countStructuralFixes(session),
       contextualCount: session.evolutionHistory.length,
       successThreshold: this.executeConfig?.successThreshold,
@@ -628,14 +678,8 @@ export class EvolutionOrchestrator {
     session: ExecuteSession,
     impactedTaskIds?: string[],
   ): ReExecutionContext | null {
-    if (!session.executionPlan) return null;
-
-    // failed는 done에 넣지 않아 재실행에서 실패한 태스크를 다음에 다시 고른다
-    const task = findNextReadyTask(
-      session.executionPlan,
-      taskIdsWithStatus(session.taskResults, ['completed', 'skipped']),
-      impactedTaskIds,
-    );
+    // failed는 끝난 것으로 안 쳐서 재실행에서 실패한 태스크를 다음에 다시 고른다
+    const task = sessionNextTask(session, ['completed', 'skipped'], impactedTaskIds);
     if (!task) return null;
 
     const patchSummary = `Fields changed: ${this.changesSinceEvaluation(session).fieldsChanged.join(', ') || '(none)'}`;

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   ExecuteSessionRepository,
   buildShortCircuitEvaluation,
@@ -8,6 +8,7 @@ import { EventType } from '#core/events/types.js';
 import { ExecuteSessionManager } from '#engine/execute/session.js';
 import { EventStore } from '#core/events/store.js';
 import type {
+  ExecuteSession,
   Spec,
   PlanningStepResult,
   ExecutionPlan,
@@ -831,6 +832,115 @@ describe('ExecuteSessionRepository — ready set(nextTaskIds) replay', () => {
     status: 'completed',
     output: `${taskId} done`,
     artifacts: [`src/${taskId}.ts`],
+  });
+
+  it('옛 세션과 막힌 세션을 이벤트로 복원한다', () => {
+    const failed = (taskId: string): TaskExecutionResult => ({
+      taskId,
+      status: 'failed',
+      output: `${taskId} 실패`,
+      artifacts: [],
+    });
+    // 계획은 복원할 때 id가 채워져 여기서 만든 픽스처와 다르다. 막힘과는 상관없어 뺀다
+    const comparable = (session: ExecuteSession) => ({
+      ...session,
+      updatedAt: '',
+      executionPlan: undefined,
+    });
+    /** 저장된 이벤트만으로 세션을 다시 만든다 */
+    const replayed = (sessionId: string) =>
+      comparable(new ExecuteSessionRepository(store).reconstruct(sessionId)!);
+    const live = (sessionId: string) => comparable(manager.get(sessionId));
+    // 세션과 시작 이벤트가 시각을 따로 읽어 createdAt이 1ms 어긋날 수 있다. 만드는 동안만 시계를 멈춘다
+    const startWithFrozenClock = () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        return startParallelSession();
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+
+    // 막힘 이벤트가 없던 버전이 남긴 세션. 대조 실패 이벤트만 있다
+    const old = startWithFrozenClock();
+    manager.addTaskResult(old, completed('p-0'));
+    store.append('execute', old, EventType.EXECUTE_TASK_VERIFICATION_FAILED, {
+      taskId: 'p-1',
+      failed: [{ path: 'src/p-1.ts', status: 'unchanged' }],
+      failedCount: 1,
+    });
+    const restoredOld = replayed(old);
+    expect(restoredOld.taskBlocks).toBeUndefined();
+    expect(restoredOld.nextTaskIds).toEqual(['p-1', 'p-2']);
+    expect(restoredOld.taskFailures).toMatchObject({ 'p-1': { count: 1 } });
+
+    const blocked = startWithFrozenClock();
+    manager.addTaskResult(blocked, completed('p-0'));
+    manager.addTaskResult(blocked, failed('p-1'));
+    manager.recordVerificationFailure(blocked, {
+      taskId: 'p-1',
+      failed: [{ path: 'src/p-1.ts', status: 'unchanged' }],
+      failedCount: 1,
+    });
+    // git 오류는 실패로 안 센다
+    manager.recordVerificationFailure(blocked, {
+      taskId: 'p-1',
+      failed: [],
+      failedCount: 0,
+      error: 'git 실패',
+    });
+    expect(manager.get(blocked).taskBlocks).toBeUndefined();
+    manager.addTaskResult(blocked, failed('p-1'));
+    expect(manager.get(blocked).nextTaskIds).toEqual(['p-2']);
+    expect(replayed(blocked)).toEqual(live(blocked));
+
+    for (const choice of ['skip', 'manual', 'retry'] as const) {
+      const { blockId } = manager.get(blocked).taskBlocks!.at(-1)!;
+      expect(manager.resolveTaskBlock(blocked, blockId, choice)).toBe(true);
+      expect(manager.resolveTaskBlock(blocked, blockId, choice)).toBe(false);
+      expect(replayed(blocked)).toEqual(live(blocked));
+      for (let i = 0; i < 3; i++) manager.addTaskResult(blocked, failed('p-1'));
+    }
+    const { blockId } = manager.get(blocked).taskBlocks!.at(-1)!;
+    manager.resolveTaskBlock(blocked, blockId, 'abort');
+    expect(replayed(blocked)).toEqual(live(blocked));
+    expect(replayed(blocked)).toMatchObject({
+      status: 'failed',
+      terminationReason: 'blocked_task_abort',
+    });
+  });
+
+  it('재실행에서 이어진 실패도 복원하면 같은 막힘이 된다', () => {
+    const sessionId = startParallelSession();
+    manager.addTaskResult(sessionId, completed('p-0'));
+    manager.addTaskResult(sessionId, completed('p-1'));
+    manager.startReExecution(sessionId, ['p-1']);
+    const failed: TaskExecutionResult = { ...completed('p-1'), status: 'failed', output: '깨졌다' };
+    const comparable = ({
+      taskBlocks,
+      taskFailures,
+      taskResults,
+      nextTaskIds,
+    }: ExecuteSession) => ({
+      taskBlocks,
+      taskFailures,
+      taskResults,
+      nextTaskIds,
+    });
+    const expectReplayed = () =>
+      expect(comparable(new ExecuteSessionRepository(store).reconstruct(sessionId)!)).toEqual(
+        comparable(manager.get(sessionId)),
+      );
+
+    manager.addEvolveTaskResult(sessionId, failed);
+    manager.addEvolveTaskResult(sessionId, failed);
+    expect(manager.get(sessionId).taskFailures).toMatchObject({ 'p-1': { count: 2 } });
+    expect(manager.get(sessionId).taskBlocks).toBeUndefined();
+    expectReplayed();
+
+    manager.addEvolveTaskResult(sessionId, failed);
+    expect(manager.get(sessionId).taskBlocks).toMatchObject([{ taskId: 'p-1', failures: 3 }]);
+    expectReplayed();
   });
 
   it('replay 후 nextTaskIds/nextTaskId가 라이브 세션과 일치한다 (재시작 시뮬레이션)', () => {

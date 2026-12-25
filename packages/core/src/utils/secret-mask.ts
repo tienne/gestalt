@@ -276,8 +276,9 @@ const KNOWN_FORMATS: KnownFormat[] = [
 const AZURE_ACCOUNT_KEY = /(AccountKey=)([A-Za-z0-9+/]{40,100}={0,2})/g;
 const JWT =
   /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,2000}\.eyJ[A-Za-z0-9_-]{8,4000}\.[A-Za-z0-9_-]{0,2000}(?![A-Za-z0-9_-])/g;
-// scheme://user:pw@ 의 pw만 가린다. 사용자 이름과 호스트는 그림에 필요하다
-const DB_URL = /\b([a-z][a-z0-9+.-]{1,30}:\/\/[^\s:/@'"`<>]{0,256}:)([^\s@/'"`<>]{1,256})@/gi;
+// scheme://user:pw@ 의 pw만 가린다. 사용자 이름과 호스트는 그림에 필요하다. pw와 사용자 이름에 `@`가 들 수 있어
+// 마지막 `@`까지 본다. `redact-secrets.ts`의 URL_PASSWORD_PATTERN과 경계를 맞춘다
+const DB_URL = /\b([a-z][a-z0-9+.-]{1,30}:\/\/[^\s:/'"`<>]{0,256}:)([^\s/'"`<>]{1,256})@/gi;
 // name = "value", "name": 'value', name: `value` 같은 대입. 이름 앞뒤 따옴표는 같아야 한다
 const QUOTED_ASSIGN =
   /(?<![\w.-])(["']?)([A-Za-z_][\w.-]{0,100})\1(\s{0,10}(?::=|=>|=|:)\s{0,10})(["'`])([^"'`\n]{0,2000})\4/g;
@@ -411,7 +412,14 @@ export function maskSecrets(text: string): MaskResult {
     return SECRET_MASK;
   });
   out = out.replace(DB_URL, (m, head: string, pw: string) => {
-    if (pw === SECRET_MASK || NOT_A_VALUE.test(pw) || PLACEHOLDER.test(pw) || /^[$%{<:]/.test(pw))
+    // pw는 마지막 @까지라 호스트가 섞일 수 있다. 호스트의 example을 자리표시자로 읽지 않게 첫 조각만 본다
+    const first = pw.split('@', 1)[0]!;
+    if (
+      pw === SECRET_MASK ||
+      NOT_A_VALUE.test(pw) ||
+      PLACEHOLDER.test(first) ||
+      /^[$%{<:]/.test(pw)
+    )
       return m;
     masked += 1;
     return `${head}${SECRET_MASK}@`;

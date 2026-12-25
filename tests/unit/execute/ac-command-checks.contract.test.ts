@@ -365,7 +365,7 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       expect(taskPrompt).not.toContain('맨 앞 줄');
       expect(taskPrompt).not.toContain(secret);
 
-      const rerun = fx.engine.submitReExecuteTaskResult(sessionId, {
+      const rerun = await fx.engine.submitReExecuteTaskResult(sessionId, {
         taskId: 'task-1',
         status: 'completed',
         output: 'ok',
@@ -1088,7 +1088,7 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       });
       expect(patched.error).toBeUndefined();
       for (const taskId of patched.impactedTaskIds!) {
-        const r = fx.engine.submitReExecuteTaskResult(sessionId, {
+        const r = await fx.engine.submitReExecuteTaskResult(sessionId, {
           taskId,
           status: 'completed',
           output: 'ok',
@@ -1180,7 +1180,7 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
 
     async function expectRejudged(sessionId: string, impacted: string[]) {
       for (const taskId of impacted) {
-        const r = fx.engine.submitReExecuteTaskResult(sessionId, {
+        const r = await fx.engine.submitReExecuteTaskResult(sessionId, {
           taskId,
           status: 'completed',
           output: 'ok',
@@ -1240,7 +1240,7 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
       });
       expect(patched.error).toBeUndefined();
       for (const taskId of patched.impactedTaskIds!) {
-        const r = fx.engine.submitReExecuteTaskResult(sessionId, {
+        const r = await fx.engine.submitReExecuteTaskResult(sessionId, {
           taskId,
           status: 'completed',
           output: 'ok',

@@ -126,6 +126,31 @@ function growthOf(unit: string): number {
 // 제곱 시간으로 되돌린 코드에서는 14~16배가 나왔고 지금 코드는 4배 안팎이다. 8은 그 사이다
 const LINEAR_GROWTH_MAX = 8;
 
+describe('maskSecrets 접속 주소', () => {
+  it.each([
+    ['postgres://app:hunter2@db/x', `postgres://app:${SECRET_MASK}@db/x`],
+    ['postgres://app:P@ssw0rd!@db/x', `postgres://app:${SECRET_MASK}@db/x`],
+    [
+      'smtp://noreply@corp.com:S3cretPw@mail:587',
+      `smtp://noreply@corp.com:${SECRET_MASK}@mail:587`,
+    ],
+    // 호스트의 example이 자리표시자로 읽혀 비밀번호까지 그대로 나가면 안 된다
+    ['postgres://u:S3cr3tPw9@db.example.com:5432?x=a@b', `postgres://u:${SECRET_MASK}@b`],
+    ['postgres://app:pass@word1@db/x', `postgres://app:${SECRET_MASK}@db/x`],
+  ])('비밀번호만 가린다: %s', (raw, masked) => {
+    expect(maskSecrets(raw).text).toBe(masked);
+  });
+
+  it.each(['postgres://app:your_password@localhost:5432/app', 'postgres://app:changeme@db/x'])(
+    '자리표시자 비밀번호는 그대로 둔다: %s',
+    keeps,
+  );
+
+  it('경로에 @가 있는 주소는 그대로 둔다', () => {
+    keeps('http://localhost:3000/@vite/client');
+  });
+});
+
 describe('maskSecrets 긴 한 줄', () => {
   // 줄바꿈 없는 압축 번들에서 폴백 리터럴이 일치할 때마다 줄 앞까지 거슬러 훑으면 제곱 시간이 된다
   it('한 줄 길이를 4배로 늘려도 시간이 선형으로 는다', { timeout: 60_000 }, () => {

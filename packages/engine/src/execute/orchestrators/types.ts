@@ -235,4 +235,6 @@ export interface PassthroughReExecuteResult {
   session: ExecuteSession;
   reExecuteContext?: ReExecutionContext;
   allTasksCompleted: boolean;
+  /** completed 보고를 작업 트리와 대조한 결과. verified가 false면 결과를 기록하지 않았다 */
+  verification?: ArtifactVerification;
 }

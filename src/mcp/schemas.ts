@@ -287,6 +287,13 @@ const graderSchema = z
     'Who graded. subagent: a separate subagent with a fresh context, not inheriting the implementation conversation, graded from evaluatorPacket. same_session: the session that implemented the work graded it, with a reason. Omitted: recorded as selfGraded. The server does not verify this, and it never changes the score. Send it again when resubmitting after evidence_rejected',
   );
 
+const fileReasonsSchema = z
+  .array(z.object({ path: z.string(), reason: z.string() }))
+  .optional()
+  .describe(
+    'One-line reason per file that is not in the task plan files, or that the server listed in reasonRequired. The file must be in artifacts too',
+  );
+
 export const executeInputSchema = guardObject(
   z.object({
     action: z.enum([
@@ -384,7 +391,7 @@ export const executeInputSchema = guardObject(
         artifacts: z
           .array(z.string())
           .describe(
-            'Files this task changed. For completed results the server checks them against the git working tree captured at execute_start',
+            'Every file this task changed. For completed results the server compares them with what changed in the git working tree since this task became ready',
           ),
         noCodeChange: z
           .boolean()
@@ -392,6 +399,7 @@ export const executeInputSchema = guardObject(
           .describe(
             'Set true when a completed task changes no files by nature (research, decisions). Only honored when artifacts is empty',
           ),
+        fileReasons: fileReasonsSchema,
         suggestedFiles: z.array(z.string()).optional(),
       })
       .optional()
@@ -503,7 +511,18 @@ export const executeInputSchema = guardObject(
         taskId: z.string(),
         status: z.enum(['pending', 'in_progress', 'completed', 'failed', 'skipped']),
         output: z.string(),
-        artifacts: z.array(z.string()),
+        artifacts: z
+          .array(z.string())
+          .describe(
+            'Every file this re-execution changed. Checked like taskResult.artifacts, against the working tree when this task became ready in the re-execution',
+          ),
+        noCodeChange: z
+          .boolean()
+          .optional()
+          .describe(
+            'Set true when a completed re-execution needed no file changes. Only honored when artifacts is empty',
+          ),
+        fileReasons: fileReasonsSchema,
       })
       .optional()
       .describe('Re-execution task result (required for evolve_re_execute)'),

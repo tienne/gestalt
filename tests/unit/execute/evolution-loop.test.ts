@@ -6,8 +6,10 @@ import { applySpecPatch, foldSpecChanges } from '#engine/execute/spec-patch-appl
 import { identifyImpactedTasks } from '#engine/execute/impact-identifier.js';
 import { checkTermination } from '#engine/execute/termination-detector.js';
 import { isOk, isErr } from '#core/core/result.js';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type {
   AcChanges,
@@ -27,6 +29,8 @@ import type {
 } from '#core/core/types.js';
 import type { ExecuteConfig } from '#core/core/config.js';
 import { DRIFT_THRESHOLD } from '#core/core/constants.js';
+import { captureWorkingTreeBaseline } from '#engine/execute/artifact-verifier.js';
+import { handleExecutePassthrough } from '../../../src/mcp/tools/execute-passthrough.js';
 import { asRequested } from '../../helpers/structural.js';
 import { handleEvaluate } from '../../../src/mcp/tools/execute/evaluate.js';
 import type { IHostAdapter } from '../../../src/mcp/host-adapter.js';
@@ -37,6 +41,22 @@ import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm
 import { CODE_EVIDENCE } from '../../helpers/evidence.js';
 
 beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
+
+// 막힘 기록은 홈에 남는다. 워커 홈은 다음 실행까지 이어져서 다른 테스트의 결정 목록에 섞인다
+let home: string;
+let previousHome: string | undefined;
+
+beforeEach(() => {
+  previousHome = process.env['GESTALT_HOME'];
+  home = resolve('.gestalt-test', `evolution-loop-${randomUUID()}`);
+  process.env['GESTALT_HOME'] = home;
+});
+
+afterEach(() => {
+  rmSync(home, { recursive: true, force: true });
+  if (previousHome === undefined) delete process.env['GESTALT_HOME'];
+  else process.env['GESTALT_HOME'] = previousHome;
+});
 
 // ─── Test Helpers ─────────────────────────────────────────────
 
@@ -202,26 +222,38 @@ let dbPath: string;
 let eventStore: EventStore;
 let engine: PassthroughExecuteEngine;
 
-// Helper to run through full planning and execution
-async function setupCompletedExecution() {
+// Helper to run through full planning and execution.
+// repo를 넘기면 그 레포를 기준점으로 잡고 태스크마다 계획의 files에 적은 파일을 실제로 바꾼다
+async function setupCompletedExecution(repo?: string) {
   const spec = createTestSpec();
   const startResult = engine.start(spec);
   if (!isOk(startResult)) throw new Error('start failed');
   const sessionId = startResult.value.session.sessionId;
 
   const { fgResult, closureResult, proximityResult, continuityResult } = createPlanningSteps();
+  const results = createCompletedTaskResults();
+  if (repo) {
+    closureResult.atomicTasks.forEach((task, i) => (task.files = results[i]!.artifacts));
+  }
   engine.planStep(sessionId, fgResult);
   engine.planStep(sessionId, closureResult);
   engine.planStep(sessionId, proximityResult);
   engine.planStep(sessionId, continuityResult);
   engine.planComplete(sessionId);
-  engine.startExecution(sessionId);
+  const baseline = repo ? await captureWorkingTreeBaseline(repo) : null;
+  engine.startExecution(sessionId, baseline ? { repoRoot: repo!, baseline } : undefined);
 
-  for (const tr of createCompletedTaskResults()) {
+  for (const tr of results) {
+    if (repo) writeRepoFile(repo, tr.artifacts[0]!, `// ${tr.taskId}\n`);
     await engine.submitTaskResult(sessionId, tr);
   }
 
   return sessionId;
+}
+
+function writeRepoFile(repo: string, path: string, text: string): void {
+  mkdirSync(dirname(join(repo, path)), { recursive: true });
+  writeFileSync(join(repo, path), text);
 }
 
 function submitPassingStructural(sessionId: string): void {
@@ -914,7 +946,7 @@ describe('Evolution Loop Engine Integration', () => {
 
     if (isOk(patchResult) && patchResult.value.impactedTaskIds.length > 0) {
       const firstImpacted = patchResult.value.impactedTaskIds[0]!;
-      const reExecResult = engine.submitReExecuteTaskResult(sessionId, {
+      const reExecResult = await engine.submitReExecuteTaskResult(sessionId, {
         taskId: firstImpacted,
         status: 'completed',
         output: 'Re-implemented with updated requirements',
@@ -955,7 +987,7 @@ describe('Evolution Loop Engine Integration', () => {
     expect(impactedTaskIds).toContain(reExecuteContext!.currentTask.taskId);
     expect(reExecuteContext!.patchSummary).toBe(patchSummary);
 
-    const reExecResult = engine.submitReExecuteTaskResult(sessionId, {
+    const reExecResult = await engine.submitReExecuteTaskResult(sessionId, {
       taskId: reExecuteContext!.currentTask.taskId,
       status: 'completed',
       output: 'Re-implemented',
@@ -1088,7 +1120,7 @@ describe('evolve 뒤 재평가의 프로젝트 메모리 기록', () => {
     while (next) {
       reExecuted.push(next.currentTask.taskId);
       if (reExecuted.length > impacted.length) throw new Error('re-execute loop did not terminate');
-      const res = engine.submitReExecuteTaskResult(sessionId, {
+      const res = await engine.submitReExecuteTaskResult(sessionId, {
         taskId: next.currentTask.taskId,
         status: 'completed',
         output: 'Re-implemented',
@@ -1104,6 +1136,109 @@ describe('evolve 뒤 재평가의 프로젝트 메모리 기록', () => {
     expect(history).toHaveLength(1);
     expect(history[0]!.executeSessionId).toBe(sessionId);
     expect(history[0]!.resultSummary).toBe('Score: 0.90, goalAlignment: 0.90');
+  });
+});
+
+describe('재실행 단계의 연속 실패 차단', () => {
+  beforeEach(() => {
+    dbPath = `.gestalt-test/evolve-breaker-${randomUUID()}.db`;
+    eventStore = new EventStore(dbPath);
+    engine = new PassthroughExecuteEngine(eventStore);
+  });
+
+  afterEach(() => {
+    eventStore.close();
+    if (existsSync(dbPath)) rmSync(dbPath);
+  });
+
+  /** 평가 미달 뒤 스펙을 고쳐 모든 태스크를 재실행 대상으로 만든다 */
+  async function startReExecution() {
+    const sessionId = await setupCompletedExecution();
+    submitPassingStructural(sessionId);
+    engine.submitEvaluation(sessionId, {
+      verifications: [0, 1, 2].map((acIndex) => ({
+        acIndex,
+        satisfied: false,
+        evidence: [],
+        gaps: ['부족'],
+      })),
+      overallScore: 0.4,
+      goalAlignment: 0.4,
+      recommendations: [],
+    });
+    engine.startContextualEvolve(sessionId);
+    const patched = engine.submitSpecPatch(sessionId, {
+      acceptanceCriteria: ['AC A', 'AC B', 'AC C'],
+    });
+    if (!isOk(patched)) throw patched.error;
+    return { sessionId, first: patched.value.reExecuteContext!.currentTask.taskId };
+  }
+
+  async function submit(sessionId: string, taskId: string, status: 'completed' | 'failed') {
+    const result = await engine.submitReExecuteTaskResult(sessionId, {
+      taskId,
+      status,
+      output: `${taskId} ${status}`,
+      artifacts: [],
+    });
+    if (!isOk(result)) throw result.error;
+    return result.value;
+  }
+
+  it('재실행에서 3번 연속 실패한 태스크는 다시 돌려주지 않는다', async () => {
+    const { sessionId, first } = await startReExecution();
+    await submit(sessionId, first, 'completed');
+    // task-1과 task-2는 task-0에만 의존한다
+    for (let i = 0; i < 2; i++) {
+      expect(
+        (await submit(sessionId, 'task-1', 'failed')).reExecuteContext!.currentTask.taskId,
+      ).toBe('task-1');
+    }
+    const blocked = await submit(sessionId, 'task-1', 'failed');
+    expect(blocked.session.taskBlocks).toMatchObject([{ taskId: 'task-1', failures: 3 }]);
+    expect(blocked.reExecuteContext!.currentTask.taskId).toBe('task-2');
+
+    const refused = await engine.submitReExecuteTaskResult(sessionId, {
+      taskId: 'task-1',
+      status: 'completed',
+      output: '다시',
+      artifacts: [],
+    });
+    expect(isErr(refused)).toBe(true);
+
+    let next = await submit(sessionId, 'task-2', 'completed');
+    while (next.reExecuteContext) {
+      expect(next.reExecuteContext.currentTask.taskId).not.toBe('task-1');
+      next = await submit(sessionId, next.reExecuteContext.currentTask.taskId, 'completed');
+    }
+    expect(next.allTasksCompleted).toBe(true);
+  });
+
+  it('스펙 패치로 다시 돌게 된 태스크는 연속 실패를 0부터 센다', async () => {
+    const { sessionId, first } = await startReExecution();
+    await submit(sessionId, first, 'failed');
+    await submit(sessionId, first, 'failed');
+    submitPassingStructural(sessionId);
+    engine.submitEvaluation(sessionId, {
+      verifications: [0, 1, 2].map((acIndex) => ({
+        acIndex,
+        satisfied: false,
+        evidence: [],
+        gaps: ['부족'],
+      })),
+      overallScore: 0.6,
+      goalAlignment: 0.6,
+      recommendations: [],
+    });
+    engine.startContextualEvolve(sessionId);
+    const again = engine.submitSpecPatch(sessionId, {
+      acceptanceCriteria: ['AC D', 'AC E', 'AC F'],
+    });
+    if (!isOk(again)) throw again.error;
+    expect(again.value.impactedTaskIds).toContain(first);
+    expect(engine.getSession(sessionId).taskFailures?.[first]).toBeUndefined();
+    await submit(sessionId, first, 'failed');
+    expect(engine.getSession(sessionId).taskBlocks).toBeUndefined();
   });
 });
 
@@ -1190,7 +1325,7 @@ describe('evolve 재실행 뒤 재평가가 성공하면 상태에 마지막 세
 
   async function reExecuteAndPass(sessionId: string, impactedTaskIds: string[]): Promise<void> {
     for (const taskId of impactedTaskIds) {
-      engine.submitReExecuteTaskResult(sessionId, {
+      await engine.submitReExecuteTaskResult(sessionId, {
         taskId,
         status: 'completed',
         output: `re-executed ${taskId}`,
@@ -1280,5 +1415,210 @@ describe('evolve 재실행 뒤 재평가가 성공하면 상태에 마지막 세
     expect(detail.evolution?.scoreProgression.map((g) => [g.generation, g.score])).toEqual([
       [0, 0.5],
     ]);
+  });
+});
+
+// git을 여러 번 띄우므로 부하가 걸린 머신에서는 기본 5초를 넘긴다
+describe('재실행 완료 보고 대조', { timeout: 30_000 }, () => {
+  interface Reply {
+    status: string;
+    error?: string;
+    recorded?: boolean;
+    baselineScope?: string;
+    artifactCheck?: string;
+    nextAction?: string;
+    problems?: { path: string; status: string }[];
+    reasonRequired?: { path: string; cause: string; reported: boolean }[];
+    taskAttempts?: { consecutiveFailures: number; remaining: number; blocked?: boolean };
+    impactedTaskIds?: string[];
+    reExecuteContext?: { currentTask: { taskId: string } };
+  }
+
+  const PATHS = Object.fromEntries(
+    createCompletedTaskResults().map((r) => [r.taskId, r.artifacts[0]!]),
+  );
+  let repo: string;
+
+  beforeEach(() => {
+    dbPath = `.gestalt-test/evolve-verify-${randomUUID()}.db`;
+    eventStore = new EventStore(dbPath);
+    engine = new PassthroughExecuteEngine(eventStore);
+    repo = mkdtempSync(join(tmpdir(), 'gestalt-reexec-'));
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'ignore' });
+    git('init', '-q');
+    git('config', 'user.email', 'test@example.com');
+    git('config', 'user.name', 'test');
+    git('config', 'commit.gpgsign', 'false');
+    writeRepoFile(repo, 'README.md', '# repo\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'init');
+  });
+
+  afterEach(() => {
+    eventStore.close();
+    if (existsSync(dbPath)) rmSync(dbPath);
+    rmSync(repo, { recursive: true, force: true });
+  });
+
+  async function call(input: Record<string, unknown>, via = engine): Promise<Reply> {
+    const raw = await handleExecutePassthrough(via, input as ExecuteInput, 'claude-code');
+    return JSON.parse(raw) as Reply;
+  }
+
+  async function reExecute(
+    sessionId: string,
+    result: Partial<TaskExecutionResult> & { taskId: string },
+    via = engine,
+  ): Promise<Reply> {
+    return call(
+      {
+        action: 'evolve_re_execute',
+        sessionId,
+        reExecuteTaskResult: { status: 'completed', output: '다시 함', artifacts: [], ...result },
+      },
+      via,
+    );
+  }
+
+  const SPEC_PATCH = { acceptanceCriteria: ['AC A', 'AC B', 'AC C'] };
+
+  async function failedEvaluation(): Promise<string> {
+    const sessionId = await setupCompletedExecution(repo);
+    submitPassingStructural(sessionId);
+    engine.submitEvaluation(sessionId, {
+      verifications: [0, 1, 2].map((acIndex) => ({
+        acIndex,
+        satisfied: false,
+        evidence: [],
+        gaps: ['부족'],
+      })),
+      overallScore: 0.4,
+      goalAlignment: 0.4,
+      recommendations: [],
+    });
+    return sessionId;
+  }
+
+  async function startReExecution(): Promise<string> {
+    const sessionId = await failedEvaluation();
+    engine.startContextualEvolve(sessionId);
+    const patched = await call({ action: 'evolve_patch', sessionId, specPatch: SPEC_PATCH });
+    expect(patched.impactedTaskIds).toContain('task-0');
+    return sessionId;
+  }
+
+  const recorded = (sessionId: string, taskId: string) =>
+    engine.getSession(sessionId).taskResults.find((r) => r.taskId === taskId);
+
+  it('재실행 완료 보고도 대조하고 걸리면 기록하지 않는다', async () => {
+    const sessionId = await startReExecution();
+
+    // 앞 실행이 바꾼 파일은 재실행의 변경이 아니다
+    const same = await reExecute(sessionId, { taskId: 'task-0', artifacts: [PATHS['task-0']!] });
+    expect(same).toMatchObject({
+      status: 'verification_failed',
+      recorded: false,
+      baselineScope: 'task',
+      problems: [{ path: PATHS['task-0'], status: 'unchanged' }],
+      taskAttempts: { consecutiveFailures: 1, remaining: 2 },
+      nextAction: 'evolve_re_execute',
+    });
+    expect(recorded(sessionId, 'task-0')).toBeUndefined();
+
+    writeRepoFile(repo, PATHS['task-0']!, '// 다시 고침\n');
+    writeRepoFile(repo, 'src/extra.ts', '');
+    const missing = await reExecute(sessionId, { taskId: 'task-0', artifacts: [PATHS['task-0']!] });
+    expect(missing).toMatchObject({
+      status: 'verification_failed',
+      recorded: false,
+      reasonRequired: [{ path: 'src/extra.ts', cause: 'unreported', reported: false }],
+      taskAttempts: { consecutiveFailures: 2, remaining: 1 },
+    });
+    expect(recorded(sessionId, 'task-0')).toBeUndefined();
+
+    const passed = await reExecute(sessionId, {
+      taskId: 'task-0',
+      artifacts: [PATHS['task-0']!, 'src/extra.ts'],
+      fileReasons: [{ path: 'src/extra.ts', reason: '공용 타입을 뺐다' }],
+    });
+    expect(passed).toMatchObject({
+      status: 're_executing',
+      artifactCheck: 'verified',
+      baselineScope: 'task',
+    });
+    expect(recorded(sessionId, 'task-0')).toMatchObject({
+      fileReasons: [{ path: 'src/extra.ts', reason: '공용 타입을 뺐다' }],
+    });
+    expect(engine.getSession(sessionId).taskFailures?.['task-0']).toBeUndefined();
+
+    const replayed = new PassthroughExecuteEngine(eventStore).getSession(sessionId);
+    const live = engine.getSession(sessionId);
+    expect(replayed.taskResults).toEqual(live.taskResults);
+    expect(replayed.taskCheckpointIds).toEqual(live.taskCheckpointIds);
+  });
+
+  it('앞 재실행이 끝나 새로 열린 재실행 태스크는 그때 기준점을 받는다', async () => {
+    const sessionId = await startReExecution();
+    writeRepoFile(repo, PATHS['task-0']!, '// 다시 고침\n');
+    await reExecute(sessionId, { taskId: 'task-0', artifacts: [PATHS['task-0']!] });
+    expect(
+      await reExecute(sessionId, { taskId: 'task-1', artifacts: [PATHS['task-0']!] }),
+    ).toMatchObject({
+      status: 'verification_failed',
+      baselineScope: 'task',
+      problems: [{ path: PATHS['task-0'], status: 'unchanged' }],
+    });
+  });
+
+  it('반려가 이어져 막히면 막히지 않은 재실행 태스크로 넘어간다', async () => {
+    const refuse = async (sessionId: string, taskId: string): Promise<Reply> => {
+      let reply: Reply | undefined;
+      for (let i = 0; i < 3; i++) reply = await reExecute(sessionId, { taskId });
+      return reply!;
+    };
+    const sessionId = await startReExecution();
+    writeRepoFile(repo, PATHS['task-0']!, '// 다시 고침\n');
+    await reExecute(sessionId, { taskId: 'task-0', artifacts: [PATHS['task-0']!] });
+    expect(await refuse(sessionId, 'task-1')).toMatchObject({
+      status: 'verification_failed',
+      taskAttempts: { consecutiveFailures: 3, blocked: true },
+      nextAction: 'evolve_re_execute',
+      reExecuteContext: { currentTask: { taskId: 'task-2' } },
+    });
+
+    const stuck = await refuse(await startReExecution(), 'task-0');
+    expect(stuck).toMatchObject({ taskAttempts: { blocked: true }, nextAction: 'evaluate' });
+    expect(stuck.reExecuteContext).toBeUndefined();
+  });
+
+  it('바꿀 파일이 없던 재실행은 noCodeChange로 받고 빈 보고만으로는 받지 않는다', async () => {
+    const sessionId = await startReExecution();
+    expect((await reExecute(sessionId, { taskId: 'task-0' })).status).toBe('verification_failed');
+    expect(await reExecute(sessionId, { taskId: 'task-0', noCodeChange: true })).toMatchObject({
+      status: 're_executing',
+      artifactCheck: 'no_code_change',
+    });
+  });
+
+  it('계획을 세운 작업 폴더가 지워졌으면 재실행을 대조 없이 받고 그 사실을 드러낸다', async () => {
+    const sessionId = await startReExecution();
+    rmSync(repo, { recursive: true, force: true });
+    const reply = await reExecute(sessionId, { taskId: 'task-0', artifacts: [PATHS['task-0']!] });
+    expect(reply).toMatchObject({ status: 're_executing', artifactCheck: 'worktree_missing' });
+    expect(reply.baselineScope).toBeUndefined();
+    expect(recorded(sessionId, 'task-0')).toMatchObject({ status: 'completed' });
+  });
+
+  it('lateral 패치로 시작한 재실행도 새 기준점으로 대조한다', async () => {
+    const sessionId = await failedEvaluation();
+    const applied = await call({
+      action: 'evolve_lateral_result',
+      sessionId,
+      lateralResult: { persona: 'multistability', specPatch: SPEC_PATCH, description: '다시 봄' },
+    });
+    expect(applied.impactedTaskIds).toContain('task-0');
+    expect(
+      await reExecute(sessionId, { taskId: 'task-0', artifacts: [PATHS['task-0']!] }),
+    ).toMatchObject({ status: 'verification_failed', baselineScope: 'task' });
   });
 });

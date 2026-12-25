@@ -21,13 +21,14 @@ export const ORDER_STATUS_ROLE: Readonly<Record<string, StatusRole>> = {
 
 /**
  * 실행 세션과 태스크, 종료 사유별 상태 역할. 키는 core의 ExecuteStatus, TaskExecutionStatus, TerminationReason 값을 합친 것이다.
- * 계획이 끝났을 뿐 아직 안 돈 plan_complete는 pending과 같이 neutral이고 사람이 멈춘 caller도 거둔 것이라 neutral이다
+ * 계획이 끝났을 뿐 아직 안 돈 plan_complete는 pending과 같이 neutral이고 사람이 멈춘 caller와 blocked_task_abort도 거둔 것이라 neutral이다
  */
 export const PIPELINE_STATUS_ROLE: Readonly<Record<string, StatusRole>> = {
   pending: 'neutral',
   plan_complete: 'neutral',
   skipped: 'neutral',
   caller: 'neutral',
+  blocked_task_abort: 'neutral',
   planning: 'info',
   executing: 'info',
   in_progress: 'info',
