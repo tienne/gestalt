@@ -12,15 +12,16 @@ import { toRepoRelative } from '#engine/execute/artifact-verifier.js';
 /**
  * 이 세션의 기록을 남길 레포 폴더. 배정받은 워크트리, 이번 호출의 cwd, 실행을 시작한 레포,
  * 세션을 만든 폴더 순서로 고르고 못 잡으면 undefined다.
- * 서버 프로세스의 cwd는 다른 레포일 수 있어서 여기서 대신 쓰지 않는다.
- * execute_start도 같은 이유로 기준점을 세션을 만든 폴더에서 먼저 잡는다
+ * 서버 프로세스의 cwd는 다른 레포일 수 있어서 여기서 대신 쓰지 않는다
  */
 export function sessionRecordFolder(session: ExecuteSession, cwd?: string): string | undefined {
+  // 세션이 레포를 모르면 기준점을 서버 프로세스의 cwd에서 잡았을 수 있다
+  const knowsRepo = Boolean(session.origin?.worktreePath ?? session.codeGraphRepoRoot);
   // 지워진 워크트리를 그대로 돌려주면 메모리를 쓰면서 그 자리에 폴더가 다시 생긴다
   return [
     session.assignedWorktree,
     cwd,
-    session.workingTreeBaseline?.repoRoot,
+    knowsRepo ? session.workingTreeBaseline?.repoRoot : undefined,
     session.origin?.worktreePath,
   ].find((dir) => dir !== undefined && existsSync(dir));
 }
@@ -101,7 +102,8 @@ function snapshotSession(session: ExecuteSession, folder: string): SessionSnapsh
 
 /**
  * 구조 검사에서 막히면 채점 없이 0점짜리 평가가 세션에 남는다.
- * 고친 뒤 구조 검사를 통과해도 새로 채점하기 전까지는 그 0점이 그대로 있다
+ * evolve_fix에 fixTasks를 내면 평가가 지워지지만 스펙 패치로 다시 실행하거나 fixTasks 없이
+ * 바로 다시 평가하면 구조 검사를 통과해도 새로 채점하기 전까지 그 0점이 남는다
  */
 function hasUnscoredZero(session: ExecuteSession): boolean {
   if (session.structuralResult?.allPassed === false) return true;

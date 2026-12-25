@@ -12,6 +12,7 @@ import type {
   ReasonGap,
 } from '#core/core/types.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
+import { resolveSessionOrigin } from '#core/utils/session-origin.js';
 import { log } from '#core/core/log.js';
 import { COMPRESSION_HINT_TASK_COUNT, REASON_REQUIRED_REPLY_LIMIT } from '#core/core/constants.js';
 import { clipChangeCheck } from '#engine/execute/change-audit.js';
@@ -33,7 +34,11 @@ import { recordExecutionOutcome } from './outcome-record.js';
  */
 function sessionStartFolder(engine: PassthroughExecuteEngine, sessionId: string) {
   const session = findSession(engine, sessionId);
-  return session?.codeGraphRepoRoot ?? session?.origin?.worktreePath;
+  if (session?.codeGraphRepoRoot) return session.codeGraphRepoRoot;
+  const recorded = session?.origin?.worktreePath;
+  // 서버가 그 워크트리의 하위 폴더에 떠 있으면 상대 경로로 낸 산출물을 그 폴더 기준으로 읽어야 한다
+  if (recorded && resolveSessionOrigin().worktreePath === recorded) return process.cwd();
+  return recorded;
 }
 
 export async function handleExecuteStart(
