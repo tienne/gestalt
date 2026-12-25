@@ -45,26 +45,38 @@ function knowsRepo(session: ExecuteSession): boolean {
   return Boolean(session.origin?.worktreePath ?? session.codeGraphRepoRoot);
 }
 
-/** 실행 세션의 지금 상태를 기록 파일에 적는다. 실패하면 로그만 남긴다 */
-export function recordExecutionOutcome(session: ExecuteSession, cwd?: string): void {
+export interface RecordedAt {
+  /** 기록 파일 경로 */
+  path: string;
+  /** 기록 파일과 같은 레포의 폴더 */
+  repoRoot: string;
+}
+
+/** 실행 세션의 지금 상태를 기록 파일에 적는다. 실패하면 로그만 남기고 undefined를 돌려준다 */
+export function recordExecutionOutcome(
+  session: ExecuteSession,
+  cwd?: string,
+): RecordedAt | undefined {
   try {
     const folder = sessionRecordFolder(session, cwd);
     if (!folder) {
       log(`[outcome] no existing folder for ${session.sessionId}; execution record skipped`);
-      return;
+      return undefined;
     }
     const path = outcomeFilePath(folder);
     if (!path) {
       log(
         `[outcome] git found no repository at ${folder} for ${session.sessionId}; execution record skipped`,
       );
-      return;
+      return undefined;
     }
     hideFromGit(path);
     const { record, keep } = snapshotSession(session, folder, path);
     upsertExecutionRecord(path, record, { keep });
+    return { path, repoRoot: folder };
   } catch (e) {
     log(`[outcome] execution record failed for ${session.sessionId}: ${errorMessage(e)}`);
+    return undefined;
   }
 }
 

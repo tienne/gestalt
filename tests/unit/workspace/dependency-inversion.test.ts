@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readLocalPrForShip } from '#local-pr/local-pr/ship-lookup.js';
+import { readLocalPrsForOutcome } from '#local-pr/local-pr/index.js';
 import { openCoChangeReader } from '#code-graph/code-graph/co-change-reader.js';
 import { codeGraphEngine } from '#code-graph/code-graph/index.js';
 
-// 아래 층의 포트는 모두 선택 인자라 구현을 안 넣어도 타입이 안 막고 그 기능만 조용히 빠진다.
+// 아래 층의 포트는 대부분 선택 인자라 구현을 안 넣어도 타입이 안 막고 그 기능만 조용히 빠진다.
 // 그래서 apps가 구현을 넣는 자리마다 실제로 넘기는지 여기서 본다. 표는 docs/module-boundaries.md에 있다
 
 const engineCtor = vi.hoisted(() => vi.fn());
@@ -29,6 +30,12 @@ vi.mock('#engine/ship/checkpoint.js', async (importOriginal) => {
     checkCheckpoint: () => ({ status: 'none' }),
   };
 });
+
+const collectOutcomes = vi.hoisted(() => vi.fn());
+vi.mock('#core/memory/outcome/collect.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#core/memory/outcome/collect.js')>()),
+  collectOutcomes,
+}));
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -74,5 +81,21 @@ describe('apps가 아래 층 포트에 구현을 넣는 자리', () => {
     const { shipReader } = await import('../../../src/cli/commands/conductor.js');
     shipReader('.');
     expect(observe).toHaveBeenCalledWith(readLocalPrForShip);
+  });
+
+  it('outcome collect와 자동 수집은 로컬 PR 조회를 넣어 결과를 모은다', async () => {
+    collectOutcomes.mockResolvedValue({ branch: null, outcomes: [] });
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { outcomeCollectCommand } = await import('../../../src/cli/commands/outcome.js');
+    const { autoCollectOutcomes } =
+      await import('../../../src/mcp/tools/execute/outcome-auto-collect.js');
+
+    await outcomeCollectCommand({ json: true });
+    await autoCollectOutcomes({ sessionId: 's' } as never, { path: 'p', repoRoot: '.' });
+
+    expect(collectOutcomes).toHaveBeenCalledTimes(2);
+    for (const [options] of collectOutcomes.mock.calls) {
+      expect(options).toMatchObject({ localPrs: readLocalPrsForOutcome });
+    }
   });
 });
