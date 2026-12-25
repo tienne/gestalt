@@ -12,7 +12,8 @@ import { toRepoRelative } from '#engine/execute/artifact-verifier.js';
 /**
  * 이 세션의 기록을 남길 레포 폴더. 배정받은 워크트리, 이번 호출의 cwd, 실행을 시작한 레포,
  * 세션을 만든 폴더 순서로 고르고 못 잡으면 undefined다.
- * 서버 프로세스의 cwd는 다른 레포일 수 있어서 여기서 대신 쓰지 않는다
+ * 서버 프로세스의 cwd는 다른 레포일 수 있어서 여기서 대신 쓰지 않는다.
+ * execute_start도 같은 이유로 기준점을 세션을 만든 폴더에서 먼저 잡는다
  */
 export function sessionRecordFolder(session: ExecuteSession, cwd?: string): string | undefined {
   // 지워진 워크트리를 그대로 돌려주면 메모리를 쓰면서 그 자리에 폴더가 다시 생긴다
@@ -39,7 +40,7 @@ export function recordExecutionOutcome(session: ExecuteSession, cwd?: string): v
       );
       return;
     }
-    if (!existsSync(path)) hideFromGit(path);
+    hideFromGit(path);
     const { record, keep } = snapshotSession(session, folder);
     upsertExecutionRecord(path, record, { keep });
   } catch (e) {
@@ -84,7 +85,7 @@ function snapshotSession(session: ExecuteSession, folder: string): SessionSnapsh
     startedAt: pathBase.capturedAt,
     evolveGenerations: session.currentGeneration,
     previousScores: session.evolutionHistory.filter(wasScored).map((g) => g.evaluationScore),
-    evaluation: stoppedAtStructure(session) ? undefined : session.evaluationResult,
+    evaluation: hasUnscoredZero(session) ? undefined : session.evaluationResult,
     terminationReason: session.terminationReason,
     taskStatuses: session.taskResults.map((t) => t.status),
     worktreePath,
@@ -92,15 +93,22 @@ function snapshotSession(session: ExecuteSession, folder: string): SessionSnapsh
     baselineHead: pathBase.head,
     files: artifacts.flatMap((a) => toRepoRelative(pathBase, a) ?? []),
   });
-  // 기준점이 없으면 folder는 이번 호출의 cwd일 뿐이라 실행한 워크트리라고 볼 수 없다.
+  // 기준점이 없으면 folder는 호출마다 달라질 수 있어 앞서 적은 워크트리와 브랜치를 남긴다.
   // 워크트리를 지운 뒤에는 git에서 브랜치를 못 읽는다
   if (!baseline) return { record, keep: ['branch', 'worktreePath'] };
   return { record, keep: where.worktreePath ? [] : ['branch'] };
 }
 
-/** 구조 검사에서 막히면 채점 없이 0점짜리 평가가 세션에 남는다 */
-function stoppedAtStructure(session: ExecuteSession): boolean {
-  return session.structuralResult?.allPassed === false;
+/**
+ * 구조 검사에서 막히면 채점 없이 0점짜리 평가가 세션에 남는다.
+ * 고친 뒤 구조 검사를 통과해도 새로 채점하기 전까지는 그 0점이 그대로 있다
+ */
+function hasUnscoredZero(session: ExecuteSession): boolean {
+  if (session.structuralResult?.allPassed === false) return true;
+  const left = session.evaluationResult;
+  return (
+    session.evaluateStage !== 'complete' && left?.overallScore === 0 && left.goalAlignment === 0
+  );
 }
 
 /** 평가 없이 evolve로 넘어간 세대는 두 점수가 다 0으로 남는다 */
