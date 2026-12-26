@@ -412,7 +412,7 @@ export async function handleEvaluate(
       const unplanned = unplannedPublicApi(structureVerdict);
       const amendHint =
         unplanned.length > 0
-          ? ` 계획에 없던 공개 API(${unplanned.join(', ')})는 실수로 공개했으면 코드를 고치세요. 꼭 공개해야 하는 이름이면 plan_amend의 publicApiAdditions에 이름마다 이유를 적어 더하고 사용자에게 알리세요.`
+          ? ` 계획에 없던 공개 API(${unplanned.map((name) => JSON.stringify(name)).join(', ')})는 실수로 공개했으면 코드를 고치세요. 꼭 공개해야 하는 이름이면 plan_amend의 publicApiAdditions에 이름마다 이유를 적어 더하고 사용자에게 알리세요.`
           : '';
       const evalShortCircuitGuide: NextActionGuide = {
         nextAction: 'evolve_fix',

@@ -386,9 +386,15 @@ export const executeInputSchema = guardObject(
       .describe('Planning step result (required for plan_step)'),
     publicApiAdditions: z
       .array(
-        z.object({ name: z.string().trim().min(1), reason: z.string().trim().min(1) }).strict(),
+        z
+          .object({
+            name: z.string().trim().min(1).max(2000),
+            reason: z.string().trim().min(1).max(500),
+          })
+          .strict(),
       )
       .min(1)
+      .max(50)
       .optional()
       .describe(
         'Names to add to the finalized plannedStructure.publicApi (required for plan_amend). One exact public API name per item, written like structureVerdict.mismatches[].name, with the reason it has to be public. Wildcards and lists are rejected, and one bad item rejects the whole call. Added names cannot be changed or removed. Use it only when the name really has to be public; if it was exported by mistake, fix the code instead',
