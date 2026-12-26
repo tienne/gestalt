@@ -45,7 +45,7 @@ export interface StructureVerdict {
    */
   outsideArtifacts?: number;
   /**
-   * 계획한 심볼의 시그니처에 이름이 나와서 계획에 없던 공개 API로 안 센 export 타입 이름. 하나도 없으면 없다
+   * 계획한 심볼이나 더한 이름에 직접 맞은 항목의 시그니처에 이름이 나와서 계획에 없던 공개 API로 안 센 export 타입 이름. 하나도 없으면 없다
    */
   signatureTypes?: string[];
   /**
@@ -160,7 +160,7 @@ interface PublicApiCheck {
   mismatches: StructureMismatch[];
   /** 산출물 밖이라 뺀 계획에 없던 공개 API 수. 좁히지 않았으면 undefined */
   outsideArtifacts?: number;
-  /** 계획한 심볼 시그니처에 쓰여 뺀 export 타입 이름 */
+  /** 계획한 심볼이나 더한 이름에 직접 맞은 항목의 시그니처에 쓰여 뺀 export 타입 이름 */
   signatureTypes: string[];
   /** 진입점 밖 산출물 파일에서 찾은 계획 이름 */
   outsideEntrypoints: ModuleExportRef[];
@@ -175,7 +175,8 @@ const QUOTED = /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`/g;
 const IDENTIFIER = /[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*/gu;
 
 /**
- * 계획했거나 이름이 직접 맞게 더한 심볼과 그 필드의 시그니처에 나오는 식별자. 문자열 리터럴 타입 안의 글자는 이름으로 안 본다
+ * 계획한 이름과 더한 이름에 맞은 항목의 시그니처에 나오는 식별자. 계획한 이름은 거기 딸린 필드까지 읽고
+ * 더한 이름은 직접 맞은 항목만 읽는다. 문자열 리터럴 타입 안의 글자는 이름으로 안 본다
  */
 function plannedSignatureWords(
   headItems: readonly StructureItemRef[],
@@ -191,9 +192,9 @@ function plannedSignatureWords(
 }
 
 /**
- * 계획했거나 나중에 더한 심볼의 매개변수나 반환 타입, 필드 타입에만 이름이 나오는 export 타입을 고른다. 계획은 공개 함수만 적고
- * 그 옵션이나 반환 타입은 빠뜨리기 쉬워서다. interface와 type alias만 보고 함수나 값 export는 그대로 센다.
- * 그 심볼의 시그니처에 직접 나와야 하고 그 타입의 필드에서 다시 쓰는 타입까지 따라가지는 않는다
+ * 계획하지도 더하지도 않은 export 타입 가운데 `plannedSignatureWords`가 읽는 시그니처에 이름이 나오는 것을 고른다.
+ * 계획은 공개 함수만 적고 그 옵션이나 반환 타입은 빠뜨리기 쉬워서다. interface와 type alias만 보고 함수나 값 export는
+ * 그대로 센다. 그 시그니처에 직접 나와야 하고 그렇게 고른 타입의 필드에서 다시 쓰는 타입까지 따라가지는 않는다
  */
 function signatureOnlyTypes(
   unplanned: readonly StructureSummaryEntry[],
@@ -370,7 +371,8 @@ export interface JudgeStructureOptions {
   /**
    * head 시점의 공개 API 묶음 항목 전부. 주면 계획한 공개 API가 안 생겼는지를 이 목록으로 본다.
    * 안 주면 base 이후 추가되거나 이름이 바뀐 항목으로만 본다.
-   * 계획한 심볼의 시그니처에 쓰인 export 타입을 계획에 없던 것으로 안 세는 규칙도 이 목록의 시그니처로 본다
+   * 계획한 심볼이나 더한 이름에 직접 맞은 항목의 시그니처에 쓰인 export 타입은 계획에 없던 것으로 안 센다.
+   * 그 시그니처도 이 목록에서 읽는다
    */
   headPublicApi?: readonly StructureItemRef[];
   /**
