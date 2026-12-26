@@ -28,8 +28,7 @@ import {
 } from './utils.js';
 import { formatError } from '../tool-failure.js';
 import { blockedTaskNote, findSession, taskAttemptFields } from './blocked-tasks.js';
-import { autoCollectOutcomes } from './outcome-auto-collect.js';
-import { recordExecutionOutcome } from './outcome-record.js';
+import { recordStartOutcome } from './outcome-auto-collect.js';
 
 /**
  * cwd 없이 시작한 실행의 기준 폴더. 안 넘기면 엔진이 서버 프로세스의 cwd를 쓰는데
@@ -71,7 +70,7 @@ export async function handleExecuteStart(
   const { session, allTasksCompleted } = result.value;
   let { taskContext } = result.value;
   // 평가를 안 받고 머지되는 실행도 남도록 시작할 때 먼저 적는다
-  await autoCollectOutcomes(session, recordExecutionOutcome(session, input.cwd));
+  await recordStartOutcome(session, input.cwd);
 
   if (allTasksCompleted) {
     const execStartDoneGuide: NextActionGuide = {

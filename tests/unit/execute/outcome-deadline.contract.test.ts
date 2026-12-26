@@ -1,0 +1,256 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { readOutcomeFile } from '#core/memory/outcome/store.js';
+import { createExecuteFixture, type ExecuteFixture } from '../../helpers/execute-fixture.js';
+import { cleanupFakeRepos, createFakeRepo, type FakeRepo } from '../../helpers/fake-repo.js';
+
+const LIMIT_MS = 3_000;
+/** 테스트가 끝날 때까지 안 끝나는 git */
+const FOREVER_SEC = 60;
+const MAX_ATTEMPTS = 3;
+const TEST_TIMEOUT_MS = 90_000;
+
+interface GitDelay {
+  /** 느리게 할 git 하위 명령. all이면 전부다 */
+  command: 'all' | 'check-ignore' | 'symbolic-ref';
+  seconds: number;
+  /** 이 명령을 부르는 순간 다른 프로세스가 기록 파일을 잠근 것처럼 만든다 */
+  locks?: boolean;
+}
+
+interface StartRun {
+  /** 기록 저장을 시작한 때부터 응답까지 걸린 시간 */
+  elapsedMs: number;
+  sessionId: string;
+  response: Record<string, unknown>;
+}
+
+describe('execute_start가 결과 기록을 기다리는 시간', () => {
+  let fx: ExecuteFixture;
+  let repo: FakeRepo;
+  let worktree: string;
+  let binDir: string;
+  let home: string;
+  let logs: string[];
+
+  const outcomesPath = () => join(repo.root, '.gestalt', 'outcomes.json');
+  const lockPath = () => `${outcomesPath()}.lock`;
+
+  beforeEach(async () => {
+    fx = createExecuteFixture('outcome-deadline');
+    repo = createFakeRepo();
+    worktree = resolve('.gestalt-test', `outcome-deadline-wt-${randomUUID()}`);
+    repo.git('worktree', 'add', '-q', '-b', 'feature', worktree);
+    home = mkdtempSync(join(tmpdir(), 'gestalt-outcome-home-'));
+    vi.stubEnv('GESTALT_HOME', home);
+    logs = [];
+    vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+      logs.push(args.map(String).join(' '));
+    });
+    installGitWrapper();
+    // 앞선 스펙의 기록이 있어야 자동 수집이 git을 부른다
+    await start();
+    logs.length = 0;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    fx.close();
+    cleanupFakeRepos();
+    for (const dir of [worktree, binDir, home]) rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** PATH 맨 앞에 놓는 git. delay-<하위 명령> 파일이 있으면 그만큼 쉬고 진짜 git을 부른다 */
+  function installGitWrapper(): void {
+    const realGit = execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf-8' }).trim();
+    binDir = mkdtempSync(join(tmpdir(), 'gestalt-slow-git-'));
+    const script = `#!/bin/sh
+for name in all "$@"; do
+  case "$name" in */*) continue ;; esac
+  if [ -e "${binDir}/lock-$name" ]; then
+    mkdir -p "${lockPath()}"
+    cp "${binDir}/lock-$name" "${lockPath()}/owner"
+  fi
+  if [ -e "${binDir}/delay-$name" ]; then
+    read -r seconds < "${binDir}/delay-$name"
+    [ "$seconds" = ${FOREVER_SEC} ] && exec sleep ${FOREVER_SEC}
+    sleep "$seconds"
+  fi
+done
+exec "${realGit}" "$@"
+`;
+    writeFileSync(join(binDir, 'git'), script);
+    chmodSync(join(binDir, 'git'), 0o755);
+    vi.stubEnv('PATH', `${binDir}${delimiter}${process.env['PATH']}`);
+  }
+
+  /** 살아 있는 프로세스가 쥔 잠금이라 버려진 것으로 보고 부수지 않는다 */
+  const lockOwner = () => JSON.stringify({ token: 'other', pid: process.pid });
+
+  function holdLock(): void {
+    mkdirSync(lockPath(), { recursive: true });
+    writeFileSync(join(lockPath(), 'owner'), lockOwner());
+    utimesSync(lockPath(), new Date(), new Date());
+  }
+
+  function clearObstacles(): void {
+    rmSync(lockPath(), { recursive: true, force: true });
+    for (const name of ['all', 'check-ignore', 'symbolic-ref']) {
+      rmSync(join(binDir, `delay-${name}`), { force: true });
+      rmSync(join(binDir, `lock-${name}`), { force: true });
+    }
+  }
+
+  /**
+   * execute_start를 한 번 부른다. 작업 폴더의 시작 상태를 읽는 git은 이 상한과 상관없어서
+   * 실행을 시작한 뒤부터 막고 그때부터 시간을 센다
+   */
+  async function start({ delays = [], locked = false }: Obstacles = {}): Promise<StartRun> {
+    const { sessionId } = fx.plannedSession(undefined, undefined, worktree);
+    const startExecution = fx.engine.startExecution.bind(fx.engine);
+    let startedAt = 0;
+    const spy = vi.spyOn(fx.engine, 'startExecution').mockImplementation((...args) => {
+      const result = startExecution(...args);
+      for (const { command, seconds, locks } of delays) {
+        writeFileSync(join(binDir, `delay-${command}`), `${seconds}\n`);
+        if (locks) writeFileSync(join(binDir, `lock-${command}`), lockOwner());
+      }
+      if (locked) holdLock();
+      startedAt = performance.now();
+      return result;
+    });
+    try {
+      const response = await fx.call({ action: 'execute_start', sessionId, cwd: worktree });
+      return { elapsedMs: performance.now() - startedAt, sessionId, response };
+    } finally {
+      spy.mockRestore();
+      clearObstacles();
+    }
+  }
+
+  interface Obstacles {
+    delays?: GitDelay[];
+    locked?: boolean;
+  }
+
+  /**
+   * 상한 안에 든 첫 시도를 돌려준다. PC가 바쁘면 한 번쯤 늦을 수 있지만 상한을 안 지키는 코드는
+   * 정해진 대기 시간만으로 넘겨서 몇 번을 불러도 늦는다
+   */
+  async function startWithinLimit(obstacles: Obstacles): Promise<StartRun> {
+    const elapsed: number[] = [];
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+      logs.length = 0;
+      const run = await start(obstacles);
+      expect(run.response).toMatchObject({ status: 'executing' });
+      if (run.elapsedMs < LIMIT_MS) return run;
+      elapsed.push(Math.round(run.elapsedMs));
+    }
+    throw new Error(`${MAX_ATTEMPTS}번 다 ${LIMIT_MS}ms를 넘겼다: ${elapsed.join(', ')}`);
+  }
+
+  const isRecorded = (sessionId: string) =>
+    readOutcomeFile(outcomesPath()).executions[sessionId] !== undefined;
+  const outcomeLogs = () => logs.filter((line) => line.includes('[outcome]')).join('\n');
+
+  it(
+    'git이 안 끝나면 기록을 건너뛰고 로그를 남긴다',
+    async () => {
+      const { sessionId } = await startWithinLimit({
+        delays: [{ command: 'all', seconds: FOREVER_SEC }],
+      });
+
+      expect(isRecorded(sessionId)).toBe(false);
+      expect(outcomeLogs()).toContain(`execution record failed for ${sessionId}`);
+      expect(outcomeLogs()).toContain('시간 안에');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    '잠금이 안 풀리면 기록을 건너뛰고 로그를 남긴다',
+    async () => {
+      const { sessionId } = await startWithinLimit({ locked: true });
+
+      expect(isRecorded(sessionId)).toBe(false);
+      expect(outcomeLogs()).toContain('잠겨 있어서');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    '무시 여부를 묻는 git이 안 끝나고 잠금도 안 풀리면 기록을 건너뛰고 로그를 남긴다',
+    async () => {
+      const { sessionId } = await startWithinLimit({
+        delays: [{ command: 'check-ignore', seconds: FOREVER_SEC }],
+        locked: true,
+      });
+
+      expect(isRecorded(sessionId)).toBe(false);
+      expect(outcomeLogs()).toContain('잠겨 있어서');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    '기록 저장이 시간을 다 쓰면 기록은 남기고 수집을 건너뛴다',
+    async () => {
+      const before = readOutcomeFile(outcomesPath()).lastCollectAt;
+      const { sessionId } = await startWithinLimit({
+        delays: [{ command: 'check-ignore', seconds: FOREVER_SEC }],
+      });
+
+      expect(isRecorded(sessionId)).toBe(true);
+      expect(outcomeLogs()).toContain(`auto collect skipped for ${sessionId}`);
+      expect(readOutcomeFile(outcomesPath()).lastCollectAt).toBe(before);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    '기록 저장이 쓴 시간만큼 수집이 일찍 멈추고 그 이유가 기록 파일에 남는다',
+    async () => {
+      const { sessionId } = await startWithinLimit({
+        delays: [
+          { command: 'check-ignore', seconds: 1 },
+          { command: 'symbolic-ref', seconds: FOREVER_SEC },
+        ],
+      });
+
+      expect(isRecorded(sessionId)).toBe(true);
+      expect(outcomeLogs()).toContain(`auto collect failed for ${sessionId}`);
+      expect(readOutcomeFile(outcomesPath()).lastCollectError).toContain('시간 안에');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    '수집하던 git이 안 끝나고 실패를 적을 잠금까지 잡혀 있어도 상한을 지킨다',
+    async () => {
+      const { sessionId } = await startWithinLimit({
+        delays: [
+          { command: 'check-ignore', seconds: 1 },
+          { command: 'symbolic-ref', seconds: FOREVER_SEC, locks: true },
+        ],
+      });
+
+      expect(isRecorded(sessionId)).toBe(true);
+      expect(outcomeLogs()).toContain('could not record the collect failure');
+      expect(existsSync(lockPath())).toBe(false);
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
