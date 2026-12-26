@@ -4,7 +4,6 @@ import { dirname, join } from 'node:path';
 import { runGit } from '#core/utils/git.js';
 import type { ExecutionRecord } from '#core/memory/outcome/types.js';
 
-const IDENTITY = { 'user.name': 'test', 'user.email': 'test@example.com' };
 const DAY_ZERO = Date.parse('2026-03-01T00:00:00Z');
 
 /** 테스트 기준일에서 `n`일 뒤 */
@@ -19,13 +18,15 @@ export class DatedRepo {
 
   constructor() {
     this.git(['init', '-q', '-b', 'main'], day(-1));
+    // 제품 코드가 이 레포에서 직접 부르는 git도 신원을 찾아야 한다
+    this.git(['config', 'user.name', 'test']);
+    this.git(['config', 'user.email', 'test@example.com']);
   }
 
   /** 그 시각에 git을 부른다 */
   git(args: readonly string[], at: Date = day(0)): string {
     const date = at.toISOString();
     return runGit(this.root, args, {
-      config: IDENTITY,
       env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
     }).trim();
   }
