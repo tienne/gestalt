@@ -8,6 +8,7 @@ import { recordExecutionOutcome, type RecordedAt } from './outcome-record.js';
 
 // 실행 기록 저장과 수집이 나눠 쓰는 시간. 마감 뒤에 실패를 적는 시간까지 합쳐 3초 안에 끝나게 잡았다.
 // 로컬 PR 조회는 PR마다 deadline을 봐서 PR 하나를 읽는 시간만큼 넘칠 수 있다
+// 저장소 자리를 찾는 git은 deadline을 안 본다. 서버 프로세스에 레포 경로마다 캐시돼 첫 조회 때만 부른다
 const TIME_LIMIT_MS = 2_500;
 /** 수집이 잠금을 한 번에 기다리는 상한. 실패를 적을 때는 마감이 지났어도 이만큼 기다린다 */
 const LOCK_WAIT_MS = 200;
