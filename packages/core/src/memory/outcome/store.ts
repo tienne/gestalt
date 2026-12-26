@@ -33,8 +33,11 @@ export function readOutcomeFile(path: string): OutcomeFile {
   }
 }
 
+/** withFileLock이 기본으로 기다리는 시간과 같다 */
+const LOCK_WAIT_MS = 2_000;
+
 export interface LockLimit {
-  /** 잠금을 기다리는 상한. 기본은 withFileLock의 값이다 */
+  /** 잠금 하나를 기다리는 상한. 기본은 2초이고 deadline을 줘도 이보다 오래 기다리지 않는다 */
   lockWaitMs?: number;
   /** 이 시각(epoch ms)이 지나면 더 안 기다린다. 이미 지났어도 비어 있는 잠금은 잡는다 */
   deadline?: number;
@@ -43,7 +46,7 @@ export interface LockLimit {
 function lockWait({ lockWaitMs, deadline }: LockLimit): { waitMs?: number } {
   if (deadline === undefined) return lockWaitMs === undefined ? {} : { waitMs: lockWaitMs };
   const left = Math.max(0, deadline - Date.now());
-  return { waitMs: Math.min(lockWaitMs ?? left, left) };
+  return { waitMs: Math.min(lockWaitMs ?? LOCK_WAIT_MS, left) };
 }
 
 /**
@@ -114,7 +117,9 @@ function mergeRecord(
   return {
     ...current,
     ...record,
-    ...Object.fromEntries(keep.map((key) => [key, current[key]])),
+    ...Object.fromEntries(
+      keep.filter((key) => current[key] !== undefined).map((key) => [key, current[key]]),
+    ),
     firstScore: current.firstScore ?? record.firstScore,
     finalScore,
     goalAlignment,
