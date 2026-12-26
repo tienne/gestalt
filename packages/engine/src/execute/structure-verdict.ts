@@ -453,7 +453,7 @@ function describeAdditions(additions: readonly JudgedPublicApiAddition[]): strin
   return [
     '나중에 더한 공개 API:',
     ...additions.map((a) => `- ${a.name} (이유: ${a.reason.replace(/\s+/g, ' ')})`),
-    ...(absent.length > 0 ? [`더했지만 공개 API에 없는 이름: ${names(absent)}`] : []),
+    ...(absent.length > 0 ? [`더했지만 맞는 공개 API 항목이 없는 이름: ${names(absent)}`] : []),
     ...(unknown.length > 0
       ? [`공개 API를 못 읽어 있는지 확인하지 못한 이름: ${names(unknown)}`]
       : []),

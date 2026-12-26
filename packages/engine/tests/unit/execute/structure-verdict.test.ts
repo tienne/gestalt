@@ -1073,7 +1073,7 @@ describe('계획 확정 뒤에 더한 공개 API', () => {
     expect(verdict.mismatches).toEqual([]);
     expect(verdict.publicApiAdditions).toEqual([{ ...added('wvae'), matches: [] }]);
     expect(structureVerdictCommand(verdict).output).toContain(
-      '더했지만 공개 API에 없는 이름: wvae',
+      '더했지만 맞는 공개 API 항목이 없는 이름: wvae',
     );
   });
 

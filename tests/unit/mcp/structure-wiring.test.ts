@@ -545,7 +545,7 @@ describe('Evaluate의 계획 대비 구조 판정', () => {
         expect.objectContaining({ name: 'solo#wave', reason: REASON }),
         expect.objectContaining({ name: 'wvae', reason: '오타' }),
       ]);
-      expect(done.structureCheckOutput).toContain('더했지만 공개 API에 없는 이름: wvae');
+      expect(done.structureCheckOutput).toContain('더했지만 맞는 공개 API 항목이 없는 이름: wvae');
       expect(done.hint).toContain('publicApiAdditions');
     });
 
