@@ -1,7 +1,8 @@
 import type { ExecutionRecord, ExecutionRecordStatus } from './types.js';
 
 const GOAL_MAX_LENGTH = 200;
-const FILE_LIMIT = 200;
+/** 실행 기록에 남기는 파일 수의 상한 */
+export const FILE_LIMIT = 200;
 
 interface EvaluationScores {
   overallScore: number;

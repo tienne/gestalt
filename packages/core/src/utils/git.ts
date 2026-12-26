@@ -1,9 +1,11 @@
 import {
+  execFile,
   execFileSync,
   spawnSync,
   type SpawnSyncReturns,
   type StdioOptions,
 } from 'node:child_process';
+import { promisify } from 'node:util';
 import { errorMessage } from '../core/errors.js';
 
 /**
@@ -20,6 +22,12 @@ export const GIT_READ_CONFIG: Readonly<Record<string, string>> = {
   'core.fsmonitor': '',
   'core.quotepath': 'false',
 };
+
+/**
+ * 네트워크를 쓰면 안 되는 읽기에 더하는 환경 변수. 부분 클론은 빠진 객체를 읽을 때 원격에서 받아 온다.
+ * 오래된 git은 GIT_NO_LAZY_FETCH를 몰라서 전송 프로토콜도 함께 막는다
+ */
+export const GIT_OFFLINE_ENV = { GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' } as const;
 
 /** 테스트가 git 대신 끼우는 실행 함수 꼴. cwd에서 git args를 돌려 stdout을 돌려준다 */
 export type ExecGit = (cwd: string, args: string[]) => string;
@@ -156,6 +164,30 @@ function spawnResult<T extends string | Buffer>(
     stderr: r.stderr ?? empty,
     ...(r.error ? { error: r.error } : {}),
   };
+}
+
+export interface RunGitAsyncOptions extends Pick<RunGitOptions, 'config' | 'maxBuffer' | 'env'> {
+  /** 중단하면 돌던 git을 바로 죽이고 AbortError로 던진다 */
+  signal?: AbortSignal;
+}
+
+const execFileAsync = promisify(execFile);
+
+/** runGit의 비동기판. 기다리는 동안 이벤트 루프를 막지 않고 중간에 멈출 수 있다 */
+export async function runGitAsync(
+  cwd: string,
+  args: readonly string[],
+  opts: RunGitAsyncOptions = {},
+): Promise<string> {
+  const { stdout } = await execFileAsync('git', gitArgs(args, opts.config), {
+    cwd,
+    encoding: 'utf-8',
+    maxBuffer: opts.maxBuffer ?? GIT_MAX_BUFFER,
+    killSignal: 'SIGKILL',
+    ...(opts.env === undefined ? {} : { env: opts.env }),
+    ...(opts.signal === undefined ? {} : { signal: opts.signal }),
+  });
+  return stdout;
 }
 
 /** 실패한 git의 stderr 전체. 비어 있으면 에러 메시지다 */

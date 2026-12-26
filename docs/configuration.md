@@ -32,6 +32,7 @@
   "relatedRepos": ["acme/widget-kit"],
   "codeGraph": { "hooks": { "enabled": false } },
   "webFetchCache": { "enabled": false },
+  "outcome": { "reworkWindowDays": 14, "autoCollect": true },
   "conductor": {
     "workerLimits": { "lookup": 5, "review": 5, "work": 10 },
     "defaultScope": "approval"
@@ -82,6 +83,10 @@ interface GestaltConfig {
     hooks: { enabled: boolean }; // Claude Code 훅 자동 주입, 기본 false
   };
   webFetchCache: { enabled: boolean }; // WebFetch 디스크 캐시 훅, 기본 false
+  outcome: {
+    reworkWindowDays: number; // 마지막 머지 뒤 되돌림과 재작업 후보를 세는 기간(일), 1~90 정수, 기본 14
+    autoCollect: boolean; // execute_start 때 앞선 스펙들의 머지 뒤 결과를 모은다, 기본 true
+  };
   conductor: {
     workerLimits: { lookup: number; review: number; work: number }; // 유형별 동시 워커 상한, 기본 5, 5, 10. 전체 한도는 합계
     maxConcurrentWorkers?: number; // 옛 칸. 받아 두기만 하고 스케줄러는 안 본다
@@ -307,6 +312,25 @@ Desktop/IDE의 이름은 캡처하지 않았다.
 - 캐시는 레포 밖 `${XDG_CACHE_HOME:-$HOME/.cache}/gestalt/webfetch-cache/<프로젝트 해시>/`에 쌓인다. `jq`와 `curl`이 없으면 훅은 아무것도 하지 않고 지나간다
 
 저장 규칙과 한계는 [WebFetch 디스크 캐시](./webfetch-cache.md)에 있다.
+
+---
+
+## 머지 뒤 결과 수집 (`outcome`)
+
+`ges_execute`로 실행한 스펙이 머지된 뒤의 리뷰 수치와 되돌림, 재작업 후보를 `.gestalt/outcomes.json`에 모으는 방식을 정한다.
+
+```json
+{
+  "outcome": { "reworkWindowDays": 14, "autoCollect": true }
+}
+```
+
+- `reworkWindowDays`는 마지막 머지 뒤 되돌림과 재작업 후보를 세는 기간이다. 1에서 90 사이 정수이고 기본은 `14`다. 관찰이 끝난 결과에는 바꾼 값이 적용되지 않는다. 다시 세려면 `gestalt outcome collect --refresh`를 부른다
+- `autoCollect`는 `execute_start` 때 앞선 스펙들의 결과를 모을지 정한다. 기본은 `true`다. `false`로 두면 `gestalt outcome collect`를 부를 때만 모은다
+- 자동 수집은 MCP 서버를 띄운 폴더의 `gestalt.json`을, `gestalt outcome collect`는 명령을 부른 폴더의 `gestalt.json`을 읽는다
+- 환경변수는 없다
+
+커밋을 스펙에 잇는 근거와 세는 기준은 [머지 뒤 결과](./outcome.md#머지-뒤-결과)에 있다.
 
 ---
 

@@ -229,6 +229,25 @@
       },
       "additionalProperties": false
     },
+    "outcome": {
+      "type": "object",
+      "description": "What happened to executed specs after they were merged, kept in .gestalt/outcomes.json (gestalt outcome collect / show)",
+      "properties": {
+        "reworkWindowDays": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 90,
+          "default": 14,
+          "description": "Days after the last merge during which reverts and rework candidates are counted"
+        },
+        "autoCollect": {
+          "type": "boolean",
+          "default": true,
+          "description": "Collect outcomes of earlier specs when execute_start runs. Stops collecting after 2.5 seconds. It can delay the execute_start response by about 3 seconds, and a failure never fails the execution"
+        }
+      },
+      "additionalProperties": false
+    },
     "conductor": {
       "type": "object",
       "description": "Conductor orchestrator (/conductor skill): takes orders, hands them to workers and drives each to its scope's end point",

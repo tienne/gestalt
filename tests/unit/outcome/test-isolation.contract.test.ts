@@ -28,6 +28,17 @@ async function runScript(dir: string, body: string, args: string[] = []): Promis
   return JSON.parse(stdout);
 }
 
+const dataModule = (code: string) =>
+  JSON.stringify(`data:text/javascript,${encodeURIComponent(code)}`);
+const VITEST_STUB = dataModule(`const noop = () => {};
+  export { noop as beforeAll, noop as beforeEach, noop as afterEach, noop as afterAll };
+  export const vi = new Proxy({}, { get: () => noop });`);
+// vitest는 테스트 워커 밖에서 import하면 던진다. 빈 함수로 바꿔 끼워 setup 파일의 나머지를 그대로 실행한다
+const STUB_VITEST = `(await import('node:module')).register(${dataModule(
+  `export const resolve = (specifier, context, next) =>
+    specifier === 'vitest' ? { url: ${VITEST_STUB}, shortCircuit: true } : next(specifier, context);`,
+)});`;
+
 const PACKAGES = readdirSync(join(ROOT, 'packages'), { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name);
@@ -94,7 +105,8 @@ describe('테스트와 실제 기록 파일의 격리', () => {
     );
     const guards = (await runScript(
       root,
-      `const guards = {};
+      `${STUB_VITEST}
+      const guards = {};
       for (const [file, projects] of Object.entries(JSON.parse(process.argv[2]))) {
         guards[file] = [];
         for (const setups of projects) {

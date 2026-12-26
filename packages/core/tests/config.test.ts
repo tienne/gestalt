@@ -330,6 +330,31 @@ function inTempRepo(fn: (dir: string, home: string) => void): string {
   }
 }
 
+describe('loadConfig — outcome', () => {
+  function loadOutcome(outcome: unknown) {
+    let loaded: ReturnType<typeof loadConfig>['outcome'] | undefined;
+    const warnings = inTempRepo((dir) => {
+      writeFileSync(join(dir, 'gestalt.json'), JSON.stringify({ outcome }));
+      loaded = loadConfig({}, { skipDotEnv: true }).outcome;
+    });
+    return { loaded, warnings };
+  }
+
+  it('1일과 90일은 받고 자동 수집은 끌 수 있다', () => {
+    expect(loadOutcome({ reworkWindowDays: 1 }).loaded?.reworkWindowDays).toBe(1);
+    expect(loadOutcome({ reworkWindowDays: 90, autoCollect: false }).loaded).toEqual({
+      reworkWindowDays: 90,
+      autoCollect: false,
+    });
+  });
+
+  it.each([0, 91, 1.5, '14'])('기간이 %j면 경고하고 14일로 돌아간다', (reworkWindowDays) => {
+    const { loaded, warnings } = loadOutcome({ reworkWindowDays, autoCollect: false });
+    expect(loaded).toEqual({ reworkWindowDays: 14, autoCollect: false });
+    expect(warnings).toContain('reworkWindowDays');
+  });
+});
+
 describe('loadConfig — conductor', () => {
   const originalEnv = { ...process.env };
   afterEach(() => {
