@@ -547,6 +547,14 @@ describe('Evaluate의 계획 대비 구조 판정', () => {
       ]);
       expect(done.structureCheckOutput).toContain('더했지만 맞는 공개 API 항목이 없는 이름: wvae');
       expect(done.hint).toContain('publicApiAdditions');
+
+      const late = await call(engine, {
+        action: 'plan_amend',
+        sessionId,
+        publicApiAdditions: [{ name: 'late', reason: REASON }],
+      });
+      expect(late.error).toContain('"completed"');
+      expect(engine.getSession(sessionId).publicApiAdditions).toHaveLength(2);
     });
 
     it('더한 이름이 있어도 다른 계획 밖 이름은 그대로 떨어진다', async () => {

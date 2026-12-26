@@ -14,7 +14,7 @@ import { validateFinalizedSession } from '#conductor/conductor/prepared-plan.js'
 import { PlanningRewoundError } from '#engine/execute/orchestrators/planning.js';
 import { pendingDecisionFields } from '../pending-decisions.js';
 import type { DependencyWarning } from '#engine/execute/dependency-check.js';
-import { sessionReadyTaskIds } from '#engine/execute/task-breaker.js';
+import { sessionNextTask, sessionReadyTaskIds } from '#engine/execute/task-breaker.js';
 
 export function handleStart(
   engine: PassthroughExecuteEngine,
@@ -91,6 +91,8 @@ export function handlePrepareConductor(
       const ready = input.planId
         ? matches
         : matches.filter((candidate) => {
+            // 이름을 더한 계획은 주문으로 못 넘긴다. 후보에 두면 같은 Spec으로 계획을 새로 못 세운다
+            if (candidate.publicApiAdditions) return false;
             try {
               return Boolean(validateFinalizedSession(candidate));
             } catch {
@@ -360,6 +362,37 @@ export function handlePlanAmend(
 
 const REPORT_ADDED = '더한 이름과 이유를 사용자에게 알리세요.';
 
+/** 고치는 중이면 하던 단계로 돌아가는 안내. 재평가의 구조 검사를 이미 시작했으면 앞 단계로 되돌리지 않는다 */
+function nextInEvolve(session: ExecuteSession): NextActionGuide | undefined {
+  const { sessionId } = session;
+  if (session.evaluateStage === 'structural') return undefined;
+  if (session.evolveStage === 're_executing') {
+    const next = sessionNextTask(session, ['completed', 'skipped']);
+    if (!next) return undefined;
+    return {
+      nextAction: 'evolve_re_execute',
+      nextActionParams: { sessionId },
+      hint: `${REPORT_ADDED} 이어서 다음 태스크(${next.taskId})를 다시 실행하고 결과를 evolve_re_execute로 내세요.`,
+    };
+  }
+  if (session.evolveStage === 'lateral') {
+    return {
+      nextAction: 'evolve_lateral_result',
+      nextActionParams: { sessionId },
+      hint: `${REPORT_ADDED} 이어서 lateralResult를 evolve_lateral_result로 내세요.`,
+    };
+  }
+  // fixTasks를 낸 뒤에도 evolveStage는 fix로 남는다. 그때는 structuralResult가 비어 있다
+  if (session.evolveStage === 'fix' && session.structuralResult?.allPassed === false) {
+    return {
+      nextAction: 'evolve_fix',
+      nextActionParams: { sessionId },
+      hint: `${REPORT_ADDED} 고친 내용을 fixTasks에 실어 evolve_fix를 부르세요. 고친 코드가 없으면 fixTasks를 []로 보내세요.`,
+    };
+  }
+  return undefined;
+}
+
 function nextAfterAmend(session: ExecuteSession): NextActionGuide {
   const { sessionId } = session;
   if (session.status === 'plan_complete') {
@@ -376,12 +409,14 @@ function nextAfterAmend(session: ExecuteSession): NextActionGuide {
       hint: `${REPORT_ADDED} 구조 검사에서 떨어진 세션이라 evolve_fix로 다시 연 뒤 evaluate를 부르세요. 코드도 고쳤거나 다른 명령도 떨어졌으면 고친 내용을 fixTasks에 실으세요.`,
     };
   }
+  const evolveGuide = nextInEvolve(session);
+  if (evolveGuide) return evolveGuide;
   const nextTaskId = sessionReadyTaskIds(session)[0];
   return nextTaskId
     ? {
         nextAction: 'execute_task',
         nextActionParams: { sessionId },
-        hint: `${REPORT_ADDED} 이어서 ${nextTaskId}를 실행하세요.`,
+        hint: `${REPORT_ADDED} 이어서 다음 태스크(${nextTaskId})를 실행하세요.`,
       }
     : {
         nextAction: 'evaluate',

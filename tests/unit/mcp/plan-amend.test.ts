@@ -1,3 +1,8 @@
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { EventType } from '#core/events/types.js';
@@ -20,6 +25,7 @@ interface Reply {
   plannedPublicApi?: string[];
   nextAction?: string;
   nextActionParams?: Record<string, unknown>;
+  hint?: string;
 }
 
 const REASON = '감시 루프가 밖에서 불러야 한다';
@@ -162,6 +168,21 @@ describe('plan_amend 입력 거절', () => {
     ['중괄호 묶음', [{ name: '{farewell,wave}', reason: REASON }]],
     ['세로줄 묶음', [{ name: 'farewell|wave', reason: REASON }]],
     ['진입점까지만 적은 이름', [{ name: 'solo#', reason: REASON }]],
+    ['대괄호 묶음', [{ name: '[farewell, shout]', reason: REASON }]],
+    ['소괄호 묶음', [{ name: '(farewell, shout)', reason: REASON }]],
+    ['JSON 배열', [{ name: '["farewell","shout"]', reason: REASON }]],
+    ['홑화살괄호 묶음', [{ name: '<a, b>', reason: REASON }]],
+    ['세미콜론 묶음', [{ name: 'farewell;shout', reason: REASON }]],
+    ['모점 묶음', [{ name: 'farewell、shout', reason: REASON }]],
+    ['전각 쉼표 묶음', [{ name: 'farewell，shout', reason: REASON }]],
+    ['괄호로 감싼 와일드카드', [{ name: 'lib#(*)', reason: REASON }]],
+    ['대괄호로 감싼 와일드카드', [{ name: 'lib#[*]', reason: REASON }]],
+    ['닫는 괄호만 붙인 와일드카드', [{ name: '*)', reason: REASON }]],
+    ['닫는 대괄호만 붙인 와일드카드', [{ name: 'solo#*]', reason: REASON }]],
+    ['닫는 괄호로 끝낸 여러 이름', [{ name: 'a b c)', reason: REASON }]],
+    ['줄바꿈이 든 이름', [{ name: 'fare\nwell()', reason: REASON }]],
+    ['글자 방향을 바꾸는 문자가 든 이름', [{ name: 'fare\u202ewell', reason: REASON }]],
+    ['글자 방향을 바꾸는 문자가 든 이유', [{ name: 'farewell', reason: '밖에서\u202e 쓴다' }]],
     ['빈 목록', []],
   ])('%s은 거절하고 아무것도 안 남긴다', async (_label, additions) => {
     const sessionId = executing();
@@ -210,6 +231,10 @@ describe('plan_amend 입력 거절', () => {
     'M#T.*(_:_:)',
     'E#N.C.this[int, int]',
     'E#N.Pair<T, U>',
+    'E#N.C.this[N.Order]',
+    'M#T.foo (func foo(x: Swift.Int))',
+    'M#T.<(_:_:)',
+    '<(_:_:)',
     'crate#a::B',
     './gh.js#runGh',
   ])('시그니처가 든 이름 하나는 받는다 (%s)', async (name) => {
@@ -219,6 +244,27 @@ describe('plan_amend 입력 거절', () => {
 
     expect(res.error).toBeUndefined();
     expect(res.added?.[0]?.name).toBe(name);
+  });
+
+  it('이유의 줄바꿈은 한 칸으로 줄여 남긴다', async () => {
+    const sessionId = executing();
+
+    const res = await amend(sessionId, [{ name: 'farewell', reason: '첫 줄\n  둘째 줄' }]);
+
+    expect(res.added?.[0]?.reason).toBe('첫 줄 둘째 줄');
+  });
+
+  it('MCP 스키마는 너무 긴 값과 너무 많은 항목을 거절한다', () => {
+    const parse = (publicApiAdditions: unknown) =>
+      executeInputSchema.safeParse({ action: 'plan_amend', sessionId: 's', publicApiAdditions })
+        .success;
+    const items = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ name: `n${i}`, reason: REASON }));
+
+    expect(parse(items(50))).toBe(true);
+    expect(parse(items(51))).toBe(false);
+    expect(parse([{ name: 'a'.repeat(2001), reason: REASON }])).toBe(false);
+    expect(parse([{ name: 'a', reason: '가'.repeat(501) }])).toBe(false);
   });
 
   it('MCP 스키마도 빈 이유와 모르는 칸을 거절한다', () => {
@@ -306,14 +352,197 @@ describe('plan_amend를 받는 단계', () => {
     fx.engine.getSession(forConductor).conductorPlan = true;
     const direct = fx.engine.addPublicApi(forConductor, [{ name: 'farewell', reason: REASON }]);
     expect(direct.ok).toBe(false);
+    if (!direct.ok) expect(direct.error.message).toContain('컨덕터');
 
     const amended = planned({ publicApi: ['greet'] });
     await amend(amended, [{ name: 'farewell', reason: REASON }]);
     expect(() => fx.engine.getSessionManager().selectConductorPlan(amended)).toThrow('farewell');
   });
 
+  it('컨덕터용으로 고른 계획도 이 세션에서 실행을 시작했으면 더할 수 있다', () => {
+    const running = executing();
+    const failed = executing();
+    failStructure(failed);
+
+    for (const sessionId of [running, failed]) {
+      fx.engine.getSession(sessionId).conductorPlan = true;
+      const result = fx.engine.addPublicApi(sessionId, [{ name: 'farewell', reason: REASON }]);
+      expect(result.ok).toBe(true);
+    }
+  });
+
+  describe('컨덕터와 나누는 계획', () => {
+    let root: string;
+
+    beforeEach(() => {
+      root = mkdtempSync(join(tmpdir(), 'gestalt-plan-amend-'));
+      execFileSync('git', ['init', '-q', root]);
+      execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/acme/amend.git'], {
+        cwd: root,
+      });
+    });
+
+    afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+    it('주문을 받은 워커 세션에서는 더할 수 있다', () => {
+      const source = fx.engine.getSession(planned({ publicApi: ['greet'] }));
+      const worker = fx.engine
+        .getSessionManager()
+        .restorePreparedPlan(
+          randomUUID(),
+          source.spec,
+          structuredClone(source.executionPlan!),
+          root,
+          'acme/amend',
+        );
+      expect(worker.status).toBe('plan_complete');
+      expect(worker.conductorPlan).toBeUndefined();
+
+      const result = fx.engine.addPublicApi(worker.sessionId, [
+        { name: 'farewell', reason: REASON },
+      ]);
+
+      expect(result.ok).toBe(true);
+    });
+
+    it('이름을 더한 세션은 Spec으로 찾는 컨덕터 후보에서 빠져서 계획을 새로 세울 수 있다', async () => {
+      const spec = makeSpec();
+      const { sessionId } = fx.startedSession(spec, root);
+      const [fg, closure, proximity, continuity] = planningSteps(spec, linearTasks);
+      for (const step of [
+        fg,
+        closure,
+        proximity,
+        { ...continuity, plannedStructure: { publicApi: ['greet'] } },
+      ]) {
+        const r = fx.engine.planStep(sessionId, step);
+        if (!r.ok) throw r.error;
+      }
+      const done = fx.engine.planComplete(sessionId);
+      if (!done.ok) throw done.error;
+      const prepare = () =>
+        fx.call<Reply & { sessionId?: string }>({
+          action: 'prepare_conductor',
+          spec,
+          codeGraphRepoRoot: root,
+        });
+      await amend(sessionId, [{ name: 'farewell', reason: REASON }]);
+
+      const res = await prepare();
+
+      expect(res.error).toBeUndefined();
+      expect(res.nextAction).toBe('plan_step');
+      expect(res.sessionId).not.toBe(sessionId);
+    });
+  });
+
   it('세션이 없으면 거절한다', async () => {
     const res = await amend('nope', [{ name: 'farewell', reason: REASON }]);
     expect(res.error).toBeTruthy();
+  });
+});
+
+describe('plan_amend가 알려 주는 다음 단계', () => {
+  const add = (sessionId: string, name = 'farewell') =>
+    amend(sessionId, [{ name, reason: REASON }]);
+
+  async function completeTasks(sessionId: string) {
+    for (const { taskId } of linearTasks) {
+      const r = await fx.engine.submitTaskResult(sessionId, {
+        taskId,
+        status: 'completed',
+        output: 'ok',
+        artifacts: [],
+      });
+      if (!r.ok) throw r.error;
+    }
+  }
+
+  it('실행 전이면 execute_start, 실행 중이면 execute_task, 태스크를 다 냈으면 evaluate다', async () => {
+    const sessionId = planned({ publicApi: ['greet'] });
+    expect(await add(sessionId, 'a')).toMatchObject({
+      nextAction: 'execute_start',
+      nextActionParams: { sessionId },
+    });
+
+    const started = fx.engine.startExecution(sessionId);
+    if (!started.ok) throw started.error;
+    const running = await add(sessionId, 'b');
+    expect(running).toMatchObject({
+      nextAction: 'execute_task',
+      nextActionParams: { sessionId },
+    });
+    expect(running.hint).toContain(linearTasks[0]!.taskId);
+
+    await completeTasks(sessionId);
+    const finished = await add(sessionId, 'c');
+    expect(finished.nextAction).toBe('evaluate');
+    expect(finished.nextActionParams).toEqual({ sessionId });
+  });
+
+  it.each([
+    ['켰을 때', 3],
+    ['껐을 때', 0],
+  ])(
+    '태스크를 다시 돌리는 중이면 차단기를 %s 모두 evolve_re_execute로 돌려보낸다',
+    async (_label, taskBreakerThreshold) => {
+      fx.close();
+      fx = createExecuteFixture('plan-amend', undefined, { taskBreakerThreshold });
+      const sessionId = executing();
+      await completeTasks(sessionId);
+      const last = linearTasks.at(-1)!.taskId;
+      fx.engine.getSessionManager().startReExecution(sessionId, [last]);
+
+      const res = await add(sessionId, 'a');
+      expect(res).toMatchObject({
+        nextAction: 'evolve_re_execute',
+        nextActionParams: { sessionId },
+      });
+      expect(res.hint).toContain(last);
+
+      const done = await fx.engine.submitReExecuteTaskResult(sessionId, {
+        taskId: last,
+        status: 'completed',
+        output: 'ok',
+        artifacts: [],
+      });
+      if (!done.ok) throw done.error;
+      expect((await add(sessionId, 'b')).nextAction).toBe('evaluate');
+    },
+  );
+
+  it('관점을 바꿔 보는 중이면 evolve_lateral_result로 돌려보낸다', async () => {
+    const sessionId = executing();
+    await completeTasks(sessionId);
+    fx.engine.getSessionManager().startLateral(sessionId, 'simplicity', 'spinning');
+
+    expect(await add(sessionId)).toMatchObject({
+      nextAction: 'evolve_lateral_result',
+      nextActionParams: { sessionId },
+    });
+  });
+
+  it('고칠 내용을 아직 안 냈으면 evolve_fix, 낸 뒤면 evaluate다', async () => {
+    const sessionId = executing();
+    await completeTasks(sessionId);
+    failStructure(sessionId);
+    await fx.call({ action: 'evolve_fix', sessionId });
+
+    expect(await add(sessionId, 'a')).toMatchObject({
+      nextAction: 'evolve_fix',
+      nextActionParams: { sessionId },
+    });
+
+    await fx.call({ action: 'evolve_fix', sessionId, fixTasks: [] });
+    expect((await add(sessionId, 'b')).nextAction).toBe('evaluate');
+  });
+
+  it('재평가의 구조 검사를 시작했으면 앞 단계로 되돌리지 않는다', async () => {
+    const sessionId = executing();
+    await completeTasks(sessionId);
+    fx.engine.getSessionManager().startLateral(sessionId, 'simplicity', 'spinning');
+    fx.engine.startEvaluation(sessionId, process.cwd());
+
+    expect((await add(sessionId)).nextAction).toBe('evaluate');
   });
 });
