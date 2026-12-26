@@ -16,8 +16,8 @@ function withoutGroups(name: string): string {
 }
 
 /**
- * 이름 하나로 읽을 수 없는 값인지 본다. 판정은 글자 그대로 맞춰서 `solo#*`를 받아도 덮는 게 없지만,
- * 받아 주면 한꺼번에 허용된 줄 알고 넘어간다. 시그니처가 붙은 이름은 `operator *(N.C, N.C)`처럼
+ * 이름 하나로 읽을 수 없는 값인지 본다. 판정은 글자 그대로 맞춰서 `solo#*`를 받아도 덮는 게 없다.
+ * 그래도 받아 주면 한꺼번에 허용된 줄 알고 넘어간다. 시그니처가 붙은 이름은 `operator *(N.C, N.C)`처럼
  * 같은 글자를 이름으로 쓴다
  */
 function coversManyNames(name: string): boolean {

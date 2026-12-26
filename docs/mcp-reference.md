@@ -547,7 +547,7 @@ closure 응답과 마지막 단계 응답에는 `dependencyWarnings`가 실릴 �
 
 ### `plan_amend` — Example Request & Response
 
-`plan_complete` 뒤에 계획의 `plannedStructure.publicApi`에 빠진 이름을 알게 되면 이름과 이유를 더한다. 더하기만 된다. 원래 계획은 그대로 두고 더한 이름을 따로 기록하며, 한번 더한 이름은 빼거나 이유를 바꿀 수 없다.
+`plan_complete` 뒤에 계획의 `plannedStructure.publicApi`에 빠진 이름을 알게 되면 이름과 이유를 더한다. 더하기만 된다. 원래 계획은 그대로 두고 더한 이름을 따로 기록한다. 한번 더한 이름은 빼거나 이유를 바꿀 수 없다.
 
 ```javascript
 ges_execute({

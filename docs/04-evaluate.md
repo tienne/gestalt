@@ -155,7 +155,7 @@ TS 내보내기 가운데 `export { x as "Planned#y" }`, `export { x as "foo-bar
 
 ##### 계획에 없던 공개 API 더하기
 
-`plan_complete` 뒤에야 꼭 공개해야 하는 이름을 알게 되면 `plan_amend`로 이름과 이유를 더해요. 더하기만 되고 원래 계획은 그대로예요. 요청 형식과 거절 조건은 [MCP 레퍼런스의 plan_amend](./mcp-reference.md#plan_amend--example-request--response)에 있어요. 구조 검사에서 떨어진 뒤라면 `plan_amend`, `evolve_fix`(`fixTasks: []`), `evaluate` 순서로 부르면 같은 세션에서 다시 평가해요.
+`plan_complete` 뒤에야 꼭 공개해야 하는 이름을 알게 되면 `plan_amend`로 이름과 이유를 더해요. 더하기만 되고 원래 계획은 그대로예요. 요청 형식과 거절 조건은 [MCP 레퍼런스의 plan_amend](./mcp-reference.md#plan_amend--example-request--response)를 보세요. 구조 검사에서 떨어진 뒤라면 `plan_amend`, `evolve_fix`(`fixTasks: []`), `evaluate` 순서로 부르면 같은 세션에서 다시 평가해요.
 
 구조 검사는 계획의 이름과 더한 이름을 합쳐 대조해요. 다만 더한 이름은 딱 그 항목만 덮어요. 이름을 맞추는 방식(`#`이 없으면 심볼 이름과도 맞추는 것)은 계획 이름과 같지만 진입점이나 네임스페이스 이름을 더해도 아래 심볼은 안 덮여요. 더한 심볼이 새로 생기면서 딸려 온 필드는 덮여요. 원래 있던 심볼에 늘어난 필드는 그 필드 이름을 더해야 해요. 모듈과 의존 어긋남은 더할 수 없어요.
 
@@ -165,7 +165,7 @@ TS 내보내기 가운데 `export { x as "Planned#y" }`, `export { x as "foo-bar
 - `structure-verdict` 줄 머리에 더한 개수가, 줄 끝에 이름과 이유가 적혀요. 없는 이름은 `더했지만 맞는 공개 API 항목이 없는 이름`으로 따로 적혀요.
 - 평가가 통과해도 완료 응답에 `publicApiAdditions`와 `structureCheckOutput`이 실려요.
 
-`plan_amend`는 구조 검사를 비켜 가는 수단이 아니에요. 실수로 공개한 이름이면 `export`를 걷는 식으로 코드를 고치고, 밖에서 꼭 써야 하는 이름만 실제 이유를 적어 더해요.
+`plan_amend`는 구조 검사를 비켜 가는 수단이 아니에요. 실수로 공개한 이름이면 `export`를 걷는 식으로 코드를 고치고 밖에서 꼭 써야 하는 이름만 실제 이유를 적어 더해요.
 
 ### Stage 2: Contextual
 

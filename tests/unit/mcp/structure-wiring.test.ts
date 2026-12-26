@@ -504,7 +504,7 @@ describe('Evaluate의 계획 대비 구조 판정', () => {
       return { root, engine, sessionId };
     }
 
-    it('떨어진 응답이 빠진 이름과 더하는 방법을 알려 주고, 더한 뒤 같은 세션에서 끝까지 통과한다', async () => {
+    it('떨어진 응답이 빠진 이름과 더하는 방법을 알려 주고 더한 뒤 같은 세션에서 끝까지 통과한다', async () => {
       const { root, engine, sessionId } = await withExtraExport();
 
       const failed = await submitStructural(engine, sessionId, root);
