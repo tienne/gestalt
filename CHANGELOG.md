@@ -5,6 +5,46 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.203.0] - 2026-12-26
+
+### Added
+
+- **실행한 스펙이 머지된 뒤 어떻게 됐는지 모아 볼 수 있어요.** 기본 브랜치의 커밋을 스펙에 잇고 로컬 PR의 리뷰 수치, 되돌린 커밋 수, 재작업 후보 수를 `.gestalt/outcomes.json`에 적어요. `gestalt outcome collect`로 모으고 `gestalt outcome show`로 봐요.
+  - 마지막 머지 뒤 14일 동안 들어온 커밋까지 세어 줘요. 기간은 `gestalt.json`의 `outcome.reworkWindowDays`나 `--window`로 바꿔요.
+  - 커밋에 스펙 줄이 없고 로컬 PR로도 못 찾으면 시각과 파일로 추정해서 `inferred`로 표시해요. 추정한 연결과 재작업 후보는 틀릴 수 있어요.
+  - 숫자만 모으고 리뷰어 이름과 코멘트 내용은 안 남겨요. `git fetch`는 하지 않아서 받아 둔 커밋까지만 봐요.
+- **`execute_start`를 부르면 앞선 스펙들의 결과를 자동으로 모아요.** 그만큼 응답이 최대 3초쯤 늦어질 수 있어요. 실패해도 실행은 그대로 이어져요. 끄려면 `gestalt.json`에 `"outcome": { "autoCollect": false }`를 넣어요. 자세한 내용은 `docs/outcome.md`에서 볼 수 있어요.
+- **실행할 때마다 점수와 evolve 횟수가 레포에 남아요.** `ges_execute`로 실행하면 목표와 해상도 점수, evolve 횟수, 첫 점수와 최종 점수를 본체 레포의 `.gestalt/outcomes.json`에 적어요. 워크트리 여럿이 파일 하나를 같이 써서 워크트리를 지워도 기록이 남아요.
+  - 시작할 때 먼저 적어서 평가를 안 받은 실행도 남아요. 기록에 실패해도 도구 응답은 그대로예요.
+  - 내 머신에만 두는 기록이에요. 기록할 때마다 git이 이 파일을 무시하는지 보고 아니면 `.git/info/exclude`에 한 줄을 적어서 커밋에 안 섞여요. 자세한 내용은 `docs/outcome.md`에서 볼 수 있어요.
+- **커밋이 어느 스펙에서 나왔는지 메시지에 남길 수 있어요.** `ges_execute`로 실행하면 에이전트가 커밋 메시지 끝에 `Gestalt-Spec: <스펙 번호>` 한 줄을 붙이도록 안내해요. 붙일 줄은 `execute_start`, `resume`, 평가 완료 응답의 `commitTrailer`에 그대로 와요.
+  - 스펙 번호만 적고 세션 번호나 목표, 경로는 안 적어요. git 훅은 설치하지 않아요. 자세한 내용은 `docs/outcome.md`에서 볼 수 있어요.
+  - 로컬 PR에도 스펙 번호가 남아요. `gestalt pr create --spec <스펙 번호>`나 `ges_pr` create의 `specId`로 줘요. 안 주면 커밋에 적힌 스펙이 하나일 때만 채워요. `gestalt pr show`에서 볼 수 있어요.
+- **리뷰할 때 슬랙 스레드를 기획 자료로 줄 수 있어요(#369).** `review`를 부르면서 스레드 링크를 적으면 스레드를 읽어 `spec-alignment-reviewer`가 diff와 대조해요. `review-loop`와 `ship`에서도 라운드마다 같은 링크를 넘겨요.
+  - 사용자가 직접 적은 링크만 읽고 PR 본문이나 커밋 메시지의 슬랙 링크는 따라가지 않아요. 슬랙에는 읽기만 해요.
+  - 못 읽으면 이유를 남기고 리뷰를 계속해요. 스레드 문장과 작성자 이름, 링크는 리뷰 코멘트에 옮기지 않아요. 메시지 본문에 적힌 슬랙 주소도 가려서 넘겨요.
+
+### Changed
+
+- **로컬 `pnpm gate`가 vitest 워커를 3개까지만 띄워요.** 다른 세션이 같이 도는 컴퓨터에서 시간 초과로 실패하는 일을 줄이려는 거예요. CI와 릴리스, `pnpm test`의 워커 수는 그대로예요. 다른 값으로 돌리려면 `VITEST_MAX_FORKS=5 pnpm gate`처럼 주면 돼요.
+- **`evaluate`와 리뷰 합의, `gate_resolve`가 실행한 레포의 `.gestalt/memory.json`에 기록해요.** 전에는 MCP 서버를 띄운 폴더에 적어서 다른 레포나 워크트리에서 실행한 기록이 엉뚱한 파일에 쌓일 수 있었어요. 이제 배정한 워크트리, 호출할 때 준 `cwd`, 실행을 시작한 레포, 세션을 만든 워크트리 순으로 찾아 쓰고 넷 다 없을 때만 서버 폴더에 적어요.
+  - `start`에 `codeGraphRepoRoot` 없이 git 레포가 아닌 폴더만 줬고 그 뒤 호출에도 `cwd`를 안 줬으면 어느 레포인지 알 수 없어서 전처럼 서버 폴더에 적어요.
+  - 이미 다른 폴더에 쌓인 기록은 옮기지 않아요.
+- **`execute_start`를 `cwd` 없이 부르면 서버를 띄운 폴더 대신 세션의 레포를 실행 기준으로 잡아요.** `start`에 준 `codeGraphRepoRoot`나 `cwd`의 레포예요. 태스크 완료 보고를 git 변경과 대조하는 기준도 그 레포로 같이 바뀌어요. 세션이 레포를 모르면 전처럼 서버 폴더를 써요.
+
+### Fixed
+
+- **테스트가 다 통과해도 `onTaskUpdate` 시간 초과로 실행이 실패하던 원인을 하나 막았어요.** 동기 테스트가 60초 넘게 이어질 때 나던 오류라 루트 테스트 설정이 테스트 사이마다 이벤트 루프를 한 번 돌려요. CI와 `pnpm test`에도 적용돼요.
+
+### 검증 범위
+
+- outcome 기록과 수집은 수용 기준 23개로 나눠 만들었어요. 구현에 참여하지 않은 채점자가 머지된 코드로 다시 확인했고 23개를 모두 충족했어요(0.95).
+- 같은 평가의 구조 대조는 통과하지 못했어요. 계획에 적지 않은 공개 이름 46개가 걸렸는데 계획을 쓸 때 목록을 빠뜨린 탓이고 동작과는 관계없어요.
+
+### 남긴 것
+
+- `execute_start`의 자동 수집이 3초를 넘길 수 있어요. 여러 실행이 `.gestalt/outcomes.json`을 동시에 쓰면 잠금을 기다리는 시간이 3초 상한에 안 들어가요. 응답이 늦어질 뿐 실행은 실패하지 않아요. 실제 git으로 이 시간을 재는 테스트도 아직 없어서 다음 작업에서 같이 고쳐요.
+
 ## [0.202.0] - 2026-12-25
 
 ### Added
