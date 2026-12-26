@@ -409,7 +409,7 @@ Spec에서 실행 계획을 수립하고 태스크를 실행한다. Planning →
 | `action` | `string` | Y | — | 수행할 액션 (위 테이블 참고) |
 | `sessionId` | `string` | 대부분의 액션 | — | 실행 세션 ID |
 | `spec` | `Spec` | `start` | — | `ges_generate_spec`에서 받은 완성된 Spec 객체 |
-| `cwd` | `string` | N | — | 작업 디렉터리. `execute_start`에서 client 설정에 맞는 active context(`.claude/rules/gestalt-active.md`, `AGENTS.md` managed section, `.grok/rules/gestalt-active.md`, 또는 Claude+Codex 둘 다)와 `.gestalt/active-session.json` 생성에 사용. `execute_start`에서는 이 디렉터리의 git 작업 트리를 기준점으로 잡아 두고 나중에 `completed` 보고를 그 뒤로 바뀐 파일과 대조한다. 비우면 세션의 `codeGraphRepoRoot`를 쓰고 그것도 없으면 서버 프로세스의 cwd를 쓴다. `status`에서 `resumeHint` 읽기에 사용. |
+| `cwd` | `string` | N | — | 작업 디렉터리. `execute_start`에서 client 설정에 맞는 active context(`.claude/rules/gestalt-active.md`, `AGENTS.md` managed section, `.grok/rules/gestalt-active.md`, 또는 Claude+Codex 둘 다)와 `.gestalt/active-session.json` 생성에 사용. `execute_start`에서는 이 디렉터리의 git 작업 트리를 기준점으로 잡아 두고 나중에 `completed` 보고를 그 뒤로 바뀐 파일과 대조한다. `execute_start`에서 비우면 세션의 `codeGraphRepoRoot`를, 그것도 없으면 `start` 때 기록한 워크트리를 쓴다(서버가 그 워크트리 안에 떠 있으면 서버의 cwd). 둘 다 없으면 서버 프로세스의 cwd를 쓴다. `status`에서 `resumeHint` 읽기에 사용. |
 | `client` | `"claude-code" \| "codex" \| "both" \| "grok"` | N | 서버 `config.client` | 호출 단위 호스트 override. `grok`는 `.grok/rules/gestalt-active.md`만 쓰고, `"both"`는 Claude와 Codex만 쓴다. |
 | `codeGraphRepoRoot` | `string` | N | — | `start`에서 설정 시 태스크 실행마다 관련 파일을 자동 추출해 `suggestedFiles`로 반환 |
 | `prId` | `string` | N | — | `review_start`에서 주면 그 로컬 PR의 변경 파일로 리뷰를 연다. `sessionId`와 `changedFiles + repoRoot`보다 우선한다 — 함께 주면 나머지는 안 본다. `review_publish`에서는 쓸 대상 PR이고, `review_start`를 `prId`로 열었으면 세션에서 이어받으므로 생략할 수 있다 |

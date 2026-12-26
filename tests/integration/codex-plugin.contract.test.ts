@@ -92,6 +92,9 @@ describe('Codex copied-plugin installation contracts', () => {
       cwd: project,
       env: {
         PATH: process.env.PATH ?? '',
+        // 가드는 임시 폴더를 TMPDIR로 가려서 둘을 같이 넘긴다
+        GESTALT_TEST_WRITE_GUARD: '1',
+        TMPDIR: tmpdir(),
         GESTALT_HOME: join(root, 'home'),
         GESTALT_DB_PATH: join(root, 'events.db'),
         GESTALT_NO_UPDATE_CHECK: '1',

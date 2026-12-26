@@ -15,6 +15,7 @@ import type { ExecuteInput } from '../../schemas.js';
 import type { IHostAdapter } from '../../host-adapter.js';
 import { pendingDecisionFields } from '../pending-decisions.js';
 import { formatError } from '../tool-failure.js';
+import { recordExecutionOutcome } from './outcome-record.js';
 import { releaseActiveSession } from './utils.js';
 
 /** 태스크 결과를 낸 응답에 싣는 연속 실패 상태. 차단을 껐으면 칸을 안 만든다 */
@@ -69,13 +70,13 @@ export interface BlockedTaskGuard {
   finish(reply: string): string;
 }
 
-function findSession(engine: PassthroughExecuteEngine, sessionId: string | undefined) {
+export function findSession(engine: PassthroughExecuteEngine, sessionId: string | undefined) {
   if (!sessionId) return undefined;
   try {
     return engine.getSession(sessionId);
   } catch (e) {
     // 없는 세션은 핸들러가 제 문구로 알린다
-    log(`[blocked-task] session lookup failed: ${errorMessage(e)}`);
+    log(`[execute] session lookup failed: ${errorMessage(e)}`);
     return undefined;
   }
 }
@@ -103,8 +104,11 @@ export function guardBlockedTasks(
   let released = session.terminationReason !== undefined;
   // 답은 핸들러가 도는 사이에도 적힐 수 있어서 앞뒤 동기화 뒤에 모두 본다
   const releaseWhenAborted = (): void => {
-    if (released || !isAborted(engine.getSession(sessionId))) return;
+    if (released) return;
+    const ended = engine.getSession(sessionId);
+    if (!isAborted(ended)) return;
     released = true;
+    recordExecutionOutcome(ended, input.cwd);
     try {
       releaseActiveSession(adapter, cwd, sessionId);
     } catch (e) {

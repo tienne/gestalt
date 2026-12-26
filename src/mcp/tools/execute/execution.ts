@@ -12,6 +12,7 @@ import type {
   ReasonGap,
 } from '#core/core/types.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
+import { resolveSessionOrigin } from '#core/utils/session-origin.js';
 import { log } from '#core/core/log.js';
 import { COMPRESSION_HINT_TASK_COUNT, REASON_REQUIRED_REPLY_LIMIT } from '#core/core/constants.js';
 import { clipChangeCheck } from '#engine/execute/change-audit.js';
@@ -24,7 +25,21 @@ import {
   parallelHint,
 } from './utils.js';
 import { formatError } from '../tool-failure.js';
-import { blockedTaskNote, taskAttemptFields } from './blocked-tasks.js';
+import { blockedTaskNote, findSession, taskAttemptFields } from './blocked-tasks.js';
+import { recordExecutionOutcome } from './outcome-record.js';
+
+/**
+ * cwd 없이 시작한 실행의 기준 폴더. 안 넘기면 엔진이 서버 프로세스의 cwd를 쓰는데
+ * 서버는 다른 레포에 떠 있을 수 있다
+ */
+function sessionStartFolder(engine: PassthroughExecuteEngine, sessionId: string) {
+  const session = findSession(engine, sessionId);
+  if (session?.codeGraphRepoRoot) return session.codeGraphRepoRoot;
+  const recorded = session?.origin?.worktreePath;
+  // 서버가 그 워크트리의 하위 폴더에 떠 있으면 상대 경로로 낸 산출물을 그 폴더 기준으로 읽어야 한다
+  if (recorded && resolveSessionOrigin().worktreePath === recorded) return process.cwd();
+  return recorded;
+}
 
 export async function handleExecuteStart(
   engine: PassthroughExecuteEngine,
@@ -36,7 +51,10 @@ export async function handleExecuteStart(
   if (!input.sessionId) return formatError('sessionId is required for execute_start action');
 
   if (input.conductor) return formatError('Submit the finalized plan using the conductor handoff');
-  const capture = await engine.captureBaseline(input.sessionId, input.cwd);
+  const capture = await engine.captureBaseline(
+    input.sessionId,
+    input.cwd ?? sessionStartFolder(engine, input.sessionId),
+  );
   const result = engine.startExecution(input.sessionId, capture);
   if (!result.ok) return formatPlanError(result.error, input.sessionId);
 
@@ -49,6 +67,8 @@ export async function handleExecuteStart(
 
   const { session, allTasksCompleted } = result.value;
   let { taskContext } = result.value;
+  // 평가를 안 받고 머지되는 실행도 남도록 시작할 때 먼저 적는다
+  recordExecutionOutcome(session, input.cwd);
 
   if (allTasksCompleted) {
     const execStartDoneGuide: NextActionGuide = {

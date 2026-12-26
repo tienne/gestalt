@@ -333,7 +333,7 @@ ges_status()  →  { reasoningModel: "fable", reasoningModelFallback: "opus", ..
 
 → `{ status, sessionId, executionPlan, artifactCheck, message }`
 
-`cwd`에는 프로젝트 루트를 넘긴다. 서버가 이 디렉토리의 git 작업 트리를 기준점으로 잡아 두고 나중에 `completed` 보고를 그 뒤로 바뀐 파일과 대조한다. 첫 기준점은 실행 시작 때 잡고 나중에 열리는 태스크의 기준점은 열릴 때 잡는다. `cwd`를 비우면 세션의 `codeGraphRepoRoot`를 쓰고 그것도 없으면 서버 프로세스의 cwd를 쓴다. git 레포가 아니면 대조 없이 진행한다. 대조 중에는 그 레포의 `filter.*.clean` 설정이 실행되므로 믿지 않는 레포를 `cwd`로 넘기지 않는다.
+`cwd`에는 프로젝트 루트를 넘긴다. 서버가 이 디렉토리의 git 작업 트리를 기준점으로 잡아 두고 나중에 `completed` 보고를 그 뒤로 바뀐 파일과 대조한다. 첫 기준점은 실행 시작 때 잡고 나중에 열리는 태스크의 기준점은 열릴 때 잡는다. `execute_start`에서 `cwd`를 비우면 세션의 `codeGraphRepoRoot`를, 그것도 없으면 `start` 때 기록한 워크트리를 쓴다(서버가 그 워크트리 안에 떠 있으면 서버의 cwd). 둘 다 없으면 서버 프로세스의 cwd를 쓴다. git 레포가 아니면 대조 없이 진행한다. 대조 중에는 그 레포의 `filter.*.clean` 설정이 실행되므로 믿지 않는 레포를 `cwd`로 넘기지 않는다.
 
 응답에는 `artifactCheck: { repoRoot, baseline, error? }`가 붙는다. `repoRoot`는 실제로 대조에 쓸 디렉토리다. `baseline`은 아래 셋 중 하나다. `execute_task` 응답의 `artifactCheck`는 `verified` 같은 문자열 하나라 꼴이 다르다.
 

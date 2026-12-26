@@ -3,6 +3,7 @@ import { join, dirname } from 'node:path';
 import { withFileLock } from '../core/file-lock.js';
 import { isPlainObject, readJsonOrQuarantine, writeJsonAtomic } from '../core/json-file.js';
 import { log } from '../core/log.js';
+import { assertTestWritable } from './test-write-guard.js';
 import type {
   ProjectMemory,
   SpecHistoryEntry,
@@ -102,6 +103,7 @@ export class ProjectMemoryStore {
    * 먼저 쓴 쪽의 항목을 덮는다.
    */
   private update(mutate: (memory: ProjectMemory) => void): ProjectMemory {
+    assertTestWritable(this.memoryPath);
     return withFileLock(
       `${this.memoryPath}.lock`,
       ({ stillMine }) => {

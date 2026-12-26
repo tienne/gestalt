@@ -18,6 +18,7 @@ import { errorKind } from './pr.js';
 import { consensusVerdict, resolveActor } from '#local-pr/local-pr/policy.js';
 import type {
   ContinuityVerdict,
+  ExecuteSession,
   ReviewIssue,
   ReviewPublishState,
   ReviewVerifierRecord,
@@ -25,6 +26,7 @@ import type {
 import type { ReviewVerdict } from '#local-pr/local-pr/types.js';
 import { log } from '#core/core/log.js';
 import { resolveExecuteSessionInput, asMemoryNote } from './execute/utils.js';
+import { sessionRecordFolder } from './execute/outcome-record.js';
 import {
   checkVerifierBeforePublish,
   summarizeVerifierRecord,
@@ -375,10 +377,12 @@ function handleReviewConsensus(
 
   // Save key findings as architecture decisions
   try {
-    const memoryStore = new ProjectMemoryStore();
+    const session = reviewedSession(reviewEngine, executeEngine, input.reviewSessionId);
+    const folder = session ? sessionRecordFolder(session, input.cwd) : input.cwd;
+    const memoryStore = new ProjectMemoryStore(folder);
     const { summary, mergedIssues } = input.reviewConsensus!;
     const now = new Date().toISOString();
-    const specId = reviewSpecId(reviewEngine, executeEngine, input.reviewSessionId);
+    const specId = session?.specId ?? '';
     if (summary) {
       memoryStore.addArchitectureDecision({
         decision: `[Review] ${asMemoryNote(summary)}`,
@@ -395,8 +399,8 @@ function handleReviewConsensus(
         timestamp: now,
       });
     }
-  } catch {
-    // Memory update failure should not block the response
+  } catch (e) {
+    log(`[review_consensus] project memory update failed: ${errorMessage(e)}`);
   }
 
   // escalate가 걸렸고 자동 수정 대상이 아니면(결함 없음) 재설계 신호를 준다.
@@ -540,17 +544,17 @@ function legacyBodyMarker(issuesKey: string): string {
   return `<!-- gestalt:publish ${issuesKey} -->`;
 }
 
-// 로컬 PR에서 연 리뷰는 실행 세션이 없다. 그때는 빈 문자열로 남긴다
-function reviewSpecId(
+/** 리뷰한 실행 세션. 로컬 PR에서 연 리뷰는 실행 세션이 없다 */
+function reviewedSession(
   reviewEngine: PassthroughReviewEngine,
   executeEngine: PassthroughExecuteEngine,
   reviewSessionId: string,
-): string {
+): ExecuteSession | undefined {
   try {
     const { executeSessionId } = reviewEngine.getSession(reviewSessionId);
-    return executeSessionId ? executeEngine.getSession(executeSessionId).specId : '';
+    return executeSessionId ? executeEngine.getSession(executeSessionId) : undefined;
   } catch {
-    return '';
+    return undefined;
   }
 }
 
