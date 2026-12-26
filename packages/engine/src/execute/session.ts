@@ -8,6 +8,7 @@ import type {
   AcCheckRun,
   BlockedTaskChoice,
   ExecuteSession,
+  PublicApiAddition,
   ExecutionPlan,
   PlanningStepResult,
   Spec,
@@ -52,6 +53,7 @@ import {
   addFixArtifacts,
   applyEvolveTaskResult,
   applyHumanEyeResolved,
+  applyPublicApiAdded,
   applyReExecutionStarted,
   applyTaskBlocked,
   applyTaskResult,
@@ -266,6 +268,11 @@ export class ExecuteSessionManager {
       (session.status !== 'planning' && session.status !== 'plan_complete')
     )
       throw new Error('구현을 시작하기 전의 원본 실행 세션을 골라 주세요');
+    // 주문에는 계획만 실려서 넘기면 더한 이름과 이유가 사라진다
+    if (session.publicApiAdditions)
+      throw new Error(
+        `계획을 확정한 뒤 공개 API(${session.publicApiAdditions.map((a) => a.name).join(', ')})를 더한 세션이라 컨덕터에 못 넘겨요. 이 이름을 plannedStructure.publicApi에 넣어 계획을 새로 세워 주세요`,
+      );
     this.assertPlanRepository(sessionId, cwd, expectedRepo, true);
     if (!session.conductorPlan) {
       this.record(sessionId, EventType.EXECUTE_CONDUCTOR_SELECTED, {});
@@ -387,6 +394,18 @@ export class ExecuteSessionManager {
       taskCount: plan.atomicTasks.length,
       groupCount: plan.taskGroups.length,
       executionPlan: plan,
+    });
+  }
+
+  /** 확정한 계획은 그대로 두고 더한 공개 API 이름만 따로 쌓는다. 받아도 되는지는 부르는 쪽이 본다 */
+  addPublicApi(sessionId: string, additions: PublicApiAddition[]): void {
+    const session = this.get(sessionId);
+    applyPublicApiAdded(session, additions);
+    session.updatedAt = new Date().toISOString();
+
+    this.record(sessionId, EventType.EXECUTE_PUBLIC_API_ADDED, {
+      planId: session.executionPlan?.planId,
+      additions,
     });
   }
 

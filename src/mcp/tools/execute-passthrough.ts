@@ -8,6 +8,7 @@ import {
   handleStart,
   handlePlanStep,
   handlePlanComplete,
+  handlePlanAmend,
   handlePrepareConductor,
 } from './execute/planning.js';
 import { handleExecuteStart, handleExecuteTask } from './execute/execution.js';
@@ -38,6 +39,7 @@ const handlers: Record<string, ExecuteHandler> = {
   prepare_conductor: handlePrepareConductor,
   plan_step: handlePlanStep,
   plan_complete: handlePlanComplete,
+  plan_amend: handlePlanAmend,
   execute_start: handleExecuteStart,
   execute_task: handleExecuteTask,
   evaluate: handleEvaluate,

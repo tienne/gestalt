@@ -17,6 +17,10 @@ import {
 } from './utils.js';
 import { formatError } from '../tool-failure.js';
 import { errorMessage } from '#core/core/errors.js';
+import {
+  STRUCTURE_VERDICT_COMMAND,
+  type StructureVerdict,
+} from '#engine/execute/structure-verdict.js';
 import { sessionRepoRoot } from '#engine/execute/orchestrators/evaluation.js';
 import { unmetHumanEyeAcIds } from '#engine/execute/human-eye-checks.js';
 import { humanEyeCheckId } from '#engine/execute/human-eye-pending.js';
@@ -33,6 +37,28 @@ function selfGradedNote({ grader, selfGraded }: EvaluationResult): string {
   return grader
     ? '채점은 구현한 세션이 직접 했어요.\n'
     : 'grader 선언이 없어 구현한 세션이 직접 채점한 것으로 기록했어요.\n';
+}
+
+/** plan_amend로 더한 이름. 통과한 평가에서도 계획을 나중에 넓혔다는 게 보여야 한다 */
+function publicApiAdditionFields({ publicApiAdditions, structuralResult }: ExecuteSession) {
+  if (!publicApiAdditions) return {};
+  const check = structuralResult?.commands.find((c) => c.name === STRUCTURE_VERDICT_COMMAND);
+  return {
+    publicApiAdditions,
+    ...(check ? { structureCheckOutput: check.output } : {}),
+  };
+}
+
+function publicApiAdditionNote({ publicApiAdditions }: ExecuteSession): string {
+  return publicApiAdditions
+    ? '\n계획을 확정한 뒤 더한 공개 API가 있어요. publicApiAdditions의 이름과 이유를 사용자에게 알리세요.'
+    : '';
+}
+
+function unplannedPublicApi(verdict?: StructureVerdict): string[] {
+  return (verdict?.mismatches ?? [])
+    .filter((m) => m.kind === 'unplanned-public-api')
+    .map((m) => m.name);
 }
 
 /** 평가가 끝난 응답. Call 3과 사람 확인의 답 반영이 같이 쓴다 */
@@ -56,11 +82,12 @@ function formatCompletedEvaluation(
       : {}),
     ...acCheckRunFields(session.acCheckRuns),
     ...personDecidedFields(session),
+    ...publicApiAdditionFields(session),
     ...commitTrailerField(session),
     ...(warnings ? { warnings } : {}),
   };
   const graderNote = selfGradedNote(evaluationResult);
-  const answersNote = personDecidedNote(session);
+  const answersNote = `${personDecidedNote(session)}${publicApiAdditionNote(session)}`;
   const decisions = () => pendingDecisionFields(sessionRepoRoot(session, input.cwd));
 
   if (humanEyeChecks) {
@@ -381,25 +408,33 @@ export async function handleEvaluate(
         event: 'structural_failed',
         message: 'Structural 검사 실패 — lint/build/test를 확인하세요',
       });
+      const { session } = result.value;
+      const unplanned = unplannedPublicApi(structureVerdict);
+      const amendHint =
+        unplanned.length > 0
+          ? ` 계획에 없던 공개 API(${unplanned.map((name) => JSON.stringify(name)).join(', ')})는 실수로 공개했으면 코드를 고치세요. 꼭 공개해야 하는 이름이면 plan_amend의 publicApiAdditions에 이름마다 이유를 적어 더하고 사용자에게 알리세요.`
+          : '';
       const evalShortCircuitGuide: NextActionGuide = {
         nextAction: 'evolve_fix',
-        nextActionParams: { sessionId: result.value.session.sessionId },
-        hint: `Structural 검사 실패. evolve_fix를 호출해 실패한 명령을 고치세요.${personDecidedNote(result.value.session)}`,
+        nextActionParams: { sessionId: session.sessionId },
+        hint: `Structural 검사 실패. evolve_fix를 호출해 실패한 명령을 고치세요.${amendHint}${personDecidedNote(session)}${publicApiAdditionNote(session)}`,
       };
       return JSON.stringify(
         {
           status: 'completed',
-          sessionId: result.value.session.sessionId,
+          sessionId: session.sessionId,
           stage: 'complete',
           shortCircuited: true,
           evaluationResult,
           ...(structureVerdict ? { structureVerdict } : {}),
-          ...acCheckRunFields(result.value.session.acCheckRuns),
-          ...personDecidedFields(result.value.session),
-          ...commitTrailerField(result.value.session),
+          ...(unplanned.length > 0 ? { unplannedPublicApi: unplanned } : {}),
+          ...(session.publicApiAdditions ? { publicApiAdditions: session.publicApiAdditions } : {}),
+          ...acCheckRunFields(session.acCheckRuns),
+          ...personDecidedFields(session),
+          ...commitTrailerField(session),
           message:
             structureVerdict && !structureVerdict.passed
-              ? 'Structural checks failed: the built structure does not match plannedStructure (see structureVerdict.mismatches). Fix the code or the plan and retry.'
+              ? 'Structural checks failed: the built structure does not match plannedStructure (see structureVerdict.mismatches). Fix the code and retry. Only public API names that really have to be public can be added to the plan with plan_amend.'
               : 'Structural checks failed. Evaluation short-circuited. Fix structural issues and retry.',
           ...evalShortCircuitGuide,
         },
@@ -411,7 +446,7 @@ export async function handleEvaluate(
     const evalContextualGuide: NextActionGuide = {
       nextAction: 'evaluate',
       nextActionParams: evaluateParams(result.value.session.sessionId, input.cwd),
-      hint: '이 대화를 물려받지 않는 새 서브에이전트에 evaluatorPacket만 건네 채점을 맡기고 돌려받은 결과에 grader: { mode: "subagent" }를 붙여 evaluationResult로 제출하세요. 직접 채점했으면 mode를 same_session으로 하고 reason에 이유를 적으세요.',
+      hint: `이 대화를 물려받지 않는 새 서브에이전트에 evaluatorPacket만 건네 채점을 맡기고 돌려받은 결과에 grader: { mode: "subagent" }를 붙여 evaluationResult로 제출하세요. 직접 채점했으면 mode를 same_session으로 하고 reason에 이유를 적으세요.${publicApiAdditionNote(result.value.session)}`,
     };
     return JSON.stringify(
       {

@@ -17,6 +17,7 @@ import type {
   RoleGuidance,
   ArtifactVerification,
   HumanGate,
+  PublicApiAddition,
 } from '#core/core/types.js';
 import type { LateralContext, EscalationContext } from '#core/resilience/types.js';
 import type { DependencyWarning } from '../dependency-check.js';
@@ -56,6 +57,12 @@ export interface PassthroughPlanCompleteResult {
   session: ExecuteSession;
   executionPlan: ExecutionPlan;
   dependencyWarnings: DependencyWarning[];
+}
+
+export interface PassthroughPlanAmendResult {
+  session: ExecuteSession;
+  /** 이번에 더한 이름. 전에 더한 것까지는 session.publicApiAdditions에 있다 */
+  added: PublicApiAddition[];
 }
 
 export interface TaskExecutionContext {

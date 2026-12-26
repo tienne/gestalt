@@ -13,7 +13,14 @@ import { prepareReviewStructure } from '../../../src/mcp/tools/review-passthroug
 import type { ExecuteInput, PrInput } from '../../../src/mcp/schemas.js';
 import { handlePr } from '../../../src/mcp/tools/pr.js';
 import type { IHostAdapter } from '../../../src/mcp/host-adapter.js';
-import { linearTasks, makeSpec, planningSteps } from '../../helpers/execute-fixture.js';
+import type { StructureVerdict } from '#engine/execute/structure-verdict.js';
+import { handleExecutePassthrough } from '../../../src/mcp/tools/execute-passthrough.js';
+import {
+  linearTasks,
+  makeSpec,
+  planningSteps,
+  RecordingAdapter,
+} from '../../helpers/execute-fixture.js';
 import { asRequested } from '../../helpers/structural.js';
 import {
   cleanupTempRepos,
@@ -445,6 +452,139 @@ describe('Evaluate의 계획 대비 구조 판정', () => {
       executeCodeGraph,
     );
     expect(resumed.getSession(sessionId).fixArtifacts).toEqual(['src/a.ts']);
+  });
+
+  describe('plan_amend로 더한 공개 API', () => {
+    const REASON = '감시 루프가 밖에서 부른다';
+    const evaluationResult = {
+      verifications: [0, 1, 2].map((acIndex) => ({
+        acIndex,
+        satisfied: true,
+        evidence: [
+          {
+            kind: 'code',
+            file: 'src/index.ts',
+            line: 2,
+            excerpt: 'export function greet(): void {}',
+          },
+        ],
+        gaps: [],
+      })),
+      overallScore: 0.95,
+      goalAlignment: 0.95,
+      recommendations: [],
+      grader: { mode: 'subagent' },
+    };
+
+    async function call(engine: PassthroughExecuteEngine, input: Record<string, unknown>) {
+      return JSON.parse(
+        await handleExecutePassthrough(engine, input as ExecuteInput, new RecordingAdapter()),
+      ) as Record<string, never> & {
+        error?: string;
+        hint?: string;
+        message?: string;
+        structureVerdict?: StructureVerdict;
+        structureCheckOutput?: string;
+        publicApiAdditions?: Array<{ name: string; reason: string }>;
+      };
+    }
+
+    async function withExtraExport() {
+      const root = makeTempRepo({
+        'package.json': JSON.stringify({ name: 'solo', main: './dist/index.js' }),
+        'src/index.ts': 'export const version = 1;\n',
+      });
+      initGitRepo(root);
+      const { engine, sessionId } = await evaluatedStructure(root, { publicApi: ['greet'] });
+      writeFiles(root, {
+        'src/index.ts':
+          'export const version = 1;\nexport function greet(): void {}\nexport function wave(): void {}\n',
+      });
+      await completeTasks(engine, sessionId, ['src/index.ts']);
+      return { root, engine, sessionId };
+    }
+
+    it('떨어진 응답이 빠진 이름과 더하는 방법을 알려 주고 더한 뒤 같은 세션에서 끝까지 통과한다', async () => {
+      const { root, engine, sessionId } = await withExtraExport();
+
+      const failed = await submitStructural(engine, sessionId, root);
+
+      expect(failed['unplannedPublicApi']).toEqual(['solo#wave']);
+      expect(failed['hint']).toContain('"solo#wave"');
+      expect(failed['hint']).toContain('실수로 공개했으면 코드를 고치세요');
+      expect(failed['hint']).toContain('plan_amend의 publicApiAdditions에 이름마다 이유를');
+      expect(failed['nextAction']).toBe('evolve_fix');
+
+      const amended = await call(engine, {
+        action: 'plan_amend',
+        sessionId,
+        publicApiAdditions: [
+          { name: 'solo#wave', reason: REASON },
+          { name: 'wvae', reason: '오타' },
+        ],
+      });
+      expect(amended.error).toBeUndefined();
+      await call(engine, { action: 'evolve_fix', sessionId, fixTasks: [] });
+
+      const passed = await submitStructural(engine, sessionId, root);
+      const verdict = passed.structureVerdict as StructureVerdict | undefined;
+      expect(verdict?.passed).toBe(true);
+      expect(verdict?.publicApiAdditions).toEqual([
+        expect.objectContaining({ name: 'solo#wave', reason: REASON, matches: ['solo#wave'] }),
+        expect.objectContaining({ name: 'wvae', reason: '오타', matches: [] }),
+      ]);
+      expect(passed['hint']).toContain('publicApiAdditions');
+
+      const done = await call(engine, {
+        action: 'evaluate',
+        sessionId,
+        cwd: root,
+        evaluationResult,
+      });
+      expect(done.error).toBeUndefined();
+      expect(done.publicApiAdditions).toEqual([
+        expect.objectContaining({ name: 'solo#wave', reason: REASON }),
+        expect.objectContaining({ name: 'wvae', reason: '오타' }),
+      ]);
+      expect(done.structureCheckOutput).toContain('더했지만 맞는 공개 API 항목이 없는 이름: wvae');
+      expect(done.hint).toContain('publicApiAdditions');
+
+      const late = await call(engine, {
+        action: 'plan_amend',
+        sessionId,
+        publicApiAdditions: [{ name: 'late', reason: REASON }],
+      });
+      expect(late.error).toContain('"completed"');
+      expect(engine.getSession(sessionId).publicApiAdditions).toHaveLength(2);
+    });
+
+    it('더한 이름이 있어도 다른 계획 밖 이름은 그대로 떨어진다', async () => {
+      const { root, engine, sessionId } = await withExtraExport();
+      await call(engine, {
+        action: 'plan_amend',
+        sessionId,
+        publicApiAdditions: [{ name: 'solo', reason: REASON }],
+      });
+
+      const failed = await submitStructural(engine, sessionId, root);
+
+      expect(failed.structureVerdict?.passed).toBe(false);
+      expect(failed['unplannedPublicApi']).toEqual(['solo#wave']);
+      expect(failed['publicApiAdditions']).toEqual([expect.objectContaining({ name: 'solo' })]);
+    });
+
+    it('공개 API가 어긋난 게 아니면 plan_amend를 안내하지 않는다', async () => {
+      const root = workspaceRepo();
+      const { engine, sessionId } = await evaluatedStructure(root, { modules: [] });
+      writeFiles(root, { 'packages/util/package.json': pkg('@acme/util') });
+      await completeTasks(engine, sessionId);
+
+      const failed = await submitStructural(engine, sessionId, root);
+
+      expect(failed.structureVerdict?.passed).toBe(false);
+      expect(failed).not.toHaveProperty('unplannedPublicApi');
+      expect(failed['hint']).not.toContain('plan_amend');
+    });
   });
 
   it('계획한 함수의 옵션 타입은 계획에 없던 공개 API로 안 세고 뺀 이름을 싣는다', async () => {

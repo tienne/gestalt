@@ -345,6 +345,13 @@ export interface PlannedStructure {
   dependencies?: { from: string; to: string }[];
 }
 
+/** 계획을 확정한 뒤 이유와 함께 더한 공개 API 이름. 원래 계획(plannedStructure.publicApi)은 안 고친다 */
+export interface PublicApiAddition {
+  name: string;
+  reason: string;
+  addedAt: string;
+}
+
 export interface ContinuityResult {
   principle: 'continuity';
   dagValidation: DAGValidation;
@@ -923,6 +930,8 @@ export interface ExecuteSession {
   currentStep: number;
   planningSteps: PlanningStepResult[];
   executionPlan?: ExecutionPlan;
+  /** plan_amend로 더한 공개 API 이름. 더한 적이 없으면 없다 */
+  publicApiAdditions?: PublicApiAddition[];
   taskResults: TaskExecutionResult[];
   /**
    * evolve_fix로 낸 fixTasks의 산출물 합집합. taskResults에 안 들어가서 구조 판정이 세션 산출물로 따로 합친다.

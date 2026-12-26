@@ -198,6 +198,23 @@ continuity에서 DAG가 무효면 `error`가 함께 실린 `status: "plan_rewoun
 
 남은 의존 경고가 있으면 `dependencyWarnings`에 실린다. 경고가 있어도 계획은 확정된다. 저장된 계획의 DAG가 무효면 확정하지 않고 같은 `plan_rewound` 응답을 돌려준다.
 
+**`plan_amend`** — 확정한 계획에 공개 API 더하기
+
+```json
+{
+  "action": "plan_amend",
+  "sessionId": "...",
+  "publicApiAdditions": [{ "name": "farewell", "reason": "CLI가 종료 인사를 부른다" }]
+}
+```
+
+→ `{ status: "plan_amended", added, publicApiAdditions, plannedPublicApi, nextAction, nextActionParams, hint }`
+
+`plan_complete` 뒤에 계획의 `plannedStructure.publicApi`에 빠진 이름을 알게 됐을 때 쓴다. 원래 계획은 그대로 두고 이름을 더하기만 하며 더한 이름은 빼거나 바꿀 수 없다. 이름은 하나씩 정확히 적고 이유를 이름마다 단다. 하나라도 틀리거나 와일드카드, 묶음이 있으면 전부 거절된다. 계획에 `publicApi`가 없거나, 끝낸 실행(`terminationReason`이 있다)이거나, 구조 검사 실패 없이 `completed`이거나, 채점 단계거나, 아직 시작하지 않은 컨덕터 주문용 계획이어도 거절된다. 구조 검사에서 떨어져 `completed`인 세션에는 더할 수 있다. 응답의 `nextAction`을 따른다.
+
+- 이 액션으로 구조 검사를 비켜 가지 않는다. 실수로 공개한 이름이면 코드를 고친다. 꼭 공개해야 하는 이름만 실제 이유와 함께 더한다.
+- 더한 이름과 이유, 맞는 항목이 없다고 나온 이름(`더했지만 맞는 공개 API 항목이 없는 이름`)은 평가가 통과해도 사용자에게 보고한다. 서브에이전트나 워커 지시서처럼 사용자와 대화하지 않는 실행이면 결과 보고에 적는다.
+
 **`status`** — 세션 상태 확인
 
 ```json
@@ -651,6 +668,8 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
 → structural 실패 시 `{ stage: "complete", shortCircuited: true, nextAction: "evolve_fix" }` → Evolve Flow A 진입
 → structural 통과 시 `{ stage: "contextual", contextualContext, evaluatorPacket }` → 아래 절차로 채점
 
+`shortCircuited` 응답에 `unplannedPublicApi`가 있으면 Flow A로 가기 전에 이름마다 [`plan_amend`](#action별-사용법)의 규칙으로 가른다. 실수로 공개한 이름은 코드를 고치고 꼭 공개해야 하는 이름만 이유와 함께 더한다.
+
 ### 채점 맡기고 제출하기
 
 채점은 구현 과정을 모르는 새 컨텍스트의 범용 서브에이전트에 맡긴다. 격리는 [`../_shared/host-runtime.md`](../_shared/host-runtime.md#독립-판정-컨텍스트)의 "독립 판정 컨텍스트"를 따른다. 모델 고르기는 [`../_shared/agent-delegation.md`](../_shared/agent-delegation.md)를 따른다.
@@ -810,7 +829,7 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 
 | 흐름 | 할 일 |
 |---|---|
-| Flow A | `evolve_fix`로 `fixContext`를 받고 실패한 명령과 출력을 지시서에 담아 고칠 PR 하나를 [`handoff`](../handoff/SKILL.md)로 띄운다. 고칠 PR의 URL과 브랜치를 미룬 기록에 덧붙인다. PR이 머지되면 이 절의 3단계대로 기본 브랜치를 받고 `fixTasks`를 낸 뒤 이 절의 4단계로 간다. `fixDescription`에 PR URL을 적고 `artifacts`는 `gh pr diff --name-only` 결과로 채운다. 그 사이 세션이 끝났으면 이 절의 1단계 표에서 `evolveStage`가 `fix`인 두 행 가운데 `hasEvaluation`이 맞는 쪽으로 이어 받는다 |
+| Flow A | `plan_amend`로 이름만 더하면 되고 고칠 코드가 없으면 PR을 띄우지 않는다. [Flow A](#flow-a--structural-fix)의 첫 문단대로 `evolve_fix`를 `fixTasks: []`로 부른 뒤 이 절의 4단계로 간다. 고칠 코드가 있으면 다음과 같이 한다. `evolve_fix`로 `fixContext`를 받고 실패한 명령과 출력을 지시서에 담아 고칠 PR 하나를 [`handoff`](../handoff/SKILL.md)로 띄운다. 고칠 PR의 URL과 브랜치를 미룬 기록에 덧붙인다. PR이 머지되면 이 절의 3단계대로 기본 브랜치를 받고 `fixTasks`를 낸 뒤 이 절의 4단계로 간다. `fixDescription`에 PR URL을 적고 `artifacts`는 `gh pr diff --name-only` 결과로 채운다. 그 사이 세션이 끝났으면 이 절의 1단계 표에서 `evolveStage`가 `fix`인 두 행 가운데 `hasEvaluation`이 맞는 쪽으로 이어 받는다 |
 | Flow B, C | 패치(`evolve_patch`나 `evolve_lateral_result`)를 내기 전에 직전 평가의 AC별 `gaps`와 실패한 명령, 종료 코드, 출력을 비밀 값을 가려 미룬 기록의 "직전 평가" 칸에 적는다. 앞 평가 내용이 있으면 덮어쓴다. 스펙은 맞고 코드만 덜 됐으면 `specPatch`를 `{}`로 낸다. 받은 `impactedTaskIds`를 새 PR 묶음으로 나눠 dispatch 2단계 소절대로 handoff의 PR 여러 개 경로로 보낸다. 지시서마다 그 태스크가 맡은 AC의 `gaps`와 실패한 명령, 종료 코드, 출력을 미룬 기록의 "직전 평가" 칸에서 옮겨 적는다. 비밀 값은 가린 채로 둔다. `worker_done`마다 그 PR 묶음의 태스크를 `evolve_re_execute`로 대신 낸다. PR이 머지되기 전이라 이 워크트리에는 바뀐 파일이 없으니 `artifacts`는 비우고 `noCodeChange: true`로 낸다. `output`에는 PR URL과 브랜치, 바꾼 파일 목록(`gh pr diff <PR URL> --name-only`)을 적는다. 기본 브랜치는 PR 묶음의 결과를 다 낸 뒤에 받는다. 먼저 받으면 들어온 파일마다 이유를 요구받는다. 새 PR을 미룬 기록에 덧붙이고 PR이 다 머지되면 이 절의 1단계부터 다시 한다. `unclaimedAcIds`가 오면 그 AC를 구현할 PR 묶음을 지시서에 적는다. `impactedTaskIds`가 비었는데 `unclaimedAcIds`가 있으면 그 AC를 구현할 PR 하나를 handoff로 띄우고 URL과 브랜치를 미룬 기록에 덧붙인다. 지시서에는 AC 문장을 적고 `gaps`와 실패한 명령 결과를 같은 칸에서 비밀 값을 가린 채로 옮겨 적는다. PR이 머지되면 이 절의 1단계부터 다시 한다 |
 
 ---
@@ -818,6 +837,8 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 ## Phase 4 — Evolve
 
 ### Flow A — Structural Fix
+
+계획에 없던 공개 API(`unplannedPublicApi`) 가운데 꼭 공개해야 하는 이름이 있으면 [`plan_amend`](#action별-사용법)로 더한다. 더한 이름 말고 남은 어긋남이 없고 다른 명령도 다 통과했으면 `evolve_fix`를 `fixTasks: []`로 부른 뒤 같은 세션에서 `evaluate`한다. 코드를 고쳐야 하는 어긋남이나 `structure-verdict` 말고 떨어진 명령이 있으면 아래 순서로 고친다.
 
 ```json
 // 1. Fix context 요청

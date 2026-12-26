@@ -16,6 +16,7 @@ import type {
 } from '#core/core/types.js';
 import type { ExecuteCodeGraph } from './code-graph-port.js';
 import type { StructureVerdict } from './structure-verdict.js';
+import type { PublicApiAdditionInput } from './public-api-additions.js';
 import { ExecuteError } from '#core/core/errors.js';
 import { type Result } from '#core/core/result.js';
 import {
@@ -46,6 +47,7 @@ import type {
   PassthroughStartResult,
   PassthroughPlanStepResult,
   PassthroughPlanCompleteResult,
+  PassthroughPlanAmendResult,
   PassthroughExecutionStartResult,
   PassthroughTaskSubmitResult,
   PassthroughRoleMatchResult,
@@ -65,6 +67,7 @@ export type {
   PassthroughStartResult,
   PassthroughPlanStepResult,
   PassthroughPlanCompleteResult,
+  PassthroughPlanAmendResult,
   TaskExecutionContext,
   PassthroughRoleMatchResult,
   PassthroughRoleConsensusResult,
@@ -199,6 +202,13 @@ export class PassthroughExecuteEngine {
 
   planComplete(sessionId: string): Result<PassthroughPlanCompleteResult, ExecuteError> {
     return this.planningOrch.planComplete(sessionId);
+  }
+
+  addPublicApi(
+    sessionId: string,
+    inputs: readonly PublicApiAdditionInput[],
+  ): Result<PassthroughPlanAmendResult, ExecuteError> {
+    return this.planningOrch.addPublicApi(sessionId, inputs);
   }
 
   // ─── Execution ───────────────────────────────────────────────

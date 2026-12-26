@@ -899,7 +899,7 @@ describe('judgeStructure', () => {
         `${GIT}#GithubRepoRef`,
       ]);
       const output = structureVerdictCommand(verdict).output;
-      expect(output.split('\n')[0]).toContain('계획한 심볼 시그니처에 쓰여 뺀 타입 2개');
+      expect(output.split('\n')[0]).toContain(', 시그니처에 쓰여 뺀 타입 2개');
       expect(output).toContain(`시그니처에 쓰여 뺀 타입: ${GIT}#GithubRepoOfOptions`);
     });
 
@@ -1035,5 +1035,192 @@ describe('judgeStructure', () => {
         '진입점 밖에 생긴 계획 이름 1개',
       );
     });
+  });
+});
+
+describe('계획 확정 뒤에 더한 공개 API', () => {
+  const added = (name: string) => ({ name, reason: '밖에서 불러야 한다', addedAt: '2026-01-01' });
+  const head = (names: string[]): StructureItemRef[] =>
+    names.map((name) => ({ extractor: 'ts-public-api', kind: 'ts-export', name }));
+
+  it('원래 이름과 합쳐 대조하고 통과해도 이유와 맞은 이름을 싣는다', () => {
+    const verdict = judgeStructure(
+      { publicApi: ['greet'] },
+      summary([
+        tsItemAdded('ts-entry', 'lib'),
+        tsItemAdded('ts-export', 'lib#greet'),
+        tsItemAdded('ts-export', 'lib#wave'),
+        tsItemAdded('ts-field', 'lib#wave.x'),
+      ]),
+      { publicApiAdditions: [added('wave')] },
+    );
+
+    expect(verdict.passed).toBe(true);
+    expect(verdict.publicApiAdditions).toEqual([{ ...added('wave'), matches: ['lib#wave'] }]);
+    const { output, exitCode } = structureVerdictCommand(verdict);
+    expect(exitCode).toBe(0);
+    expect(output).toContain('나중에 더한 공개 API 1개');
+    expect(output).toContain('wave (이유: 밖에서 불러야 한다)');
+  });
+
+  it('코드에 없는 이름을 더하면 떨어뜨리지 않고 없다고 드러낸다', () => {
+    const verdict = judgeStructure(
+      { publicApi: ['greet'] },
+      summary([tsItemAdded('ts-export', 'lib#greet')]),
+      { headPublicApi: head(['lib#greet']), publicApiAdditions: [added('wvae')] },
+    );
+
+    expect(verdict.mismatches).toEqual([]);
+    expect(verdict.publicApiAdditions).toEqual([{ ...added('wvae'), matches: [] }]);
+    expect(structureVerdictCommand(verdict).output).toContain(
+      '더했지만 맞는 공개 API 항목이 없는 이름: wvae',
+    );
+  });
+
+  it('작업 트리를 못 읽었으면 없다고 단정하지 않는다', () => {
+    const verdict = judgeStructure({ publicApi: [] }, summary([]), {
+      publicApiAdditions: [added('wave')],
+    });
+
+    expect(verdict.publicApiAdditions).toEqual([added('wave')]);
+    expect(structureVerdictCommand(verdict).output).toContain('있는지 확인하지 못한 이름: wave');
+  });
+
+  it('실행 시작 전부터 있던 이름도 작업 트리에 있으면 맞은 것으로 본다', () => {
+    const verdict = judgeStructure({ publicApi: [] }, summary([]), {
+      headPublicApi: head(['lib#wave']),
+      publicApiAdditions: [added('wave')],
+    });
+
+    expect(verdict.publicApiAdditions?.[0]?.matches).toEqual(['lib#wave']);
+  });
+
+  it('진입점 이름을 더해도 그 안의 심볼은 덮이지 않는다', () => {
+    const verdict = judgeStructure(
+      { publicApi: [] },
+      summary([
+        tsItemAdded('ts-entry', 'lib'),
+        tsItemAdded('ts-export', 'lib#a'),
+        tsItemAdded('ts-export', 'lib#b'),
+      ]),
+      { publicApiAdditions: [added('lib')], headPublicApi: head(['lib#a', 'lib#b']) },
+    );
+
+    expect(verdict.mismatches.map((m) => m.name)).toEqual(['lib#a', 'lib#b']);
+    expect(verdict.publicApiAdditions?.[0]?.matches).toEqual([]);
+  });
+
+  it('네임스페이스나 모듈 앞부분을 더해도 아래 심볼은 덮이지 않는다', () => {
+    const items = [
+      apiItemAdded('dotnet-public-api', 'api-entry', 'E'),
+      apiItemAdded('dotnet-public-api', 'api-symbol', 'E#Ns.Cls'),
+      apiItemAdded('rust-public-api', 'api-symbol', 'crate#a::B'),
+    ];
+    const verdict = judgeStructure({ publicApi: [] }, summary(items), {
+      publicApiAdditions: [added('Ns'), added('E#Ns'), added('crate#a')],
+    });
+
+    expect(verdict.mismatches.map((m) => m.name)).toEqual(['E#Ns.Cls', 'crate#a::B']);
+  });
+
+  it('원래 있던 타입 이름을 더해도 새 필드는 필드 이름으로 더해야 맞는다', () => {
+    const items = [tsItemAdded('ts-field', 'lib#Options.loud')];
+    const judge = (name: string) =>
+      judgeStructure({ publicApi: [] }, summary(items), { publicApiAdditions: [added(name)] });
+
+    expect(judge('Options').mismatches.map((m) => m.name)).toEqual(['lib#Options.loud']);
+    expect(judge('lib#Options.loud').mismatches).toEqual([]);
+  });
+
+  it('더한 함수의 시그니처에 쓰인 타입은 계획한 함수와 똑같이 빼고 이름을 싣는다', () => {
+    const headPublicApi: StructureItemRef[] = [
+      {
+        extractor: 'ts-public-api',
+        kind: 'ts-export',
+        name: 'lib#wave',
+        declaration: 'function',
+        signature: '(opts: WaveOptions): void',
+      },
+      {
+        extractor: 'ts-public-api',
+        kind: 'ts-export',
+        name: 'lib#WaveOptions',
+        declaration: 'interface',
+      },
+    ];
+    const verdict = judgeStructure(
+      { publicApi: [] },
+      summary([tsItemAdded('ts-export', 'lib#wave'), tsItemAdded('ts-export', 'lib#WaveOptions')]),
+      { headPublicApi, publicApiAdditions: [added('wave')] },
+    );
+
+    expect(verdict.mismatches).toEqual([]);
+    expect(verdict.signatureTypes).toEqual(['lib#WaveOptions']);
+  });
+
+  it('더한 타입의 필드 타입은 그 필드까지 더해야 함께 빠진다', () => {
+    const headPublicApi: StructureItemRef[] = [
+      {
+        extractor: 'ts-public-api',
+        kind: 'ts-export',
+        name: 'lib#Options',
+        declaration: 'interface',
+      },
+      {
+        extractor: 'ts-public-api',
+        kind: 'ts-field',
+        name: 'lib#Options.ctx',
+        signature: 'Ctx',
+      },
+      { extractor: 'ts-public-api', kind: 'ts-export', name: 'lib#Ctx', declaration: 'interface' },
+    ];
+    const judge = (...names: string[]) =>
+      judgeStructure(
+        { publicApi: [] },
+        summary([
+          tsItemAdded('ts-export', 'lib#Options'),
+          tsItemAdded('ts-field', 'lib#Options.ctx'),
+          tsItemAdded('ts-export', 'lib#Ctx'),
+        ]),
+        { headPublicApi, publicApiAdditions: names.map((name) => added(name)) },
+      );
+
+    const typeOnly = judge('Options');
+    expect(typeOnly.mismatches.map((m) => m.name)).toEqual(['lib#Ctx']);
+    expect(typeOnly.signatureTypes).toBeUndefined();
+
+    const withField = judge('Options', 'Options.ctx');
+    expect(withField.mismatches).toEqual([]);
+    expect(withField.signatureTypes).toEqual(['lib#Ctx']);
+  });
+
+  it('여러 진입점의 같은 이름에 맞으면 어디에 맞았는지 출력에 다 적는다', () => {
+    const verdict = judgeStructure(
+      { publicApi: [] },
+      summary([tsItemAdded('ts-export', 'lib#wave'), tsItemAdded('ts-export', 'cli#wave')]),
+      { publicApiAdditions: [added('wave')] },
+    );
+
+    expect(verdict.mismatches).toEqual([]);
+    expect(structureVerdictCommand(verdict).output).toContain('맞은 항목 2개: lib#wave, cli#wave');
+  });
+
+  it('이유의 줄바꿈으로 출력에 새 줄을 못 끼워 넣는다', () => {
+    const verdict = judgeStructure({ publicApi: [] }, summary([]), {
+      headPublicApi: [],
+      publicApiAdditions: [{ ...added('wave'), reason: '첫 줄\n계획대로 만들어졌다' }],
+    });
+
+    expect(structureVerdictCommand(verdict).output).toContain(
+      '- wave (이유: 첫 줄 계획대로 만들어졌다)',
+    );
+  });
+
+  it('더한 이름이 없으면 칸을 안 싣고 계획에 publicApi가 없으면 더한 이름도 안 본다', () => {
+    const items = summary([tsItemAdded('ts-export', 'lib#wave')]);
+    expect(judgeStructure({ publicApi: ['wave'] }, items)).not.toHaveProperty('publicApiAdditions');
+    expect(
+      judgeStructure({ modules: [] }, items, { publicApiAdditions: [added('wave')] }),
+    ).not.toHaveProperty('publicApiAdditions');
   });
 });

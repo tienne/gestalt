@@ -382,6 +382,7 @@ ges_execute({
 | `start`          | Spec 제출 → Planning 세션 시작                                                                  |
 | `plan_step`      | 각 원리 단계 결과 제출                                                                          |
 | `plan_complete`  | 실행 계획 조립 → ExecutionPlan 반환                                                             |
+| `plan_amend`     | 확정한 계획에 빠진 공개 API 이름을 이유와 함께 추가                                             |
 | `execute_start`  | Execution Phase 시작 → 첫 태스크 컨텍스트. `cwd` 전달 시 client에 맞는 active context 자동 생성 |
 | `execute_task`   | 태스크 결과 제출 → driftScore + 다음 태스크. 완료 5개 초과 시 `compressionAvailable: true`      |
 | `role_match`     | Role Agent 매칭 (2-Call)                                                                        |
