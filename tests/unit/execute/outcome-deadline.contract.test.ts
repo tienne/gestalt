@@ -13,18 +13,28 @@ import { delimiter, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readOutcomeFile } from '#core/memory/outcome/store.js';
+import { recordExecutionOutcome } from '../../../src/mcp/tools/execute/outcome-record.js';
 import { createExecuteFixture, type ExecuteFixture } from '../../helpers/execute-fixture.js';
 import { cleanupFakeRepos, createFakeRepo, type FakeRepo } from '../../helpers/fake-repo.js';
+
+// 브랜치를 읽은 결과가 캐시에 남으면 브랜치 조회를 막아도 git을 안 부른다
+vi.mock('#core/utils/session-origin.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#core/utils/session-origin.js')>();
+  return { ...actual, resolveSessionOrigin: actual.createOriginResolver({ ttl: 0 }) };
+});
 
 const LIMIT_MS = 3_000;
 /** 테스트가 끝날 때까지 안 끝나는 git */
 const FOREVER_SEC = 60;
 const MAX_ATTEMPTS = 3;
 const TEST_TIMEOUT_MS = 90_000;
+/** 브랜치와 워크트리 경로를 읽는 git에만 붙는 인자 */
+const READ_BRANCH = '--abbrev-ref';
+const DELAYABLE = ['all', 'check-ignore', 'symbolic-ref', READ_BRANCH] as const;
 
 interface GitDelay {
-  /** 느리게 할 git 하위 명령. all이면 전부다 */
-  command: 'all' | 'check-ignore' | 'symbolic-ref';
+  /** 느리게 할 git 하위 명령이나 인자. all이면 전부다 */
+  command: (typeof DELAYABLE)[number];
   seconds: number;
   /** 이 명령을 부르는 순간 기록 파일의 잠금을 다른 프로세스가 잡은 것처럼 만든다 */
   locks?: boolean;
@@ -35,6 +45,8 @@ interface StartRun {
   elapsedMs: number;
   sessionId: string;
   response: Record<string, unknown>;
+  /** 응답이 온 뒤에도 잠금이 남아 있었는지 */
+  lockLeft: boolean;
 }
 
 describe('execute_start가 결과 기록을 기다리는 시간', () => {
@@ -97,7 +109,7 @@ exec "${realGit}" "$@"
     vi.stubEnv('PATH', `${binDir}${delimiter}${process.env['PATH']}`);
   }
 
-  /** 살아 있는 프로세스가 쥔 잠금이라 버려진 것으로 보고 부수지 않는다 */
+  /** 살아 있는 프로세스가 쥔 잠금이라 버려진 잠금으로 보지 않아 부수지 않는다 */
   const lockOwner = () => JSON.stringify({ token: 'other', pid: process.pid });
 
   function holdLock(): void {
@@ -108,7 +120,7 @@ exec "${realGit}" "$@"
 
   function clearObstacles(): void {
     rmSync(lockPath(), { recursive: true, force: true });
-    for (const name of ['all', 'check-ignore', 'symbolic-ref']) {
+    for (const name of DELAYABLE) {
       rmSync(join(binDir, `delay-${name}`), { force: true });
       rmSync(join(binDir, `lock-${name}`), { force: true });
     }
@@ -118,8 +130,15 @@ exec "${realGit}" "$@"
    * execute_start를 한 번 부른다. 작업 폴더의 시작 상태를 읽는 git은 이 상한과 상관없어서
    * 실행을 시작한 뒤부터 막고 그때부터 시간을 센다
    */
-  async function start({ delays = [], locked = false }: Obstacles = {}): Promise<StartRun> {
-    const { sessionId } = fx.plannedSession(undefined, undefined, worktree);
+  async function start({
+    delays = [],
+    locked = false,
+    knowsRepo = true,
+    cwd = worktree,
+  }: StartOptions = {}): Promise<StartRun> {
+    const { sessionId } = knowsRepo
+      ? fx.plannedSession(undefined, undefined, worktree)
+      : plannedOutsideRepo();
     const startExecution = fx.engine.startExecution.bind(fx.engine);
     let startedAt = 0;
     const spy = vi.spyOn(fx.engine, 'startExecution').mockImplementation((...args) => {
@@ -133,28 +152,41 @@ exec "${realGit}" "$@"
       return result;
     });
     try {
-      const response = await fx.call({ action: 'execute_start', sessionId, cwd: worktree });
-      return { elapsedMs: performance.now() - startedAt, sessionId, response };
+      const response = await fx.call({ action: 'execute_start', sessionId, cwd });
+      const elapsedMs = performance.now() - startedAt;
+      return { elapsedMs, sessionId, response, lockLeft: existsSync(lockPath()) };
     } finally {
       spy.mockRestore();
       clearObstacles();
     }
   }
 
-  interface Obstacles {
+  interface StartOptions {
     delays?: GitDelay[];
     locked?: boolean;
+    /** false면 레포가 아닌 폴더에서 만들어 레포를 모르는 세션으로 시작한다 */
+    knowsRepo?: boolean;
+    cwd?: string;
+  }
+
+  function plannedOutsideRepo(): { sessionId: string } {
+    const spy = vi.spyOn(process, 'cwd').mockReturnValue(home);
+    try {
+      return fx.plannedSession();
+    } finally {
+      spy.mockRestore();
+    }
   }
 
   /**
    * 상한 안에 든 첫 시도를 돌려준다. PC가 바쁘면 한 번쯤 늦을 수 있지만 상한을 안 지키는 코드는
    * 정해진 대기 시간만으로 넘겨서 몇 번을 불러도 늦는다
    */
-  async function startWithinLimit(obstacles: Obstacles): Promise<StartRun> {
+  async function startWithinLimit(options: StartOptions): Promise<StartRun> {
     const elapsed: number[] = [];
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       logs.length = 0;
-      const run = await start(obstacles);
+      const run = await start(options);
       expect(run.response).toMatchObject({ status: 'executing' });
       if (run.elapsedMs < LIMIT_MS) return run;
       elapsed.push(Math.round(run.elapsedMs));
@@ -162,8 +194,8 @@ exec "${realGit}" "$@"
     throw new Error(`${MAX_ATTEMPTS}번 다 ${LIMIT_MS}ms를 넘겼다: ${elapsed.join(', ')}`);
   }
 
-  const isRecorded = (sessionId: string) =>
-    readOutcomeFile(outcomesPath()).executions[sessionId] !== undefined;
+  const recordOf = (sessionId: string) => readOutcomeFile(outcomesPath()).executions[sessionId];
+  const isRecorded = (sessionId: string) => recordOf(sessionId) !== undefined;
   const outcomeLogs = () => logs.filter((line) => line.includes('[outcome]')).join('\n');
 
   it(
@@ -240,7 +272,7 @@ exec "${realGit}" "$@"
   it(
     '수집하던 git이 안 끝나고 실패를 적을 잠금까지 잡혀 있어도 상한을 지킨다',
     async () => {
-      const { sessionId } = await startWithinLimit({
+      const { sessionId, lockLeft } = await startWithinLimit({
         delays: [
           { command: 'check-ignore', seconds: 1 },
           { command: 'symbolic-ref', seconds: FOREVER_SEC, locks: true },
@@ -249,7 +281,62 @@ exec "${realGit}" "$@"
 
       expect(isRecorded(sessionId)).toBe(true);
       expect(outcomeLogs()).toContain('could not record the collect failure');
-      expect(existsSync(lockPath())).toBe(false);
+      expect(lockLeft).toBe(true);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    '레포를 모르는 세션도 git이 안 끝나면 상한 안에 기록을 건너뛴다',
+    async () => {
+      const { sessionId } = await startWithinLimit({
+        delays: [{ command: 'all', seconds: FOREVER_SEC }],
+        knowsRepo: false,
+      });
+
+      expect(isRecorded(sessionId)).toBe(false);
+      expect(outcomeLogs()).toContain(`execution record failed for ${sessionId}`);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    '브랜치를 읽는 git이 안 끝나면 branch 칸만 비우고 평가 때 다시 채운다',
+    async () => {
+      const { sessionId } = await startWithinLimit({
+        delays: [{ command: READ_BRANCH, seconds: FOREVER_SEC }],
+      });
+
+      expect(recordOf(sessionId)).toMatchObject({ worktreePath: worktree });
+      expect(recordOf(sessionId)).not.toHaveProperty('branch');
+      expect(outcomeLogs()).toContain('ran out of time reading the branch');
+
+      const session = fx.engine.getSession(sessionId);
+      // 본체에서 불러 읽은 브랜치는 실행한 워크트리의 것이 아니다
+      recordExecutionOutcome({ ...session, workingTreeBaseline: undefined }, repo.root);
+      expect(recordOf(sessionId)).not.toHaveProperty('branch');
+
+      recordExecutionOutcome(session);
+      expect(recordOf(sessionId)).toMatchObject({ branch: 'feature' });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    '레포를 모르는 세션을 하위 폴더에서 시작하다 브랜치를 못 읽어도 기준점은 남긴다',
+    async () => {
+      const cwd = join(worktree, 'sub');
+      mkdirSync(cwd, { recursive: true });
+      const { sessionId } = await startWithinLimit({
+        delays: [{ command: READ_BRANCH, seconds: FOREVER_SEC }],
+        knowsRepo: false,
+        cwd,
+      });
+
+      expect(recordOf(sessionId)).toMatchObject({
+        worktreePath: worktree,
+        baselineHead: repo.git('rev-parse', 'feature').trim(),
+      });
     },
     TEST_TIMEOUT_MS,
   );

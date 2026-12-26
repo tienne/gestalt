@@ -10,9 +10,6 @@ import type { GitDeadline } from '#core/utils/git.js';
 import { hasOrigin, resolveSessionOrigin } from '#core/utils/session-origin.js';
 import { toRepoRelative } from '#engine/execute/artifact-verifier.js';
 
-/** 마감 시각을 줘도 잠금 하나에 이보다 오래 매달리지 않는다. 마감이 없는 기록이 기다리는 시간과 같다 */
-const LOCK_WAIT_MS = 2_000;
-
 /**
  * 이 세션의 기록을 남길 레포 폴더. 배정받은 워크트리, 이번 호출의 cwd, 실행을 시작한 레포,
  * 세션을 만든 폴더 순서로 고르고 못 잡으면 undefined다.
@@ -41,12 +38,12 @@ function trustedBaselineFolder(session: ExecuteSession, limit: GitDeadline): str
   const folder = session.workingTreeBaseline?.repoRoot;
   if (!folder || knowsRepo(session)) return folder;
   const path = outcomeFilePath(folder, limit);
-  const recorded = path ? recordedWorktree(session, path) : undefined;
+  const recorded = path ? previousRecord(session, path)?.worktreePath : undefined;
   return recorded && !existsSync(recorded) ? folder : recorded;
 }
 
-function recordedWorktree(session: ExecuteSession, path: string): string | undefined {
-  return readOutcomeFile(path).executions[session.sessionId]?.worktreePath;
+function previousRecord(session: ExecuteSession, path: string): ExecutionRecord | undefined {
+  return readOutcomeFile(path).executions[session.sessionId];
 }
 
 function knowsRepo(session: ExecuteSession): boolean {
@@ -84,7 +81,7 @@ export function recordExecutionOutcome(
     }
     hideFromGit(path, limit);
     const { record, keep } = snapshotSession(session, folder, path, limit);
-    upsertExecutionRecord(path, record, { keep, lockWaitMs: LOCK_WAIT_MS, ...limit });
+    upsertExecutionRecord(path, record, { keep, ...limit });
     return { path, repoRoot: folder };
   } catch (e) {
     log(`[outcome] execution record failed for ${session.sessionId}: ${errorMessage(e)}`);
@@ -100,13 +97,13 @@ function hideFromGit(path: string, limit: GitDeadline): void {
   }
 }
 
-function originWithin(folder: string, { deadline }: GitDeadline): SessionOrigin {
+/** 마감에 걸려 못 읽었으면 undefined다. 레포가 아니거나 git이 실패하면 빈 객체다 */
+function originWithin(folder: string, { deadline }: GitDeadline): SessionOrigin | undefined {
   if (deadline === undefined) return resolveSessionOrigin(folder);
   const origin = resolveSessionOrigin(folder, { deadline });
-  if (!hasOrigin(origin) && Date.now() >= deadline) {
-    log(`[outcome] ran out of time reading the branch at ${folder}; it may be missing or outdated`);
-  }
-  return origin;
+  if (hasOrigin(origin) || Date.now() < deadline) return origin;
+  log(`[outcome] ran out of time reading the branch at ${folder}; it may be missing or outdated`);
+  return undefined;
 }
 
 interface SessionSnapshot {
@@ -126,11 +123,12 @@ function snapshotSession(
     ? undefined
     : session.workingTreeBaseline;
   const where = originWithin(baseline?.repoRoot ?? folder, limit);
+  const previous = previousRecord(session, path);
   const worktreePath =
-    baseline?.repoRoot ?? recordedWorktree(session, path) ?? where.worktreePath ?? folder;
+    baseline?.repoRoot ?? previous?.worktreePath ?? where?.worktreePath ?? folder;
   const pathBase = baseline ?? {
     repoRoot: worktreePath,
-    cwd: where.worktreePath === worktreePath ? folder : worktreePath,
+    cwd: where?.worktreePath === worktreePath ? folder : worktreePath,
     head: null,
     dirty: {},
     capturedAt: session.createdAt,
@@ -151,20 +149,24 @@ function snapshotSession(
     terminationReason: session.terminationReason,
     taskStatuses: session.taskResults.map((t) => t.status),
     worktreePath,
-    branch: where.branch,
+    branch: where?.branch,
     baselineHead: pathBase.head,
     files: artifacts.flatMap((a) => toRepoRelative(pathBase, a) ?? []),
   });
+  // 못 읽은 브랜치를 null로 적으면 detached HEAD로 읽힌다. 앞서 못 적은 칸을 다른 워크트리의 브랜치로 채우지도 않는다
+  const wasUnread = previous !== undefined && previous.branch === undefined;
+  if (!where || (wasUnread && where.worktreePath !== worktreePath)) delete record.branch;
   // 기준점이 없으면 folder는 호출마다 달라질 수 있어 앞서 적은 워크트리와 브랜치를 남긴다.
   // 워크트리를 지운 뒤에는 git에서 브랜치를 못 읽는다
   if (!baseline) return { record, keep: ['branch', 'worktreePath'] };
-  return { record, keep: where.worktreePath ? [] : ['branch'] };
+  return { record, keep: where?.worktreePath ? [] : ['branch'] };
 }
 
 /**
  * 레포를 모르는 세션의 기준점이 실행한 워크트리가 아닌 곳에서 잡혔는지 본다.
  * 같은 레포의 다른 워크트리면 기록 파일이 같아서 워크트리 경로로 비교한다.
- * 앞서 적은 기록이 있으면 그 워크트리가 기준이다. 평가는 본체에서 부를 수도 있다
+ * 앞서 적은 기록이 있으면 그 워크트리가 기준이다. 평가는 본체에서 부를 수도 있다.
+ * 마감에 걸려 못 읽으면 이번 호출의 폴더에서 막 잡은 기준점이라 믿는다
  */
 function isForeignBaseline(
   session: ExecuteSession,
@@ -173,8 +175,11 @@ function isForeignBaseline(
   limit: GitDeadline,
 ): boolean {
   if (!session.workingTreeBaseline || knowsRepo(session)) return false;
-  const worktree = recordedWorktree(session, path) ?? originWithin(folder, limit).worktreePath;
-  return worktree !== session.workingTreeBaseline.repoRoot;
+  const { repoRoot } = session.workingTreeBaseline;
+  const recorded = previousRecord(session, path)?.worktreePath;
+  if (recorded) return recorded !== repoRoot;
+  const here = originWithin(folder, limit);
+  return here !== undefined && here.worktreePath !== repoRoot;
 }
 
 /**
