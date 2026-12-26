@@ -198,6 +198,23 @@ continuity에서 DAG가 무효면 `error`가 함께 실린 `status: "plan_rewoun
 
 남은 의존 경고가 있으면 `dependencyWarnings`에 실린다. 경고가 있어도 계획은 확정된다. 저장된 계획의 DAG가 무효면 확정하지 않고 같은 `plan_rewound` 응답을 돌려준다.
 
+**`plan_amend`** — 확정한 계획에 공개 API 더하기
+
+```json
+{
+  "action": "plan_amend",
+  "sessionId": "...",
+  "publicApiAdditions": [{ "name": "farewell", "reason": "CLI가 종료 인사를 부른다" }]
+}
+```
+
+→ `{ status: "plan_amended", added, publicApiAdditions, plannedPublicApi, nextAction, nextActionParams, hint }`
+
+`plan_complete` 뒤에 계획의 `plannedStructure.publicApi`에 빠진 이름을 알게 됐을 때 쓴다. 원래 계획은 그대로 두고 이름을 더하기만 하며 더한 이름은 빼거나 바꿀 수 없다. 이름은 하나씩 정확히 적고 이유를 이름마다 단다. 하나라도 틀리거나 와일드카드, 묶음이 있으면 전부 거절된다. 계획에 `publicApi`가 없거나, 끝난 세션이거나, 채점 단계거나, 컨덕터 주문으로 넘길 계획이어도 거절된다. 응답의 `nextAction`을 따른다.
+
+- 이 액션으로 구조 검사를 비켜 가지 않는다. 실수로 공개한 이름이면 코드를 고친다. 꼭 공개해야 하는 이름만 실제 이유와 함께 더한다.
+- 더한 이름과 이유, 코드에 없다고 나온 이름(`더했지만 맞는 공개 API 항목이 없는 이름`)은 평가가 통과해도 사용자에게 보고한다. 서브에이전트나 워커 지시서처럼 사용자와 대화하지 않는 실행이면 결과 보고에 적는다.
+
 **`status`** — 세션 상태 확인
 
 ```json
@@ -651,6 +668,8 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
 → structural 실패 시 `{ stage: "complete", shortCircuited: true, nextAction: "evolve_fix" }` → Evolve Flow A 진입
 → structural 통과 시 `{ stage: "contextual", contextualContext, evaluatorPacket }` → 아래 절차로 채점
 
+`shortCircuited` 응답에 `unplannedPublicApi`가 있으면 Flow A로 가기 전에 이름마다 [`plan_amend`](#action별-사용법)의 규칙으로 가른다. 실수로 공개한 이름은 코드를 고치고 꼭 공개해야 하는 이름만 이유와 함께 더한다.
+
 ### 채점 맡기고 제출하기
 
 채점은 구현 과정을 모르는 새 컨텍스트의 범용 서브에이전트에 맡긴다. 격리는 [`../_shared/host-runtime.md`](../_shared/host-runtime.md#독립-판정-컨텍스트)의 "독립 판정 컨텍스트"를 따른다. 모델 고르기는 [`../_shared/agent-delegation.md`](../_shared/agent-delegation.md)를 따른다.
@@ -818,6 +837,8 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 ## Phase 4 — Evolve
 
 ### Flow A — Structural Fix
+
+계획에 없던 공개 API(`unplannedPublicApi`) 가운데 꼭 공개해야 하는 이름이 있으면 [`plan_amend`](#action별-사용법)로 더한다. 코드를 고칠 것이 없으면 응답대로 `evolve_fix`를 `fixTasks: []`로 부른 뒤 같은 세션에서 `evaluate`한다. 고칠 코드나 떨어진 명령이 남았으면 아래 순서로 고치고 `fixTasks`에 싣는다.
 
 ```json
 // 1. Fix context 요청

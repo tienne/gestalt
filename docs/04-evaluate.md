@@ -153,6 +153,20 @@ TS 내보내기 가운데 `export { x as "Planned#y" }`, `export { x as "foo-bar
 
 비교는 코드 그래프 패키지가 해요. engine은 `ExecuteCodeGraph` 포트의 `structureSummary`로 비교 요약을, `structureItemsAt`으로 작업 트리의 공개 API 항목을, `moduleExportsAt`으로 산출물 파일이 내보내는 이름을 받아 쓰고 code-graph를 직접 부르지 않아요. 포트가 없거나 기준 커밋이 없거나 비교가 실패하면 이 줄을 빼고 나머지 판정은 그대로 해요. 비교 방식은 [구조 추출](./structure.md)과 [구조 규칙](./structure-rules.md)을 보면 돼요.
 
+##### 계획에 없던 공개 API 더하기
+
+`plan_complete` 뒤에야 꼭 공개해야 하는 이름을 알게 되면 `plan_amend`로 이름과 이유를 더해요. 더하기만 되고 원래 계획은 그대로예요. 요청 형식과 거절 조건은 [MCP 레퍼런스의 plan_amend](./mcp-reference.md#plan_amend--example-request--response)에 있어요. 구조 검사에서 떨어진 뒤라면 `plan_amend`, `evolve_fix`(`fixTasks: []`), `evaluate` 순서로 부르면 같은 세션에서 다시 평가해요.
+
+구조 검사는 계획의 이름과 더한 이름을 합쳐 대조해요. 다만 더한 이름은 딱 그 항목만 덮어요. 이름을 맞추는 방식(`#`이 없으면 심볼 이름과도 맞추는 것)은 계획 이름과 같지만 진입점이나 네임스페이스 이름을 더해도 아래 심볼은 안 덮여요. 더한 심볼이 새로 생기면서 딸려 온 필드는 덮여요. 원래 있던 심볼에 늘어난 필드는 그 필드 이름을 더해야 해요. 모듈과 의존 어긋남은 더할 수 없어요.
+
+더한 이름이 코드에 없어도 불합격은 아니에요. 뺄 수가 없어서 오타 하나로 세션이 막히거든요. 대신 결과에 드러나요.
+
+- 판정의 `publicApiAdditions[].matches`가 `[]`예요. 공개 API를 못 읽어 확인하지 못했으면 `matches`가 아예 없어요.
+- `structure-verdict` 줄 머리에 더한 개수가, 줄 끝에 이름과 이유가 적혀요. 없는 이름은 `더했지만 맞는 공개 API 항목이 없는 이름`으로 따로 적혀요.
+- 평가가 통과해도 완료 응답에 `publicApiAdditions`와 `structureCheckOutput`이 실려요.
+
+`plan_amend`는 구조 검사를 비켜 가는 수단이 아니에요. 실수로 공개한 이름이면 `export`를 걷는 식으로 코드를 고치고, 밖에서 꼭 써야 하는 이름만 실제 이유를 적어 더해요.
+
 ### Stage 2: Contextual
 
 LLM이 Spec의 AcceptanceCriteria를 하나씩 검증해요.
@@ -549,6 +563,7 @@ Structural 실패 원인은 명확해요 — 코드 오류, 누락된 의존성,
 | `packages/engine/src/execute/evaluate-context-builder.ts` | structuralContext, contextualContext 생성                     |
 | `packages/engine/src/execute/session-manager.ts`          | EvaluateStage 상태 관리                                       |
 | `packages/engine/src/execute/structure-verdict.ts`        | 계획한 구조와 만든 구조 대조                                  |
+| `packages/engine/src/execute/public-api-additions.ts`     | 확정한 계획에 더할 공개 API 이름 검사                         |
 | `packages/engine/src/execute/evaluator-packet.ts`         | 채점자에게 건넬 evaluatorPacket 생성                          |
 | `packages/engine/src/execute/ac-checks.ts`                | command AC 판정, 보고 대조, 점수 반영                         |
 | `packages/engine/src/execute/evidence-check.ts`           | 근거를 파일과 명령 기록에 대조                                |

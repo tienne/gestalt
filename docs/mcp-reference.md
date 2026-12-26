@@ -349,6 +349,7 @@ Spec에서 실행 계획을 수립하고 태스크를 실행한다. Planning →
 | `plan_step` | 계획 단계 결과 제출 (`figure_ground` → `closure` → `proximity` → `continuity` 순서) |
 | `prepare_conductor` | Spec, 실행 세션 ID 또는 계획 ID로 공식 플래닝을 시작하거나 재개한다 |
 | `plan_complete` | 최종 실행 계획 조립 및 검증 |
+| `plan_amend` | 확정한 계획에 빠진 공개 API 이름을 이유와 함께 더한다 |
 
 #### Execution
 
@@ -543,6 +544,86 @@ closure 응답과 마지막 단계 응답에는 `dependencyWarnings`가 실릴 �
 ```
 
 남은 의존 경고가 있으면 응답에 `dependencyWarnings`가 같은 모양으로 실리고 계획은 그대로 확정된다. `plan_complete` 뒤에는 closure를 다시 낼 수 없으므로 경고를 사용자에게 보여주고 `execute_start`로 넘어간다.
+
+### `plan_amend` — Example Request & Response
+
+`plan_complete` 뒤에 계획의 `plannedStructure.publicApi`에 빠진 이름을 알게 되면 이름과 이유를 더한다. 더하기만 된다. 원래 계획은 그대로 두고 더한 이름을 따로 기록하며, 한번 더한 이름은 빼거나 이유를 바꿀 수 없다.
+
+```javascript
+ges_execute({
+  action: 'plan_amend',
+  sessionId: 'exec-456',
+  publicApiAdditions: [{ name: 'farewell', reason: 'CLI가 종료 인사를 부른다' }],
+});
+```
+
+```json
+{
+  "status": "plan_amended",
+  "sessionId": "exec-456",
+  "added": [
+    {
+      "name": "farewell",
+      "reason": "CLI가 종료 인사를 부른다",
+      "addedAt": "2026-01-01T00:00:00.000Z"
+    }
+  ],
+  "publicApiAdditions": [
+    {
+      "name": "farewell",
+      "reason": "CLI가 종료 인사를 부른다",
+      "addedAt": "2026-01-01T00:00:00.000Z"
+    }
+  ],
+  "plannedPublicApi": ["greet"],
+  "message": "...",
+  "nextAction": "execute_start",
+  "nextActionParams": { "sessionId": "exec-456" },
+  "hint": "..."
+}
+```
+
+`added`는 이번에 더한 것이고 `publicApiAdditions`는 지금까지 더한 전부다.
+
+이름은 `structureVerdict.mismatches[].name`처럼 하나씩 적고 이유는 이름마다 적는다. 하나라도 틀리면 전부 거절하고 아무것도 저장하지 않는다. 틀린 경우는 다음과 같다.
+
+- 이름이나 이유가 비었다
+- 와일드카드나 묶음이다. `*`, `solo#*`, `a, b`, `{a,b}`, `solo#` 같은 것이다. 시그니처 안의 쉼표와 `*`는 이름 일부로 본다
+- 계획에 이미 있거나 전에 더했거나 한 번에 두 번 적었다
+
+세션이 다음 상태여도 거절한다.
+
+| 상태                                           | 대신 할 일                                                                    |
+| ---------------------------------------------- | ----------------------------------------------------------------------------- |
+| `plan_complete` 전                             | continuity 단계의 `plannedStructure.publicApi`에 적는다                       |
+| 계획에 `plannedStructure.publicApi`가 없다     | 공개 API를 대조하지 않으니 더할 필요가 없다. 빈 배열(`[]`)은 있는 것으로 친다 |
+| 컨덕터 주문으로 넘길 계획                      | 주문을 받은 워커 세션에서 더한다                                              |
+| 끝낸 실행                                      | 더할 수 없다                                                                  |
+| 구조 검사를 통과해 채점(`contextual`)만 남았다 | `evaluate`를 `sessionId`만으로 다시 불러 구조 검사부터 시작한 뒤 더한다       |
+| 사람 판단을 기다린다(`awaiting_human`)         | [`gate_resolve`](#gate_resolve--사람-판단-게이트-해소)로 답한다               |
+| 그 밖에 구조 검사 실패 없이 `completed` 등     | 더할 수 없다                                                                  |
+
+이름을 더한 세션은 컨덕터에 넘길 수 없다. 주문에는 계획만 실려서 더한 이름이 사라지기 때문이다. 넘겨야 하면 그 이름을 `plannedStructure.publicApi`에 넣어 계획을 새로 세운다.
+
+응답의 `nextAction`은 더한 시점의 상태에 따라 다르다.
+
+| 상태                             | `nextAction`                                                                                                      |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `plan_complete`                  | `execute_start`                                                                                                   |
+| 실행 중이고 착수할 태스크가 있다 | `execute_task`                                                                                                    |
+| 실행 중이고 착수할 태스크가 없다 | `evaluate`                                                                                                        |
+| 구조 검사에서 떨어져 `completed` | `evolve_fix`. `nextActionParams`에 `fixTasks: []`가 실린다. 그 뒤 `evaluate`를 부르면 같은 세션에서 다시 평가한다 |
+
+마지막 경우에 코드도 고쳤거나 다른 명령도 떨어졌으면 고친 내용을 `fixTasks`에 싣는다.
+
+`evaluate`와 `status` 응답에는 다음 칸이 실린다. 더한 이름이 없으면 `unplannedPublicApi`만 올 수 있다. 대조 규칙은 [Evaluate 문서의 계획에 없던 공개 API 더하기](./04-evaluate.md#계획에-없던-공개-api-더하기)에 있다.
+
+| 응답                               | 칸                                                                                                         |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Call 2가 구조 검사에서 떨어졌다    | `unplannedPublicApi`(계획에 없던 공개 API 이름), `publicApiAdditions`. `hint`에 `plan_amend` 안내가 붙는다 |
+| Call 2                             | `structureVerdict.publicApiAdditions[]`. 항목마다 `matches`가 붙는다                                       |
+| 평가 완료와 `awaiting_human_check` | 통과해도 `publicApiAdditions`와 `structureCheckOutput`(`structure-verdict` 줄의 출력)                      |
+| `status`                           | `session.publicApiAdditions`                                                                               |
 
 ### `execute_start` — Response
 
