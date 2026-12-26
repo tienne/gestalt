@@ -155,9 +155,9 @@ describe('실행 기록 저장소', () => {
     );
     const startedAt = performance.now();
 
-    expect(() =>
-      upsertExecutionRecord(path, record(), { deadline: Date.now() + 10_000 }),
-    ).toThrow();
+    expect(() => upsertExecutionRecord(path, record(), { deadline: Date.now() + 10_000 })).toThrow(
+      '기록 파일이 잠겨 있어서',
+    );
 
     expect(performance.now() - startedAt).toBeLessThan(5_000);
   }, 20_000);
