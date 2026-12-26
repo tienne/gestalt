@@ -250,6 +250,10 @@ const evidenceItemSchema = z.discriminatedUnion('kind', [
 ]);
 
 const MAX_EVIDENCE_ISSUES = 3;
+// 시그니처가 통째로 든 이름도 들어가게 이름은 넉넉히 잡는다
+const PUBLIC_API_NAME_MAX = 2000;
+const PUBLIC_API_REASON_MAX = 500;
+const PUBLIC_API_ADDITIONS_MAX = 50;
 
 /** union 이슈에는 Invalid input만 남는다. 배열로 냈으면 어느 항목의 어느 칸이 틀렸는지 꺼내 보인다 */
 const evidenceErrorMap: z.ZodErrorMap = (issue, ctx) => {
@@ -388,13 +392,13 @@ export const executeInputSchema = guardObject(
       .array(
         z
           .object({
-            name: z.string().trim().min(1).max(2000),
-            reason: z.string().trim().min(1).max(500),
+            name: z.string().trim().min(1).max(PUBLIC_API_NAME_MAX),
+            reason: z.string().trim().min(1).max(PUBLIC_API_REASON_MAX),
           })
           .strict(),
       )
       .min(1)
-      .max(50)
+      .max(PUBLIC_API_ADDITIONS_MAX)
       .optional()
       .describe(
         'Names to add to the finalized plannedStructure.publicApi (required for plan_amend). One exact public API name per item, written like structureVerdict.mismatches[].name, with the reason it has to be public. Wildcards and lists are rejected, and one bad item rejects the whole call. Added names cannot be changed or removed. Use it only when the name really has to be public; if it was exported by mistake, fix the code instead',
