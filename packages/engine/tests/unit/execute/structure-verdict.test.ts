@@ -899,7 +899,7 @@ describe('judgeStructure', () => {
         `${GIT}#GithubRepoRef`,
       ]);
       const output = structureVerdictCommand(verdict).output;
-      expect(output.split('\n')[0]).toContain('계획한 심볼 시그니처에 쓰여 뺀 타입 2개');
+      expect(output.split('\n')[0]).toContain(', 시그니처에 쓰여 뺀 타입 2개');
       expect(output).toContain(`시그니처에 쓰여 뺀 타입: ${GIT}#GithubRepoOfOptions`);
     });
 

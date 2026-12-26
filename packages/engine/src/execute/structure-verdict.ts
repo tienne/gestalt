@@ -474,7 +474,7 @@ export function structureVerdictCommand(verdict: StructureVerdict): StructuralCo
   const signatureTypes = verdict.signatureTypes ?? [];
   const signature =
     signatureTypes.length > 0
-      ? `, 계획한 심볼 시그니처에 쓰여 뺀 타입 ${signatureTypes.length}개`
+      ? `, 시그니처에 쓰여 뺀 타입 ${signatureTypes.length}개`
       : '';
   const outsideEntrypoints = verdict.outsideEntrypoints ?? [];
   const entrypoints =
