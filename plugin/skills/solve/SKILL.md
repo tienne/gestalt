@@ -212,6 +212,7 @@ lateral persona 4개를 다 써도 점수가 안 오르면 세션은 끝나지 �
 - 달성한 AC 목록
 - 최종 점수 (overallScore, goalAlignment)
 - 생성된 아티팩트 목록
+- 마지막 `evaluate`나 `status` 응답에 `publicApiAdditions`가 있으면 계획에 나중에 더한 공개 API 이름과 이유. `structureCheckOutput`이나 `structureVerdict`에서 맞는 항목이 없다고 나온 이름도 함께 적는다
 - `personDecidedTasks`가 있으면 태스크, 선택, `answeredFrom`을 그대로 보여 주고 직접 답한 것이 맞는지 확인받는다
 - 사람 답을 기다리는 결정(마지막 응답의 `decisions`). 있으면 보고 끝에 묻는다
 - 대기 목록을 못 읽은 이유(마지막 응답의 `decisionsError`). 있을 때만
@@ -224,6 +225,7 @@ lateral persona 4개를 다 써도 점수가 안 오르면 세션은 끝나지 �
 **막힌 태스크만 남았을 때 (`nextAction: "resume"`):**
 - 성공이 아니라 막힌 태스크의 답을 기다린다고 적는다
 - 막힌 태스크와 미충족 AC
+- 마지막 `evaluate`나 `status` 응답에 `publicApiAdditions`가 있으면 계획에 나중에 더한 공개 API 이름과 이유. `structureCheckOutput`이나 `structureVerdict`에서 맞는 항목이 없다고 나온 이름도 함께 적는다
 - `blockedTaskWarnings`가 있으면 그대로 알린다
 - `personDecidedTasks`가 있으면 태스크, 선택, `answeredFrom`을 그대로 보여 주고 직접 답한 것이 맞는지 확인받는다
 - 마지막 응답의 `decisions`. 보고 끝에 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 묻는다. 처리 절차는 execute 스킬의 [막힌 태스크](../execute/SKILL.md#막힌-태스크)를 따른다
@@ -232,6 +234,7 @@ lateral persona 4개를 다 써도 점수가 안 오르면 세션은 끝나지 �
 **건너뛴 태스크나 실행 종료로 끝났을 때 (`caller`, `blocked_task_abort`):**
 - 성공이 아니라고 적는다
 - `caller`면 건너뛴 태스크와 미충족 AC, `blocked_task_abort`면 막힌 태스크
+- 마지막 `evaluate`나 `status` 응답에 `publicApiAdditions`가 있으면 계획에 나중에 더한 공개 API 이름과 이유. `structureCheckOutput`이나 `structureVerdict`에서 맞는 항목이 없다고 나온 이름도 함께 적는다
 - `personDecidedTasks`의 태스크, 선택, `answeredFrom`. 그대로 보여 주고 직접 답한 것이 맞는지 확인받는다
 - 사람 답을 기다리는 결정(마지막 응답의 `decisions`). 있으면 보고 끝에 묻는다
 - 대기 목록을 못 읽은 이유(마지막 응답의 `decisionsError`). 있을 때만
@@ -240,6 +243,7 @@ lateral persona 4개를 다 써도 점수가 안 오르면 세션은 끝나지 �
 - 막힌 지점
 - 시도한 Lateral Persona 목록
 - 현재까지의 최고 점수
+- 마지막 `evaluate`나 `status` 응답에 `publicApiAdditions`가 있으면 계획에 나중에 더한 공개 API 이름과 이유. `structureCheckOutput`이나 `structureVerdict`에서 맞는 항목이 없다고 나온 이름도 함께 적는다
 - `personDecidedTasks`가 있으면 태스크, 선택, `answeredFrom`을 그대로 보여 주고 직접 답한 것이 맞는지 확인받는다
 - 사람이 힌트를 줄 수 있는 포인트 제시
 - 사람 답을 기다리는 결정(마지막 응답의 `decisions`). 있으면 보고 끝에 묻는다
