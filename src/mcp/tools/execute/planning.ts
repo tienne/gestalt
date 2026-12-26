@@ -14,6 +14,7 @@ import { validateFinalizedSession } from '#conductor/conductor/prepared-plan.js'
 import { PlanningRewoundError } from '#engine/execute/orchestrators/planning.js';
 import { pendingDecisionFields } from '../pending-decisions.js';
 import type { DependencyWarning } from '#engine/execute/dependency-check.js';
+import { sessionReadyTaskIds } from '#engine/execute/task-breaker.js';
 
 export function handleStart(
   engine: PassthroughExecuteEngine,
@@ -324,6 +325,69 @@ export function handlePlanComplete(
     null,
     2,
   );
+}
+
+export function handlePlanAmend(
+  engine: PassthroughExecuteEngine,
+  input: ExecuteInput,
+  _adapter: IHostAdapter,
+): string {
+  const { sessionId, publicApiAdditions } = input;
+  if (!sessionId) return formatError('sessionId is required for plan_amend action');
+  if (!publicApiAdditions) {
+    return formatError('publicApiAdditions is required for plan_amend action');
+  }
+
+  const result = engine.addPublicApi(sessionId, publicApiAdditions);
+  if (!result.ok) return formatPlanError(result.error, sessionId);
+
+  const { session, added } = result.value;
+  return JSON.stringify(
+    {
+      status: 'plan_amended',
+      sessionId,
+      added,
+      publicApiAdditions: session.publicApiAdditions,
+      plannedPublicApi: session.executionPlan?.plannedStructure?.publicApi,
+      message:
+        'Added to the public API names the structure check accepts. The original plan is unchanged. Tell the user every added name and its reason.',
+      ...nextAfterAmend(session),
+    },
+    null,
+    2,
+  );
+}
+
+const REPORT_ADDED = '더한 이름과 이유를 사용자에게 알리세요.';
+
+function nextAfterAmend(session: ExecuteSession): NextActionGuide {
+  const { sessionId } = session;
+  if (session.status === 'plan_complete') {
+    return {
+      nextAction: 'execute_start',
+      nextActionParams: { sessionId },
+      hint: `${REPORT_ADDED} 이어서 execute_start를 호출하세요.`,
+    };
+  }
+  if (session.status === 'completed') {
+    return {
+      nextAction: 'evolve_fix',
+      nextActionParams: { sessionId, fixTasks: [] },
+      hint: `${REPORT_ADDED} 구조 검사에서 떨어진 세션이라 evolve_fix로 다시 연 뒤 evaluate를 부르세요. 코드도 고쳤거나 다른 명령도 떨어졌으면 고친 내용을 fixTasks에 실으세요.`,
+    };
+  }
+  const nextTaskId = sessionReadyTaskIds(session)[0];
+  return nextTaskId
+    ? {
+        nextAction: 'execute_task',
+        nextActionParams: { sessionId },
+        hint: `${REPORT_ADDED} 이어서 ${nextTaskId}를 실행하세요.`,
+      }
+    : {
+        nextAction: 'evaluate',
+        nextActionParams: { sessionId },
+        hint: `${REPORT_ADDED} 이어서 evaluate를 sessionId만으로 불러 구조 검사부터 시작하세요.`,
+      };
 }
 
 // error 필드를 함께 실어 이 응답을 성공으로 읽고 다음 단계로 넘어가는 호출자를 막는다

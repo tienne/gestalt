@@ -268,6 +268,9 @@ function handleStatus(engine: PassthroughExecuteEngine, sessionId?: string, cwd?
               ? { targetRepository: session.targetRepository.name }
               : {}),
             ...(session.planBoundaryError ? { planBoundaryError: session.planBoundaryError } : {}),
+            ...(session.publicApiAdditions
+              ? { publicApiAdditions: session.publicApiAdditions }
+              : {}),
             taskResults: session.taskResults.length,
             taskBreakerThreshold: breakerThreshold(session),
             evaluateStage: session.evaluateStage ?? null,
