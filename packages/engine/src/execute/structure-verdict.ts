@@ -169,13 +169,13 @@ interface PublicApiCheck {
 
 /** 시그니처에 이름이 나오면 계획한 것으로 보는 선언 종류. 함수와 값은 시그니처에 나와도 센다 */
 const SIGNATURE_TYPE_DECLARATIONS = new Set(['interface', 'type']);
-/** 시그니처를 읽는 항목 종류. 계획한 심볼과 그 필드다 */
+/** 시그니처를 읽는 항목 종류. 심볼과 그 필드다 */
 const SIGNATURE_SOURCE_KINDS = new Set(['ts-export', 'ts-field']);
 const QUOTED = /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`/g;
 const IDENTIFIER = /[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*/gu;
 
 /**
- * 계획한 심볼(필드 포함)의 시그니처에 나오는 식별자. 문자열 리터럴 타입 안의 글자는 이름으로 안 본다
+ * 계획했거나 이름이 직접 맞게 더한 심볼과 그 필드의 시그니처에 나오는 식별자. 문자열 리터럴 타입 안의 글자는 이름으로 안 본다
  */
 function plannedSignatureWords(
   headItems: readonly StructureItemRef[],

@@ -510,8 +510,9 @@ describe('Evaluate의 계획 대비 구조 판정', () => {
       const failed = await submitStructural(engine, sessionId, root);
 
       expect(failed['unplannedPublicApi']).toEqual(['solo#wave']);
-      expect(failed['hint']).toContain('plan_amend');
-      expect(failed['hint']).toContain('코드를 고치');
+      expect(failed['hint']).toContain('"solo#wave"');
+      expect(failed['hint']).toContain('실수로 공개했으면 코드를 고치세요');
+      expect(failed['hint']).toContain('plan_amend의 publicApiAdditions에 이름마다 이유를');
       expect(failed['nextAction']).toBe('evolve_fix');
 
       const amended = await call(engine, {
