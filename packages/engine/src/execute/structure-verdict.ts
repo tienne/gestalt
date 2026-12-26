@@ -45,7 +45,8 @@ export interface StructureVerdict {
    */
   outsideArtifacts?: number;
   /**
-   * 계획한 심볼이나 더한 이름에 직접 맞은 항목의 시그니처에 이름이 나와서 계획에 없던 공개 API로 안 센 export 타입 이름. 하나도 없으면 없다
+   * 계획에 없던 공개 API로 안 센 export 타입 이름.
+   * 계획한 심볼이나 더한 이름에 직접 맞은 항목의 시그니처에 나오는 타입이다. 하나도 없으면 없다
    */
   signatureTypes?: string[];
   /**
@@ -160,7 +161,7 @@ interface PublicApiCheck {
   mismatches: StructureMismatch[];
   /** 산출물 밖이라 뺀 계획에 없던 공개 API 수. 좁히지 않았으면 undefined */
   outsideArtifacts?: number;
-  /** 계획한 심볼이나 더한 이름에 직접 맞은 항목의 시그니처에 쓰여 뺀 export 타입 이름 */
+  /** 뺀 export 타입 이름. 계획한 심볼이나 더한 이름에 직접 맞은 항목의 시그니처에 쓰인 것이다 */
   signatureTypes: string[];
   /** 진입점 밖 산출물 파일에서 찾은 계획 이름 */
   outsideEntrypoints: ModuleExportRef[];
