@@ -33,6 +33,7 @@ NX_LOAD_DOT_ENV_FILES=false FORCE_COLOR=0 GESTALT_TESTS_AT_ROOT=1 nx run-many -t
 - test와 test:plugin-install은 build 뒤에 돈다(`dependsOn`). `dist/bin/gestalt.js`를 띄우는 테스트가 있어서다.
 - 이 둘은 다른 태스크와 같이 돌지 않고 혼자 돈다(`parallelism: false`). 하위 프로세스를 띄우는 테스트와 시간에 민감한 테스트가 있어서다.
 - gate의 test는 루트 프로젝트 하나가 `packages/*/tests`까지 한 번에 돈다. 패키지 test 타깃은 Nx가 부르지만 `GESTALT_TESTS_AT_ROOT=1`을 보고 테스트 없이 0으로 끝난다. 까닭은 [테스트를 루트에서 한 번에 도는 이유](#테스트를-루트에서-한-번에-도는-이유)에 있다.
+- 로컬 gate의 test는 vitest 워커를 3개까지만 띄운다. CI에서는 줄이지 않는다. 다른 값으로 돌리려면 `VITEST_MAX_FORKS=5 pnpm gate`처럼 준다. 까닭은 [로컬 gate의 워커 수](#로컬-gate의-워커-수)에 있다.
 - gate 밖에서 `pnpm exec nx run-many -t test`를 부르면 test는 프로젝트마다 따로 돈다. 패키지는 각자 `vitest.config.ts`로 자기 테스트만 돌고 루트는 Nx가 부를 때(`NX_TASK_TARGET_PROJECT`) `packages/*/tests`를 뺀다. 패키지 디렉토리에서 `pnpm test`를 불러도 그 패키지 테스트만 돈다. 패키지 `vitest.config.ts` 여덟 개는 설정을 직접 적지 않고 루트 `vitest.package.ts`의 `definePackageConfig()`를 부른다. 설정을 바꿀 때는 이 파일 하나만 고친다.
 - Nx 없이 루트에서 `pnpm test`를 부르면(CI가 이렇게 돈다) 패키지 테스트까지 한 번에 돈다.
 - `--nxBail`은 하나가 실패하면 아직 시작 안 한 태스크를 건너뛴다. 같이 돌던 태스크는 끝까지 돈다. 종료 코드는 0이 아니다.
@@ -48,7 +49,7 @@ Nx는 `-t`에 적힌 타깃 중 `package.json`에 스크립트가 없는 것을 
 
 ## 테스트를 루트에서 한 번에 도는 이유
 
-test 타깃은 `parallelism: false`라 다른 태스크와 같이 돌지 않는다. 프로젝트가 여럿이면 test 타깃끼리도 하나씩 차례로 돈다. 이 설정은 Nx를 얹을 때(6d520d1e) 하위 프로세스를 띄우는 테스트와 시간에 민감한 테스트를 지키려고 넣었다. vitest는 실행 한 번마다 CPU 수만큼 워커를 띄우므로 test 타깃 둘이 겹치면 워커가 두 배로 뜬다. lint나 build와 겹쳐도 CPU를 나눠 쓴다. 그러면 잠금을 2초 기다리는 conductor 저장소 테스트처럼 시간 제한이 있는 케이스가 떨어진다.
+test 타깃은 `parallelism: false`라 다른 태스크와 같이 돌지 않는다. 프로젝트가 여럿이면 test 타깃끼리도 하나씩 차례로 돈다. 이 설정은 Nx를 얹을 때(6d520d1e) 하위 프로세스를 띄우는 테스트와 시간에 민감한 테스트를 지키려고 넣었다. vitest는 기본으로 실행 한 번마다 CPU 수에 가깝게 워커를 띄우므로 test 타깃 둘이 겹치면 워커가 두 배로 뜬다. lint나 build와 겹쳐도 CPU를 나눠 쓴다. 그러면 잠금을 2초 기다리는 conductor 저장소 테스트처럼 시간 제한이 있는 케이스가 떨어진다.
 
 기능 그룹 넷(local-pr, peer, code-graph, conductor)을 패키지로 떼고 나니 패키지마다 vitest가 따로 떠서 차례로 돌았다. 패키지 하나가 도는 동안은 그 패키지의 몇 안 되는 파일만 워커를 쓰고 나머지 코어는 논다. 같은 기계에서 `pnpm exec nx run-many -t test`(build는 캐시)를 잰 값이다.
 
@@ -64,6 +65,22 @@ test 타깃은 `parallelism: false`라 다른 태스크와 같이 돌지 않는�
 - gate에서는 루트 vitest 한 번이 패키지 테스트까지 돈다. 워커 풀이 하나라 겹치는 일이 없고 test가 혼자 도는 것도 그대로다. 이 길을 골랐다.
 
 gate 스크립트가 `GESTALT_TESTS_AT_ROOT=1`을 넣으면 루트 `vitest.config.ts`는 Nx가 불렀어도 `packages/*/tests`를 포함하고 패키지 `vitest.config.ts`는 테스트 목록을 비워 `passWithNoTests`로 끝난다. 이 값은 test 타깃에만 쓰이고 test:plugin-install은 자기 설정을 쓴다. CI는 이 값 없이 루트 `pnpm run test`를 부르고 거기서는 원래도 패키지 테스트를 함께 돌았으므로 달라진 게 없다. gate 문자열에 이 값이 있는지는 `tests/unit/nx/gate-targets.test.ts`가 본다.
+
+## 로컬 gate의 워커 수
+
+다른 세션이 같이 도는 컴퓨터에서 vitest 기본값(코어 수 - 1)으로 gate를 돌리면 하위 프로세스를 띄우는 테스트가 시간 초과로 떨어졌다. 그래서 루트 `vitest.config.ts`가 로컬 gate에서만 워커를 3개로 줄인다. 아래 표는 코어 10개짜리 맥에서 다른 작업이 도는 채로 잰 값이다. 다른 gate와 겹친 측정은 뺐다. 다만 워커 3개로 잰 676초짜리는 끝의 76초만 겹쳐서 남겼다. 표에는 `tests/env-setup.ts`를 고치기 전과 후의 값이 섞여 있다. 이 수정으로 테스트 사이마다 이벤트 루프가 돈다.
+
+| 워커 | gate 시간과 결과 | 실행 중 load 중앙값 |
+|---|---|---|
+| 기본값(9개) | 674초 실패, 647초 실패 | 190, 169 |
+| 5개 | 451초 통과, 781초 실패 | 71, 133 |
+| 4개 | 496초 통과, 466초 통과, 788초 실패 | 88, 85, 166 |
+| 3개 | 676초 통과, 526초 통과, 514초 통과, 628초 통과 | 101, 66, 39, 84 |
+
+- load가 실행마다 달라서 워커 수만의 효과는 아니다. 3개가 통과한 때는 5개와 4개가 실패한 때보다 load가 낮았다. 3개도 다른 전체 테스트와 겹친 때에는 한 번 실패했다.
+- 아무것도 안 도는 컴퓨터에서는 재지 못했다. 한가하면 `VITEST_MAX_FORKS`로 늘려 돌려 볼 수 있다.
+- 코어 수에 비례하는 값 대신 고정 숫자를 쓴다. 코어 10개에서만 재서 비율을 정할 근거가 없다. 코어가 적으면 vitest 기본값을 넘지 않게 맞춘다.
+- `CI`가 있으면 줄이지 않는다. `release.yml`의 `pnpm gate`는 전과 같이 돈다. `pnpm test`, `pnpm test:related`도 그대로다. 이 조건은 `tests/unit/nx/gate-workers.test.ts`가 본다.
 
 ## PR CI의 affected
 
