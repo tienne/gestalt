@@ -1,5 +1,6 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 import { readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { resolve } from 'path';
 import ts from 'typescript';
 
@@ -21,6 +22,15 @@ const TESTS_AT_ROOT = process.env['GESTALT_TESTS_AT_ROOT'] === '1';
 const TEST_ROOTS =
   RUN_BY_NX_FOR_ROOT && !TESTS_AT_ROOT ? ['tests'] : ['tests', 'packages/*/tests'];
 
+// 다른 세션과 CPU를 나눠 쓰는 컴퓨터에서 기본값(코어 수 - 1)으로 돌면 하위 프로세스를 띄우는 테스트가 시간 초과로 떨어진다.
+// 그래서 로컬 gate만 워커를 줄인다. release.yml의 gate는 러너를 혼자 써서 CI면 안 줄인다.
+// VITEST_MAX_FORKS를 주면 vitest가 이 값 대신 그 값을 쓴다. 잰 값은 docs/nx.md에 있다
+const LOCAL_GATE_MAX_FORKS = 3;
+const LOCAL_GATE_FORKS =
+  TESTS_AT_ROOT && !process.env['CI']
+    ? { maxForks: Math.min(LOCAL_GATE_MAX_FORKS, Math.max(availableParallelism() - 1, 1)) }
+    : {};
+
 // 루트에서 끈 isolate가 프로젝트에도 그대로 내려가서 프로젝트마다 다시 켠다. 여기 값은 프로세스 재사용과 상관없고
 // 워커가 파일마다 모듈 캐시와 vi.mock을 비우는 데만 쓰인다. 끄면 앞 파일의 mock과 모듈 상태가 다음 파일로 넘어간다
 const RESET_MODULES_PER_FILE = { forks: { isolate: true } };
@@ -40,7 +50,7 @@ export default defineConfig({
     fileParallelism: true,
     // 파일마다 프로세스를 새로 띄우지 않고 워커를 재사용한다. unit만 돌면 시간이 절반 가까이 준다.
     // vitest 3.2는 이 값을 루트에서만 읽어서 모든 프로젝트가 같이 재사용한다
-    poolOptions: { forks: { isolate: COVERAGE } },
+    poolOptions: { forks: { isolate: COVERAGE, ...LOCAL_GATE_FORKS } },
     // 파일을 병렬로 돌리면 하위 프로세스를 띄우는 케이스가 순차보다 3배 넘게 느려지기도 해서
     // 기본 5초로는 순차에서 2초쯤 걸리던 케이스가 떨어진다. 케이스에 따로 준 타임아웃은 그대로 쓴다
     testTimeout: 20_000,
