@@ -28,6 +28,7 @@ import type {
   SessionOrigin,
   FixTask,
   HumanEyeCheckState,
+  PublicApiAddition,
 } from '#core/core/types.js';
 import { EventType } from '#core/events/types.js';
 import { EventSourcedSessionRepository } from '#core/events/event-sourced-session.js';
@@ -300,6 +301,11 @@ function discardEvaluation(session: ExecuteSession): void {
   session.unblockedSinceEvaluation = undefined;
 }
 
+/** 더한 공개 API 이름을 세션에 쌓는다. 라이브 addPublicApi()와 replay가 같이 쓴다 */
+export function applyPublicApiAdded(session: ExecuteSession, additions: PublicApiAddition[]): void {
+  session.publicApiAdditions = [...(session.publicApiAdditions ?? []), ...additions];
+}
+
 export const EXECUTE_AGGREGATE_TYPE = 'execute';
 
 export interface InitialExecuteSessionInput {
@@ -448,6 +454,10 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
         session.status = 'plan_complete';
         break;
       }
+
+      case EventType.EXECUTE_PUBLIC_API_ADDED:
+        applyPublicApiAdded(session, payload.additions as PublicApiAddition[]);
+        break;
 
       case EventType.EXECUTE_EXECUTION_STARTED:
         session.status = 'executing';

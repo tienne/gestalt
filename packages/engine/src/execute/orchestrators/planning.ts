@@ -47,7 +47,13 @@ import type {
   PassthroughStartResult,
   PassthroughPlanStepResult,
   PassthroughPlanCompleteResult,
+  PassthroughPlanAmendResult,
 } from './types.js';
+import {
+  checkPublicApiAdditions,
+  whyCannotAddPublicApi,
+  type PublicApiAdditionInput,
+} from '../public-api-additions.js';
 
 /**
  * DAG가 무효라서 플래닝을 closure 이전으로 되감았다는 신호.
@@ -248,6 +254,29 @@ export class PlanningOrchestrator {
         return err(e);
       }
       return err(new ExecuteError(`Failed to process planning step: ${errorMessage(e)}`));
+    }
+  }
+
+  /** 확정한 계획에 빠진 공개 API 이름을 이유와 함께 더한다. 하나라도 틀리면 아무것도 저장하지 않는다 */
+  addPublicApi(
+    sessionId: string,
+    inputs: readonly PublicApiAdditionInput[],
+  ): Result<PassthroughPlanAmendResult, ExecuteError> {
+    try {
+      const session = this.sessionManager.get(sessionId);
+      const refusal = whyCannotAddPublicApi(session);
+      if (refusal) return err(new ExecuteError(`공개 API 이름을 더하지 않았어요. ${refusal}`));
+      const { additions, problems } = checkPublicApiAdditions(session, inputs);
+      if (problems.length > 0) {
+        return err(new ExecuteError(`공개 API 이름을 더하지 않았어요. ${problems.join('. ')}`));
+      }
+      const addedAt = new Date().toISOString();
+      const added = additions.map((a) => ({ ...a, addedAt }));
+      this.sessionManager.addPublicApi(sessionId, added);
+      return ok({ session: this.sessionManager.get(sessionId), added });
+    } catch (e) {
+      if (e instanceof ExecuteSessionNotFoundError) return err(e);
+      return err(new ExecuteError(`Failed to amend plan: ${errorMessage(e)}`));
     }
   }
 

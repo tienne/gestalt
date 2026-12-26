@@ -336,23 +336,27 @@ export class EvaluationOrchestrator {
       const summary = await port(projectRoot.value, { base });
       if (!summary) return undefined;
       const artifactPaths = sessionArtifactPaths(session);
-      const verdict = judgeStructure(planned, summary, { artifactPaths });
+      const { publicApiAdditions } = session;
+      const verdict = judgeStructure(planned, summary, { artifactPaths, publicApiAdditions });
       if (verdict.outsideArtifacts) {
         log(
           `[evaluate] ${verdict.outsideArtifacts} unplanned public API item(s) outside ${artifactPaths.size} session artifact file(s) were not counted`,
         );
       }
       const itemsAt = this.codeGraph?.structureItemsAt?.bind(this.codeGraph);
-      // 공개 API가 어긋났을 때만 head를 한 번 더 추출한다. 안 생긴 이름은 head에 이미 있는지 보고 계획에 없던 이름은
-      // 계획한 심볼의 시그니처에 쓰인 타입인지 본다. 대개는 계획대로라 안 돈다
-      const apiMismatch = verdict.mismatches.some(
-        (m) => m.kind === 'missing-public-api' || m.kind === 'unplanned-public-api',
-      );
-      if (!itemsAt || !apiMismatch) return verdict;
+      // 공개 API가 어긋났을 때 head를 한 번 더 추출한다. 안 생긴 이름은 head에 이미 있는지 보고 계획에 없던 이름은
+      // 계획한 심볼의 시그니처에 쓰인 타입인지 본다. 대개는 계획대로라 안 돈다. 나중에 더한 이름이 새로 생긴
+      // 항목에 없을 때도 head에 있는지 봐야 없는 이름이라고 알릴 수 있다
+      const needsHead =
+        verdict.publicApiAdditions?.some((a) => a.matches === undefined) ||
+        verdict.mismatches.some(
+          (m) => m.kind === 'missing-public-api' || m.kind === 'unplanned-public-api',
+        );
+      if (!itemsAt || !needsHead) return verdict;
       try {
         // 비교와 같은 시점(작업 트리)이라 ref를 안 넘긴다
         const headPublicApi = await itemsAt(projectRoot.value, { families: [PUBLIC_API_FAMILY] });
-        const opts: JudgeStructureOptions = { headPublicApi, artifactPaths };
+        const opts: JudgeStructureOptions = { headPublicApi, artifactPaths, publicApiAdditions };
         const judged = await this.judgeWithArtifactExports(projectRoot.value, opts, (o) =>
           judgeStructure(planned, summary, o),
         );
