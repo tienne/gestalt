@@ -40,7 +40,6 @@ vi.mock('#core/memory/outcome/collect.js', async (importOriginal) => ({
 afterEach(() => {
   vi.clearAllMocks();
   vi.restoreAllMocks();
-  vi.useRealTimers();
 });
 
 describe('apps가 아래 층 포트에 구현을 넣는 자리', () => {
@@ -92,8 +91,8 @@ describe('apps가 아래 층 포트에 구현을 넣는 자리', () => {
       await import('../../../src/mcp/tools/execute/outcome-auto-collect.js');
 
     await outcomeCollectCommand({ json: true });
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
-    await autoCollectOutcomes({ sessionId: 's' } as never, { path: 'p', repoRoot: '.' });
+    const deadline = Date.now() + 60_000;
+    await autoCollectOutcomes({ sessionId: 's' } as never, { path: 'p', repoRoot: '.' }, deadline);
 
     expect(collectOutcomes).toHaveBeenCalledTimes(2);
     for (const [options] of collectOutcomes.mock.calls) {
@@ -102,7 +101,7 @@ describe('apps가 아래 층 포트에 구현을 넣는 자리', () => {
     expect(collectOutcomes.mock.calls[1]![0]).toMatchObject({
       lockWaitMs: 200,
       count: 'ended',
-      deadline: Date.now() + 2_500,
+      deadline,
     });
   });
 });

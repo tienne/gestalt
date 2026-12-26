@@ -23,8 +23,8 @@ export interface ExecutionRecord {
   completedTaskCount: number;
   failedTaskCount: number;
   worktreePath: string;
-  /** detached HEAD면 null */
-  branch: string | null;
+  /** detached HEAD면 null. 실행 시작의 시간 상한에 걸려 못 읽었으면 칸이 없다 */
+  branch?: string | null;
   /** 실행을 시작할 때의 HEAD. 커밋이 없거나 기준점을 못 잡았으면 null */
   baselineHead: string | null;
   /** 태스크가 바꿨다고 보고한 파일. 레포 상대 경로로 200개까지 */

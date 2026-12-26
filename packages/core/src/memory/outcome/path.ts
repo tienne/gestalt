@@ -1,6 +1,12 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { GIT_READ_CONFIG, tryGit } from '../../utils/git.js';
+import {
+  GIT_READ_CONFIG,
+  isGitTimeout,
+  runGit,
+  tryGit,
+  type GitDeadline,
+} from '../../utils/git.js';
 import { assertTestWritable } from '../test-write-guard.js';
 
 const OUTCOME_FILENAME = 'outcomes.json';
@@ -17,13 +23,10 @@ const GIT_TIMEOUT_MS = 3_000;
  * 부모에 두면 서브모듈 여럿이 `.git/modules` 아래 한 파일을 같이 쓰고
  * 다른 레포 안에 놓인 bare 레포는 기록이 바깥 레포에 섞이기 때문이다.
  *
- * @returns git 레포가 아니거나 git을 못 부르면 null
+ * @returns git 레포가 아니거나 git을 못 부르면 null. `deadline`을 줬는데 그때까지 git이 안 끝나면 던진다
  */
-export function outcomeFilePath(dir: string): string | null {
-  const raw = tryGit(dir, ['rev-parse', '--git-common-dir'], {
-    config: GIT_READ_CONFIG,
-    timeout: GIT_TIMEOUT_MS,
-  });
+export function outcomeFilePath(dir: string, { deadline }: GitDeadline = {}): string | null {
+  const raw = commonDirOf(dir, deadline);
   if (!raw) return null;
   // git은 심링크를 푼 폴더를 기준으로 상대 경로를 준다
   const common = realpathSync(resolve(realpathSync(dir), raw.replace(/\r?\n$/, '')));
@@ -33,6 +36,23 @@ export function outcomeFilePath(dir: string): string | null {
     : join(common, 'gestalt', OUTCOME_FILENAME);
 }
 
+function commonDirOf(dir: string, deadline: number | undefined): string | null {
+  try {
+    return runGit(dir, ['rev-parse', '--git-common-dir'], {
+      config: GIT_READ_CONFIG,
+      timeout: GIT_TIMEOUT_MS,
+      ...(deadline === undefined ? {} : { deadline }),
+    });
+  } catch (e) {
+    if (deadline !== undefined && isGitTimeout(e)) {
+      throw new Error(`git이 시간 안에 안 끝나서 기록 파일 자리를 못 찾았어요: ${dir}`, {
+        cause: e,
+      });
+    }
+    return null;
+  }
+}
+
 function isGitDirOf(worktree: string, common: string): boolean {
   const dotGit = join(worktree, '.git');
   return existsSync(dotGit) && realpathSync(dotGit) === common;
@@ -40,15 +60,17 @@ function isGitDirOf(worktree: string, common: string): boolean {
 
 /**
  * 본체 `.gestalt/` 아래에 두는 기록 파일이 커밋에 섞이지 않게 `.git/info/exclude`에 적는다.
- * 이미 무시되는 파일이거나 git 디렉토리 안에 두는 기록이면 아무것도 안 한다. 쓰기가 실패하면 던진다
+ * 이미 무시되는 파일이거나 git 디렉토리 안에 두는 기록이면 아무것도 안 한다. 쓰기가 실패하면 던진다.
+ * `deadline`까지 git이 안 끝나면 무시되지 않는 파일로 보고 적는다
  */
-export function excludeOutcomeFile(path: string): void {
+export function excludeOutcomeFile(path: string, limit: GitDeadline = {}): void {
   const folder = dirname(path);
   if (basename(folder) !== MAIN_FOLDER) return;
   const main = dirname(folder);
   const ignored = tryGit(main, ['check-ignore', path], {
     config: GIT_READ_CONFIG,
     timeout: GIT_TIMEOUT_MS,
+    ...limit,
   });
   if (ignored) return;
 

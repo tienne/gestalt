@@ -33,6 +33,22 @@ export function readOutcomeFile(path: string): OutcomeFile {
   }
 }
 
+/** withFileLock이 기본으로 기다리는 시간과 같다 */
+const LOCK_WAIT_MS = 2_000;
+
+export interface LockLimit {
+  /** 잠금 하나를 기다리는 상한. 기본은 2초이고 deadline을 줘도 이보다 오래 기다리지 않는다 */
+  lockWaitMs?: number;
+  /** 이 시각(epoch ms)이 지나면 더 안 기다린다. 이미 지났어도 비어 있는 잠금은 잡는다 */
+  deadline?: number;
+}
+
+function lockWait({ lockWaitMs, deadline }: LockLimit): { waitMs?: number } {
+  if (deadline === undefined) return lockWaitMs === undefined ? {} : { waitMs: lockWaitMs };
+  const left = Math.max(0, deadline - Date.now());
+  return { waitMs: Math.min(lockWaitMs ?? LOCK_WAIT_MS, left) };
+}
+
 /**
  * 잠금을 쥔 채 기록 파일을 읽고 고쳐 쓴다. 깨진 파일은 옆으로 옮기고 빈 기록에서 시작한다.
  * 잠금을 못 잡거나 쓰기가 실패하면 던진다
@@ -42,7 +58,7 @@ export function readOutcomeFile(path: string): OutcomeFile {
 export function updateOutcomeFile(
   path: string,
   mutate: (file: OutcomeFile) => void | false,
-  { lockWaitMs }: { lockWaitMs?: number } = {},
+  limit: LockLimit = {},
 ): OutcomeFile {
   // 잠금이 부모 폴더부터 만들어서 그 전에 확인한다
   assertTestWritable(path);
@@ -57,12 +73,12 @@ export function updateOutcomeFile(
     },
     {
       busyMessage: '기록 파일이 잠겨 있어서 못 고쳤어요',
-      ...(lockWaitMs === undefined ? {} : { waitMs: lockWaitMs }),
+      ...lockWait(limit),
     },
   );
 }
 
-interface UpsertOptions {
+interface UpsertOptions extends LockLimit {
   /** 이번에 알아내지 못한 칸. 앞서 적은 기록이 있으면 그 값을 남긴다 */
   keep?: readonly ('branch' | 'worktreePath')[];
 }
@@ -74,15 +90,19 @@ interface UpsertOptions {
 export function upsertExecutionRecord(
   path: string,
   record: ExecutionRecord,
-  { keep = [] }: UpsertOptions = {},
+  { keep = [], ...limit }: UpsertOptions = {},
 ): OutcomeFile {
-  return updateOutcomeFile(path, (file) => {
-    const current = file.executions[record.executeSessionId];
-    if (current && current.snapshotAt > record.snapshotAt) return false;
-    file.executions[record.executeSessionId] = current
-      ? mergeRecord(current, record, keep)
-      : record;
-  });
+  return updateOutcomeFile(
+    path,
+    (file) => {
+      const current = file.executions[record.executeSessionId];
+      if (current && current.snapshotAt > record.snapshotAt) return false;
+      file.executions[record.executeSessionId] = current
+        ? mergeRecord(current, record, keep)
+        : record;
+    },
+    limit,
+  );
 }
 
 // 실행 시작은 세션당 한 번이다. 바뀐 파일이 많은 레포는 서버가 다시 뜨면 기준점을 잃어서 처음 적은 값을 남긴다.
@@ -97,7 +117,9 @@ function mergeRecord(
   return {
     ...current,
     ...record,
-    ...Object.fromEntries(keep.map((key) => [key, current[key]])),
+    ...Object.fromEntries(
+      keep.filter((key) => current[key] !== undefined).map((key) => [key, current[key]]),
+    ),
     firstScore: current.firstScore ?? record.firstScore,
     finalScore,
     goalAlignment,

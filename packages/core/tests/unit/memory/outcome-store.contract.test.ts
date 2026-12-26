@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { execFile } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -126,6 +134,33 @@ describe('실행 기록 저장소', () => {
       worktreePath: '/repo',
     });
   });
+
+  it('앞선 기록에 branch 칸이 없으면 keep이어도 새 값을 적고 null이면 null을 남긴다', () => {
+    const { branch: _unread, ...withoutBranch } = record();
+    const later = record({ branch: 'feature', snapshotAt: '2026-01-03T00:00:00.000Z' });
+    upsertExecutionRecord(path, withoutBranch);
+    upsertExecutionRecord(path, later, { keep: ['branch'] });
+    expect(readOutcomeFile(path).executions['e1']).toMatchObject({ branch: 'feature' });
+
+    upsertExecutionRecord(path, record({ executeSessionId: 'e2', branch: null }));
+    upsertExecutionRecord(path, { ...later, executeSessionId: 'e2' }, { keep: ['branch'] });
+    expect(readOutcomeFile(path).executions['e2']).toMatchObject({ branch: null });
+  });
+
+  it('마감이 멀어도 잠금 하나를 기다리는 시간은 기본 상한을 안 넘는다', () => {
+    mkdirSync(`${path}.lock`);
+    writeFileSync(
+      join(`${path}.lock`, 'owner'),
+      JSON.stringify({ token: 'other', pid: process.pid }),
+    );
+    const startedAt = performance.now();
+
+    expect(() => upsertExecutionRecord(path, record(), { deadline: Date.now() + 10_000 })).toThrow(
+      '기록 파일이 잠겨 있어서',
+    );
+
+    expect(performance.now() - startedAt).toBeLessThan(5_000);
+  }, 20_000);
 
   it('다시 써도 처음 적은 시작 시각과 기준 커밋을 남긴다', () => {
     upsertExecutionRecord(path, record({ baselineHead: 'abc' }));

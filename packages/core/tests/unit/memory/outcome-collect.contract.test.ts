@@ -910,6 +910,27 @@ describe('collectOutcomes', () => {
       expect(Date.now() - lastGitDone).toBeLessThan(1_000);
     });
 
+    it('마감 시각이 지났으면 잠금을 lockWaitMs만큼 기다리지 않고 실패를 적을 때만 그만큼 기다린다', async () => {
+      record(SPEC_A);
+      const lock = `${path}.lock`;
+      mkdirSync(lock);
+      writeFileSync(join(lock, 'owner'), JSON.stringify({ token: 'other', pid: process.pid }));
+      let lastGitDone = 0;
+      git.mockImplementation(async (cwd, args, opts) => {
+        const out = await realGit(cwd, args, opts);
+        lastGitDone = Date.now();
+        return out;
+      });
+
+      await expect(
+        collect(day(3), { lockWaitMs: 1_500, deadline: Date.now() - 1 }),
+      ).rejects.toThrow('잠겨 있어서');
+
+      const waited = Date.now() - lastGitDone;
+      expect(waited).toBeGreaterThanOrEqual(1_500);
+      expect(waited).toBeLessThan(3_000);
+    });
+
     it('기본 브랜치가 없으면 던진다', async () => {
       record(SPEC_A);
       repo.git(['branch', '-m', 'main', 'other']);

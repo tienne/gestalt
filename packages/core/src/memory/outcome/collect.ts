@@ -14,7 +14,7 @@ import {
 } from './commit-log.js';
 import { linkCommits, rankOf, type LinkResult, type LocalPrReader } from './link.js';
 import { countRework } from './rework.js';
-import { readOutcomeFile, updateOutcomeFile } from './store.js';
+import { readOutcomeFile, updateOutcomeFile, type LockLimit } from './store.js';
 import type {
   ExecutionRecord,
   LocalPrOutcome,
@@ -53,9 +53,9 @@ export interface CollectOptions {
   /** 기록 파일을 바꾸지 않는다 */
   dryRun?: boolean;
   signal?: AbortSignal;
-  /** 이 시각(epoch ms)이 지나면 로컬 PR 조회도 멈춘다. 동기 조회라 signal로는 못 끊는다 */
+  /** 이 시각(epoch ms)이 지나면 로컬 PR 조회와 잠금 대기도 멈춘다. 동기로 돌아서 signal로는 못 끊는다 */
   deadline?: number;
-  /** 기록 파일 잠금을 기다리는 상한 */
+  /** 기록 파일 잠금을 한 번에 기다리는 상한. 실패를 적을 때는 `deadline`이 지났어도 이만큼 기다린다 */
   lockWaitMs?: number;
 }
 
@@ -117,14 +117,7 @@ async function collect(
   const localPrs = localPrReader(options);
 
   const save = (mutate: (file: OutcomeFile) => void): OutcomeFile => {
-    if (!options.dryRun) {
-      const { lockWaitMs } = options;
-      return updateOutcomeFile(
-        options.path,
-        mutate,
-        lockWaitMs === undefined ? {} : { lockWaitMs },
-      );
-    }
+    if (!options.dryRun) return updateOutcomeFile(options.path, mutate, lockLimit(options));
     mutate(file);
     return file;
   };
@@ -170,6 +163,13 @@ async function collect(
 function isSettled(target: Target, { status, countedAt }: SpecOutcome): boolean {
   if (status !== 'expired') return status === 'final';
   return countedAt !== null && unlinkedStatus(target, new Date(countedAt)) === 'expired';
+}
+
+function lockLimit({ lockWaitMs, deadline }: CollectOptions): LockLimit {
+  return {
+    ...(lockWaitMs === undefined ? {} : { lockWaitMs }),
+    ...(deadline === undefined ? {} : { deadline }),
+  };
 }
 
 function storeCounts(file: OutcomeFile, counted: readonly SpecOutcome[]): void {

@@ -45,6 +45,15 @@ describe('createOriginResolver', () => {
     expect(exec).toHaveBeenCalledTimes(1);
   });
 
+  it('마감 시각을 git에 넘기고 캐시에 있으면 마감이 지났어도 돌려준다', () => {
+    const exec = vi.fn<OriginExec>(() => '/work/app\n/work/app/.git\nmain\n');
+    const resolveOrigin = createOriginResolver({ exec, ttl: 60_000 });
+    resolveOrigin('/work/app', { deadline: 1 });
+    expect(exec).toHaveBeenCalledWith('/work/app', { deadline: 1 });
+    expect(resolveOrigin('/work/app', { deadline: 1 }).branch).toBe('main');
+    expect(exec).toHaveBeenCalledTimes(1);
+  });
+
   it('레포가 아니라는 확정 실패(128)는 캐시하고 타임아웃은 캐시하지 않는다', () => {
     const notRepo = vi.fn<OriginExec>(() => {
       throw gitError({ status: 128, signal: null });
