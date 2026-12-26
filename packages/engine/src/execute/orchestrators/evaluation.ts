@@ -346,7 +346,7 @@ export class EvaluationOrchestrator {
       const itemsAt = this.codeGraph?.structureItemsAt?.bind(this.codeGraph);
       // 공개 API가 어긋났을 때 head를 한 번 더 추출한다. 안 생긴 이름은 head에 이미 있는지 보고 계획에 없던 이름은
       // 계획한 심볼의 시그니처에 쓰인 타입인지 본다. 대개는 계획대로라 안 돈다. 나중에 더한 이름이 새로 생긴
-      // 항목에 없을 때도 head에 있는지 봐야 없는 이름이라고 알릴 수 있다
+      // 항목에 없을 때도 head에 있는지 봐야 맞는 항목이 없는 이름이라고 알릴 수 있다
       const needsHead =
         verdict.publicApiAdditions?.some((a) => a.matches === undefined) ||
         verdict.mismatches.some(

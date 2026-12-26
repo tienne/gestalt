@@ -27,8 +27,8 @@ export interface StructureMismatch {
 
 export interface JudgedPublicApiAddition extends PublicApiAddition {
   /**
-   * 이 이름과 맞은 공개 API 항목의 전체 이름. 빈 배열이면 공개 API에 없는 이름이다.
-   * 작업 트리의 공개 API를 못 읽어 있는지 모르면 없다
+   * 이 이름과 맞은 공개 API 항목의 전체 이름. 빈 배열이면 맞는 항목이 없다. 코드에 없는 이름이거나 안의 심볼까지는
+   * 덮지 않는 진입점, 네임스페이스, 모듈 앞부분이다. 작업 트리의 공개 API를 못 읽어서 모르면 이 칸이 없다
    */
   matches?: string[];
 }
@@ -191,9 +191,9 @@ function plannedSignatureWords(
 }
 
 /**
- * 계획한 심볼의 매개변수나 반환 타입, 필드 타입에만 이름이 나오는 export 타입을 고른다. 계획은 공개 함수만 적고
+ * 계획했거나 나중에 더한 심볼의 매개변수나 반환 타입, 필드 타입에만 이름이 나오는 export 타입을 고른다. 계획은 공개 함수만 적고
  * 그 옵션이나 반환 타입은 빠뜨리기 쉬워서다. interface와 type alias만 보고 함수나 값 export는 그대로 센다.
- * 계획 심볼의 시그니처에 직접 나와야 하고 그 타입의 필드에서 다시 쓰는 타입까지 따라가지는 않는다
+ * 그 심볼의 시그니처에 직접 나와야 하고 그 타입의 필드에서 다시 쓰는 타입까지 따라가지는 않는다
  */
 function signatureOnlyTypes(
   unplanned: readonly StructureSummaryEntry[],
@@ -281,8 +281,8 @@ function checkPublicApi(
   // 안 생겼는지는 head에 있는지로 본다. base 뒤에 추가됐는지를 물으면 세션 PR이 머지된 뒤 돌린
   // evaluate처럼 base와 head가 같을 때 계획한 이름이 다 있어도 안 생긴 것으로 걸린다
   const present: readonly PublicApiItem[] = headItems ? [...built, ...headItems] : built;
-  // 더한 이름은 그 항목 하나만 덮는다. 계획 이름처럼 품은 항목까지 따라가면 진입점이나 네임스페이스 이름
-  // 하나로 그 안의 심볼이 다 통과한다
+  // 더한 이름은 이름이 맞는 항목만 덮는다. `#` 없이 적으면 여러 진입점의 같은 심볼에 다 맞는다. 계획 이름처럼
+  // 품은 항목까지 따라가면 진입점이나 네임스페이스 이름 하나로 그 안의 심볼이 다 통과한다
   const headEntries = additions.length > 0 ? entryNamesWithSymbols(present) : new Set<string>();
   const addable = present.filter((e) => !ENTRY_KINDS.has(e.kind) || !headEntries.has(e.name));
   const judgedAdditions = additions.map((a): JudgedPublicApiAddition => {
@@ -290,12 +290,6 @@ function checkPublicApi(
     return matches.length > 0 || headItems ? { ...a, matches } : { ...a };
   });
   const addedNames = new Set(judgedAdditions.flatMap((a) => a.matches ?? []));
-  // 시그니처를 읽을 때는 더한 심볼의 필드도 본다
-  const coveredWithAdditions = (name: string): boolean => {
-    if (covered(name) || addedNames.has(name)) return true;
-    const owner = ownerOf(name);
-    return owner !== undefined && coveredWithAdditions(owner);
-  };
   const allUnplanned = judged.filter((e) => {
     if (addedNames.has(e.name)) return false;
     if (opaqueExport(e)) return !planned.includes(e.name);
@@ -310,7 +304,11 @@ function checkPublicApi(
   const inArtifacts = narrow
     ? allUnplanned.filter((e) => e.path === undefined || insideArtifacts(e.path, artifactPaths))
     : allUnplanned;
-  const signatureTypes = signatureOnlyTypes(inArtifacts, headItems, coveredWithAdditions);
+  const signatureTypes = signatureOnlyTypes(
+    inArtifacts,
+    headItems,
+    (name) => covered(name) || addedNames.has(name),
+  );
   const unplanned = inArtifacts.filter((e) => !signatureTypes.has(e));
   const missing = planned.filter((p) => !present.some((e) => matchesItem(p, e)));
   const outsideEntrypoints = findOutsideEntrypoints(missing, artifactExports);
@@ -387,8 +385,8 @@ export interface JudgeStructureOptions {
    */
   artifactExports?: readonly ModuleExportRef[];
   /**
-   * 계획을 확정한 뒤 더한 공개 API 이름. 계획에 publicApi가 있을 때만 합쳐서 대조한다. 항목 이름 하나하고만 맞추고
-   * 코드에 없어도 불합격으로 안 친다. 더한 이름은 뺄 수 없어서 오타 하나로 세션이 막힌다
+   * 계획을 확정한 뒤 더한 공개 API 이름. 계획에 publicApi가 있을 때만 합쳐서 대조한다. 이름이 맞는 항목만 덮고
+   * 그 항목이 품은 것까지는 안 덮는다. 맞는 항목이 없어도 불합격으로 안 친다. 더한 이름은 뺄 수 없어서 오타 하나로 세션이 막힌다
    */
   publicApiAdditions?: readonly PublicApiAddition[];
 }
@@ -452,10 +450,15 @@ function describeAdditions(additions: readonly JudgedPublicApiAddition[]): strin
   const unknown = additions.filter((a) => a.matches === undefined);
   return [
     '나중에 더한 공개 API:',
-    ...additions.map((a) => `- ${a.name} (이유: ${a.reason.replace(/\s+/g, ' ')})`),
+    ...additions.map((a) => {
+      const matched = a.matches?.length
+        ? `, 맞은 항목 ${a.matches.length}개: ${a.matches.join(', ')}`
+        : '';
+      return `- ${a.name} (이유: ${a.reason.replace(/\s+/g, ' ')})${matched}`;
+    }),
     ...(absent.length > 0 ? [`더했지만 맞는 공개 API 항목이 없는 이름: ${names(absent)}`] : []),
     ...(unknown.length > 0
-      ? [`공개 API를 못 읽어 있는지 확인하지 못한 이름: ${names(unknown)}`]
+      ? [`공개 API를 못 읽어서 코드에 있는지 확인하지 못한 이름: ${names(unknown)}`]
       : []),
   ];
 }
