@@ -26,7 +26,7 @@ interface GitDelay {
   /** 느리게 할 git 하위 명령. all이면 전부다 */
   command: 'all' | 'check-ignore' | 'symbolic-ref';
   seconds: number;
-  /** 이 명령을 부르는 순간 다른 프로세스가 기록 파일을 잠근 것처럼 만든다 */
+  /** 이 명령을 부르는 순간 기록 파일의 잠금을 다른 프로세스가 잡은 것처럼 만든다 */
   locks?: boolean;
 }
 
