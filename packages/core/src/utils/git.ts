@@ -50,6 +50,14 @@ export interface RunGitOptions {
   env?: NodeJS.ProcessEnv;
 }
 
+export interface GitDeadline {
+  /**
+   * 이 시각(epoch ms)까지 안 끝나면 SIGKILL로 끊고 ETIMEDOUT 에러로 실패한다. 이미 지났으면 git을 안 띄운다.
+   * 끊긴 git이 잠금 파일을 남길 수 있어서 읽기 명령에만 쓴다
+   */
+  deadline?: number;
+}
+
 export interface RunGitBufferOptions extends RunGitOptions {
   /** 바이너리 출력(git show로 읽는 파일, git archive)은 문자열로 풀지 않고 받는다 */
   encoding: 'buffer';
@@ -72,13 +80,30 @@ function gitArgs(args: readonly string[], config: RunGitOptions['config']): stri
   return [...prefix, ...args];
 }
 
-function execOptions(cwd: string | undefined, opts: RunGitOptions) {
+/** 시간이 넘어 끊긴 git의 에러인지 */
+export function isGitTimeout(e: unknown): boolean {
+  return (e as { code?: unknown } | null)?.code === 'ETIMEDOUT';
+}
+
+function assertTimeLeft({ deadline }: GitDeadline): void {
+  if (deadline === undefined || Date.now() < deadline) return;
+  throw Object.assign(new Error('git을 부를 시간이 안 남았어요'), { code: 'ETIMEDOUT' });
+}
+
+// timeout이 0이면 Node는 상한이 없는 것으로 본다
+function timeLimit({ timeout, deadline }: RunGitOptions & GitDeadline) {
+  if (deadline === undefined) return timeout === undefined ? {} : { timeout };
+  const left = Math.max(1, deadline - Date.now());
+  return { timeout: Math.min(timeout || left, left), killSignal: 'SIGKILL' as const };
+}
+
+function execOptions(cwd: string | undefined, opts: RunGitOptions & GitDeadline) {
   return {
     ...(cwd === undefined ? {} : { cwd }),
     maxBuffer: opts.maxBuffer ?? GIT_MAX_BUFFER,
     stdio: opts.stdio ?? 'pipe',
     ...(opts.input === undefined ? {} : { input: opts.input }),
-    ...(opts.timeout === undefined ? {} : { timeout: opts.timeout }),
+    ...timeLimit(opts),
     ...(opts.env === undefined ? {} : { env: opts.env }),
   };
 }
@@ -101,18 +126,19 @@ export function runGit(
 export function runGit(
   cwd: string | undefined,
   args: readonly string[],
-  opts?: RunGitOptions,
+  opts?: RunGitOptions & GitDeadline,
 ): string;
 export function runGit(
   cwd: string | undefined,
   args: readonly string[],
-  opts: RunGitOptions | RunGitBufferOptions = {},
+  opts: (RunGitOptions & GitDeadline) | RunGitBufferOptions = {},
 ): string | Buffer {
   const full = gitArgs(args, opts.config);
   // stdout을 받지 않는 stdio면 Node가 null을 준다. 타입은 이걸 안 드러내서 여기서 빈 값으로 맞춘다
   if (isBufferOptions(opts)) {
     return execFileSync('git', full, execOptions(cwd, opts)) ?? Buffer.alloc(0);
   }
+  assertTimeLeft(opts);
   return execFileSync('git', full, { ...execOptions(cwd, opts), encoding: 'utf-8' }) ?? '';
 }
 
@@ -120,7 +146,7 @@ export function runGit(
 export function tryGit(
   cwd: string | undefined,
   args: readonly string[],
-  opts: RunGitOptions = {},
+  opts: RunGitOptions & GitDeadline = {},
 ): string | null {
   try {
     return runGit(cwd, args, opts);

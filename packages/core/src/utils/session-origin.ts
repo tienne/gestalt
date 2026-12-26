@@ -1,6 +1,6 @@
 import { dirname, isAbsolute, resolve } from 'node:path';
 import type { SessionOrigin } from '../core/types.js';
-import { runGit } from './git.js';
+import { runGit, type GitDeadline } from './git.js';
 
 // 세션을 시작한 레포와 워크트리, 브랜치를 시작 이벤트에 남긴다. 뷰어가 세션을 레포별로 묶을 때 읽는다.
 // 세션 하나 만들 때마다 git을 부르면 테스트처럼 세션을 많이 만드는 자리가 느려져서 같은 cwd는 잠깐 캐시한다.
@@ -15,9 +15,9 @@ export const CACHE_MAX_ENTRIES = 256;
 // git rev-parse가 레포 밖에서 끝나는 종료 코드
 const GIT_NOT_A_REPO_STATUS = 128;
 
-export type OriginExec = (cwd: string) => string;
+export type OriginExec = (cwd: string, limit?: GitDeadline) => string;
 
-const defaultExec: OriginExec = (cwd) =>
+const defaultExec: OriginExec = (cwd, limit) =>
   runGit(
     cwd,
     [
@@ -28,7 +28,7 @@ const defaultExec: OriginExec = (cwd) =>
       '--abbrev-ref',
       'HEAD',
     ],
-    { stdio: ['ignore', 'pipe', 'ignore'], timeout: EXEC_TIMEOUT_MS },
+    { stdio: ['ignore', 'pipe', 'ignore'], timeout: EXEC_TIMEOUT_MS, ...limit },
   );
 
 function parseOrigin(dir: string, output: string): SessionOrigin {
@@ -59,7 +59,7 @@ export interface OriginResolverOptions {
   ttl?: number;
 }
 
-export type OriginResolver = (cwd?: string) => SessionOrigin;
+export type OriginResolver = (cwd?: string, limit?: GitDeadline) => SessionOrigin;
 
 export function createOriginResolver(opts: OriginResolverOptions = {}): OriginResolver {
   const exec = opts.exec ?? defaultExec;
@@ -71,14 +71,14 @@ export function createOriginResolver(opts: OriginResolverOptions = {}): OriginRe
     cache.set(dir, { expiresAt: now + ms, origin });
   };
 
-  return (cwd) => {
+  return (cwd, limit) => {
     const dir = resolve(cwd ?? process.cwd());
     const now = Date.now();
     const hit = cache.get(dir);
     if (hit && now < hit.expiresAt) return hit.origin;
 
     try {
-      const origin = parseOrigin(dir, exec(dir));
+      const origin = parseOrigin(dir, exec(dir, limit));
       remember(dir, origin, ttl, now);
       return origin;
     } catch (err) {
