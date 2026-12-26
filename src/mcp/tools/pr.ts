@@ -40,6 +40,7 @@ function dispatch(
         author: actorOf(input),
         base: input.base,
         head: input.head,
+        specId: input.specId,
       });
     }
     case 'list':

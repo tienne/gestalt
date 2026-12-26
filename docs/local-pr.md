@@ -50,7 +50,7 @@ gc가 수거해 간 뒤 PR이 빈 껍데기가 된다.
 ## CLI
 
 ```bash
-gestalt pr create --title "..." --base main --body-file body.md
+gestalt pr create --title "..." --base main --body-file body.md [--spec <specId>]
 gestalt pr list [--status open|changes_requested|merged|closed]
 gestalt pr show <id>
 gestalt pr diff <id>
@@ -89,6 +89,24 @@ gestalt pr unregister <키>
 | 1 | 입력이 잘못됐다 |
 | 3 | PR이나 코멘트를 못 찾았다 |
 | 4 | 상태가 안 맞는다 (이미 머지됨, 커밋 안 된 변경이 남아 있음 등) |
+
+### 스펙 번호
+
+PR이 어느 스펙에서 나왔는지 `specId`에 남긴다. `gestalt pr show`는 `스펙 <번호>` 줄로, `--json`은
+`specId`로 보여준다. 번호가 없는 PR과 이 칸이 생기기 전에 만든 PR에는 줄도 칸도 없다.
+
+| `pr create`를 부를 때 | `specId` |
+| --- | --- |
+| `--spec <specId>`를 줬다 | 준 번호를 소문자로 |
+| `--spec`에 준 값이 UUID 꼴이 아니다 | PR을 만들지 않고 종료 코드 1로 끝난다 |
+| 안 줬고 커밋에 적힌 스펙이 하나다 | 그 번호 |
+| 안 줬고 커밋에 적힌 스펙이 둘 이상이다 | 비워 두고 찾은 번호를 stderr로 알린다 |
+| 안 줬고 커밋에 스펙 줄이 없다 | 비워 둔다 |
+
+커밋은 PR의 `baseSha`와 `headSha` 사이에 있는 것만 본다. 줄의 형식은
+[커밋에 붙이는 스펙 줄](./outcome.md#커밋에-붙이는-스펙-줄)에 있다.
+
+번호는 만들 때 한 번만 정한다. `pr update`로 head를 옮겨도 커밋을 다시 읽지 않는다.
 
 ## 본문 고치기
 
@@ -248,6 +266,7 @@ URL에 실리는 건 경로가 아니라 **레포 키**(공용 git 디렉토리�
 `ges_pr` 도구로 같은 일을 한다. 액션은 `create`, `list`, `get`, `diff`, `comment`,
 `resolve`, `review`, `update`, `edit`, `merge`, `close`, `checkout`, `checkout_remove`다.
 `edit`은 `body`를 인자로 받는다 — MCP는 셸을 안 타서 파일로 우회할 이유가 없다.
+`create`의 `specId`는 `--spec`과 같다. UUID 꼴이 아니면 `kind`가 `invalid`(종료 코드 1)로 온다.
 `prune`은 없다 — ref를 되돌릴 수 없게 놓는 자리라 사람이 셸에서 치는 경로만 뒀다. `edit`을
 같이 안 뺀 건 되돌릴 수 있어서다. 다시 고치면 되고 옛 값은 이벤트에 남는다. 그리고 이 문이
 없어서 막힌 게 MCP로 도는 리뷰 에이전트였다.

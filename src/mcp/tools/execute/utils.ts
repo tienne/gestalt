@@ -1,7 +1,13 @@
+import type { ExecuteSession } from '#core/core/types.js';
 import { PlanRepositoryError, errorMessage } from '#core/core/errors.js';
 import { log } from '#core/core/log.js';
 import { getConsistencyHint } from '#core/gestalt/surface-labels.js';
-import { deleteActiveSession, readActiveSession } from '#engine/execute/rule-writer.js';
+import { formatSpecTrailer } from '#core/memory/outcome/spec-trailer.js';
+import {
+  deleteActiveSession,
+  formatRuleContent,
+  readActiveSession,
+} from '#engine/execute/rule-writer.js';
 import { resolveSessionId, type SessionRef } from '../../session-selector.js';
 import type { ExecuteInput } from '../../schemas.js';
 import type { IHostAdapter } from '../../host-adapter.js';
@@ -108,6 +114,22 @@ export function releaseActiveSession(adapter: IHostAdapter, cwd: string, session
   }
   void adapter.clearActiveContext();
   deleteActiveSession(cwd);
+}
+
+/** 규칙 파일이 지워진 뒤에 커밋해도 스펙 줄을 붙일 수 있게 응답에 싣는다 */
+export function commitTrailerField({ specId }: Pick<ExecuteSession, 'specId'>): {
+  commitTrailer?: string;
+} {
+  const commitTrailer = formatSpecTrailer(specId);
+  return commitTrailer ? { commitTrailer } : {};
+}
+
+/** 세션 스펙과 지금 할 태스크로 활성 규칙 파일 내용을 만든다 */
+export function sessionRuleContent(
+  { spec, specId }: Pick<ExecuteSession, 'spec' | 'specId'>,
+  currentTask: Parameters<typeof formatRuleContent>[1],
+): string {
+  return formatRuleContent({ goal: spec.goal, constraints: spec.constraints, specId }, currentTask);
 }
 
 /**

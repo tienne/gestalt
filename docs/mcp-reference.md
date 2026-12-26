@@ -554,6 +554,16 @@ closure 응답과 마지막 단계 응답에는 `dependencyWarnings`가 실릴 �
 - `no_baseline`: git 레포가 아니라 대조하지 않는다
 - `baseline_failed`: git 호출이 실패해 대조하지 않는다. 실패 내용은 `error`에 담긴다
 
+`commitTrailer`는 이 실행의 커밋 메시지 끝에 붙일 `Gestalt-Spec: <specId>` 한 줄이다. 마지막 문단이 이미 트레일러면 빈 줄 없이 그 문단에 잇고 아니면 빈 줄을 두고 그대로 붙인다. 필드가 실리는 응답은 아래와 같다.
+
+- `execute_start`의 `executing`, `all_tasks_completed`. 같은 status 이름을 쓰는 `execute_task` 응답에는 없다
+- `resume`의 `resume_context`, `awaiting_human`
+- `gate_resolve`의 `gate_resolved`, `terminated`
+- `evolve`, `evolve_lateral`의 `terminated`. 이 둘이 돌려주는 `awaiting_human`에는 없다
+- `evaluate`의 `completed`, `awaiting_human_check`
+
+스펙 번호가 없거나 UUID 꼴이 아니면 필드가 없다. 형식과 읽는 규칙은 [커밋에 붙이는 스펙 줄](./outcome.md#커밋에-붙이는-스펙-줄)에 있다.
+
 ```json
 {
   "status": "executing",
@@ -575,6 +585,7 @@ closure 응답과 마지막 단계 응답에는 `dependencyWarnings`가 실릴 �
     "completedTaskIds": []
   },
   "artifactCheck": { "repoRoot": "/path/to/project", "baseline": "captured" },
+  "commitTrailer": "Gestalt-Spec: 3f2b8c1e-5d47-4a90-9c36-7e1f0a2b4d58",
   "message": "Execution started. Use taskContext.taskPrompt with taskContext.systemPrompt to implement the task."
 }
 ```
@@ -893,7 +904,7 @@ evolve와 lateral 프롬프트는 현재 AC를 `[0] AC-1 (manual) 만료 토큰�
 
 `evolutionHistory`는 `evolve`에서 열렸을 때만 실린다. 세션의 `terminationReason`은 비어 있고 `.gestalt/active-session.json`도 그대로 남는다. 이전 버전은 같은 자리에서 `status: "human_escalation"`, `terminationReason: "human_escalation"`으로 세션을 끝냈다.
 
-`awaiting_human`인 동안에는 `status`, `resume`, `gate_resolve`, `evolution_viz`만 받는다. 나머지 액션은 `gate_resolve`를 먼저 부르라는 에러로 거절한다. `resume`은 에러 대신 `{ status: "awaiting_human", gate, nextAction: "gate_resolve", nextActionParams }`를 돌려준다.
+`awaiting_human`인 동안에는 `status`, `resume`, `gate_resolve`, `evolution_viz`만 받는다. 나머지 액션은 `gate_resolve`를 먼저 부르라는 에러로 거절한다. `resume`은 에러 대신 `{ status: "awaiting_human", gate, nextAction: "gate_resolve", nextActionParams, commitTrailer }`를 돌려준다.
 
 #### 요청
 
@@ -928,7 +939,7 @@ ges_execute({
 | `restart` | `failed`, `terminationReason: "human_escalation"`으로 종료됨 | `terminated` | `start` |
 | `abort` | `failed`, `terminationReason: "human_escalation"`으로 종료됨 | `terminated` | `null` |
 
-세션이 이어지는 두 경우는 `{ status: "gate_resolved", sessionId, gateId, resolution, sessionStatus: "executing", memoryRecorded, nextAction, nextActionParams: { sessionId }, hint }`가 온다. 종료되는 두 경우는 `status: "terminated"`와 `terminationReason: "human_escalation"`이 실리고 `.gestalt/active-session.json`이 지워진다. `memoryRecorded`는 네 경우 모두 실린다. `false`면 해소는 됐지만 Memory 기록이 빠진 것이다.
+세션이 이어지는 두 경우는 `{ status: "gate_resolved", sessionId, gateId, resolution, sessionStatus: "executing", commitTrailer, memoryRecorded, nextAction, nextActionParams: { sessionId }, hint }`가 온다. 종료되는 두 경우는 `status: "terminated"`와 `terminationReason: "human_escalation"`이 실리고 `.gestalt/active-session.json`이 지워진다. `memoryRecorded`는 네 경우 모두 실린다. `false`면 해소는 됐지만 Memory 기록이 빠진 것이다. `commitTrailer`도 네 경우 모두 실리고 스펙 번호가 없거나 UUID 꼴이 아니면 빠진다.
 
 #### Memory 기록
 
@@ -1461,6 +1472,7 @@ ges_sync({ targetPath: "/other-repo/.gestalt-kb" })
 | `head` | `string` | N | `HEAD` | `create`는 리뷰 대상 브랜치, `update`는 옮겨갈 커밋 |
 | `author` | `string` | N | `human:local` | 작업자. `codex:worker-2`, `human:tienne` 같은 형태 |
 | `body` | `string` | `comment` | — | `create`는 PR 본문, `comment`는 코멘트 본문, `edit`은 새 PR 본문. `edit`에 빈 문자열을 주면 본문을 비운다 |
+| `specId` | `string` | N | 커밋의 스펙 줄 | `create` 전용. 이 PR이 나온 스펙 번호. 생략하면 커밋의 `Gestalt-Spec` 줄이 한 스펙일 때만 채우고 둘 이상이면 비운다. UUID 꼴이 아니면 PR을 만들지 않고 `kind: "invalid"`로 돌려준다 |
 | `status` | `"open" \| "changes_requested" \| "merged" \| "closed"` | N | — | `list` 필터 |
 | `path` | `string` | `comment` | — | 코멘트가 달릴 파일 경로 |
 | `line` | `number` | N | — | `comment`의 head 기준 라인. 생략하면 파일 전반 |

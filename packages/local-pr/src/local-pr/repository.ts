@@ -167,6 +167,7 @@ export class PullRequestRepository {
       comments: [],
       reviews: [],
       rounds: [{ number: 1, openedAt: created.timestamp, verdict: null, commentCount: 0 }],
+      ...(head.specId ? { specId: head.specId } : {}),
     };
 
     for (const event of events) {

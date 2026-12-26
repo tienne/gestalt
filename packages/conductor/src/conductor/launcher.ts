@@ -444,6 +444,8 @@ export function buildWorkerPrompt(
   lines.push(
     '- `gestalt conductor tick`, `gate resolve`, `decision resolve`, `order add`, `deploy report`는 컨덕터 전용이라 부르지 않는다.',
     '- AC 검사 명령의 승인은 사람이 한다. `gestalt commands approve`와 `reject`를 부르지 않고 승인을 기다리는 명령이 있으면 id와 명령을 결과 요약에 적는다.',
+    '- 커밋할 때는 실행 응답(`execute_start`, `resume`, 평가 완료 응답)이나 지시서로 받은 `commitTrailer` 줄을 커밋 메시지 끝에 그대로 붙인다. 마지막 문단이 이미 트레일러면 빈 줄 없이 그 문단에 잇고 아니면 빈 줄을 두고 붙인다.',
+    '- 이 줄은 그 실행의 작업을 담은 커밋과 그 작업을 리뷰받아 고친 커밋에만 붙인다. 다른 작업의 커밋에는 앞 실행에서 받은 줄을 쓰지 않는다. 응답을 잃었으면 활성 규칙(`.claude/rules/gestalt-active.md`, `.grok/rules/gestalt-active.md`, `AGENTS.md`의 gestalt 구간)의 `## Commits` 절에 있는 줄을 쓰되 그 규칙의 Goal이 지금 하는 일과 다르면 쓰지 않는다. 어디에도 줄이 없으면 붙이지 않고 스펙 번호를 짐작해서 쓰지 않는다.',
   );
   lines.push(
     `- 스킬이나 단계가 바뀔 때마다 \`gestalt conductor checkpoint save${at} --worker ${worker.id} --skill <스킬> --next "<다음 할 일>"\`로 체크포인트를 남긴다. 15분 넘게 걸릴 수 있는 대기(CI 대기 등) 앞뒤로도 남긴다. PR CI 결과를 확인했으면 그때 남기는 체크포인트에 \`--ci <passed|failed|pending|none>\`을 붙인다. 새 커밋을 푸시했으면 결과가 나오기 전에 \`--ci pending\`으로 한 번 남겨 앞 커밋의 결과가 이어지지 않게 한다. PR을 보고하기 전에 남긴 CI 값은 PR이 붙으면 버려지므로 PR을 보고한 뒤 다음 체크포인트에 \`--ci\`를 다시 붙인다. 컨덕터 화면이 CI를 이 값으로만 그린다.`,

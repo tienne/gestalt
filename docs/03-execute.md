@@ -267,10 +267,12 @@ gestalt conductor decision resolve <id> --choose <retry|manual|skip|abort>
 
 | 파일                              | 위치                   | 내용                                                                                     |
 | :-------------------------------- | :--------------------- | :--------------------------------------------------------------------------------------- |
-| `.claude/rules/gestalt-active.md` | `{cwd}/.claude/rules/` | `client: "claude-code"` 또는 `"both"`일 때 goal / constraints / 현재 태스크              |
-| `AGENTS.md` 관리 섹션             | `{cwd}/AGENTS.md`      | `client: "codex"` 또는 `"both"`일 때 goal / constraints / 현재 태스크                    |
-| `.grok/rules/gestalt-active.md`   | `{cwd}/.grok/rules/`   | `client: "grok"`일 때만 goal / constraints / 현재 태스크. `"both"`는 이 경로를 쓰지 않음 |
+| `.claude/rules/gestalt-active.md` | `{cwd}/.claude/rules/` | `client: "claude-code"` 또는 `"both"`일 때 goal / constraints / 커밋 스펙 줄 지시 / 현재 태스크              |
+| `AGENTS.md` 관리 섹션             | `{cwd}/AGENTS.md`      | `client: "codex"` 또는 `"both"`일 때 goal / constraints / 커밋 스펙 줄 지시 / 현재 태스크                    |
+| `.grok/rules/gestalt-active.md`   | `{cwd}/.grok/rules/`   | `client: "grok"`일 때만 goal / constraints / 커밋 스펙 줄 지시 / 현재 태스크. `"both"`는 이 경로를 쓰지 않음 |
 | `.gestalt/active-session.json`    | `{cwd}/.gestalt/`      | sessionId + specId                                                                       |
+
+커밋 스펙 줄의 형식과 붙이는 범위는 [커밋에 붙이는 스펙 줄](./outcome.md#커밋에-붙이는-스펙-줄) 절을 보세요.
 
 `.claude/rules/` 디렉토리의 파일은 Claude Code 세션 시작 시 자동으로 로드돼요. Codex에서는 `AGENTS.md`의 managed section이 새 세션의 지속 컨텍스트가 됩니다. Grok은 `.grok/rules/`를 항상 스캔해요. 실행 중인 현재 턴에서는 MCP 응답의 `taskContext`와 `executeContext`를 우선해서 따르세요. 실제 write 경로는 `src/mcp/host-adapter.ts`예요.
 

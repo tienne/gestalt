@@ -9,7 +9,12 @@ import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
 import type { IHostAdapter } from '../../host-adapter.js';
 import { log } from '#core/core/log.js';
-import { formatPlanError, releaseActiveSession, stripContextPrompts } from './utils.js';
+import {
+  commitTrailerField,
+  formatPlanError,
+  releaseActiveSession,
+  stripContextPrompts,
+} from './utils.js';
 import { formatError } from '../tool-failure.js';
 import { errorMessage } from '#core/core/errors.js';
 import { sessionRepoRoot } from '#engine/execute/orchestrators/evaluation.js';
@@ -51,6 +56,7 @@ function formatCompletedEvaluation(
       : {}),
     ...acCheckRunFields(session.acCheckRuns),
     ...personDecidedFields(session),
+    ...commitTrailerField(session),
     ...(warnings ? { warnings } : {}),
   };
   const graderNote = selfGradedNote(evaluationResult);
@@ -390,6 +396,7 @@ export async function handleEvaluate(
           ...(structureVerdict ? { structureVerdict } : {}),
           ...acCheckRunFields(result.value.session.acCheckRuns),
           ...personDecidedFields(result.value.session),
+          ...commitTrailerField(result.value.session),
           message:
             structureVerdict && !structureVerdict.passed
               ? 'Structural checks failed: the built structure does not match plannedStructure (see structureVerdict.mismatches). Fix the code or the plan and retry.'

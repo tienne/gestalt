@@ -7,10 +7,14 @@ import type { ExecuteInput } from '../../schemas.js';
 import type { NextActionGuide } from '#core/core/types.js';
 import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
-import { formatRuleContent } from '#engine/execute/rule-writer.js';
 import type { IHostAdapter } from '../../host-adapter.js';
 import { logger } from '#core/core/logger.js';
-import { asMemoryNote, releaseActiveSession } from './utils.js';
+import {
+  asMemoryNote,
+  commitTrailerField,
+  releaseActiveSession,
+  sessionRuleContent,
+} from './utils.js';
 import { recordExecutionOutcome, sessionRecordFolder } from './outcome-record.js';
 import { formatError } from '../tool-failure.js';
 import { artifactCheckFields, formatVerificationFailure } from './execution.js';
@@ -129,6 +133,7 @@ export function handleEvolve(
           fieldsChanged: g.delta.fieldsChanged,
         })),
         ...pendingDecisionFields(sessionRepoRoot(evolveResult.value.session, input.cwd)),
+        ...commitTrailerField(evolveResult.value.session),
         message: `Evolution terminated: ${evolveResult.value.terminationReason}.`,
       },
       null,
@@ -169,11 +174,7 @@ export async function handleEvolvePatch(
 
   if (input.cwd) {
     try {
-      const patchedSession = patchResult.value.session;
-      const content = formatRuleContent(
-        { goal: patchedSession.spec.goal, constraints: patchedSession.spec.constraints },
-        null,
-      );
+      const content = sessionRuleContent(patchResult.value.session, null);
       void adapter.writeActiveContext(content);
     } catch {
       // Rule file update failure should not block execution
@@ -422,6 +423,7 @@ export function handleEvolveLateral(
         sessionId: lateralResult.value.session.sessionId,
         terminationReason: lateralResult.value.terminationReason,
         ...pendingDecisionFields(sessionRepoRoot(lateralResult.value.session, input.cwd)),
+        ...commitTrailerField(lateralResult.value.session),
         message: `Evolution terminated: ${lateralResult.value.terminationReason}.`,
       },
       null,
@@ -563,6 +565,7 @@ export function handleGateResolve(
             terminationReason: session.terminationReason,
             ...pendingDecisionFields(sessionRepoRoot(session, input.cwd)),
           }),
+      ...commitTrailerField(session),
       memoryRecorded,
       nextAction,
       ...(nextAction && nextAction !== 'start'
