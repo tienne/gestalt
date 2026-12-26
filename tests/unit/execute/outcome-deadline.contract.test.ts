@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import type { ExecuteSession } from '#core/core/types.js';
 import { readOutcomeFile } from '#core/memory/outcome/store.js';
 import { recordExecutionOutcome } from '../../../src/mcp/tools/execute/outcome-record.js';
 import { createExecuteFixture, type ExecuteFixture } from '../../helpers/execute-fixture.js';
@@ -85,7 +86,7 @@ describe('execute_start가 결과 기록을 기다리는 시간', () => {
     for (const dir of [worktree, binDir, home]) rmSync(dir, { recursive: true, force: true });
   });
 
-  /** PATH 맨 앞에 놓는 git. delay-<하위 명령> 파일이 있으면 그만큼 쉬고 진짜 git을 부른다 */
+  /** PATH 맨 앞에 놓는 git. 받은 인자(또는 all) 이름의 delay-<인자> 파일이 있으면 그만큼 쉬고 진짜 git을 부른다 */
   function installGitWrapper(): void {
     const realGit = execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf-8' }).trim();
     binDir = mkdtempSync(join(tmpdir(), 'gestalt-slow-git-'));
@@ -197,6 +198,21 @@ exec "${realGit}" "$@"
   const recordOf = (sessionId: string) => readOutcomeFile(outcomesPath()).executions[sessionId];
   const isRecorded = (sessionId: string) => recordOf(sessionId) !== undefined;
   const outcomeLogs = () => logs.filter((line) => line.includes('[outcome]')).join('\n');
+
+  /** 실행 기준점이 없는 세션을 cwd에서 적는다. 브랜치를 읽는 git이 안 끝나 branch 칸은 빈다 */
+  function recordWithoutBranch(cwd: string): ExecuteSession {
+    const { sessionId } = fx.plannedSession(undefined, undefined, worktree);
+    const session = { ...fx.engine.getSession(sessionId), workingTreeBaseline: undefined };
+    writeFileSync(join(binDir, `delay-${READ_BRANCH}`), `${FOREVER_SEC}\n`);
+    try {
+      recordExecutionOutcome(session, cwd, { deadline: Date.now() + LIMIT_MS });
+    } finally {
+      clearObstacles();
+    }
+    expect(recordOf(sessionId)).toBeDefined();
+    expect(recordOf(sessionId)).not.toHaveProperty('branch');
+    return session;
+  }
 
   it(
     'git이 안 끝나면 기록을 건너뛰고 로그를 남긴다',
@@ -337,6 +353,38 @@ exec "${realGit}" "$@"
         worktreePath: worktree,
         baselineHead: repo.git('rev-parse', 'feature').trim(),
       });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    '하위 폴더에서 브랜치를 못 읽은 기록은 다시 적을 때 워크트리 최상위와 브랜치로 바로잡는다',
+    () => {
+      const cwd = join(worktree, 'sub');
+      mkdirSync(cwd, { recursive: true });
+      const session = recordWithoutBranch(cwd);
+
+      recordExecutionOutcome(session, cwd);
+
+      expect(recordOf(session.sessionId)).toMatchObject({
+        branch: 'feature',
+        worktreePath: worktree,
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    '본체 안에 둔 워크트리의 기록을 본체에서 다시 적어도 본체의 브랜치와 경로를 안 적는다',
+    () => {
+      const nested = join(repo.root, 'worktrees', 'nested');
+      repo.git('worktree', 'add', '-q', '-b', 'nested', nested);
+      const session = recordWithoutBranch(nested);
+
+      recordExecutionOutcome(session, repo.root);
+
+      expect(recordOf(session.sessionId)).toMatchObject({ worktreePath: nested });
+      expect(recordOf(session.sessionId)).not.toHaveProperty('branch');
     },
     TEST_TIMEOUT_MS,
   );

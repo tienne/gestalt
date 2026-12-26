@@ -124,8 +124,12 @@ function snapshotSession(
     : session.workingTreeBaseline;
   const where = originWithin(baseline?.repoRoot ?? folder, limit);
   const previous = previousRecord(session, path);
+  const wasUnread = previous !== undefined && previous.branch === undefined;
+  // 브랜치를 못 읽은 기록에는 워크트리 최상위 대신 그때의 folder가 적혀 있을 수 있다
+  const recordedRoot =
+    !baseline && wasUnread ? originWithin(previous.worktreePath, limit)?.worktreePath : undefined;
   const worktreePath =
-    baseline?.repoRoot ?? previous?.worktreePath ?? where?.worktreePath ?? folder;
+    baseline?.repoRoot ?? recordedRoot ?? previous?.worktreePath ?? where?.worktreePath ?? folder;
   const pathBase = baseline ?? {
     repoRoot: worktreePath,
     cwd: where?.worktreePath === worktreePath ? folder : worktreePath,
@@ -154,11 +158,11 @@ function snapshotSession(
     files: artifacts.flatMap((a) => toRepoRelative(pathBase, a) ?? []),
   });
   // 못 읽은 브랜치를 null로 적으면 detached HEAD로 읽힌다. 앞서 못 적은 칸을 다른 워크트리의 브랜치로 채우지도 않는다
-  const wasUnread = previous !== undefined && previous.branch === undefined;
   if (!where || (wasUnread && where.worktreePath !== worktreePath)) delete record.branch;
   // 기준점이 없으면 folder는 호출마다 달라질 수 있어 앞서 적은 워크트리와 브랜치를 남긴다.
+  // 최상위를 다시 읽었으면 워크트리 경로는 그 값으로 바로잡는다.
   // 워크트리를 지운 뒤에는 git에서 브랜치를 못 읽는다
-  if (!baseline) return { record, keep: ['branch', 'worktreePath'] };
+  if (!baseline) return { record, keep: recordedRoot ? ['branch'] : ['branch', 'worktreePath'] };
   return { record, keep: where?.worktreePath ? [] : ['branch'] };
 }
 
