@@ -17,9 +17,13 @@ function withoutGroups(name: string): string {
 
 /**
  * 줄바꿈이나 글자 방향을 바꾸는 문자처럼 화면에 보이는 글을 바꿔 놓는 문자. 이름과 이유는 평가 응답과
- * 구조 검사 출력에 그대로 실린다. 폭 없는 연결 문자는 식별자와 한글 조합에 쓰여서 뺀다
+ * 구조 검사 출력에 그대로 실린다. 폭 없는 연결 문자(U+200C, U+200D)는 TS 식별자에 쓸 수 있고 이유에 적은
+ * 이모지나 일부 문자 조합에도 들어가서 뺀다
  */
 const UNSAFE = /(?![\u200c\u200d])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
+/** Swift 연산자. 이름이 기호뿐이고 매개변수 자리가 늘 `_:`다. 최상위면 `M#*(_:_:)`처럼 와일드카드와 닮는다 */
+const SWIFT_OPERATOR = /(?:^|[#.])[^\p{L}\p{N}_\s#()[\]]+\((?:_:)+\)/u;
 
 /**
  * 이름 하나로 읽을 수 없는 값인지 본다. 판정은 글자 그대로 맞춰서 `solo#*`를 받아도 덮는 게 없다.
@@ -31,7 +35,12 @@ function coversManyNames(name: string): boolean {
   // 이름에 안 붙은 괄호 묶음이거나 괄호 짝이 안 맞는다
   if (/^(?:[[({]|<[^<>]*>$)|#[[(]/.test(name) || /[()[\]]/.test(rest)) return true;
   if (/[,;、，]/.test(rest) || /(?:[#./]|::)$/.test(name)) return true;
-  if (/[)\]]$/.test(name)) return false;
+  if (/[)\]]$/.test(name)) {
+    if (/\boperator\b/.test(rest)) return false;
+    if (/[*?]\s*$|\|/.test(rest) && !SWIFT_OPERATOR.test(name)) return true;
+    // 이름 하나에 공백이 남는 건 C#의 `List<T> Find<A>(string)`처럼 제네릭 반환 타입이 붙었을 때뿐이다
+    return /\s/.test(rest.trim()) && !/>[^\s()]*\s+[^\s()]+</.test(name);
+  }
   return /[*?{}|]/.test(name) || /\s/.test(rest);
 }
 

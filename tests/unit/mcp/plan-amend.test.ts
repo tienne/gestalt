@@ -180,6 +180,14 @@ describe('plan_amend 입력 거절', () => {
     ['닫는 괄호만 붙인 와일드카드', [{ name: '*)', reason: REASON }]],
     ['닫는 대괄호만 붙인 와일드카드', [{ name: 'solo#*]', reason: REASON }]],
     ['닫는 괄호로 끝낸 여러 이름', [{ name: 'a b c)', reason: REASON }]],
+    ['괄호가 붙은 와일드카드', [{ name: '*()', reason: REASON }]],
+    ['진입점 뒤의 괄호 붙은 와일드카드', [{ name: 'solo#*()', reason: REASON }]],
+    ['빈칸 뒤에 대괄호가 붙은 와일드카드', [{ name: 'solo#* []', reason: REASON }]],
+    ['이름 뒤의 괄호 붙은 와일드카드', [{ name: 'fare*()', reason: REASON }]],
+    ['괄호로 끝나는 두 이름', [{ name: 'farewell() shout()', reason: REASON }]],
+    ['세로줄로 이은 괄호 달린 이름', [{ name: 'farewell()|shout()', reason: REASON }]],
+    ['괄호로 끝나는 띄어 쓴 이름', [{ name: 'a b c()', reason: REASON }]],
+    ['세로줄로 잇고 대괄호로 끝낸 이름', [{ name: 'a|b[]', reason: REASON }]],
     ['줄바꿈이 든 이름', [{ name: 'fare\nwell()', reason: REASON }]],
     ['글자 방향을 바꾸는 문자가 든 이름', [{ name: 'fare\u202ewell', reason: REASON }]],
     ['글자 방향을 바꾸는 문자가 든 이유', [{ name: 'farewell', reason: '밖에서\u202e 쓴다' }]],
@@ -237,6 +245,12 @@ describe('plan_amend 입력 거절', () => {
     '<(_:_:)',
     'crate#a::B',
     './gh.js#runGh',
+    'M#*(_:_:)',
+    '*(_:_:)',
+    'M#*(_:_:) (func * (lhs: V, rhs: V) -> V)',
+    'M#T.|(_:_:)',
+    'E#N.C.operator |(N.C, N.C)',
+    'E#N.C.List<int>? Find<A>(string)',
   ])('시그니처가 든 이름 하나는 받는다 (%s)', async (name) => {
     const sessionId = executing();
 
@@ -244,6 +258,15 @@ describe('plan_amend 입력 거절', () => {
 
     expect(res.error).toBeUndefined();
     expect(res.added?.[0]?.name).toBe(name);
+  });
+
+  it('폭 없는 연결 문자는 이름과 이유에 그대로 남긴다', async () => {
+    const addition = { name: 'fare\u200cwell', reason: '\u{1F469}\u200d\u{1F4BB} 도구가 쓴다' };
+
+    const res = await amend(executing(), [addition]);
+
+    expect(res.error).toBeUndefined();
+    expect(res.added).toEqual([expect.objectContaining(addition)]);
   });
 
   it('이유의 줄바꿈은 한 칸으로 줄여 남긴다', async () => {
