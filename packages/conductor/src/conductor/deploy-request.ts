@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
+import { errorMessage } from '#core/core/errors.js';
+import { heldOrderNext, remainingDeployFailure } from './deploy-failure.js';
 import { approvedFollowUpRef } from './gates.js';
 import { InputError } from './input-error.js';
 import { intakeOrder } from './intake.js';
+import type { DeploySource } from './jira.js';
 import { normalizePrRef, prUrlOfRef } from './pr-ref.js';
 import type { ConductorStore } from './store.js';
 import type { DeployApproval, Gate, Order, OrderStatus } from './types.js';
@@ -144,25 +147,128 @@ function deployTargetProblem(store: ConductorStore, scope: DeployApproval): stri
     return `배포 대상 ${scope.target}의 레포가 바뀌었어요`;
   if (!target.prRef || normalizePrRef(target.prRef)?.toLowerCase() !== scope.prRef.toLowerCase())
     return `배포 대상 ${scope.target}의 PR이 바뀌었어요`;
-  if (!target.mergedAt || !MERGED_STATUSES.has(target.status))
+  if (!target.mergedAt)
     return `배포 대상 ${scope.target}가 머지된 상태가 아니에요(${target.status})`;
   return undefined;
 }
 
+export interface DeployHold {
+  code: 'target-status' | 'escalated' | 'deploy-failed' | 'deploy-signal-unreadable';
+  problem: string;
+  /** 사람이 이어서 할 일 */
+  next: string;
+  /** 어댑터가 던진 오류. 파일 경로가 섞일 수 있어 채팅에는 안 싣는다 */
+  detail?: string;
+}
+
+/** 이 상태는 사람이 머지를 표시하면 merged로 돌아온다 */
+const MARK_MERGED_STATUSES: ReadonlySet<OrderStatus> = new Set(['human-owned', 'parked']);
+
+const reportCommand = (orderId: string, status: string, environment = '<dev|stage|prod>') =>
+  `gestalt conductor deploy report --order ${orderId} --status ${status} --env ${environment} --ref <배포 실행 URL>`;
+
+function deployFailedHold(id: string, environments: string[]): DeployHold {
+  const known = environments.filter((e) => e !== 'unknown');
+  const names = [
+    ...(known.length > 0 ? [`${known.join(', ')} 배포 실패`] : []),
+    ...(known.length < environments.length ? ['환경을 모르는 배포 실패'] : []),
+  ];
+  const next = [
+    ...known.map(
+      (e) => `${e}에 다시 배포해 성공했으면 ${reportCommand(id, 'success', e)}로 남겨 주세요`,
+    ),
+    ...(known.length < environments.length
+      ? [
+          `어느 환경의 실패인지 확인해 ${reportCommand(id, 'failed')}로 환경을 적어 다시 남겨 주세요`,
+        ]
+      : []),
+  ];
+  return {
+    code: 'deploy-failed',
+    problem: `배포 대상 ${id}에 ${names.join('와 ')}가 남아 있어요`,
+    next: `${next.join('. ')}. 그 뒤 다시 요청해 주세요`,
+  };
+}
+
+const unreadableHold = (id: string, which: string[], detail?: string): DeployHold => ({
+  code: 'deploy-signal-unreadable',
+  problem: `배포 대상 ${id}의 배포 신호를 못 읽어 남은 배포 실패를 확인하지 못했어요${which.length > 0 ? ` (${which.join(', ')})` : ''}`,
+  next: `배포 결과를 확인해 ${reportCommand(id, '<success|failed>')}로 다시 남겨 주세요`,
+  ...(detail ? { detail } : {}),
+});
+
+/**
+ * 머지된 대상의 지금 상태가 이 환경의 배포를 막는지. 요청, 승인 뒤 주문 생성, 배포 시작이 같이 쓴다.
+ * escalated는 이번 배포보다 앞 환경의 배포 실패만 남았을 때 지나간다. 배포가 성공한 뒤 신호를 남기는
+ * 자리(recordDeployTargets)와 같은 판정이라 여기를 지난 배포는 성공 신호도 남는다
+ */
+export async function deployTargetHold(
+  store: ConductorStore,
+  deploy: DeploySource | undefined,
+  target: Order,
+  environment: DeployEnvironment | undefined,
+): Promise<DeployHold | undefined> {
+  const { id, status } = target;
+  if (MERGED_STATUSES.has(status)) return undefined;
+  if (status !== 'escalated')
+    return {
+      code: 'target-status',
+      problem: `PR은 머지됐지만 배포 대상 ${id}가 머지된 상태가 아니에요(${status})`,
+      next: MARK_MERGED_STATUSES.has(status)
+        ? `gestalt conductor order mark-merged ${id}로 머지를 표시한 뒤 다시 요청해 주세요`
+        : '이 주문으로는 이어서 배포할 수 없어요. 배포가 필요하면 컨덕터 세션에 배포 주문을 따로 요청해 주세요',
+    };
+  if (!deploy) return unreadableHold(id, [], '배포 신호를 읽을 자리가 없어요');
+  let found: Awaited<ReturnType<typeof remainingDeployFailure>>;
+  try {
+    found = await remainingDeployFailure(deploy, target, environment);
+  } catch (err) {
+    return unreadableHold(id, [], errorMessage(err));
+  }
+  if (found.failure === 'blocking') return deployFailedHold(id, found.blocking);
+  const unreadable = [
+    ...(found.last.status === 'unknown' ? ['마지막 신호'] : []),
+    ...found.unreadable,
+    ...(found.failure === 'none' ? found.unreadableEarlier : []),
+  ];
+  if (unreadable.length > 0) return unreadableHold(id, unreadable);
+  if (found.failure === 'earlier') return undefined;
+  return {
+    code: 'escalated',
+    problem: `PR은 머지됐지만 배포 대상 ${id}가 배포 실패가 아닌 이유로 사람 확인을 기다려요(${status})`,
+    next: `${heldOrderNext(store, id)}. 주문이 merged로 돌아온 뒤 다시 요청해 주세요`,
+  };
+}
+
+/** 승인한 범위의 대상이 지금 배포를 막는지. 대상과 범위가 맞는지는 먼저 본 뒤에 부른다 */
+export async function deployApprovalHold(
+  store: ConductorStore,
+  deploy: DeploySource | undefined,
+  approval: DeployApproval,
+): Promise<DeployHold | undefined> {
+  return deployTargetHold(store, deploy, store.order(approval.target)!, approval.environment);
+}
+
 /**
  * 승인한 배포 요청으로 배포 주문을 만든다. 출처를 게이트로 정해서 다시 불러도 주문은 하나다.
- * 만들지 못하면 이유를 돌려준다. 주문은 컨덕터 세션이 넣는 주문과 같이 믿는다
+ * 만들지 못하면 이유를 돌려준다. 배포 신호를 못 읽었으면 승인을 버리지 않게 retry로 나눠 돌려준다.
+ * 주문은 컨덕터 세션이 넣는 주문과 같이 믿는다
  */
-export function createApprovedDeployOrder(
+export async function createApprovedDeployOrder(
   store: ConductorStore,
   gate: Gate,
+  deploy: DeploySource | undefined,
   config: Parameters<typeof intakeOrder>[2],
-): { order: Order; created: boolean } | { problem: string } {
+): Promise<{ order: Order; created: boolean } | { problem: string } | { retry: string }> {
   const existing = approvedDeployOrder(store, gate);
   if (existing) return { order: existing, created: false };
   const problem = deployRequestProblem(store, gate);
   if (problem) return { problem };
   const scope = deployScopeOf(gate)!;
+  const hold = await deployApprovalHold(store, deploy, scope);
+  if (hold?.code === 'deploy-signal-unreadable')
+    return { retry: `${hold.problem}${hold.detail ? `: ${hold.detail}` : ''}. ${hold.next}.` };
+  if (hold) return { problem: `${hold.problem}. ${hold.next}` };
   const target = store.order(scope.target)!;
   const baseBranch = gate.payload?.['baseBranch'];
   const out = intakeOrder(

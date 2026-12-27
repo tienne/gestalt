@@ -48,7 +48,11 @@ import type { ReadDeploymentEvidence } from './deployment-evidence.js';
 import { reconcileDeployments, reconcileWorker } from './gate-completion.js';
 import { oneLine } from './bot-needs-you.js';
 import { heldOrderNext, remainingDeployFailure } from './deploy-failure.js';
-import { createApprovedDeployOrder, deployApprovalProblem } from './deploy-request.js';
+import {
+  createApprovedDeployOrder,
+  deployApprovalHold,
+  deployApprovalProblem,
+} from './deploy-request.js';
 import {
   approvedFollowUpRef,
   handleNeed,
@@ -354,7 +358,9 @@ function policyBypass(deps: EngineDeps, store: ConductorStore): BypassHandlers {
       if (step !== DEPLOY_APPROVED_STEP)
         return `ship 단계(${step ?? '-'})의 단순 승인이라 컨덕터가 승인했어요: ${detail}`;
       // 운영 채팅에서 이미 받은 배포 승인이라 다시 묻지 않는다. 승인이 아직 유효한지만 본다
-      const problem = deployApprovalProblem(store, order);
+      const problem =
+        deployApprovalProblem(store, order) ??
+        (await deployApprovalHold(store, deps.deploy, order!.deployApproval!))?.problem;
       if (problem) throw new Error(problem);
       const approval = order!.deployApproval!;
       return `배포 요청 ${approval.gateId}에서 승인한 ${approval.app} ${approval.environment} 배포(${approval.prRef}, ${approval.commit.slice(0, 12)})라 다시 묻지 않아요: ${detail}`;
@@ -737,7 +743,7 @@ async function intake(
     // 터미널 gate resolve로 승인한 배포 요청. 채팅이나 서명 승인은 영수증이 있어 결정 전달 자리에서 만든다.
     // 전달 기록이 있으면 이미 처리했거나 새 요청이 대신한 게이트다
     if (g.type === 'deploy-request' && !g.deliveryOutcome)
-      deliverDeployRequest(store, deps, report, g);
+      await deliverDeployRequest(store, deps, report, g);
   }
   for (const o of store.orders()) {
     if (o.status === 'queued' && o.issueKey && !o.jiraStatus)
@@ -772,13 +778,22 @@ function createReviewFollowUp(
   if (out.created) report.created.push(out.order.id);
 }
 
-function deliverDeployRequest(
+async function deliverDeployRequest(
   store: ConductorStore,
   deps: EngineDeps,
   report: TickReport,
   gate: Gate,
-): void {
-  const out = createApprovedDeployOrder(store, gate, { defaultScope: deps.config.defaultScope });
+): Promise<void> {
+  const out = await createApprovedDeployOrder(store, gate, deps.deploy, {
+    defaultScope: deps.config.defaultScope,
+  });
+  if ('retry' in out) {
+    // 전달 기록을 남기거나 던지면 이 승인이 끝난 것으로 보여 같은 범위를 또 요청받는다
+    report.errors.push(
+      `${gate.id}: 승인한 배포 요청으로 배포 주문을 아직 못 만들었어요. ${out.retry} 고쳐질 때까지 tick마다 다시 봐요`,
+    );
+    return;
+  }
   if ('problem' in out) {
     report.warnings.push(
       `${gate.id}: 승인한 배포 요청으로 배포 주문을 못 만들었어요. ${out.problem}`,
@@ -1429,7 +1444,7 @@ async function deliverSignedDecision(
     }
     // 새 요청이 이 범위를 대신했으면 그 표시를 덮지 않는다
     if (gate.deliveryOutcome === 'superseded') return;
-    deliverDeployRequest(store, deps, report, gate);
+    await deliverDeployRequest(store, deps, report, gate);
     return;
   }
   if (followUp) createReviewFollowUp(store, deps, report, gate);
