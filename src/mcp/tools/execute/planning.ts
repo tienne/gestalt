@@ -149,7 +149,10 @@ export function handlePrepareConductor(
         ? planSubmitGuide(session.sessionId, true)
         : {
             nextAction: context ? 'plan_step' : 'plan_complete',
-            nextActionParams: { sessionId: session.sessionId },
+            nextActionParams: {
+              sessionId: session.sessionId,
+              ...(context ? {} : { conductor: true }),
+            },
           }),
     });
   } catch (error) {
@@ -279,7 +282,10 @@ export function handlePlanStep(
   if (isLastStep) {
     const planStepLastGuide: NextActionGuide = {
       nextAction: 'plan_complete',
-      nextActionParams: { sessionId: session.sessionId },
+      nextActionParams: {
+        sessionId: session.sessionId,
+        ...(session.conductorPlan ? { conductor: true } : {}),
+      },
       hint: hasWarnings
         ? `4단계 Planning 완료. plan_complete 전에 의존 경고를 확인하세요. ${RESUBMIT_CLOSURE_HINT}`
         : '4단계 Planning 완료. plan_complete를 호출하세요.',
