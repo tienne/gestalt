@@ -88,11 +88,11 @@ Call 2에서는 `acChecks`로 받은 항목을 `acId`와 `run`을 바꾸지 않�
 
 ##### 승인 대기 목록
 
-대기 목록은 `~/.gestalt/command-trust/pending.json`이에요. 같은 레포의 같은 명령은 항목 하나로 모이고 30일 동안 어느 평가에도 안 나온 항목은 다음 평가 때 지워져요.
+대기 목록은 `~/.gestalt/command-trust/pending.json`이에요. 컨덕터의 [배포 뒤 확인](./conductor.md#배포-뒤-운영-상태-확인)이 올린 명령도 이 목록에 들어가요. 같은 레포의 같은 명령은 항목 하나로 모여요. 30일 동안 평가에도 배포 뒤 확인에도 안 나온 항목은 다음 평가나 확인이 목록을 갱신할 때 지워져요.
 
 ```bash
 gestalt commands pending          # 기다리는 명령 보기 (--json)
-gestalt commands approve <id>     # 다음 평가부터 명령을 돌림 (human은 사람이 판정)
+gestalt commands approve <id>     # 다음 평가나 배포 뒤 확인 차례부터 명령을 돌림 (human은 사람이 판정)
 gestalt commands reject <id>      # 계속 manual, 다시 안 올라옴
 ```
 
@@ -100,7 +100,7 @@ gestalt commands reject <id>      # 계속 manual, 다시 안 올라옴
 
 없는 id를 주면 아무것도 바꾸지 않고 종료 코드 1로 끝나요. 승인은 기본으로 똑같은 명령에만 통해요. 이어 붙인 명령을 승인하면 조각 하나씩도 따로 믿고 `eslint src`처럼 파일이나 필터를 받는 명령은 뒤에 레포 안 파일이 붙어도 믿어요. 위험 패턴이 들었거나 조각으로 못 나누는 명령은 글자까지 같을 때만 믿어요. 항목마다 어디까지 믿게 되는지는 `gestalt commands pending`의 `범위`에 나와요. 거절하면 이름이 겹치는 다른 명령도 승인받기 전에는 안 돌아요. 어디까지 막히는지는 거절한 결과에 나와요. 자세한 규칙은 [설정 문서](./configuration.md#승인과-거절)에 적어 뒀어요.
 
-대기 목록 파일이 깨졌으면 `gestalt commands`는 비었다고 하지 않고 종료 코드 1로 끝나요. 다음 평가가 깨진 파일을 옆에 옮겨 두고 목록을 새로 만들어요.
+대기 목록 파일이 깨졌으면 `gestalt commands`는 비었다고 하지 않고 종료 코드 1로 끝나요. 다음 평가나 배포 뒤 확인이 깨진 파일을 옆에 옮겨 두고 목록을 새로 만들어요.
 
 기다리는 명령이 있으면 성공으로 끝난 평가의 완료 응답에 `decisions`가 실려요. 답을 기다리는 [사람 확인](#사람-확인-humaneye)과 [막힌 태스크](./03-execute.md#연속-실패-차단)도 같은 칸에 함께 실리고 사람 확인을 기다린다는 응답에도 이 칸이 있어요. 점수 미달이나 Short-Circuit처럼 Evolve로 이어지는 응답에서는 묻지 않아요. 막힌 태스크가 있는 세션은 예외라 모든 응답에 실려요. 세 가지를 합쳐 최근에 올라온 것부터 다섯 개까지 싣고 남은 수는 `decisionsOmitted`에 적어요. 일부 목록을 못 읽었으면 `decisionsError`에 이유가 실리고 읽은 것은 `decisions`에 그대로 실려요. 형태와 실리는 자리는 [MCP 레퍼런스의 결정 칸](./mcp-reference.md#결정-칸-decisions)을 보세요.
 

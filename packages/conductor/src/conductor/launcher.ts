@@ -198,12 +198,16 @@ export interface CommandResult {
   code: number;
   stdout: string;
   stderr: string;
+  /** timeoutMs를 넘겨 멈췄으면 참이다 */
+  timedOut?: boolean;
 }
 export interface CommandOptions {
   cwd?: string;
   /** process.env 위에 덧씌운다 */
   env?: Record<string, string>;
   timeoutMs?: number;
+  /** 시간 초과로 보낸 SIGTERM을 이만큼 무시하면 SIGKILL로 끝낸다. 없으면 SIGTERM만 보낸다 */
+  killGraceMs?: number;
 }
 export type CommandRunner = (
   cmd: string,
@@ -217,7 +221,9 @@ export const DEFAULT_COMMAND_TIMEOUT_MS = 120_000;
 export const execRunner: CommandRunner = (cmd, args, opts) =>
   new Promise((done) => {
     const timeout = opts?.timeoutMs ?? DEFAULT_COMMAND_TIMEOUT_MS;
-    execFile(
+    const grace = opts?.killGraceMs;
+    let forceKill: NodeJS.Timeout | undefined;
+    const child = execFile(
       cmd,
       args,
       {
@@ -228,9 +234,14 @@ export const execRunner: CommandRunner = (cmd, args, opts) =>
         ...(opts?.env ? { env: { ...process.env, ...opts.env } } : {}),
       },
       (err, stdout, stderr) => {
-        if (err?.killed) {
+        clearTimeout(forceKill);
+        // SIGTERM을 받고 0으로 끝내면 err가 없다. 유예를 준 쪽은 그것도 시간 초과로 센다
+        if (err?.killed || (grace !== undefined && child.killed)) {
+          // 출력이 maxBuffer를 넘겨도 killed가 참이라 시간 초과와 가른다
+          const timedOut = String(err?.code) !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
           done({
             code: 1,
+            ...(timedOut ? { timedOut } : {}),
             stdout: String(stdout),
             stderr: `${cmd} ${args[0] ?? ''}가 ${Math.round(timeout / 1000)}초 안에 안 끝나 멈췄어요\n${String(stderr)}`,
           });
@@ -240,6 +251,7 @@ export const execRunner: CommandRunner = (cmd, args, opts) =>
         done({ code, stdout: String(stdout), stderr: String(stderr) });
       },
     );
+    if (grace !== undefined) forceKill = setTimeout(() => child.kill('SIGKILL'), timeout + grace);
   });
 
 /** worker-start는 워크트리 setup까지 기다려 기본 시간보다 길게 둔다 */
@@ -645,7 +657,7 @@ export function prUrlOf(prRef: string): string | undefined {
 
 const MAX_BRANCH_SUFFIX = 20;
 // ls-remote는 네트워크를 기다리고 나머지 git 명령은 로컬만 읽어서 따로 조정할 수 있게 나눠 둔다.
-// ssh 연결 자체는 lsRemoteEnv의 ConnectTimeout=10이 먼저 끊는다
+// ssh 연결 자체는 remoteGitEnv의 ConnectTimeout=10이 먼저 끊는다
 const LS_REMOTE_TIMEOUT_MS = 30_000;
 const GIT_TIMEOUT_MS = 30_000;
 
@@ -693,12 +705,15 @@ async function localHeads(
 }
 
 /**
- * ls-remote에 붙일 환경 변수. 사용자가 ssh 명령을 따로 정해 두지 않았을 때만 BatchMode를 건다.
+ * 원격을 읽는 git 명령(ls-remote, fetch)에 붙일 환경 변수. 사용자가 ssh 명령을 따로 정해 두지 않았을 때만 BatchMode를 건다.
  * 호스트 키 확인이나 암호 입력을 기다리다 시간 제한까지 멈추지 않게 하려는 것이다.
  * GIT_SSH_COMMAND는 core.sshCommand보다 우선해서 사용자가 정해 둔 ssh 명령(회사용 키 등)을 덮지 않으려고
- * 설정부터 읽는다. remoteHeads 캐시 덕에 레포당 tick 한 번만 돈다
+ * 설정부터 읽는다. remoteHeads는 캐시 덕에 레포당 tick 한 번만 부른다
  */
-async function lsRemoteEnv(runner: CommandRunner, gitDir: string): Promise<Record<string, string>> {
+export async function remoteGitEnv(
+  runner: CommandRunner,
+  gitDir: string,
+): Promise<Record<string, string>> {
   const env: Record<string, string> = { GIT_TERMINAL_PROMPT: '0' };
   if (process.env['GIT_SSH_COMMAND']) return env;
   const configured = await runner('git', ['-C', gitDir, 'config', '--get', 'core.sshCommand'], {
@@ -732,7 +747,7 @@ async function remoteHeads(
   if (remotes.stdout.split('\n').some((l) => l.trim() === 'origin')) {
     // 패턴 없이 전체를 받는다. 한 tick 안에서 base가 다른 주문끼리 이 결과를 같이 쓴다
     const r = await runner('git', ['-C', gitDir, 'ls-remote', '--heads', 'origin'], {
-      env: await lsRemoteEnv(runner, gitDir),
+      env: await remoteGitEnv(runner, gitDir),
       timeoutMs: LS_REMOTE_TIMEOUT_MS,
     });
     result =
@@ -823,7 +838,7 @@ function isOwnBranch(
 }
 
 /** origin의 기본 브랜치. `origin/HEAD`가 없으면 main과 master를 기본으로 본다 */
-async function defaultBranches(runner: CommandRunner, dir: string): Promise<string[]> {
+export async function defaultBranches(runner: CommandRunner, dir: string): Promise<string[]> {
   const r = await runner(
     'git',
     ['-C', dir, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD'],
@@ -859,7 +874,7 @@ async function assertNotProtected(
 }
 
 /** 실패를 예외 대신 code 1 결과로 받는다. 실패해도 경고만 남기고 이어 가는 자리에서 쓴다 */
-function runSoft(
+export function runSoft(
   runner: CommandRunner,
   cmd: string,
   args: string[],

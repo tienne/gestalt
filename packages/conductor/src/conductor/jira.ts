@@ -13,9 +13,20 @@ import type { IssueType, JiraStatus, Order } from './types.js';
 
 export type OrderStage = 'identified' | 'started' | 'review' | 'merged' | 'deployed';
 
+/** 배포 신호에 실을 수 있는 환경. 채팅 배포 요청이 받는 환경(deploy-request.ts)과 달리 운영도 받는다 */
+export const DEPLOY_SIGNAL_ENVIRONMENTS = ['dev', 'stage', 'prod'] as const;
+export type DeploySignalEnvironment = (typeof DEPLOY_SIGNAL_ENVIRONMENTS)[number];
+
 export interface DeploySignal {
   status: 'success' | 'failed' | 'pending' | 'unknown';
   ref?: string;
+  /** 배포한 환경. 옛 신호 파일이나 환경을 안 적은 보고에는 없다 */
+  environment?: DeploySignalEnvironment;
+  /**
+   * 배포를 구분하는 시각. 승인한 배포는 완료 보고를 반영한 시각이고 deploy report는 신호를 남긴 시각이다.
+   * environment가 있을 때만 있다. 같은 신호를 두 번 처리하지 않는 데 쓴다
+   */
+  at?: string;
 }
 
 export interface JiraClient {
@@ -27,6 +38,15 @@ export interface DeploySource {
   status(order: Order): Promise<DeploySignal>;
   /** 배포 주문이 끝났을 때 대상 주문의 신호를 남긴다. `deploy report`와 같은 자리에 쓴다 */
   record?(orderId: string, signal: DeploySignal): void | Promise<void>;
+  /** 이 주문에 환경별로 남은 신호. status와 달리 다른 환경의 보고가 서로 덮지 않는다 */
+  envSignals?(orderId: string): Promise<DeploySignal[]>;
+  /** 환경별 신호가 남은 주문 id. 끝난 주문이 쌓여도 신호가 온 주문만 읽게 한다 */
+  envSignalOrders?(): Promise<string[]>;
+  /** 처리한 환경별 신호를 지운다. 읽은 뒤에 새 신호가 와서 at이 다르면 남겨 둔다 */
+  clearEnvSignal?(
+    orderId: string,
+    signal: Pick<DeploySignal, 'environment' | 'at'>,
+  ): void | Promise<void>;
 }
 
 /** 배포를 기다렸다가 In-QA로 가는 유형. 엔진의 머지 뒤 정산도 이 집합으로 배포를 기다릴지 정한다 */

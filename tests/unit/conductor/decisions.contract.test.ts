@@ -48,7 +48,7 @@ import {
 const TICK = ['tick', '--force', '--no-pr-watch', '--no-queue'];
 const SMOKE = './scripts/smoke.sh';
 const DEPLOY = 'curl https://example.com/health';
-const RECOVERY = /다음 평가가 이 파일을 옆에 옮겨 두고 목록을 새로 만들어요/;
+const RECOVERY = /다음 평가나 배포 뒤 확인이 이 파일을 옆에 옮겨 두고 목록을 새로 만들어요/;
 
 /** 컨덕터 주문이 하나도 없는 저장소에서 `~/.gestalt` 대기 목록의 결정을 띄우고 답하는 계약 */
 describe('컨덕터의 명령 승인 결정', { timeout: 30_000 }, () => {

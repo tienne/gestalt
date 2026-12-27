@@ -1383,7 +1383,7 @@ export function createCli(): Command {
 
   const commands = program
     .command('commands')
-    .description('평가가 믿지 못해 안 돌린 AC 검사 명령을 보고 승인하거나 거절한다');
+    .description('평가나 배포 뒤 확인이 믿지 못해 안 돌린 명령을 보고 승인하거나 거절한다');
 
   commands
     .command('pending')
@@ -1394,7 +1394,7 @@ export function createCli(): Command {
   commands
     .command('approve <id>')
     .description(
-      '승인한다. 다음 평가부터 그 레포에서 이 명령을 돌린다(judge가 human이면 사람이 판정한다)',
+      '승인한다. 다음 평가나 배포 뒤 확인부터 그 레포에서 이 명령을 돌린다(judge가 human이면 사람이 판정한다)',
     )
     .action((id: string) => commandsApproveCommand(id));
 
@@ -2071,6 +2071,7 @@ export function createCli(): Command {
     .requiredOption('--order <id>', '주문 id')
     .requiredOption('--status <status>', 'success, failed, pending, unknown')
     .option('--ref <url>', '파이프라인 링크')
+    .option('--env <env>', '배포한 환경(dev, stage, prod). 적으면 환경별 신호도 따로 남긴다')
     .addOption(stateDir())
     .option('--json', '에이전트가 파싱할 JSON으로')
     .action((o) => conductorDeployReportCommand(o));

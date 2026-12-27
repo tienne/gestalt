@@ -103,6 +103,71 @@ describe('호스트로 넘기는 쓰기', () => {
     expect(await src.status(order({ id: 'ord-1' }))).toEqual({ status: 'unknown' });
     expect(await src.status(order({ id: 'ord-2' }))).toEqual({ status: 'unknown' });
   });
+
+  it('환경별 신호는 환경마다 따로 읽고 깨진 파일은 모름으로 돌려준다', async () => {
+    const dir = join(tempStateDir(), 'deploy');
+    const src = fileDeploySource(dir);
+    expect(await src.envSignals!('ord-1')).toEqual([]);
+    writeDeploySignal(dir, 'ord-1', { status: 'success', environment: 'stage', at: 't1' });
+    writeDeploySignal(dir, 'ord-1', { status: 'failed', environment: 'dev', at: 't2' });
+    writeFileSync(join(dir, 'ord-1.prod.json'), '{"status": "succ');
+    writeDeploySignal(dir, 'ord-2', { status: 'success', environment: 'dev', at: 't3' });
+
+    expect(await src.envSignals!('ord-1')).toEqual([
+      { status: 'failed', environment: 'dev', at: 't2' },
+      { status: 'success', environment: 'stage', at: 't1' },
+      { status: 'unknown', environment: 'prod' },
+    ]);
+    expect(await src.status(order({ id: 'ord-1' }))).toEqual({
+      status: 'failed',
+      environment: 'dev',
+      at: 't2',
+    });
+  });
+
+  it('환경별 신호가 남은 주문만 한 번씩 고른다', async () => {
+    const dir = join(tempStateDir(), 'deploy');
+    const src = fileDeploySource(dir);
+    expect(await src.envSignalOrders!()).toEqual([]);
+    writeDeploySignal(dir, 'ord-1', { status: 'success', environment: 'stage' });
+    writeDeploySignal(dir, 'ord-1', { status: 'failed', environment: 'dev' });
+    writeDeploySignal(dir, 'ord-2', { status: 'success' });
+    writeFileSync(join(dir, 'ord-3.prod.json'), '{"status": "succ');
+    for (const name of ['.ord-4.dev.json', 'ord-5.qa.json', 'ord-6.dev.json.bak'])
+      writeFileSync(join(dir, name), '{}');
+    expect((await src.envSignalOrders!()).sort()).toEqual(['ord-1', 'ord-3']);
+  });
+
+  it('at 없이 남긴 환경 신호에는 시각을 채우고 모르는 환경은 아무 파일도 안 쓴다', async () => {
+    const dir = join(tempStateDir(), 'deploy');
+    expect(() =>
+      writeDeploySignal(dir, 'ord-1', { status: 'success', environment: '../x' as 'dev' }),
+    ).toThrow('배포 환경');
+    expect(existsSync(dir)).toBe(false);
+    writeDeploySignal(dir, 'ord-1', { status: 'success', environment: 'dev' });
+    const [signal] = await fileDeploySource(dir).envSignals!('ord-1');
+    expect(Number.isNaN(Date.parse(signal!.at!))).toBe(false);
+  });
+
+  it('처리한 환경 신호만 지우고 그사이 새로 온 신호는 남긴다', async () => {
+    const dir = join(tempStateDir(), 'deploy');
+    const src = fileDeploySource(dir);
+    const old = { status: 'success', environment: 'stage', at: 't1' } as const;
+    const fresh = { ...old, at: 't2' };
+    writeDeploySignal(dir, 'ord-1', old);
+    writeDeploySignal(dir, 'ord-1', fresh);
+    await src.clearEnvSignal!('ord-1', old);
+    expect(await src.envSignals!('ord-1')).toEqual([fresh]);
+    await src.clearEnvSignal!('ord-1', fresh);
+    expect(await src.envSignals!('ord-1')).toEqual([]);
+    // 주문 정산이 보는 파일은 남는다
+    expect(await src.status(order({ id: 'ord-1' }))).toEqual(fresh);
+
+    writeFileSync(join(dir, 'ord-1.prod.json'), '{');
+    const [broken] = await src.envSignals!('ord-1');
+    await src.clearEnvSignal!('ord-1', broken!);
+    expect(await src.envSignals!('ord-1')).toEqual([]);
+  });
 });
 
 describe('파일 큐', () => {

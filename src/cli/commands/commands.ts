@@ -11,7 +11,7 @@ import { assertHumanApprover } from '#conductor/conductor/approval-caller.js';
 import { loadConfig } from '#core/core/config.js';
 import { GestaltError, errorMessage } from '#core/core/errors.js';
 
-/** `gestalt commands`. 평가가 믿지 못해 안 돌린 명령을 사람이 보고 승인하거나 거절한다 */
+/** `gestalt commands`. 평가나 컨덕터의 배포 뒤 확인이 믿지 못해 안 돌린 명령을 사람이 보고 승인하거나 거절한다 */
 
 export function commandsPendingCommand(opts: { json?: boolean }): Promise<void> {
   return run(() => {

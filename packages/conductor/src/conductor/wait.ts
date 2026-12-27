@@ -296,6 +296,7 @@ export function mergeWaitCarry(
       slackPosted: reports.flatMap((r) => r.slackPosted),
       jira: reports.flatMap((r) => r.jira),
       humanOwned: reports.flatMap((r) => r.humanOwned),
+      postDeployNotChecked: reports.flatMap((r) => r.postDeployNotChecked),
       errors: [...new Set(reports.flatMap((r) => r.errors))],
       warnings: [...new Set(reports.flatMap((r) => r.warnings))],
     },

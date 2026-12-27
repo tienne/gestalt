@@ -160,6 +160,51 @@
       "description": "Commands that acceptance-criteria checks may run without human approval. Not connected to evaluation yet: only the command trust module reads this list, from gestalt.json at the commit where the run started, not from the working tree. Only simple commands are trusted: words, plain quotes, and the separators &&, ||, ; and |. Redirects, $, backticks, backslashes, globs and other shell syntax always need approval. A command that starts with an entry's tokens is trusted too (\"pnpm test\" covers \"pnpm test --run foo\"). Commands with risky patterns (curl, wget, ssh, piping into a shell, sudo, rm -rf outside the repo, git push, writes under the home directory) still need approval even when listed. If any entry is malformed, the whole list is ignored",
       "default": []
     },
+    "postDeployChecks": {
+      "type": "object",
+      "description": "Commands for the conductor to run after a deployment succeeds, per environment. Exit code 0 means healthy. The conductor reads this block from gestalt.json at the default branch commit. Evaluation reads it at the commit where the run started and uses these commands as a source of trusted commands. Neither reads the working tree. Do not put secrets in a command; use environment variables of the conductor process. If any part is malformed, the whole block is ignored",
+      "properties": {
+        "durationSec": {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 86400,
+          "default": 1800,
+          "description": "How long to keep checking after a deployment, in seconds"
+        },
+        "intervalSec": {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 3600,
+          "default": 300,
+          "description": "Seconds between checks. Must not exceed durationSec"
+        },
+        "failureThreshold": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 2,
+          "description": "Consecutive failures before a person is notified"
+        },
+        "timeoutSec": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 120,
+          "default": 60,
+          "description": "Time limit of one check, in seconds"
+        },
+        "environments": {
+          "type": "object",
+          "properties": {
+            "dev": { "$ref": "#/definitions/postDeployEnvironment" },
+            "stage": { "$ref": "#/definitions/postDeployEnvironment" },
+            "prod": { "$ref": "#/definitions/postDeployEnvironment" }
+          },
+          "additionalProperties": false,
+          "default": {}
+        }
+      },
+      "additionalProperties": false
+    },
     "relatedRepos": {
       "type": "array",
       "items": {
@@ -433,6 +478,45 @@
   },
   "additionalProperties": false,
   "definitions": {
+    "postDeployEnvironment": {
+      "type": "object",
+      "description": "The check of one environment. Numbers set here override the block's own",
+      "properties": {
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "^[^\\r\\n]+$",
+          "description": "Shell command run with sh -c"
+        },
+        "durationSec": {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 86400,
+          "description": "How long to keep checking after a deployment, in seconds"
+        },
+        "intervalSec": {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 3600,
+          "description": "Seconds between checks. Must not exceed durationSec"
+        },
+        "failureThreshold": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "description": "Consecutive failures before a person is notified"
+        },
+        "timeoutSec": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 120,
+          "description": "Time limit of one check, in seconds"
+        }
+      },
+      "required": ["command"],
+      "additionalProperties": false
+    },
     "browserToolOrder": {
       "type": "array",
       "items": { "type": "string", "enum": ["aside", "chrome-devtools", "playwright", "claude-in-chrome", "orca"] },

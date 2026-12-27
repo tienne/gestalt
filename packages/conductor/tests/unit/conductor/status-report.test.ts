@@ -448,6 +448,52 @@ describe('buildStatusReport 텍스트', () => {
     ]);
   });
 
+  it('운영 상태 확인 기록을 환경별로 싣는다', () => {
+    const ctx = seededCtx();
+    const record = {
+      holdsOrder: true,
+      signalAt: AT,
+      startedAt: AT,
+      commit: 'a'.repeat(40),
+      ref: 'run-1',
+    };
+    ctx.store.addOrder(
+      order({
+        id: 'ord-watching',
+        status: 'merged',
+        issueKey: 'APP-1',
+        issueType: 'bug',
+        mergedAt: AT,
+        deployedAt: AT,
+        postDeploy: {
+          dev: { ...record, state: 'watching', checks: 3, consecutiveFailures: 1 },
+          stage: {
+            ...record,
+            state: 'not-checked',
+            checks: 0,
+            consecutiveFailures: 0,
+            reason: '명령 승인 대기',
+          },
+        },
+      }),
+    );
+    const { orders } = jsonOf(ctx);
+    expect(orders.find((o) => o['id'] === 'ord-watching')).toMatchObject({
+      status: 'merged',
+      awaitingDeploy: false,
+    });
+    expect(orders.find((o) => o['id'] === 'ord-watching')!['postDeploy']).toEqual({
+      dev: { state: 'watching', checks: 3, consecutiveFailures: 1 },
+      stage: {
+        state: 'not-checked',
+        checks: 0,
+        consecutiveFailures: 0,
+        reason: '명령 승인 대기',
+      },
+    });
+    expect(orders.find((o) => o['id'] === 'ord-queued')).not.toHaveProperty('postDeploy');
+  });
+
   it('텍스트 모드는 JSON 전용 칸인 최근 이벤트와 작업 내용을 읽지 않는다', () => {
     const ctx = seededCtx();
     linesOf(ctx, { all: true, withActivity: true });

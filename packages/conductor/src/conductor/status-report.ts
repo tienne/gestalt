@@ -63,6 +63,21 @@ export interface StatusJson {
  */
 export type StatusReport = { json: StatusJson } | { lines: string[] };
 
+/** 환경별 배포 뒤 확인의 진행만 추린다. 커밋이나 설정 값은 order show --json에 있다 */
+function postDeployStatus(postDeploy: NonNullable<Order['postDeploy']>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(postDeploy).map(([environment, r]) => [
+      environment,
+      {
+        state: r.state,
+        checks: r.checks,
+        consecutiveFailures: r.consecutiveFailures,
+        ...(r.reason ? { reason: r.reason } : {}),
+      },
+    ]),
+  );
+}
+
 /** `gestalt conductor status`가 내보낼 보고서를 저장소와 설정으로 만든다. 출력은 CLI가 한다 */
 export function buildStatusReport(
   ctx: Pick<Ctx, 'store' | 'config'>,
@@ -119,6 +134,7 @@ export function buildStatusReport(
               : {}),
             // 상태는 merged 그대로라 바깥 화면이 끝난 주문과 배포 대기를 이 값으로 가른다
             awaitingDeploy: isAwaitingDeploy(o),
+            ...(o.postDeploy ? { postDeploy: postDeployStatus(o.postDeploy) } : {}),
             ...(o.humanOwnedAt ? { humanOwnedAt: o.humanOwnedAt } : {}),
             ...(limited.has(o.id) ? { rateLimit: limited.get(o.id) } : {}),
             // 오르카 터미널 화면이 워커가 어느 스킬의 어느 단계에 있는지 그릴 때 쓴다

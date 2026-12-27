@@ -49,6 +49,8 @@ export function tickLines(
         ? `배포 성공 기록: ${d.orderId} (배포 주문 ${d.deployOrderId})`
         : `배포 기록 건너뜀: ${d.orderId} (${d.reason ?? '-'})`,
     );
+  for (const p of report.postDeployNotChecked)
+    lines.push(`운영 상태 확인 안 함: ${p.orderId} ${p.environment} (${p.reason})`);
   for (const w of report.warnings) lines.push(`경고: ${w}`);
   for (const e of report.errors) lines.push(`오류: ${e}`);
   if (report.idleTicks > 0) lines.push(`변화 없는 tick ${report.idleTicks}번째`);

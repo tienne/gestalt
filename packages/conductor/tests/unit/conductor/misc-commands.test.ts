@@ -1,4 +1,11 @@
-import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -9,6 +16,7 @@ import {
   metricsCommand,
   monitorCommand,
 } from '#conductor/conductor/misc-commands.js';
+import { fileDeploySource } from '#conductor/conductor/adapters.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import { humanOwnedLine, waitOutput } from '#conductor/conductor/tick-output.js';
 import type { WaitReport } from '#conductor/conductor/wait-run.js';
@@ -111,6 +119,43 @@ describe('deployReport', () => {
       '모르는 주문이에요: ord-none',
     );
     expect(() => deployReport(ctx, { order: o.id, status: 'done' })).toThrow('--status');
+  });
+
+  it('deploy report --env의 환경별 파일과 거절, 옛 신호 파일 호환', async () => {
+    const ctx = runCtx(ConductorStore.open(tempStateDir()));
+    const o = order({ status: 'done' });
+    ctx.store.addOrder(o);
+    const dir = join(ctx.store.dir, 'deploy');
+    const read = (name: string) => JSON.parse(readFileSync(join(dir, name), 'utf-8')) as unknown;
+
+    expect(() => deployReport(ctx, { order: o.id, status: 'success', env: 'qa' })).toThrow('--env');
+    expect(() => deployReport(ctx, { order: 'ord-none', status: 'success', env: 'dev' })).toThrow(
+      '모르는 주문이에요',
+    );
+    expect(existsSync(dir)).toBe(false);
+
+    deployReport(ctx, { order: o.id, status: 'success', ref: 'run-1', env: 'stage' });
+    const stage = {
+      status: 'success',
+      ref: 'run-1',
+      environment: 'stage',
+      at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) as string,
+    };
+    expect(read(`${o.id}.json`)).toEqual(stage);
+    expect(read(`${o.id}.stage.json`)).toEqual(stage);
+
+    deployReport(ctx, { order: o.id, status: 'failed', env: 'prod' });
+    expect(read(`${o.id}.json`)).toMatchObject({ status: 'failed', environment: 'prod' });
+    expect(read(`${o.id}.prod.json`)).toMatchObject({ status: 'failed', environment: 'prod' });
+    expect(read(`${o.id}.stage.json`)).toEqual(stage);
+
+    writeFileSync(join(dir, 'ord-old.json'), JSON.stringify({ status: 'success', ref: 'run-0' }));
+    const source = fileDeploySource(dir);
+    expect(await source.status(order({ id: 'ord-old' }))).toEqual({
+      status: 'success',
+      ref: 'run-0',
+    });
+    expect(await source.envSignals!('ord-old')).toEqual([]);
   });
 
   it('Ctx의 env에 워커 ID가 있으면 거절한다', () => {

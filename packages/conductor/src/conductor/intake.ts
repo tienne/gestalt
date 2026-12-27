@@ -137,6 +137,8 @@ export interface IntakeInput {
   parentWorktree?: string;
   baseBranch?: string;
   explicitJiraStatus?: JiraStatus;
+  /** 지라 이슈가 이미 가 있는 상태. 끝난 주문의 이슈를 이어받을 때 적어야 접수가 지라를 처음 상태로 되돌리지 않는다 */
+  jiraStatus?: JiraStatus;
   prRef?: string;
   reviewCommentOnly?: boolean;
   parentOrderId?: string;
@@ -295,6 +297,7 @@ export function intakeOrder(
     ...(input.parentWorktree ? { parentWorktree: input.parentWorktree } : {}),
     ...(input.baseBranch ? { baseBranch: input.baseBranch } : {}),
     ...(input.explicitJiraStatus ? { explicitJiraStatus: input.explicitJiraStatus } : {}),
+    ...(opts.trusted && input.jiraStatus ? { jiraStatus: input.jiraStatus } : {}),
     ...(input.prRef ? { prRef: input.prRef } : {}),
     ...(opts.trusted && input.reviewCommentOnly ? { reviewCommentOnly: true } : {}),
     ...(input.parentOrderId ? { parentOrderId: input.parentOrderId } : {}),

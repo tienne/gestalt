@@ -8,7 +8,11 @@ import {
   readCommandRecords,
   rejectCommand,
 } from '#engine/execute/command-trust/approvals.js';
-import { judgeCommand, judgeCommands } from '#engine/execute/command-trust/judge.js';
+import {
+  commandRunBlocker,
+  judgeCommand,
+  judgeCommands,
+} from '#engine/execute/command-trust/judge.js';
 import {
   createRepo,
   createTestHome,
@@ -883,5 +887,36 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
       home,
     });
     expect(results.map((r) => r.verdict)).toEqual(['trusted', 'unknown']);
+  });
+
+  describe('commandRunBlocker', () => {
+    const blocker = (command: string, base: string) =>
+      commandRunBlocker(command, judge(command, base));
+
+    it('막는 이유 네 가지를 가르고 돌려도 되는 명령에는 이유가 없다', () => {
+      const base = pnpmRepo();
+      rejectCommand(repo.root, 'pnpm build', { home });
+      expect(blocker('pnpm test', base)).toBeUndefined();
+      expect(blocker('pnpm build', base)).toBe('rejected-command');
+      expect(blocker('rm -rf /', base)).toBe('risky-command');
+      expect(blocker('./never-seen.sh', base)).toBe('unknown-command');
+      expect(blocker('pnpm test; pnpm test', base)).toBe('masked-exit-code');
+    });
+
+    it('이유가 겹치면 거절, 위험, 모름, 종료 코드 순으로 하나만 돌려준다', () => {
+      const base = pnpmRepo();
+      expect(blocker('./never-seen.sh; pnpm test', base)).toBe('unknown-command');
+      const risky = './never-seen.sh; rm -rf /';
+      expect(blocker(risky, base)).toBe('risky-command');
+      rejectCommand(repo.root, risky, { home });
+      expect(blocker(risky, base)).toBe('rejected-command');
+    });
+
+    it('종료 코드를 숨길 수 있어도 같은 문자열을 승인했으면 막지 않는다', () => {
+      const base = pnpmRepo();
+      const command = 'pnpm test; pnpm test';
+      approveCommand(repo.root, command, { home });
+      expect(blocker(command, base)).toBeUndefined();
+    });
   });
 });
