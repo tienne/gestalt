@@ -1,5 +1,6 @@
 import type { ProjectMemory, ArchitectureDecision, SpecHistoryEntry } from '../core/types.js';
 import { ProjectMemoryStore } from './project-memory-store.js';
+import { decisionsForPrompt } from './prompt-decisions.js';
 import { searchSpecs } from './spec-search.js';
 
 const RECENT_SPEC_WINDOW = 5;
@@ -41,6 +42,7 @@ export function buildMemoryContext(
   relatedSpecs: SpecSummary[] = [],
 ): MemoryContext {
   const recentSpecs = memory.specHistory.slice(-RECENT_SPEC_WINDOW).map(toSummary);
+  const architectureDecisions = decisionsForPrompt(memory);
 
   const recentExecutions = memory.executionHistory.slice(-3).map((e) => ({
     specId: e.specId,
@@ -52,13 +54,13 @@ export function buildMemoryContext(
   const hasContext =
     recentSpecs.length > 0 ||
     relatedSpecs.length > 0 ||
-    memory.architectureDecisions.length > 0 ||
+    architectureDecisions.length > 0 ||
     recentExecutions.length > 0;
 
   return {
     recentSpecs,
     relatedSpecs,
-    architectureDecisions: memory.architectureDecisions,
+    architectureDecisions,
     recentExecutions,
     hasContext,
   };

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { ProjectMemory, SpecHistoryEntry } from '#core/core/types.js';
+import type { ArchitectureDecision, ProjectMemory, SpecHistoryEntry } from '#core/core/types.js';
 import {
   buildMemoryContext,
   findRelatedSpecs,
@@ -27,6 +27,10 @@ function memoryWith(specCount: number, overrides: Partial<ProjectMemory> = {}): 
   };
 }
 
+function decision(text: string): ArchitectureDecision {
+  return { decision: text, rationale: '', specId: 'spec-1', timestamp: '2026-01-01T00:00:00.000Z' };
+}
+
 describe('findRelatedSpecs', () => {
   const withGoals = (goals: string[]) =>
     memoryWith(0, { specHistory: goals.map((goal, i) => ({ ...spec(i + 1), goal })) });
@@ -44,6 +48,35 @@ describe('findRelatedSpecs', () => {
   it('최근 창 안의 스펙은 이미 실리므로 다시 내지 않는다', () => {
     const memory = withGoals(['지도에 매장을 표시한다', ...recent.slice(1), '장바구니 쿠폰 할인']);
     expect(findRelatedSpecs(memory, '장바구니 쿠폰')).toEqual([]);
+  });
+});
+
+describe('예전 리뷰 기록', () => {
+  const reviewRecords = [
+    decision('[Review] 전체적으로 괜찮다'),
+    decision('[Review:critical] security: 입력 검증이 없다'),
+  ];
+
+  it('사람이 내린 결정과 섞여 있으면 사람의 결정만 싣는다', () => {
+    const memory = memoryWith(0, {
+      architectureDecisions: [
+        reviewRecords[0]!,
+        decision('[Escalation:patch_spec] 저장 방식을 바꾼다'),
+        reviewRecords[1]!,
+        decision('Use SQLite WAL'),
+      ],
+    });
+    const prompt = formatMemoryContextForPrompt(buildMemoryContext(memory));
+
+    expect(prompt).toContain('- [Escalation:patch_spec] 저장 방식을 바꾼다\n- Use SQLite WAL');
+    expect(prompt).not.toContain('[Review');
+  });
+
+  it('리뷰 기록만 있으면 맥락이 없는 것으로 본다', () => {
+    const context = buildMemoryContext(memoryWith(0, { architectureDecisions: reviewRecords }));
+
+    expect(context.hasContext).toBe(false);
+    expect(formatMemoryContextForPrompt(context)).toBe('');
   });
 });
 
