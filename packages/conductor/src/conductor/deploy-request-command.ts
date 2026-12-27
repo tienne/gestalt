@@ -151,9 +151,9 @@ async function checkTarget(
 }
 
 /** 앞 환경의 배포 실패 말고 다른 이유로도 열린 게이트가 있을 수 있어 승인하는 사람에게 보인다 */
-function heldTargetNote(store: ConductorStore, target: Order): string {
-  if (target.status !== 'escalated') return '';
-  const gates = store.openGates(target.id).map((g) => `${g.id} ${g.type}`);
+function heldTargetNote(store: ConductorStore, targetId: string): string {
+  if (store.order(targetId)?.status !== 'escalated') return '';
+  const gates = store.openGates(targetId).map((g) => `${g.id} ${g.type}`);
   return `. 대상 주문이 escalated라 사람 확인이 안 끝났어요. 열린 게이트: ${gates.join(', ') || '없음'}`;
 }
 
@@ -164,7 +164,7 @@ function heldTargetNote(store: ConductorStore, target: Order): string {
 function afterDeployOf(store: ConductorStore, targetId: string, deployOrder?: Order) {
   if (store.order(targetId)?.status !== 'escalated') return {};
   const guide = deployOrder?.deploysRecordedTargets?.includes(targetId)
-    ? `${targetId}의 배포가 성공했지만 escalated라 지라 이동과 배포 뒤 확인을 아직 안 했어요. 이제 처리해 주세요`
+    ? `${targetId}의 배포가 성공했지만 escalated라 지라 이동과 배포 뒤 확인을 아직 안 했어요. 이제 아래 작업을 해 주세요`
     : `${targetId}가 escalated라 배포가 성공해도 지라 이동과 배포 뒤 확인은 바로 안 해요. 아래 작업은 지금 말고 배포가 성공한 뒤에 해 주세요`;
   return {
     afterDeploy: {
@@ -208,6 +208,9 @@ export async function requestDeploy(
   };
   const scopeKey = deployScopeKey(scope);
 
+  const reasonOf = (held: string) =>
+    `${target.repo} ${target.id}(${prUrlOfRef(prRef)})를 ${opts.app} ${env.environment}에 배포할지 정해 주세요. 머지 커밋 ${commit.slice(0, 12)}${held}`;
+
   let gate: Gate;
   let reused = false;
   const superseded: string[] = [];
@@ -236,7 +239,17 @@ export async function requestDeploy(
         ...afterDeployOf(store, target.id, order),
       };
     }
+    const held = heldTargetNote(store, target.id);
     if (open) {
+      // 요청을 연 뒤 대상이 escalated가 되거나 게이트가 더 열릴 수 있어 승인하는 사람이 볼 사유를 맞춘다
+      if (held && !open.reason.endsWith(held))
+        store.append({
+          type: 'gate-updated',
+          at: store.timestamp(),
+          gateId: open.id,
+          reason: reasonOf(held),
+          refs: open.refs,
+        });
       gate = open;
       reused = true;
     } else {
@@ -244,7 +257,7 @@ export async function requestDeploy(
         id: newId('gate'),
         type: 'deploy-request',
         status: 'open',
-        reason: `${target.repo} ${target.id}(${prUrlOfRef(prRef)})를 ${opts.app} ${env.environment}에 배포할지 정해 주세요. 머지 커밋 ${commit.slice(0, 12)}${heldTargetNote(store, target)}`,
+        reason: reasonOf(held),
         refs: [prUrlOfRef(prRef)],
         payload: {
           scopeKey,
