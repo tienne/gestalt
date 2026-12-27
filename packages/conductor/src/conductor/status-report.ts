@@ -63,7 +63,7 @@ export interface StatusJson {
  */
 export type StatusReport = { json: StatusJson } | { lines: string[] };
 
-/** 환경별 배포 뒤 확인의 진행만 추린다. 커밋이나 설정 값은 order show가 보여 준다 */
+/** 환경별 배포 뒤 확인의 진행만 추린다. 커밋이나 설정 값은 order show --json에 있다 */
 function postDeployStatus(postDeploy: NonNullable<Order['postDeploy']>): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(postDeploy).map(([environment, r]) => [
