@@ -66,6 +66,7 @@ import {
 import {
   syncJira,
   waitsForDeploy,
+  type DeploySignal,
   type DeploySource,
   type JiraClient,
   type OrderStage,
@@ -1937,7 +1938,14 @@ async function recordDeployTargets(
       store.updateOrder(d.id, { deploysRecordedAt: report.at });
       continue;
     }
-    const ref = d.deployResult!.ref ?? d.id;
+    const signal: DeploySignal = {
+      status: 'success',
+      ref: d.deployResult!.ref ?? d.id,
+      // 다른 대상 때문에 다음 tick에 다시 돌아도 같은 배포로 보이게 배포가 끝난 시각을 쓴다
+      ...(d.deployApproval
+        ? { environment: d.deployApproval.environment, at: d.deployResult!.at }
+        : {}),
+    };
     let failed = false;
     for (const id of d.deploys!) {
       const target = store.order(id);
@@ -1984,16 +1992,14 @@ async function recordDeployTargets(
         continue;
       }
       if (settled) {
-        if (!(await moveJira(store, deps, report, id, 'deployed', { status: 'success', ref }))) {
+        if (!(await moveJira(store, deps, report, id, 'deployed', signal))) {
           failed = true;
           continue;
         }
         if (!target.deployedAt) store.updateOrder(id, { deployedAt: report.at });
-        report.deployTargets.push({ deployOrderId: d.id, orderId: id, outcome: 'recorded' });
-        continue;
       }
       try {
-        await deploy.record(id, { status: 'success', ref });
+        await deploy.record(id, signal);
         report.deployTargets.push({ deployOrderId: d.id, orderId: id, outcome: 'recorded' });
       } catch (err) {
         failed = true;
