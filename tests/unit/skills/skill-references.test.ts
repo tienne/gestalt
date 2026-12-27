@@ -7,7 +7,7 @@ import { section } from '../../helpers/skill-section.js';
  * 조건이 맞을 때만 읽는 절을 references로 옮긴 스킬이다. 본문이 언제 읽을지를 안 적거나 링크가
  * 끊기면 옮긴 규칙이 아무도 안 읽는 글이 된다.
  */
-const SKILLS = ['review', 'ship'] as const;
+const SKILLS = ['review', 'ship', 'execute'] as const;
 const dirOf = (skill: string) => `plugin/skills/${skill}`;
 const read = (path: string) => readFileSync(resolve(path), 'utf-8');
 
@@ -46,6 +46,10 @@ const CONDITIONS: Record<(typeof SKILLS)[number], Record<string, RegExp>> = {
     'copilot-round.md': /Copilot 리뷰를 빼지 않아 요청을 보낼 때만/,
     'no-copilot-review.md': /`copilotStatus`가 셋 가운데 하나일 때만/,
   },
+  execute: {
+    'plan-step.md': /이미 `plan_step`으로 낸 단계가 있거나.*`plan_rewound`를 받았을 때만/,
+    'dependency-warnings.md': /`dependencyWarnings`가 있을 때만/,
+  },
 };
 
 /** 이 검사보다 먼저 있던 안내라 읽기 전에 하지 말 일을 안 적은 것도 있다. 새로 옮긴 절은 여기 말고 CONDITIONS에 더한다 */
@@ -60,6 +64,7 @@ const LEGACY: Record<(typeof SKILLS)[number], string[]> = {
     'result-lines.md',
   ],
   ship: [],
+  execute: [],
 };
 
 describe.each(SKILLS)('%s 본문의 references 안내', (skill) => {
@@ -175,6 +180,16 @@ describe('본문에 남긴 안전 규칙', () => {
     expect(section(ship, '### 이력에서 떨어진 로컬 PR')).toMatch(
       /애매하거나 둘 이상이면 자동으로 고르지 않는다/,
     );
+  });
+
+  it('execute는 경고와 되감기를 되풀이하지 않는 규칙을 본문에 둔다', () => {
+    const execute = read('plugin/skills/execute/SKILL.md');
+    const actions = section(execute, '### Action별 사용법');
+    expect(actions).toContain('이 응답을 받고 `plan_complete`나 `execute_start`로 넘어가지 않는다');
+    expect(actions).toContain('같은 세션에서 연속 두 번 받으면 더 내지 않는다');
+    const warnings = section(execute, '### 의존 경고를 받았을 때');
+    expect(warnings).toContain('같은 경고가 또 오면 더 고치지 않는다');
+    expect(warnings).toContain('계획을 확정한 뒤에는 다시 낼 수 없다');
   });
 
   it('ship Phase 4는 외부 텍스트 규칙과 받은 것처럼 넘어가지 않는 규칙을 본문에 둔다', () => {
