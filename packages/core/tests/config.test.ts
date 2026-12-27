@@ -4,13 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig, _deepMerge } from '#core/core/config.js';
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe('loadConfig', () => {
-  const originalEnv = { ...process.env };
-
-  afterEach(() => {
-    process.env = { ...originalEnv };
-  });
-
   // Use skipDotEnv + skipGestaltJson to isolate from local config files
   const opts = { skipDotEnv: true, skipGestaltJson: true };
 
@@ -51,14 +49,14 @@ describe('loadConfig', () => {
         'NODE_OPTIONS',
       ];
       const kept = ['GESTALT_MODEL', 'ANTHROPIC_BASE_URL', 'OPENAI_BASE_URL'];
-      for (const name of [...ignored, ...kept]) delete process.env[name];
+      for (const name of [...ignored, ...kept]) vi.stubEnv(name, undefined);
       expect(loadConfig({}, { skipGestaltJson: true }).llm.model).toBe('from-dotenv');
       for (const name of ignored) expect(process.env[name], name).toBeUndefined();
       expect(process.env['ANTHROPIC_BASE_URL']).toBe('https://anthropic.example');
       expect(process.env['OPENAI_BASE_URL']).toBe('https://openai.example');
 
-      process.env['GESTALT_HOME'] = join(dir, 'from-shell');
-      process.env['GESTALT_MODEL'] = 'from-shell';
+      vi.stubEnv('GESTALT_HOME', join(dir, 'from-shell'));
+      vi.stubEnv('GESTALT_MODEL', 'from-shell');
       expect(loadConfig({}, { skipGestaltJson: true }).llm.model).toBe('from-shell');
       expect(process.env['GESTALT_HOME']).toBe(join(dir, 'from-shell'));
     } finally {
@@ -68,13 +66,13 @@ describe('loadConfig', () => {
   });
 
   it('loads config with empty API key for passthrough mode', () => {
-    delete process.env['ANTHROPIC_API_KEY'];
+    vi.stubEnv('ANTHROPIC_API_KEY', undefined);
     const config = loadConfig({}, opts);
     expect(config.llm.apiKey).toBe('');
   });
 
   it('loads config with valid API key', () => {
-    process.env['ANTHROPIC_API_KEY'] = 'sk-ant-test-key';
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-ant-test-key');
     const config = loadConfig({}, opts);
     expect(config.llm.apiKey).toBe('sk-ant-test-key');
     expect(config.interview.resolutionThreshold).toBe(0.8);
@@ -82,10 +80,10 @@ describe('loadConfig', () => {
   });
 
   it('respects environment variable overrides', () => {
-    process.env['ANTHROPIC_API_KEY'] = 'sk-ant-test-key';
-    process.env['GESTALT_RESOLUTION_THRESHOLD'] = '0.5';
-    process.env['GESTALT_MAX_ROUNDS'] = '10';
-    process.env['GESTALT_DB_PATH'] = '/tmp/test.db';
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-ant-test-key');
+    vi.stubEnv('GESTALT_RESOLUTION_THRESHOLD', '0.5');
+    vi.stubEnv('GESTALT_MAX_ROUNDS', '10');
+    vi.stubEnv('GESTALT_DB_PATH', '/tmp/test.db');
 
     const config = loadConfig({}, opts);
     expect(config.interview.resolutionThreshold).toBe(0.5);
@@ -94,13 +92,13 @@ describe('loadConfig', () => {
   });
 
   it('accepts overrides parameter', () => {
-    process.env['ANTHROPIC_API_KEY'] = 'sk-ant-test-key';
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-ant-test-key');
     const config = loadConfig({ logLevel: 'debug' }, opts);
     expect(config.logLevel).toBe('debug');
   });
 
   it('nested overrides merge correctly', () => {
-    delete process.env['ANTHROPIC_API_KEY'];
+    vi.stubEnv('ANTHROPIC_API_KEY', undefined);
     const config = loadConfig(
       {
         llm: { apiKey: 'test-key', model: 'custom-model' },
@@ -115,14 +113,14 @@ describe('loadConfig', () => {
   });
 
   it('env vars override gestalt.json values', () => {
-    process.env['GESTALT_DRIFT_THRESHOLD'] = '0.5';
+    vi.stubEnv('GESTALT_DRIFT_THRESHOLD', '0.5');
     const config = loadConfig({}, opts);
     expect(config.execute.driftThreshold).toBe(0.5);
   });
 
   it('execute thresholds from env vars', () => {
-    process.env['GESTALT_EVOLVE_SUCCESS_THRESHOLD'] = '0.9';
-    process.env['GESTALT_EVOLVE_GOAL_ALIGNMENT_THRESHOLD'] = '0.75';
+    vi.stubEnv('GESTALT_EVOLVE_SUCCESS_THRESHOLD', '0.9');
+    vi.stubEnv('GESTALT_EVOLVE_GOAL_ALIGNMENT_THRESHOLD', '0.75');
     const config = loadConfig({}, opts);
     expect(config.execute.successThreshold).toBe(0.9);
     expect(config.execute.goalAlignmentThreshold).toBe(0.75);
@@ -132,9 +130,8 @@ describe('loadConfig', () => {
     expect(loadConfig({ execute: { taskBreakerThreshold: 5 } }, opts).execute).toMatchObject({
       taskBreakerThreshold: 5,
     });
-    process.env['GESTALT_TASK_BREAKER_THRESHOLD'] = '0';
+    vi.stubEnv('GESTALT_TASK_BREAKER_THRESHOLD', '0');
     expect(loadConfig({}, opts).execute.taskBreakerThreshold).toBe(0);
-    delete process.env['GESTALT_TASK_BREAKER_THRESHOLD'];
   });
 
   it('태스크 기준점은 per_task가 기본이고 gestalt.json과 환경 변수로 바꾼다', () => {
@@ -146,9 +143,8 @@ describe('loadConfig', () => {
       loadConfig({ execute: { taskBaseline: 'session', changeCheckIgnore: ['gen/'] } }, opts)
         .execute,
     ).toMatchObject({ taskBaseline: 'session', changeCheckIgnore: ['gen/'] });
-    process.env['GESTALT_TASK_BASELINE'] = 'session';
+    vi.stubEnv('GESTALT_TASK_BASELINE', 'session');
     expect(loadConfig({}, opts).execute.taskBaseline).toBe('session');
-    delete process.env['GESTALT_TASK_BASELINE'];
   });
 
   it('빈 값이나 공백뿐인 숫자 환경변수는 무시한다', () => {
@@ -161,7 +157,7 @@ describe('loadConfig', () => {
       'GESTALT_TASK_BREAKER_THRESHOLD',
     ];
     for (const value of ['', '  ']) {
-      for (const name of names) process.env[name] = value;
+      for (const name of names) vi.stubEnv(name, value);
       const config = loadConfig({}, opts);
       expect(config.interview.resolutionThreshold).toBe(0.8);
       expect(config.interview.maxRounds).toBe(15);
@@ -170,23 +166,22 @@ describe('loadConfig', () => {
       expect(config.execute.goalAlignmentThreshold).toBe(0.8);
       expect(config.execute.taskBreakerThreshold).toBe(3);
     }
-    for (const name of names) delete process.env[name];
   });
 
   it('returns defaults when no config sources exist', () => {
-    delete process.env['ANTHROPIC_API_KEY'];
-    delete process.env['GESTALT_MODEL'];
-    delete process.env['GESTALT_RESOLUTION_THRESHOLD'];
-    delete process.env['GESTALT_MAX_ROUNDS'];
-    delete process.env['GESTALT_DB_PATH'];
-    delete process.env['GESTALT_SKILLS_DIR'];
-    delete process.env['GESTALT_AGENTS_DIR'];
-    delete process.env['GESTALT_LOG_LEVEL'];
-    delete process.env['GESTALT_DRIFT_THRESHOLD'];
-    delete process.env['GESTALT_EVOLVE_SUCCESS_THRESHOLD'];
-    delete process.env['GESTALT_EVOLVE_GOAL_ALIGNMENT_THRESHOLD'];
-    delete process.env['GESTALT_TASK_BREAKER_THRESHOLD'];
-    delete process.env['GESTALT_TASK_BASELINE'];
+    vi.stubEnv('ANTHROPIC_API_KEY', undefined);
+    vi.stubEnv('GESTALT_MODEL', undefined);
+    vi.stubEnv('GESTALT_RESOLUTION_THRESHOLD', undefined);
+    vi.stubEnv('GESTALT_MAX_ROUNDS', undefined);
+    vi.stubEnv('GESTALT_DB_PATH', undefined);
+    vi.stubEnv('GESTALT_SKILLS_DIR', undefined);
+    vi.stubEnv('GESTALT_AGENTS_DIR', undefined);
+    vi.stubEnv('GESTALT_LOG_LEVEL', undefined);
+    vi.stubEnv('GESTALT_DRIFT_THRESHOLD', undefined);
+    vi.stubEnv('GESTALT_EVOLVE_SUCCESS_THRESHOLD', undefined);
+    vi.stubEnv('GESTALT_EVOLVE_GOAL_ALIGNMENT_THRESHOLD', undefined);
+    vi.stubEnv('GESTALT_TASK_BREAKER_THRESHOLD', undefined);
+    vi.stubEnv('GESTALT_TASK_BASELINE', undefined);
 
     const config = loadConfig({}, opts);
     expect(config.llm.apiKey).toBe('');
@@ -202,7 +197,7 @@ describe('loadConfig', () => {
 
   it('warns and falls back only on invalid values', () => {
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    delete process.env['ANTHROPIC_API_KEY'];
+    vi.stubEnv('ANTHROPIC_API_KEY', undefined);
     const config = loadConfig(
       {
         llm: { model: 'custom-model' },
@@ -220,7 +215,7 @@ describe('loadConfig', () => {
   });
 
   it('overrides take highest priority over env vars', () => {
-    process.env['GESTALT_DRIFT_THRESHOLD'] = '0.5';
+    vi.stubEnv('GESTALT_DRIFT_THRESHOLD', '0.5');
     const config = loadConfig(
       {
         execute: { driftThreshold: 0.7 },
@@ -232,10 +227,6 @@ describe('loadConfig', () => {
 });
 
 describe('loadConfig — tierModels', () => {
-  const originalEnv = { ...process.env };
-  afterEach(() => {
-    process.env = { ...originalEnv };
-  });
   const opts = { skipDotEnv: true, skipGestaltJson: true };
 
   it('기본 표는 frugal=haiku, standard=sonnet, frontier=opus', () => {
@@ -248,7 +239,7 @@ describe('loadConfig — tierModels', () => {
   });
 
   it('env로 한 tier만 바꿔도 나머지는 기본값을 유지한다', () => {
-    process.env['GESTALT_TIER_MODEL_FRONTIER'] = 'fable';
+    vi.stubEnv('GESTALT_TIER_MODEL_FRONTIER', 'fable');
     const config = loadConfig({}, opts);
     expect(config.tierModels.frontier).toBe('fable');
     expect(config.tierModels.standard).toBe('sonnet');
@@ -262,47 +253,39 @@ describe('loadConfig — tierModels', () => {
 });
 
 describe('loadConfig — codeGraph.hooks', () => {
-  const originalEnv = { ...process.env };
-  afterEach(() => {
-    process.env = { ...originalEnv };
-  });
   const opts = { skipDotEnv: true, skipGestaltJson: true };
 
   it('기본은 꺼짐이다', () => {
-    delete process.env['GESTALT_CODE_GRAPH_HOOKS'];
+    vi.stubEnv('GESTALT_CODE_GRAPH_HOOKS', undefined);
     expect(loadConfig({}, opts).codeGraph.hooks.enabled).toBe(false);
   });
 
   it('env 1이면 켜고 0이면 끈다', () => {
-    process.env['GESTALT_CODE_GRAPH_HOOKS'] = '1';
+    vi.stubEnv('GESTALT_CODE_GRAPH_HOOKS', '1');
     expect(loadConfig({}, opts).codeGraph.hooks.enabled).toBe(true);
-    process.env['GESTALT_CODE_GRAPH_HOOKS'] = '0';
+    vi.stubEnv('GESTALT_CODE_GRAPH_HOOKS', '0');
     expect(loadConfig({}, opts).codeGraph.hooks.enabled).toBe(false);
   });
 });
 
 describe('loadConfig — webFetchCache', () => {
-  const originalEnv = { ...process.env };
-  afterEach(() => {
-    process.env = { ...originalEnv };
-  });
   const opts = { skipDotEnv: true, skipGestaltJson: true };
 
   it('기본은 꺼짐이다', () => {
-    delete process.env['GESTALT_WEBFETCH_CACHE'];
+    vi.stubEnv('GESTALT_WEBFETCH_CACHE', undefined);
     expect(loadConfig({}, opts).webFetchCache.enabled).toBe(false);
   });
 
   it('env 1이면 켜고 0이면 끈다', () => {
-    process.env['GESTALT_WEBFETCH_CACHE'] = '1';
+    vi.stubEnv('GESTALT_WEBFETCH_CACHE', '1');
     expect(loadConfig({}, opts).webFetchCache.enabled).toBe(true);
-    process.env['GESTALT_WEBFETCH_CACHE'] = '0';
+    vi.stubEnv('GESTALT_WEBFETCH_CACHE', '0');
     expect(loadConfig({}, opts).webFetchCache.enabled).toBe(false);
   });
 
   it('캐시 env는 코드 그래프 훅 설정을 건드리지 않는다', () => {
-    process.env['GESTALT_WEBFETCH_CACHE'] = '1';
-    delete process.env['GESTALT_CODE_GRAPH_HOOKS'];
+    vi.stubEnv('GESTALT_WEBFETCH_CACHE', '1');
+    vi.stubEnv('GESTALT_CODE_GRAPH_HOOKS', undefined);
     const config = loadConfig({}, opts);
     expect(config.webFetchCache.enabled).toBe(true);
     expect(config.codeGraph.hooks.enabled).toBe(false);
@@ -356,14 +339,10 @@ describe('loadConfig — outcome', () => {
 });
 
 describe('loadConfig — conductor', () => {
-  const originalEnv = { ...process.env };
-  afterEach(() => {
-    process.env = { ...originalEnv };
-  });
   const opts = { skipDotEnv: true, skipGestaltJson: true };
 
   it('기본은 조회 5, 리뷰 5, 작업 10 워커이고 approval 범위다', () => {
-    delete process.env['GESTALT_CONDUCTOR_MAX_WORKERS'];
+    vi.stubEnv('GESTALT_CONDUCTOR_MAX_WORKERS', undefined);
     const { conductor } = loadConfig({}, opts);
     expect(conductor.workerLimits).toEqual({ lookup: 5, review: 5, work: 10 });
     expect(conductor.maxConcurrentWorkers).toBeUndefined();
@@ -375,7 +354,7 @@ describe('loadConfig — conductor', () => {
   });
 
   it('옛 env 상한은 읽기만 하고 유형별 한도는 그대로 둔다', () => {
-    process.env['GESTALT_CONDUCTOR_MAX_WORKERS'] = '4';
+    vi.stubEnv('GESTALT_CONDUCTOR_MAX_WORKERS', '4');
     const { conductor } = loadConfig({}, opts);
     expect(conductor.maxConcurrentWorkers).toBe(4);
     expect(conductor.workerLimits).toEqual({ lookup: 5, review: 5, work: 10 });
