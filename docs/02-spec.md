@@ -155,11 +155,11 @@ Passthrough 모드에서 서버는 LLM을 직접 호출하지 않아요. Call 1�
 
 **왜 `goal`을 단일 문장으로 제한하나요?**
 
-`goal`은 Evolve 단계에서 변경이 금지되는 L4 계층이에요. 명확하고 단일한 목표가 있어야 Execute와 Evaluate 전 과정의 일관성을 보장할 수 있어요. 모호한 목표는 드리프트 감지에서 오탐을 낳아요.
+`goal`은 Evolve 단계에서 변경이 금지되는 L4 계층이에요. 명확하고 단일한 목표가 있어야 Execute와 Evaluate 전 과정의 일관성을 보장할 수 있어요. 목표가 모호하면 평가에서 `goalAlignment`를 매길 기준이 흔들려요.
 
 **왜 `ontologySchema`를 포함하나요?**
 
-Execute 단계에서 태스크가 올바른 도메인 개념을 다루는지 확인하는 기준이 돼요. Drift Detection의 Ontology Drift 측정에 사용하고, Evolve 단계에서 L3(ontology) 패치를 적용할 때도 현재 ontology를 기준점으로 삼아요.
+Execute 단계에서 태스크가 올바른 도메인 개념을 다루는지 확인하는 기준이 돼요. Evolve 단계에서 L3(ontology) 패치를 적용할 때도 현재 ontology를 기준점으로 삼아요.
 
 **생성에 실패하면 어떻게 되나요?**
 

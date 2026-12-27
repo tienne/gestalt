@@ -528,11 +528,7 @@ Transform the Spec into a dependency-aware execution plan and run it:
 | 3 | **Proximity** | Groups related tasks by domain |
 | 4 | **Continuity** | Validates the dependency DAG — no cycles, topological order confirmed |
 
-**Execution** runs tasks in topological order. After each task, drift detection checks alignment with the Spec:
-
-- 3-dimensional score: Goal (50%) + Constraint (30%) + Ontology (20%)
-- Jaccard similarity measurement
-- Auto-triggers a retrospective when drift exceeds the threshold
+**Execution** runs tasks in topological order. After each completed task, the server compares the files that actually changed with the task report and the plan, and records how many fell outside them in `driftScore.code`. It is a record only and does not trigger warnings or re-execution.
 
 #### Parallel Execution
 
@@ -840,7 +836,6 @@ npx @tienne/gestalt setup
     "maxRounds": 10
   },
   "execute": {
-    "driftThreshold": 0.6,
     "successThreshold": 0.85,
     "goalAlignmentThreshold": 0.80,
     "taskBreakerThreshold": 3
@@ -917,7 +912,7 @@ If no tiers are configured, all tiers fall back to the top-level `llm.model` wit
 | `GESTALT_MODEL` | `llm.model` | `claude-sonnet-4-20250514` | LLM model |
 | `GESTALT_RESOLUTION_THRESHOLD` | `interview.resolutionThreshold` | `0.8` | Interview completion threshold |
 | `GESTALT_MAX_ROUNDS` | `interview.maxRounds` | `10` | Max interview rounds |
-| `GESTALT_DRIFT_THRESHOLD` | `execute.driftThreshold` | `0.6` | Task drift detection threshold |
+| `GESTALT_DRIFT_THRESHOLD` | `execute.driftThreshold` | `0.6` | No longer used. Still accepted so existing settings keep loading |
 | `GESTALT_EVOLVE_SUCCESS_THRESHOLD` | `execute.successThreshold` | `0.85` | Evolution success score |
 | `GESTALT_EVOLVE_GOAL_ALIGNMENT_THRESHOLD` | `execute.goalAlignmentThreshold` | `0.80` | Goal alignment threshold |
 | `GESTALT_TASK_BREAKER_THRESHOLD` | `execute.taskBreakerThreshold` | `3` | Consecutive failures before a task is blocked (0 disables) |
@@ -997,7 +992,7 @@ Claude Code (you)
 │  Execute Engine                  │
 │  ├─ DAG Validator                │
 │  ├─ ParallelGroupsCalculator     │
-│  ├─ DriftDetector                │
+│  ├─ CodeDrift                    │
 │  ├─ EvaluationEngine             │
 │  ├─ AuditEngine                  │
 │  └─ ExecuteSessionManager        │
