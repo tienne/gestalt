@@ -2,7 +2,6 @@ import type { PassthroughEngine } from '#engine/interview/passthrough-engine.js'
 import type { InterviewInput } from '../schemas.js';
 import type { ResolutionScore } from '#core/core/types.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
-import type { RelatedSpecOptions } from '#core/memory/memory-context-injector.js';
 import { sanitizeSurfaceContext } from '#core/gestalt/surface-labels.js';
 import { resolveInterviewSessionId } from '../session-selector.js';
 import { errorMessage } from '#core/core/errors.js';
@@ -20,7 +19,6 @@ import { formatError } from './tool-failure.js';
 export async function handleInterviewPassthrough(
   engine: PassthroughEngine,
   rawInput: InterviewInput,
-  memoryOptions?: RelatedSpecOptions,
 ): Promise<string> {
   const resolved = resolveInterviewSessionId(engine, rawInput.sessionId);
   if (!resolved.ok) return formatError(resolved.error);
@@ -30,7 +28,7 @@ export async function handleInterviewPassthrough(
     case 'start': {
       const topic = input.topic ?? 'Untitled project';
 
-      const memory = await loadTopicMemory(topic, input.cwd, memoryOptions);
+      const memory = loadTopicMemory(topic, input.cwd);
       const result = engine.start(topic, input.cwd, memory.prompt);
       if (!result.ok) return formatError(result.error.message);
 

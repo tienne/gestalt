@@ -106,6 +106,8 @@ Passthrough 모드(API 키 불필요)는 진입장벽을 낮추는 좋은 선택
 2. **심화** — 결정의 이유·결과·회고까지 스키마를 확장한다. `architectureDecisions: string[]`을 구조화된 레코드로 바꾼다.
 3. **공유** — 팀 단위 누적을 강화하고, commit 시 충돌 머지 전략을 정의한다.
 
+> ✅ 1번은 임베딩 없이 구현됨 — 인터뷰를 시작할 때 최근 5개 밖의 스펙에서 주제와 단어가 겹치는 것을 최대 3개 찾는다(`packages/core/src/memory/spec-search.ts`). 쓰던 임베딩 모델이 한글을 못 다뤄서 글자를 비교하는 검색으로 바꿨다.
+
 4. **회수** — human escalation을 종료가 아니라 해소 가능한 게이트로 바꿔 사람의 판단을 Memory로 회수한다.
 
 지금은 `EVOLVE_HUMAN_ESCALATION`이 오면 세션이 `status='failed'`, `terminationReason='human_escalation'`으로 끝난다(`packages/engine/src/execute/repository.ts`). 사람이 판단해서 답을 줘도 그 답이 어디에도 남지 않고 세션도 재개되지 않는다. 막힌 지점과 사람이 내린 결정은 `architectureDecisions`에 들어갈 가장 값진 재료인데 실패와 함께 버려지는 셈이다.

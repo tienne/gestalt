@@ -473,7 +473,7 @@ Every spec and execution result is automatically recorded in `.gestalt/memory.js
 }
 ```
 
-**The interview gets shorter over time.** When prior specs and execution history exist, Gestalt automatically injects that context into the `gestaltContext.systemPrompt` at the start of each new interview session. Prior goals, architecture decisions, and constraints become shared knowledge — the AI already knows what you've built and why.
+**The interview gets shorter over time.** When prior specs and execution history exist, Gestalt automatically injects that context into the `gestaltContext.systemPrompt` at the start of each new interview session. Prior goals, architecture decisions, and constraints become shared knowledge — the AI already knows what you've built and why. Besides the five most recent specs, Gestalt looks for up to three older ones that share words with your topic (Korean and English both work) and adds none when nothing matches.
 
 **Commit it.** `.gestalt/memory.json` is plain JSON. Teammates inherit all prior decisions on `git pull`. To avoid merge conflicts, register the memory merge driver — see [docs/memory-team-sharing.md](docs/memory-team-sharing.md).
 

@@ -6,7 +6,6 @@ import {
   MemoryContextInjector,
   formatMemoryContextForPrompt,
   type MemoryContext,
-  type RelatedSpecOptions,
 } from '#core/memory/memory-context-injector.js';
 
 export interface TopicMemory {
@@ -46,12 +45,8 @@ export function compressedReply(sessionId: string, roundsCompressed: number): st
 }
 
 /** 인터뷰를 시작할 때 주제와 관련된 과거 스펙과 압축 요약을 프로젝트 메모리에서 꺼낸다 */
-export async function loadTopicMemory(
-  topic: string,
-  cwd: string | undefined,
-  options?: RelatedSpecOptions,
-): Promise<TopicMemory> {
-  const context = await new MemoryContextInjector(cwd).getContextForTopic(topic, options);
+export function loadTopicMemory(topic: string, cwd: string | undefined): TopicMemory {
+  const context = new MemoryContextInjector(cwd).getContextForTopic(topic);
   return {
     context,
     prompt: context.hasContext ? formatMemoryContextForPrompt(context) : undefined,

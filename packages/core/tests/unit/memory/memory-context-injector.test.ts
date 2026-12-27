@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import type { ProjectMemory, SpecHistoryEntry } from '#core/core/types.js';
 import {
   buildMemoryContext,
@@ -28,34 +28,22 @@ function memoryWith(specCount: number, overrides: Partial<ProjectMemory> = {}): 
 }
 
 describe('findRelatedSpecs', () => {
-  it('최근 창 안에 다 들어가면 검색을 부르지 않는다', async () => {
-    const search = vi.fn();
-    const result = await findRelatedSpecs(memoryWith(5), 'topic', { search });
-    expect(result).toEqual([]);
-    expect(search).not.toHaveBeenCalled();
+  const withGoals = (goals: string[]) =>
+    memoryWith(0, { specHistory: goals.map((goal, i) => ({ ...spec(i + 1), goal })) });
+  const recent = ['가', '나', '다', '라', '마'].map((s) => `최근 스펙 ${s}`);
+
+  it('최근 창 밖의 스펙에서 주제와 맞는 것을 찾는다', () => {
+    const memory = withGoals([
+      '장바구니 쿠폰 할인을 계산한다',
+      '지도에 매장을 표시한다',
+      ...recent,
+    ]);
+    expect(findRelatedSpecs(memory, '장바구니 쿠폰').map((s) => s.specId)).toEqual(['spec-1']);
   });
 
-  it('최근 창 밖의 스펙만 검색 대상으로 넘긴다', async () => {
-    const search = vi.fn(async (_q: string, m: ProjectMemory) => m.specHistory.slice(0, 1));
-    const result = await findRelatedSpecs(memoryWith(8), 'checkout flow', { search });
-
-    const passed = search.mock.calls[0]![1];
-    expect(passed.specHistory.map((s) => s.specId)).toEqual(['spec-1', 'spec-2', 'spec-3']);
-    expect(search.mock.calls[0]![0]).toBe('checkout flow');
-    expect(result.map((s) => s.specId)).toEqual(['spec-1']);
-  });
-
-  it('임베딩을 못 쓰면 빈 배열로 폴백한다', async () => {
-    const search = vi.fn(async () => {
-      throw new Error('model unavailable');
-    });
-    await expect(findRelatedSpecs(memoryWith(8), 'topic', { search })).resolves.toEqual([]);
-  });
-
-  it('제한 시간을 넘기면 기다리지 않고 빈 배열을 돌려준다', async () => {
-    const search = vi.fn(() => new Promise<SpecHistoryEntry[]>(() => {}));
-    const result = await findRelatedSpecs(memoryWith(8), 'topic', { search, timeoutMs: 10 });
-    expect(result).toEqual([]);
+  it('최근 창 안의 스펙은 이미 실리므로 다시 내지 않는다', () => {
+    const memory = withGoals(['지도에 매장을 표시한다', ...recent.slice(1), '장바구니 쿠폰 할인']);
+    expect(findRelatedSpecs(memory, '장바구니 쿠폰')).toEqual([]);
   });
 });
 
