@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseSkillMd } from '#engine/skills/parser.js';
-import { section, codeBlockContaining } from '../../helpers/skill-section.js';
+import { section, codeBlockContaining, loadSkillBody } from '../../helpers/skill-section.js';
 
 /**
  * ship 스킬의 연관 PR 확정 절, 승인 단계 ⓐ 메시지, Phase 3 본문 삽입의 문서 계약.
@@ -10,7 +10,10 @@ import { section, codeBlockContaining } from '../../helpers/skill-section.js';
  */
 
 const SKILL_PATH = resolve('plugin/skills/ship/SKILL.md');
-const body = parseSkillMd(readFileSync(SKILL_PATH, 'utf-8'), SKILL_PATH).body;
+const body = parseSkillMd(
+  loadSkillBody(SKILL_PATH, (p) => readFileSync(p, 'utf-8')),
+  SKILL_PATH,
+).body;
 const cliSource = readFileSync(resolve('src/cli/index.ts'), 'utf-8');
 
 const flat = (s: string) => s.replace(/\s+/g, ' ');

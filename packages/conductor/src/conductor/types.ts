@@ -164,6 +164,11 @@ export interface Order {
    * 옛 주문에는 없고 없으면 아직 아무 대상에도 안 남긴 것으로 본다
    */
   deploysRecordedTargets?: string[];
+  /**
+   * 승인한 배포 주문에서 배포 실패가 남았거나 환경별 신호를 못 읽어 성공을 안 남기기로 정한 대상 주문 id.
+   * 다른 대상 때문에 다시 돌 때 판정하지 않는다. 판정에 쓴 환경별 신호 파일이 그 사이 지워질 수 있다
+   */
+  deploysRejectedTargets?: string[];
   /** 운영 채팅에서 승인한 배포 요청으로 만든 배포 주문이면 그 승인 범위. 워커가 이 범위의 배포를 다시 묻지 않는다 */
   deployApproval?: DeployApproval;
   /** 환경별 배포 뒤 확인 기록. 환경을 안 적은 배포 신호는 unknown에 남는다. 명령 문자열과 출력은 담지 않는다 */

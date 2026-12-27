@@ -97,7 +97,7 @@ describe('게시 의사를 밝혔으면 다시 묻지 않기', () => {
     expect(confirm()).toMatch(
       /부르는 스킬이 `autoConfirm`을 넘겼으면[^\n]*의사가 있는 것으로 봅니다/,
     );
-    const auto = section(skill.body, '## autoConfirm으로 불렸을 때');
+    const auto = section(skill.body, '##### autoConfirm으로 불렸을 때');
     expect(auto).toContain('auto-confirm.md');
     // 묻던 자리마다 남에게 덜 남는 쪽을 고른다
     expect(auto).toMatch(/\| "이대로 게시할까요\?" \| 묻지 않고 게시합니다 \|/);

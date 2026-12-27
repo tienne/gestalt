@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { loadSkillBody } from '../../helpers/skill-section.js';
 
-const read = (path: string): string => readFileSync(resolve(process.cwd(), path), 'utf8');
+const read = (path: string): string =>
+  loadSkillBody(resolve(process.cwd(), path), (f) => readFileSync(f, 'utf8'));
 const review = read('plugin/skills/review/SKILL.md');
 const loop = read('plugin/skills/review-loop/SKILL.md');
 

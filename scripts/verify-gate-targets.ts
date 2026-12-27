@@ -40,6 +40,7 @@ export const POSTBUILD_VERIFY = [
   'verify:silent-catch',
   'verify:lint-hygiene',
   'verify:changelog',
+  'verify:skill-size',
 ];
 
 /** gate 스크립트에서 `nx run-many`를 부르는 마지막 명령만 떼어낸다 */

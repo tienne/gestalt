@@ -129,7 +129,7 @@ export const LOCK_FILE_NAMES = [
 export const COMPRESSION_HINT_TASK_COUNT = 5;
 
 // ─── Drift Detection ───────────────────────────────────────────
-// 새 실행은 안 쓴다. execute.driftThreshold 설정을 계속 읽고 임계값이 안 남은 옛 이벤트를 풀 때만 쓴다
+// 실행에는 안 쓴다. execute.driftThreshold가 남은 설정을 계속 읽으려고 둔다
 export const DRIFT_THRESHOLD = 0.6;
 
 // 같은 태스크가 이만큼 연속으로 실패하면 그 태스크를 막고 사람에게 묻는다. 0이면 안 막는다

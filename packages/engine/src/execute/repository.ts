@@ -51,7 +51,6 @@ import {
 import { normalizeEvidence } from './evidence.js';
 import { originField, readSessionOrigin } from '#core/utils/session-origin.js';
 import type { TaskBaselineMode } from '#core/core/config.js';
-import { DRIFT_THRESHOLD } from '#core/core/constants.js';
 import { normalizeSpec } from '#core/core/acceptance-criteria.js';
 import { restorePlanAcIds, restoreTaskAcIds, withAcId } from '#core/core/ac-refs.js';
 
@@ -320,15 +319,6 @@ export interface InitialExecuteSessionInput {
   timestamp: string;
   taskBreakerThreshold?: number;
   taskBaseline?: TaskBaselineMode;
-}
-
-/** 점수만 남은 옛 드리프트 이벤트를 지금 기본 임계값으로 나눈다 */
-function classifyLegacyDrift(overall: number): Pick<LegacySpecDrift, 'status' | 'hint'> {
-  if (overall < DRIFT_THRESHOLD * 0.5) return { status: 'OK', hint: '' };
-  return {
-    status: overall < DRIFT_THRESHOLD ? 'WARNING' : 'CRITICAL',
-    hint: '스펙과의 편차가 감지되었습니다. evolve_patch로 스펙을 수정하거나 계속 진행하세요.',
-  };
 }
 
 /** 시작 이벤트 하나만 반영한 세션. 새로 만들 때와 이벤트로 세션을 복원할 때 같은 꼴을 쓴다 */
@@ -617,21 +607,11 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
           'status' | 'threshold' | 'hint'
         >;
         if (legacy?.taskId) {
-          // 그때 쓴 임계값은 안 남아 기본값으로 근사한다. 넘었는지는 기록된 값을 따른다
-          const approx = classifyLegacyDrift(
-            legacy.thresholdExceeded ? DRIFT_THRESHOLD : legacy.overall,
-          );
-          const recorded =
-            !legacy.thresholdExceeded && approx.status === 'CRITICAL'
-              ? { ...approx, status: 'WARNING' as const }
-              : approx;
           session.driftHistory.push({
             taskId: legacy.taskId,
             overall: legacy.overall,
             dimensions: legacy.dimensions,
             thresholdExceeded: legacy.thresholdExceeded,
-            threshold: DRIFT_THRESHOLD,
-            ...recorded,
           });
         }
         break;

@@ -623,6 +623,7 @@ Generate a Spec patch to address the gaps. Respond with ONLY a JSON object:
 Rules:
 - Only include fields that need to change (omit unchanged fields)
 - If the Spec is right and only the code falls short, respond with {}. Tasks that own unsatisfied criteria are re-run either way
+- Changing only constraints selects no task when every criterion is satisfied. If a constraint needs code changes, also state it in an acceptance criterion
 - acceptanceCriteria/constraints: provide the FULL list (not just additions)
 - acceptanceCriteria: keep the id of every criterion you keep or modify. Omit id for new criteria. Never reuse a removed id
 ${AC_PATCH_CHECK_RULE}

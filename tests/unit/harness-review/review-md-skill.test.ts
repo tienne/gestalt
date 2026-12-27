@@ -6,10 +6,11 @@ import {
   codeBlockContainingIn,
   section,
   sectionStartingWith,
+  loadSkillBody,
 } from '../../helpers/skill-section.js';
 
 const read = (path: string): string => readFileSync(resolve(process.cwd(), path), 'utf8');
-const review = read('plugin/skills/review/SKILL.md');
+const review = loadSkillBody('plugin/skills/review/SKILL.md', read);
 const flat = (text: string): string => text.replace(/\s+/g, ' ');
 
 describe('review 스킬의 REVIEW.md 블록', () => {
