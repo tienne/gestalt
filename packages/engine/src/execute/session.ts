@@ -667,9 +667,6 @@ export class ExecuteSessionManager {
 
     this.record(sessionId, EventType.EXECUTE_DRIFT_MEASURED, {
       taskId: driftScore.taskId,
-      overall: driftScore.overall,
-      thresholdExceeded: driftScore.thresholdExceeded,
-      dimensions: driftScore.dimensions,
       driftScore,
     });
   }

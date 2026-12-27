@@ -1,36 +1,24 @@
-import type { AtomicTask, DriftScore } from '#core/core/types.js';
+import type { AtomicTask } from '#core/core/types.js';
 import type { SpecChanges } from './spec-patch-applier.js';
 
 /**
- * Drift-based Impact Task Identifier
+ * Spec 패치 뒤에 다시 돌릴 태스크를 고른다.
  *
- * Spec 패치 후 어떤 태스크를 재실행해야 하는지 식별한다.
- * 세 가지 기준으로 impacted task를 선별:
- *
- * 1. Drift-based: 기존 실행 시 drift threshold를 초과한 태스크
- * 2. Delta-based: 패치된 필드(AC, constraint 등)와 직접 연관된 태스크
- * 3. Unmet: 직전 평가에서 충족되지 않은 AC(unmetAcIds)를 맡은 태스크. 패치가 AC를 안 바꿨어도 고른다
+ * 1. 바뀐 AC와 직전 평가에서 충족되지 않은 AC(unmetAcIds)를 맡은 태스크. 패치가 AC를 안 바꿨어도 미충족이면 고른다
+ * 2. 온톨로지가 바뀌었으면 스펙에 없던 일을 맡은 implicit 태스크
+ * 3. 위에서 고른 태스크에 의존하는 태스크
  */
 export function identifyImpactedTasks(
   atomicTasks: AtomicTask[],
-  driftHistory: DriftScore[],
   delta: SpecChanges,
-  driftThreshold: number,
   unmetAcIds: readonly string[] = [],
 ): string[] {
   const impactedSet = new Set<string>();
 
-  // 1. Drift-exceeded tasks: 기존 실행에서 이미 drift가 높았던 태스크
-  for (const drift of driftHistory) {
-    if (drift.thresholdExceeded || drift.overall > driftThreshold * 0.8) {
-      impactedSet.add(drift.taskId);
-    }
-  }
-
-  // 2. 바뀐 AC와 충족되지 않은 AC를 맡은 태스크 재실행
+  // 1. 바뀐 AC와 충족되지 않은 AC를 맡은 태스크 재실행
   for (const task of selectByAcs(atomicTasks, delta, unmetAcIds)) impactedSet.add(task.taskId);
 
-  // 3. Ontology 변경 시 implicit 태스크 (ontology 기반 추론 태스크) 재실행
+  // 2. Ontology 변경 시 implicit 태스크 (ontology 기반 추론 태스크) 재실행
   if (
     delta.fieldsChanged.includes('ontologySchema.entities') ||
     delta.fieldsChanged.includes('ontologySchema.relations')
@@ -42,7 +30,7 @@ export function identifyImpactedTasks(
     }
   }
 
-  // impacted task + 그에 의존하는 downstream 태스크도 포함
+  // 3. impacted task + 그에 의존하는 downstream 태스크도 포함
   const withDependents = expandDependents(impactedSet, atomicTasks);
 
   return Array.from(withDependents);

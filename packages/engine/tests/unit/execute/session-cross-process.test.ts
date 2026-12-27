@@ -67,6 +67,19 @@ const plan = (specId: string): ExecutionPlan => ({
 
 const drift = (taskId: string): DriftScore => ({
   taskId,
+  code: {
+    status: 'measured',
+    score: 0.5,
+    baselineScope: 'task',
+    attribution: 'exclusive',
+    counts: { changed: 2, unreported: 1, unplanned: 0, shared: 0, drifted: 1 },
+    unreportedFiles: ['b.ts'],
+    unplannedFiles: [],
+  },
+});
+
+const legacyDrift = (taskId: string): DriftScore => ({
+  taskId,
   overall: 0.7,
   dimensions: [{ name: 'goal', score: 0.7, detail: 'd' }],
   thresholdExceeded: true,
@@ -227,6 +240,7 @@ describe('ExecuteSessionManager — 같은 DB를 쓰는 두 인스턴스', () =>
     a.startExecution(sessionId);
     a.addTaskResult(sessionId, done('task-0'));
     a.addDriftScore(sessionId, drift('task-0'));
+    a.addDriftScore(sessionId, legacyDrift('task-0'));
     expectSame();
 
     a.startStructuralEvaluation(sessionId);
@@ -321,7 +335,7 @@ describe('ExecuteSessionManager — 같은 DB를 쓰는 두 인스턴스', () =>
     expect(stored.length).toBeLessThan(2100);
   });
 
-  it('구형 payload로 쌓인 이벤트도 빠진 값을 채워 재구성한다', () => {
+  it('구형 payload로 쌓인 이벤트도 저장된 값 그대로 재구성한다', () => {
     const s = spec();
     const { sessionId } = a.create(s);
     storeA.append('execute', sessionId, EventType.EXECUTE_DRIFT_MEASURED, {
@@ -351,10 +365,26 @@ describe('ExecuteSessionManager — 같은 DB를 쓰는 두 인스턴스', () =>
     storeA.append('execute', sessionId, EventType.ROLE_MATCH_COMPLETED, { taskId: 'task-0' });
 
     const session = b.get(sessionId);
-    expect(session.driftHistory[0]).toMatchObject({ status: 'WARNING', threshold: 0.6 });
-    expect(session.driftHistory[1]?.status).toBe('CRITICAL');
-    expect(session.driftHistory[1]?.hint).not.toBe('');
-    expect(session.driftHistory[2]?.status).toBe('WARNING');
+    expect(session.driftHistory).toEqual([
+      {
+        taskId: 'task-0',
+        overall: 0.4,
+        thresholdExceeded: false,
+        dimensions: [{ name: 'goal', score: 0.4, detail: 'd' }],
+      },
+      {
+        taskId: 'task-1',
+        overall: 0.1,
+        thresholdExceeded: true,
+        dimensions: [{ name: 'goal', score: 0.1, detail: 'd' }],
+      },
+      {
+        taskId: 'task-2',
+        overall: 0.8,
+        thresholdExceeded: false,
+        dimensions: [{ name: 'goal', score: 0.8, detail: 'd' }],
+      },
+    ]);
     expect(session.structuralResult?.commands[0]).toMatchObject({ name: 'test', exitCode: 1 });
     expect(session.evaluationResult?.verifications).toHaveLength(s.acceptanceCriteria.length);
     expect(session.evaluationResult?.verifications[0]?.gaps).toEqual(['r']);

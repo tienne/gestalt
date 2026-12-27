@@ -1,23 +1,13 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { buildClosurePrompt } from '#engine/execute/prompts.js';
 import { buildLateralPrompt } from '#core/resilience/prompts.js';
-import { measureDrift } from '#engine/execute/drift-detector.js';
 import { executeInputSchema } from '../../../src/mcp/schemas.js';
-import type {
-  AtomicTask,
-  ClassifiedAC,
-  EvaluationResult,
-  Spec,
-  TaskExecutionResult,
-} from '#core/core/types.js';
-import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
+import type { ClassifiedAC, EvaluationResult, Spec } from '#core/core/types.js';
 import { normalizeAcceptanceCriteria } from '#core/core/acceptance-criteria.js';
 
-beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
-
 // MCP 입력 스키마는 엔티티의 description과 attributes를 optional로 받는다.
-// 그렇게 저장된 스펙으로도 프롬프트와 drift 계산이 돌아야 한다.
+// 그렇게 저장된 스펙으로도 프롬프트가 만들어져야 한다.
 function createSpecWithSparseEntities(): Spec {
   return {
     version: '1.0.0',
@@ -82,23 +72,6 @@ describe('온톨로지 엔티티의 optional 필드', () => {
 
     expect(prompt).toContain('User (email)');
     expect(prompt).toContain('Session ()');
-  });
-
-  it('attributes가 없는 엔티티로 ontology drift를 계산한다', async () => {
-    const task = { taskId: 't1' } as AtomicTask;
-    const result: TaskExecutionResult = {
-      taskId: 't1',
-      status: 'completed',
-      output: 'User login with email and accessToken',
-      artifacts: [],
-    };
-
-    const drift = await measureDrift(createSpecWithSparseEntities(), task, result, 0.6);
-
-    const ontology = drift.dimensions.find((d) => d.name === 'ontology');
-    expect(ontology).toBeDefined();
-    // 용어 7개와 출력 토큰 6개의 교집합 3, 합집합 10이라 1 - 0.3
-    expect(ontology!.score).toBe(0.7);
   });
 
   it('엔티티의 description과 attributes를 생략한 specPatch를 입력 스키마가 받는다', () => {

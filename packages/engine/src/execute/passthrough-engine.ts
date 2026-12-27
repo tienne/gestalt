@@ -72,7 +72,6 @@ export type {
   PassthroughRoleMatchResult,
   PassthroughRoleConsensusResult,
   PassthroughExecutionStartResult,
-  DriftRetrospectiveContext,
   PassthroughTaskSubmitResult,
   StructuralEvaluateContext,
   ContextualEvaluateContext,
@@ -126,7 +125,6 @@ export class PassthroughExecuteEngine {
       eventStore,
       agentRegistry,
       roleAgentRegistry,
-      executeConfig,
       codeGraph,
     );
     this.evaluationOrch = new EvaluationOrchestrator(
@@ -227,9 +225,8 @@ export class PassthroughExecuteEngine {
   submitTaskResult(
     sessionId: string,
     taskResult: TaskExecutionResult,
-    driftThreshold?: number,
   ): Promise<Result<PassthroughTaskSubmitResult, ExecuteError>> {
-    return this.executionOrch.submitTaskResult(sessionId, taskResult, driftThreshold);
+    return this.executionOrch.submitTaskResult(sessionId, taskResult);
   }
 
   roleMatch(

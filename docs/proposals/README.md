@@ -39,7 +39,7 @@
 
 ### 실행 설정 배선
 
-`execute.driftThreshold`가 엔진까지 전달되지 않는 문제를 `ac-test-first.md`와 `execute-drift-breaker.md`가 둘 다 고치려 한다. 한 번만 고치고 두 문서가 더하는 설정 키(`testFirst`, `acCheckMode`, `codeDrift`, `taskBreakerThreshold` 등)는 그 위에 얹는다. 아래 "기존 버그"의 첫 항목으로 먼저 따로 낸다.
+`ac-test-first.md`와 `execute-drift-breaker.md`는 `execute.driftThreshold`가 엔진까지 전달되지 않는 문제를 먼저 고치자고 적었다. 텍스트 드리프트 점수를 없애면서 이 값을 쓰는 곳이 없어져 고칠 일이 없다. 두 문서가 더하는 설정 키(`testFirst`, `acCheckMode`, `codeDrift`, `taskBreakerThreshold` 등)는 지금 설정 구조에 바로 얹는다.
 
 ### Spec 스키마와 MCP 입력 스키마
 
@@ -92,7 +92,7 @@ Evolve 프롬프트의 절 순서는 바꾸지 않는다. 흔들린 검사와 �
 
 | 버그                                                                                                                                | 근거 문서                                            | 영향                                                                                      |
 | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `execute.driftThreshold`와 `GESTALT_DRIFT_THRESHOLD`가 엔진에 전달되지 않아 늘 상수 0.6으로 돈다. 문서는 기본값을 0.3으로 적고 있다 | execute-drift-breaker.md 파트 0                      | 설정이 먹지 않는다. 고치면 0.3으로 설정해 둔 사용자는 retrospective가 훨씬 자주 뜬다      |
+| `execute.driftThreshold`와 `GESTALT_DRIFT_THRESHOLD`가 엔진에 전달되지 않는다 | execute-drift-breaker.md 파트 0 | 해당 없음. 텍스트 드리프트 점수를 없애 이 임계값을 쓰는 곳이 없다 |
 | 스펙 생성기가 Zod 검증 결과(`validation.data`)가 아니라 검증 전 객체를 돌려준다                                                     | ac-verification.md 배경                              | 스키마의 transform이 결과에 안 실린다. `resolutionScore` 하위 호환 변환이 지금도 무시된다 |
 | evolve로 AC를 추가하면 평가 프롬프트에는 새 AC가 안 보이는데 서버는 그 인덱스까지 검증하라고 요구한다                               | ac-verification.md 배경                              | AC를 추가한 패치 뒤 평가가 막힌다                                                         |
 | `interview.resolutionThreshold`와 Evaluate 기준값 설정이 판정 코드에 안 들어가고 상수 0.8, 0.85, 0.8로만 돈다 | resolution-calibration.md 파트 1 | 설정이 먹지 않는다. 고치면 `GESTALT_RESOLUTION_THRESHOLD`를 걸어 둔 사용자의 판정이 바뀐다 |
@@ -103,7 +103,7 @@ Evolve 프롬프트의 절 순서는 바꾸지 않는다. 흔들린 검사와 �
 ## 전체 순서
 
 ```
-[0] 기존 버그 (설정 배선, validation.data, AC 추가 뒤 평가)
+[0] 기존 버그 (validation.data, AC 추가 뒤 평가)
     verification-loop PR 1, 2 (실패 출력 줄이기, 재실행 판정)  ← 계약과 무관해 언제든
       │
 [1] ac-verification PR 1 ──┬── interview-grounding PR 1   (스키마만, 동작 변화 없음)

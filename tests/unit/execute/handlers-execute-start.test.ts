@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, beforeAll, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,14 +25,11 @@ import {
   executionRecord,
 } from '../../../packages/core/tests/helpers/dated-repo.js';
 import { FIXTURE_EVIDENCE } from '../../helpers/evidence.js';
-import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
 
 vi.mock('#core/utils/git.js', async (importOriginal) => {
   const actual = await importOriginal<typeof gitUtils>();
   return { ...actual, runGitAsync: vi.fn(actual.runGitAsync) };
 });
-
-beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
 
 /**
  * execute_start 핸들러가 엔진 결과 위에 얹는 일을 본다.

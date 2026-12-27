@@ -21,7 +21,6 @@ import type { IHostAdapter } from '../../host-adapter.js';
 import {
   formatPlanError,
   applyTaskContextFilters,
-  slimRetrospectiveContext,
   parallelHint,
   commitTrailerField,
   sessionRuleContent,
@@ -145,7 +144,7 @@ export async function handleExecuteTask(
   const result = await engine.submitTaskResult(input.sessionId, input.taskResult);
   if (!result.ok) return formatPlanError(result.error, input.sessionId);
 
-  const { session, allTasksCompleted, driftScore, verification } = result.value;
+  const { session, allTasksCompleted, verification } = result.value;
   let { taskContext } = result.value;
 
   if (verification && !verification.verified) {
@@ -237,7 +236,7 @@ export async function handleExecuteTask(
       ...(compressionAvailable ? { compressionAvailable: true } : {}),
       ...submittedResultFields(result.value),
       ...attempts,
-      message: `Task "${input.taskResult.taskId}" recorded.${driftScore?.thresholdExceeded ? ' WARNING: Drift threshold exceeded! Review retrospectiveContext.' : ''}${compressionAvailable ? ' TIP: Context is getting long — consider calling compress to summarize completed work.' : ''} Use taskContext.taskPrompt to implement the next task.${parallelHint(session.nextTaskIds)}`,
+      message: `Task "${input.taskResult.taskId}" recorded.${compressionAvailable ? ' TIP: Context is getting long — consider calling compress to summarize completed work.' : ''} Use taskContext.taskPrompt to implement the next task.${parallelHint(session.nextTaskIds)}`,
       ...execTaskGuide,
     },
     null,
@@ -272,18 +271,10 @@ export function artifactCheckFields(verification: ArtifactVerification | undefin
 function submittedResultFields({
   verification,
   driftScore,
-  retrospectiveContext,
-}: Pick<PassthroughTaskSubmitResult, 'verification' | 'driftScore' | 'retrospectiveContext'>) {
+}: Pick<PassthroughTaskSubmitResult, 'verification' | 'driftScore'>) {
   return {
     ...artifactCheckFields(verification),
     ...(driftScore ? { driftScore } : {}),
-    ...(retrospectiveContext
-      ? {
-          retrospectiveContext: slimRetrospectiveContext(
-            retrospectiveContext as unknown as Record<string, unknown>,
-          ),
-        }
-      : {}),
   };
 }
 

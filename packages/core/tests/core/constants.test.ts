@@ -21,7 +21,6 @@ import {
   MAX_TASK_GROUPS,
   EXECUTION_PRINCIPLE_STRATEGY,
   DRIFT_THRESHOLD,
-  DRIFT_WEIGHTS,
   EVOLVE_MAX_STRUCTURAL_FIX,
   EVOLVE_MAX_CONTEXTUAL,
   EVOLVE_SUCCESS_THRESHOLD,
@@ -238,28 +237,6 @@ describe('PLANNING_PRINCIPLE_STRATEGIES', () => {
 
   it('CONTINUITY 전략 문자열이 존재한다', () => {
     expect(PLANNING_PRINCIPLE_STRATEGIES[GestaltPrinciple.CONTINUITY]).toBeTruthy();
-  });
-});
-
-// ─── DRIFT_WEIGHTS ──────────────────────────────────────────────────────────
-
-describe('DRIFT_WEIGHTS', () => {
-  it('goal, constraint, ontology 키가 있다', () => {
-    expect(DRIFT_WEIGHTS).toHaveProperty('goal');
-    expect(DRIFT_WEIGHTS).toHaveProperty('constraint');
-    expect(DRIFT_WEIGHTS).toHaveProperty('ontology');
-  });
-
-  it('모든 weight는 0 초과 1 이하다', () => {
-    for (const [, w] of Object.entries(DRIFT_WEIGHTS)) {
-      expect(w).toBeGreaterThan(0);
-      expect(w).toBeLessThanOrEqual(1);
-    }
-  });
-
-  it('goal + constraint + ontology 합은 1.0이다', () => {
-    const total = DRIFT_WEIGHTS.goal + DRIFT_WEIGHTS.constraint + DRIFT_WEIGHTS.ontology;
-    expect(total).toBeCloseTo(1.0);
   });
 });
 

@@ -37,6 +37,7 @@ interface LateralResultResponse {
   nextAction?: string;
   nextActionParams?: { sessionId: string };
   hint?: string;
+  message?: string;
 }
 
 function evaluation(score: number, alignment = score): EvaluationResult {
@@ -231,6 +232,8 @@ describe('ges_execute evolve_lateral_result 핸들러', () => {
     expect(res.nextAction).toBe('evaluate');
     expect(res.nextActionParams).toEqual({ sessionId });
     expect(res.hint).toContain('evaluate');
+    expect(res.hint).toContain('제약 변경만으로는');
+    expect(res.message).toContain('제약 변경만으로는');
     expect(fx.engine.getSession(sessionId).spec.constraints).toContain('No new deps');
   });
 
