@@ -290,6 +290,32 @@ describe('배포 뒤 운영 상태 확인', { timeout: 60_000 }, () => {
     expect(await t.deps.deploy!.envSignals!('ord-a')).toEqual([]);
   });
 
+  it.each([
+    ['dev', 'stage'],
+    ['stage', 'dev'],
+  ] as const)(
+    '%s만 확인하고 %s는 확인하지 않아도 확인이 끝날 때까지 주문을 열어둔다',
+    async (checked, unchecked) => {
+      const t = setup({
+        config: { postDeployChecks: { environments: { [checked]: { command: DEV_COMMAND } } } },
+      });
+      t.merged('ord-a');
+      t.deployed('ord-a', RUN1, checked);
+      t.deployed('ord-a', RUN1, unchecked);
+
+      await t.run();
+      const held = t.store.order('ord-a')!;
+      expect(held.postDeploy?.[checked]?.state).toBe('watching');
+      expect(held.postDeploy?.[unchecked]?.state).toBe('not-checked');
+      expect(held.status).toBe('merged');
+
+      await t.after(31 * MIN);
+      const ended = t.store.order('ord-a')!;
+      expect(ended.postDeploy?.[checked]?.state).toBe('passed');
+      expect(ended.status).toBe('done');
+    },
+  );
+
   it('지라 배포 대기 대상이 아닌 주문은 환경이 실린 신호가 와도 기록을 남기지 않는다', async () => {
     const t = setup();
     t.merged('ord-a', { issueType: 'story' });

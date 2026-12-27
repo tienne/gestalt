@@ -171,7 +171,8 @@ function sameTurn(a: PostDeployRecord | undefined, b: PostDeployRecord | undefin
 }
 
 /**
- * 한 환경의 기록을 바꾼다. 붙잡는 확인이 다 끝났으면 merged 주문을 done으로 넘긴다.
+ * 한 환경의 기록을 바꾼다. 주문을 붙잡던 확인이 이 기록으로 다 끝나면 merged 주문을 done으로 넘긴다.
+ * 붙잡힌 적 없는 주문은 두고 간다. 신호가 여럿이면 뒤에 시작할 환경이 붙잡을 수 있어 정산이 마지막에 끝낸다.
  * 명령을 기다리는 사이 CLI가 주문을 바꿨을 수 있어 최신 상태에 합치고 그새 기록이 달라졌으면 쓰지 않는다
  */
 function saveRecord(
@@ -186,7 +187,9 @@ function saveRecord(
   if (!order || !sameTurn(order.postDeploy?.[environment], base)) return false;
   const postDeploy = { ...order.postDeploy, [environment]: next };
   const finished =
-    order.status === 'merged' && next.holdsOrder && !isHeldByPostDeploy({ ...order, postDeploy });
+    order.status === 'merged' &&
+    isHeldByPostDeploy(order) &&
+    !isHeldByPostDeploy({ ...order, postDeploy });
   return store.appendIfCurrent(
     {
       type: 'order-updated',
@@ -667,7 +670,7 @@ function openAlert(ctx: PostDeployContext, group: PostDeployGroup, lead: PostDep
   const { gate } = openOrReuse(store, {
     type: 'no-procedure',
     reason: [
-      `${repo} ${environment} 배포 뒤 ${environment} 확인 명령이 ${lead.consecutiveFailures}번 연달아 실패했어요.`,
+      `${repo} 배포 뒤 ${environment} 확인 명령이 ${lead.consecutiveFailures}번 연달아 실패했어요.`,
       `배포: ${target}. 주문: ${ids}.`,
       `마지막 출력: ${logPath(store, group.members[0]!.order.id, environment)}`,
     ].join(' '),
