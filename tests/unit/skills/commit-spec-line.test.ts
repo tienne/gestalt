@@ -4,6 +4,9 @@ import { resolve } from 'node:path';
 import { buildWorkerPrompt } from '#conductor/conductor/launcher.js';
 import type { Order } from '#conductor/conductor/types.js';
 import { order, worker } from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
+import { loadSkillBody } from '../../helpers/skill-section.js';
+
+const read = (p: string) => readFileSync(resolve(p), 'utf-8');
 
 const DOCS = [
   'plugin/skills/ship/SKILL.md',
@@ -39,10 +42,7 @@ describe('커밋 스펙 줄 안내', () => {
       ['워커 지시서', buildWorkerPrompt(order(), worker())] as const,
       ['계획 자식 지시서', buildWorkerPrompt(order(PLAN_CHILD), worker())] as const,
     ];
-    const sources = [
-      ...DOCS.map((path) => [path, readFileSync(resolve(path), 'utf-8')] as const),
-      ...prompts,
-    ];
+    const sources = [...DOCS.map((path) => [path, loadSkillBody(path, read)] as const), ...prompts];
 
     for (const [name, text] of sources) {
       expect(specLineGuides(text), name).not.toEqual([]);
