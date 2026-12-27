@@ -237,6 +237,23 @@ describe('첫 배포 뒤에 온 배포의 확인', { timeout: 60_000 }, () => {
       expect(existsSync(signalFile(t, 'ord-b', 'dev'))).toBe(false);
     });
 
+    it('ref 없는 배포를 확인하는 중에 온 ref 없는 배포는 새 배포로 확인한다', async () => {
+      const t = setup({ config: BOTH });
+      t.merged('ord-a', { status: 'done' });
+      t.deployed('ord-a', undefined, 'dev');
+      await t.run();
+      const first = t.dev('ord-a')!;
+      expect(first.state).toBe('watching');
+
+      t.advance(5 * MIN);
+      const at = t.now().toISOString();
+      t.deployed('ord-a', undefined, 'dev');
+      await t.run();
+
+      expect(at).not.toBe(first.signalAt);
+      expect(t.dev('ord-a')).toMatchObject({ state: 'watching', signalAt: at });
+    });
+
     it('확인을 마친 뒤 시각이 이른 이전 배포가 와도 통과한 기록을 덮지 않는다', async () => {
       const t = setup({ config: BOTH });
       for (const id of ['ord-a', 'ord-b']) t.merged(id, { status: 'done' });
@@ -330,13 +347,15 @@ describe('첫 배포 뒤에 온 배포의 확인', { timeout: 60_000 }, () => {
       expect(t.store.order('ord-a')!.status).toBe('done');
 
       t.deployed('ord-a', RUN1, 'stage');
+      writeFileSync(signalFile(t, 'ord-a', 'prod'), '{깨진 파일');
       const r = await t.after(MIN);
 
       expect(t.store.order('ord-a')!.postDeploy).toBeUndefined();
       expect(t.shell.calls).toEqual([]);
       expect(notCheckedLines(r)).toEqual([]);
       expect([...r.warnings, ...r.errors]).toEqual([]);
-      expect(existsSync(signalFile(t, 'ord-a', 'stage'))).toBe(false);
+      for (const environment of ['stage', 'prod'] as const)
+        expect(existsSync(signalFile(t, 'ord-a', environment)), environment).toBe(false);
     });
 
     it('배포 신호 기한이 지나 끝난 bug 주문은 확인한다', async () => {
@@ -427,7 +446,10 @@ describe('첫 배포 뒤에 온 배포의 확인', { timeout: 60_000 }, () => {
       const t = setup({ config: ALERT_AT_ONCE, shell: fail });
       const gateId = await alerted(t);
       t.deployed('ord-a', RUN1, 'dev');
-      if (isTickedBefore) await t.after(MIN);
+      if (isTickedBefore) {
+        await t.after(MIN);
+        expect(existsSync(signalFile(t, 'ord-a', 'dev'))).toBe(false);
+      }
 
       t.advance(MIN);
       answer(t, gateId);
