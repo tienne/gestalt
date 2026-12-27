@@ -13,7 +13,7 @@ import {
 import { inboxDirOf, writeReport } from '#conductor/conductor/engine.js';
 import { openOrReuse, resolveGate } from '#conductor/conductor/gates.js';
 import type { DeploySignal, DeploySignalEnvironment } from '#conductor/conductor/jira.js';
-import type { Order } from '#conductor/conductor/types.js';
+import type { Gate, Order } from '#conductor/conductor/types.js';
 import { owner, runCtx } from './bot-fixtures.js';
 import { cleanupStateDirs } from './fixtures.js';
 import { BOTH_ENVIRONMENTS, MIN, REPO, RUN1, RUN2, setup } from './post-deploy-fixtures.js';
@@ -104,6 +104,14 @@ const reportStart = (t: Setup, deployOrder: Order) =>
     status: 'needs',
     need: { kind: 'simple-approval', detail: 'web stage 배포 시작', step: 'deploy-approved' },
   });
+
+/** 승인한 배포 주문이 살아 있어 다시 요청해도 duplicate만 돌아온다. 그래서 게이트 승인으로 잇게 안내해야 한다 */
+function expectStartGuidance(t: Setup, deployOrder: Order) {
+  const { reason } = t.store.openGates(deployOrder.id)[0]!;
+  expect(reason).toContain(`deploy report --order ${TARGET}`);
+  expect(reason).toContain('이 게이트를 승인하면');
+  expect(reason).not.toContain('다시 요청해 주세요');
+}
 
 // 임시 레포를 만들고 확인 명령을 읽느라 git을 여러 번 띄워서 부하가 걸린 머신에서는 기본 5초를 넘긴다
 describe('배포 실패로 escalated가 된 주문의 배포 요청', { timeout: 60_000 }, () => {
@@ -199,6 +207,7 @@ describe('배포 실패로 escalated가 된 주문의 배포 요청', { timeout:
     expect(t.store.openGates(deployOrder!.id)).toEqual([
       expect.objectContaining({ type: 'no-procedure' }),
     ]);
+    expectStartGuidance(t, deployOrder!);
   });
 
   describe('게이트를 먼저 승인해 merged로 돌아갔다가 다시 escalated가 된 주문', () => {
@@ -268,6 +277,7 @@ describe('배포 실패로 escalated가 된 주문의 배포 요청', { timeout:
     expect(t.store.openGates(deployOrder!.id)).toEqual([
       expect.objectContaining({ type: 'no-procedure' }),
     ]);
+    expectStartGuidance(t, deployOrder!);
   });
 
   it('앞 환경 실패와 다른 이유의 게이트가 함께 열려 있으면 승인 요청의 사유에 보인다', async () => {
@@ -285,6 +295,58 @@ describe('배포 실패로 escalated가 된 주문의 배포 요청', { timeout:
     expect(reason).toContain('escalated');
     expect(reason).toContain(`${failure.id} ${failure.type}`);
     expect(reason).toContain(`${gate.id} interview`);
+  });
+
+  it('배포 시작을 알리기 전에 대상이 취소되면 게이트를 승인하라고 안내하지 않는다', async () => {
+    const t = chat();
+    t.merged(TARGET);
+    const { gateId } = await opened(t);
+    await approveInChat(t, gateId);
+    await t.after(MIN);
+    const [deployOrder] = deployOrders(t);
+
+    t.store.updateOrder(TARGET, { status: 'cancelled' });
+    reportStart(t, deployOrder!);
+    await t.after(MIN);
+
+    const { reason } = t.store.openGates(deployOrder!.id)[0]!;
+    expect(reason).toContain('이 주문으로는 이어서 배포할 수 없어요');
+    expect(reason).not.toContain('승인하면');
+  });
+
+  describe('요청을 연 뒤 대상의 게이트가 달라졌을 때 다시 요청하면', () => {
+    /** 게이트는 그대로 두고 승인하는 사람이 보는 사유만 지금 열린 게이트로 맞춘다 */
+    async function expectRefreshed(t: Setup, gateId: string, shown: Gate[]) {
+      const again = await opened(t);
+      expect(again).toMatchObject({ gateId, reused: true });
+      const { reason } = t.store.snapshot.gates[gateId]!;
+      for (const g of shown) expect(reason).toContain(`${g.id} ${g.type}`);
+      expect(again.offer!.reason).toBe(reason);
+    }
+
+    it('merged일 때 연 요청의 사유에 dev 실패로 열린 게이트를 싣는다', async () => {
+      const t = chat();
+      t.merged(TARGET);
+      const { gateId } = await opened(t);
+      signal(t, 'failed', 'dev');
+      await t.after(MIN);
+      expect(target(t).status).toBe('escalated');
+
+      await expectRefreshed(t, gateId, t.store.openGates(TARGET));
+    });
+
+    it('escalated일 때 연 요청의 사유에 나중에 열린 게이트를 더한다', async () => {
+      const t = chat();
+      const failure = await failedDeploy(t, 'dev');
+      const { gateId } = await opened(t);
+      const { gate } = openOrReuse(t.store, {
+        orderId: TARGET,
+        type: 'interview',
+        reason: '권한 확인',
+      });
+
+      await expectRefreshed(t, gateId, [failure, gate]);
+    });
   });
 
   it('merged인 대상의 승인 요청 사유에는 게이트 안내를 붙이지 않는다', async () => {
@@ -322,6 +384,7 @@ describe('배포 실패로 escalated가 된 주문의 배포 요청', { timeout:
         guidance: expect.stringContaining(`gestalt conductor order take-over ${TARGET}`),
       });
       expect(result.afterDeploy!.guidance).toContain('배포가 성공한 뒤');
+      expect(t.store.snapshot.gates[result.gateId]!.reason).toMatch(/열린 게이트: 없음$/);
     });
 
     it('같은 요청을 다시 하거나 이미 승인했어도 알린다', async () => {
@@ -338,6 +401,21 @@ describe('배포 실패로 escalated가 된 주문의 배포 요청', { timeout:
         status: 'duplicate',
         afterDeploy: { gateIds: [failure.id] },
       });
+    });
+
+    it('배포가 아직 도는 중에 다시 요청하면 배포가 성공한 뒤에 하라고 알린다', async () => {
+      const t = chat();
+      await failedDeploy(t, 'dev');
+      const { gateId } = await opened(t);
+      await approveInChat(t, gateId);
+      await t.after(MIN);
+
+      const result = await request(t);
+
+      expect(result).toMatchObject({ status: 'duplicate', deployOrderStatus: 'running' });
+      const { afterDeploy } = result as Extract<typeof result, { status: 'duplicate' }>;
+      expect(afterDeploy!.guidance).toContain('지금 말고');
+      expect(afterDeploy!.guidance).not.toContain('이제 아래 작업을');
     });
 
     it('배포가 성공으로 끝난 뒤에 다시 요청하면 이제 처리하라고 알린다', async () => {
@@ -358,7 +436,7 @@ describe('배포 실패로 escalated가 된 주문의 배포 요청', { timeout:
         afterDeploy: { gateIds: [failure.id], guidance: expect.stringContaining(failure.id) },
       });
       const { afterDeploy } = result as Extract<typeof result, { status: 'duplicate' }>;
-      expect(afterDeploy!.guidance).toContain('이제 처리해 주세요');
+      expect(afterDeploy!.guidance).toContain('이제 아래 작업을 해 주세요');
       expect(afterDeploy!.guidance).not.toContain('지금 말고');
     });
 
