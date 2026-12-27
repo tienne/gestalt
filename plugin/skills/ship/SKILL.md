@@ -571,7 +571,7 @@ Phase 0에서 4번(사용자가 직접 준 명령)으로 정했으면 `verify-sr
 | 4 | 둘 다 없고 체크포인트대로 이어간다 | 아래 상세의 순서로 채운다 |
 
 > **이 단계의 상세** → [`references/spec-sources-recover.md`](./references/spec-sources-recover.md)
-> 4번 행에 걸렸을 때만 읽는다. 이어서 하기인데 `spec-sources`가 없는 경우다. 읽고 `spec-sources`를 쓰기 전에는 Phase 1로 가지 않는다. 다른 행이면 열지 않는다.
+> 4번 행에 걸렸을 때만 읽는다. 이어서 하기인데 `spec-sources`가 없는 경우다. 읽고 `spec-sources`를 쓰기 전에는 체크포인트의 `next` 자리로 가지 않고 `review`를 부르지 않는다. 다른 행이면 열지 않는다.
 
 `spec-sources`는 **파일 쓰기 도구로** 쓴다. 사용자가 준 문자열이라 셸 인자로 넘기지 않는다. 경로는 [임시 파일 자리](#임시-파일-자리)에서 출력된 절대 경로다.
 
