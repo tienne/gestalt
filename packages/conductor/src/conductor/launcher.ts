@@ -198,12 +198,16 @@ export interface CommandResult {
   code: number;
   stdout: string;
   stderr: string;
+  /** timeoutMs를 넘겨 멈췄으면 참이다 */
+  timedOut?: boolean;
 }
 export interface CommandOptions {
   cwd?: string;
   /** process.env 위에 덧씌운다 */
   env?: Record<string, string>;
   timeoutMs?: number;
+  /** 시간 초과로 보낸 SIGTERM을 이만큼 무시하면 SIGKILL로 끝낸다. 없으면 SIGTERM만 보낸다 */
+  killGraceMs?: number;
 }
 export type CommandRunner = (
   cmd: string,
@@ -217,7 +221,9 @@ export const DEFAULT_COMMAND_TIMEOUT_MS = 120_000;
 export const execRunner: CommandRunner = (cmd, args, opts) =>
   new Promise((done) => {
     const timeout = opts?.timeoutMs ?? DEFAULT_COMMAND_TIMEOUT_MS;
-    execFile(
+    const grace = opts?.killGraceMs;
+    let forceKill: NodeJS.Timeout | undefined;
+    const child = execFile(
       cmd,
       args,
       {
@@ -228,9 +234,14 @@ export const execRunner: CommandRunner = (cmd, args, opts) =>
         ...(opts?.env ? { env: { ...process.env, ...opts.env } } : {}),
       },
       (err, stdout, stderr) => {
-        if (err?.killed) {
+        clearTimeout(forceKill);
+        // SIGTERM을 받고 0으로 끝내면 err가 없다. 유예를 준 쪽은 그것도 시간 초과로 센다
+        if (err?.killed || (grace !== undefined && child.killed)) {
+          // 출력이 maxBuffer를 넘겨도 killed가 참이라 시간 초과와 가른다
+          const timedOut = String(err?.code) !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
           done({
             code: 1,
+            ...(timedOut ? { timedOut } : {}),
             stdout: String(stdout),
             stderr: `${cmd} ${args[0] ?? ''}가 ${Math.round(timeout / 1000)}초 안에 안 끝나 멈췄어요\n${String(stderr)}`,
           });
@@ -240,6 +251,7 @@ export const execRunner: CommandRunner = (cmd, args, opts) =>
         done({ code, stdout: String(stdout), stderr: String(stderr) });
       },
     );
+    if (grace !== undefined) forceKill = setTimeout(() => child.kill('SIGKILL'), timeout + grace);
   });
 
 /** worker-start는 워크트리 setup까지 기다려 기본 시간보다 길게 둔다 */

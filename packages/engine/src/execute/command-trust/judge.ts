@@ -193,7 +193,7 @@ export function judgeCommand(command: string, input: JudgeCommandInput): Command
 
 /**
  * 사람 없이 이 명령을 돌려 종료 코드로 판정하면 안 되는 이유. 돌려도 되면 undefined다.
- * 지금은 평가만 쓴다. 컨덕터의 배포 뒤 확인도 같은 기준을 쓰도록 따로 뒀다
+ * 평가와 컨덕터의 배포 뒤 확인이 같은 기준으로 쓴다
  */
 export function commandRunBlocker(
   command: string,

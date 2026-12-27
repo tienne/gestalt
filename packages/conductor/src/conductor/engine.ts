@@ -92,6 +92,15 @@ import {
   recordedReviewReapproval,
   type PrWatchSource,
 } from './pr-watch.js';
+import {
+  isHeldByPostDeploy,
+  isSafeOrderId,
+  postDeployContext,
+  runPostDeployChecks,
+  startPostDeployCheck,
+  type PostDeployContext,
+  type PostDeployNotChecked,
+} from './post-deploy-check.js';
 import { copyReportRefs } from './ref-copy.js';
 import { parseWorkerReport } from './result.js';
 import {
@@ -144,6 +153,7 @@ import type {
   WorkerKind,
   WorkerReport,
 } from './types.js';
+import type { CommandStoreOptions } from '#engine/execute/command-trust/approvals.js';
 import { errorMessage } from '#core/core/errors.js';
 import { isProcessAlive, sleepSync } from '#core/core/process.js';
 
@@ -181,6 +191,10 @@ export interface EngineDeps {
   env: NodeJS.ProcessEnv;
   /** 워크트리에서 고친 파일을 구할 때 쓰는 git 실행기. 테스트가 바꿔 끼운다 */
   gitRunner?: CommandRunner;
+  /** 배포 뒤 확인 명령을 돌리는 실행기. 기본은 execRunner다. 테스트가 바꿔 끼운다 */
+  shellRunner?: CommandRunner;
+  /** 확인 명령의 승인 기록과 대기 목록 자리. 기본은 Gestalt 홈이다. 테스트가 바꿔 끼운다 */
+  commandStore?: CommandStoreOptions;
   /** 워커 트랜스크립트를 찾을 projects 폴더. 테스트가 바꿔 끼운다 */
   transcriptRoots?: string[];
   /** 계획 측정에서 워커 하나의 토큰을 센다. 기본은 워커 트랜스크립트를 읽는다. 테스트가 바꿔 끼운다 */
@@ -228,6 +242,8 @@ export interface TickReport {
   humanOwned: HumanOwnedChange[];
   /** 배포 주문이 끝나 대상 주문에 배포 성공을 남기거나 건너뛴 자리. 머지되지 않은 대상은 warnings에 간다 */
   deployTargets: DeployTargetOutcome[];
+  /** 배포는 됐는데 운영 상태를 확인하지 않고 끝낸 자리와 이유 */
+  postDeployNotChecked: PostDeployNotChecked[];
   archive?: TickArchiveReport;
   /**
    * 상태가 안 바뀐 tick이 이번까지 연달아 몇 번 왔는지. 새 주문, 띄운 워커, 올린 확인 자리, 호스트 할 일,
@@ -559,6 +575,8 @@ async function runTick(
   // 이번 tick에 남긴 배포 신호를 같은 tick의 정산이 바로 읽도록 정산 앞에 둔다
   await step(report, () => recordDeployTargets(store, deps, report));
   await step(report, () => settleMerged(store, deps, report));
+  // 정산이 방금 시작한 확인의 첫 차례도 같은 tick에서 돈다
+  await step(report, () => runPostDeployChecks(store, deps, report));
   await step(report, () => reconcileDeployments(store, deps.deploymentEvidence, report));
   await step(report, () => recordPlanMetrics(store, deps, report));
   if (deps.slack) {
@@ -2024,28 +2042,26 @@ async function recordDeployTargets(
 
 /**
  * 머지된 주문을 끝낸다. bug, task, sub-bug는 배포 파이프라인이 성공해야 In-QA로 옮기고 끝낸다.
- * 배포가 실패하면 그 주문만 사람에게 올린다.
+ * 배포가 실패하면 그 주문만 사람에게 올린다. 배포 뒤 확인이 붙잡은 주문은 확인이 끝낸다.
  */
 async function settleMerged(
   store: ConductorStore,
   deps: EngineDeps,
   report: TickReport,
 ): Promise<void> {
-  for (const order of store.orders().filter((o) => o.status === 'merged')) {
+  const checks = postDeployContext(store, deps, report);
+  const merged = store.orders().filter((o) => o.status === 'merged' && !isHeldByPostDeploy(o));
+  for (const order of merged) {
     try {
-      await settleOne(store, deps, report, order);
+      await settleOne(checks, order);
     } catch (err) {
       report.errors.push(`${order.id} 정산 실패: ${errorMessage(err)}`);
     }
   }
 }
 
-async function settleOne(
-  store: ConductorStore,
-  deps: EngineDeps,
-  report: TickReport,
-  order: Order,
-): Promise<void> {
+async function settleOne(checks: PostDeployContext, order: Order): Promise<void> {
+  const { store, deps, report } = checks;
   if (!waitsForDeploy(order)) {
     store.updateOrder(order.id, { status: 'done' });
     return;
@@ -2058,7 +2074,12 @@ async function settleOne(
   const signal = await deps.deploy.status(order);
   if (signal.status === 'success') {
     await moveJira(store, deps, report, order.id, 'deployed', signal);
-    store.updateOrder(order.id, { status: 'done', deployedAt: report.at });
+    store.updateOrder(order.id, { deployedAt: report.at });
+    await startFirstDeployChecks(checks, deps.deploy, order, signal);
+    store.reload();
+    const settled = store.order(order.id);
+    if (settled?.status === 'merged' && !isHeldByPostDeploy(settled))
+      store.updateOrder(order.id, { status: 'done' });
   } else if (signal.status === 'failed') {
     const { gate } = openOrReuse(store, {
       orderId: order.id,
@@ -2076,6 +2097,33 @@ async function settleOne(
     store.updateOrder(order.id, { status: 'done' });
     report.warnings.push(
       `${order.id}: 배포 신호를 ${deps.config.deployWaitMaxSec}초 기다려 지라 이동 없이 끝냈어요`,
+    );
+  }
+}
+
+/**
+ * 첫 배포의 확인을 시작하고 읽은 환경별 신호를 지운다. 환경별 파일이 없으면 정산이 읽은 신호로 시작한다.
+ * 확인을 시작하지 못해도 지라 이동과 주문 정산은 끝나야 해서 오류는 결과에만 남긴다
+ */
+async function startFirstDeployChecks(
+  checks: PostDeployContext,
+  source: DeploySource,
+  order: Order,
+  signal: DeploySignal,
+): Promise<void> {
+  const { report } = checks;
+  try {
+    const found = isSafeOrderId(order.id) ? ((await source.envSignals?.(order.id)) ?? []) : [];
+    const success = found.filter((s) => s.status === 'success');
+    const covered = success.some((s) => s.environment === signal.environment);
+    const starts =
+      covered || (success.length > 0 && !signal.environment) ? success : [...success, signal];
+    for (const s of starts) await startPostDeployCheck(checks, order.id, s, { holdsOrder: true });
+    // 성공이 아닌 신호는 확인할 배포가 없어 지우기만 한다
+    for (const s of found) await source.clearEnvSignal?.(order.id, s);
+  } catch (err) {
+    report.errors.push(
+      `${order.id}: 배포 뒤 운영 상태 확인을 시작하지 못했어요: ${errorMessage(err)}`,
     );
   }
 }
@@ -2356,6 +2404,7 @@ function emptyReport(at: string): TickReport {
     rateLimited: [],
     humanOwned: [],
     deployTargets: [],
+    postDeployNotChecked: [],
     idleTicks: 0,
     counts: {
       queued: 0,

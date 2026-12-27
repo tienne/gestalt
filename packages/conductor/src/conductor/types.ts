@@ -166,6 +166,55 @@ export interface Order {
   deploysRecordedTargets?: string[];
   /** 운영 채팅에서 승인한 배포 요청으로 만든 배포 주문이면 그 승인 범위. 워커가 이 범위의 배포를 다시 묻지 않는다 */
   deployApproval?: DeployApproval;
+  /** 환경별 배포 뒤 확인 기록. 환경을 안 적은 배포 신호는 unknown에 남는다. 명령 문자열과 출력은 담지 않는다 */
+  postDeploy?: Partial<Record<PostDeployEnvironment, PostDeployRecord>>;
+}
+
+export type PostDeployEnvironment = 'dev' | 'stage' | 'prod' | 'unknown';
+
+/**
+ * watching은 확인 중, alerted는 연속 실패를 알리고 사람 답을 기다리는 중이다.
+ * superseded는 같은 환경에 새 배포가 와서, skipped는 사람이 답했거나 주문을 넘겨받아서 끝난 것이다.
+ * reverting과 fixing은 사람이 고른 후속 주문이 이어받은 상태다
+ */
+export type PostDeployState =
+  | 'watching'
+  | 'alerted'
+  | 'passed'
+  | 'not-checked'
+  | 'superseded'
+  | 'reverting'
+  | 'fixing'
+  | 'skipped';
+
+export interface PostDeployRecord {
+  state: PostDeployState;
+  /** 참이면 이 확인이 끝날 때까지 주문을 merged로 붙잡는다. 이미 끝난 주문의 확인은 거짓이다 */
+  holdsOrder: boolean;
+  /** 배포를 가리키는 주소. 레포와 환경, ref가 같은 기록은 명령을 한 번만 돌린다 */
+  ref?: string;
+  /** 배포 신호의 at. 같은 신호를 다시 만나도 확인을 새로 시작하지 않는 데 쓴다 */
+  signalAt: string;
+  /** 설정과 명령을 읽을 커밋. 확인하는 동안 기본 브랜치가 바뀌어도 이 커밋만 본다 */
+  commit?: string;
+  durationSec?: number;
+  intervalSec?: number;
+  failureThreshold?: number;
+  timeoutSec?: number;
+  startedAt: string;
+  /** 마지막 차례의 시각. 명령이 막혀 못 돌린 차례도 센다 */
+  lastCheckAt?: string;
+  /** 명령을 실제로 돌린 횟수 */
+  checks: number;
+  consecutiveFailures: number;
+  /** 시간 초과나 실행 실패로 종료 코드를 못 받았으면 없다 */
+  lastExitCode?: number;
+  lastTimedOut?: boolean;
+  lastDurationMs?: number;
+  /** 확인하지 않았거나 못 돌린 이유, 중간에 끝난 이유 */
+  reason?: string;
+  gateId?: string;
+  followUpOrderId?: string;
 }
 
 /** 계획 자식 주문의 sourceRef 접두어. 뒤에 `<planId>:<index>`가 붙는다 */
@@ -187,6 +236,9 @@ export function isSharedBranchName(branch: string): boolean {
 
 /** 다시 돌려도 실패한 계획 자식에 여는 no-procedure 게이트의 payload kind */
 export const PLAN_CHILD_FAILED = 'plan-child-failed';
+
+/** 배포 뒤 확인이 연달아 실패했을 때 여는 no-procedure 게이트의 payload kind */
+export const POST_DEPLOY_HEALTH = 'post-deploy-health';
 
 /** 계획 자식은 실패하면 사람에게 묻기 전에 이만큼 다시 띄운다 */
 export const PLAN_CHILD_MAX_RETRIES = 1;

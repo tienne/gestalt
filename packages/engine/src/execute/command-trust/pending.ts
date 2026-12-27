@@ -22,7 +22,7 @@ import { canHideFailure, splitCommand, trimCommand } from './shell-split.js';
 import { allowedTrailingWords, isUsableEntry } from './sources/entry.js';
 
 /**
- * 평가가 믿지 못해 안 돌린 명령을 모아 두고 사람이 나중에 승인하거나 거절하게 한다.
+ * 평가와 배포 뒤 확인이 믿지 못해 안 돌린 명령을 모아 두고 사람이 나중에 승인하거나 거절하게 한다.
  *
  * CLI와 MCP 응답이 이 파일 하나를 읽는다. 승인과 거절은 여기 함수로만 한다.
  */
@@ -35,7 +35,7 @@ const PENDING_VERSION = 1;
 const ID_HASH_LENGTH = 32;
 /** 항목 하나에 남기는 AC와 세션 수. 오래된 것부터 버린다 */
 const MAX_REFERENCES = 20;
-/** 이 기간 동안 어느 평가에도 안 나온 항목은 지운다 */
+/** 이 기간 동안 어느 평가나 배포 뒤 확인에도 안 나온 항목은 지운다 */
 const EXPIRES_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 
 export interface PendingCommand {
@@ -128,11 +128,11 @@ function readFile(path: string): PendingFile {
   throw new GestaltError(
     `명령 대기 목록(${STORE_DIR}/${PENDING_FILE})을 읽지 못했어요`,
     'PENDING_COMMANDS_UNREADABLE',
-    '다음 평가가 이 파일을 옆에 옮겨 두고 목록을 새로 만들어요',
+    '다음 평가나 배포 뒤 확인이 이 파일을 옆에 옮겨 두고 목록을 새로 만들어요',
   );
 }
 
-/** 깨진 파일은 옆에 옮겨 두고 빈 목록에서 다시 시작한다. 목록은 다음 평가가 다시 채운다 */
+/** 깨진 파일은 옆에 옮겨 두고 빈 목록에서 다시 시작한다. 목록은 다음 평가나 배포 뒤 확인이 다시 채운다 */
 function readOrRestart(path: string): PendingFile {
   const raw = readJsonOrQuarantine(path, isPendingFile);
   return isPendingFile(raw) ? raw : emptyFile();

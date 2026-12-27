@@ -780,7 +780,7 @@ Makefile 타깃과 justfile 레시피, `scripts/` 아래 셸 파일은 레포에
 
 거절은 이미 믿는 명령을 다시 막는 장치다. 거절에서 빠져나가도 목록에 없던 명령이 새로 믿어지지는 않는다. 확실히 막으려면 막을 명령을 실제로 부르는 꼴 그대로 한 번 더 거절한다.
 
-평가가 사람 승인이 필요한 명령을 만나면 `~/.gestalt/command-trust/pending.json`의 승인 대기 목록에 올린다. 모르는 명령과 위험 명령, 거절한 명령과 이름만 겹친 명령, 앞 명령의 실패를 가릴 수 있는 명령(`pnpm test || true`)이 올라간다([명령을 돌리지 않는 경우](./04-evaluate.md#명령을-돌리지-않는-경우)). `gestalt commands pending [--json]`으로 보고 `gestalt commands approve <id>`나 `reject <id>`로 답한다. 승인하면 다음 평가부터 명령을 돌려 종료 코드로 판정하고(`judge: "human"`은 사람이 판정한다) 거절한 명령은 `manual`로 남으며 다시 올라오지 않는다.
+평가나 컨덕터의 배포 뒤 확인이 사람 승인이 필요한 명령을 만나면 `~/.gestalt/command-trust/pending.json`의 승인 대기 목록에 올린다. 모르는 명령과 위험 명령, 거절한 명령과 이름만 겹친 명령, 앞 명령의 실패를 가릴 수 있는 명령(`pnpm test || true`)이 올라간다([명령을 돌리지 않는 경우](./04-evaluate.md#명령을-돌리지-않는-경우)). `gestalt commands pending [--json]`으로 보고 `gestalt commands approve <id>`나 `reject <id>`로 답한다. 승인하면 다음 평가나 다음 확인 차례부터 명령을 돌려 종료 코드로 판정한다(평가에서 `judge: "human"`은 사람이 판정한다). 거절한 명령은 다시 올라오지 않고 평가에서는 `manual`로 남는다. 배포 뒤 확인에서 거절한 명령이 어떻게 되는지는 [배포 뒤 운영 상태 확인](./conductor.md#배포-뒤-운영-상태-확인)에 있다.
 
 ### 워커 세션에서는 답하지 못한다
 
@@ -807,9 +807,9 @@ Makefile 타깃과 justfile 레시피, `scripts/` 아래 셸 파일은 레포에
 
 배포가 끝난 환경이 정상인지 확인할 명령과 주기를 환경별로 적는다. 종료 코드 0을 정상으로 본다.
 
-> **지금 버전은 확인 명령을 돌리지 않는다.** 설정 형식을 검사하고 적은 명령을 [믿는 명령](#믿는-명령-trustedcommands)의 출처로 쓰는 데까지만 들어 있다. 아래 주기와 실패 횟수는 형식만 검사하고 아직 쓰는 곳이 없다.
+배포에 성공하면 컨덕터의 tick이 이 명령을 돌리고 연달아 실패하면 사람에게 알린다. 언제 시작하고 끝나는지, 확인하지 않은 이유가 어디에 나오는지는 [배포 뒤 운영 상태 확인](./conductor.md#배포-뒤-운영-상태-확인)에 있다. 적은 명령은 [믿는 명령](#믿는-명령-trustedcommands)의 출처로도 쓴다.
 
-어느 환경에 배포했는지는 배포 신호에 남긴다. `gestalt conductor deploy report --env <dev|stage|prod>`로 적고 여기 적은 환경 이름과 같은 값을 쓴다. 이 신호를 읽어 확인을 시작하는 기능도 아직 없다. 신호 파일의 자리와 내용은 [배포 신호의 환경](./conductor.md#배포-신호의-환경)에 있다.
+어느 환경에 배포했는지는 배포 신호에 남긴다. `gestalt conductor deploy report --env <dev|stage|prod>`로 적고 여기 적은 환경 이름과 같은 값을 쓴다. 환경을 안 적은 신호로는 확인을 시작하지 않는다. 신호 파일의 자리와 내용은 [배포 신호의 환경](./conductor.md#배포-신호의-환경)에 있다.
 
 ```json
 {
@@ -850,7 +850,7 @@ Makefile 타깃과 justfile 레시피, `scripts/` 아래 셸 파일은 레포에
 
 작업 트리의 `gestalt.json`은 읽지 않는다. 작업 트리에서 읽으면 리뷰를 안 거친 명령이 컨덕터를 띄운 컴퓨터에서 돌 수 있어서다.
 
-- 컨덕터가 쓸 읽기 모듈(`packages/conductor/src/conductor/post-deploy-config.ts`)은 origin 기본 브랜치의 커밋을 찾아 그 커밋에서 읽는다. fetch에 실패하면 이미 받아 둔 origin 커밋을 쓰고 푸시하지 않은 로컬 커밋은 안 본다. 이 모듈을 부르는 곳은 아직 없다
+- 컨덕터의 읽기 모듈(`packages/conductor/src/conductor/post-deploy-config.ts`)은 origin 기본 브랜치의 커밋을 찾아 그 커밋에서 읽는다. fetch에 실패하면 이미 받아 둔 origin 커밋을 쓰고 푸시하지 않은 로컬 커밋은 안 본다
 - 평가에서 명령을 판정할 때도 다른 레포 출처처럼 이 칸을 실행을 시작한 커밋에서 읽는다. 그래서 여기 적은 단순한 명령은 지금도 [command AC 검사](./04-evaluate.md#command-ac-검사)에서 믿는 명령이 된다
 
 ### 명령 고르기
