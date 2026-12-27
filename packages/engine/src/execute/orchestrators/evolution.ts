@@ -28,7 +28,6 @@ import {
   buildReExecutionPrompt,
   type ReExecutionAcs,
 } from '../prompts.js';
-import { DRIFT_THRESHOLD } from '#core/core/constants.js';
 import type { ExecuteConfig } from '#core/core/config.js';
 import { logger } from '#core/core/logger.js';
 import { validateSpecPatch } from '../spec-patch-validator.js';
@@ -231,13 +230,10 @@ export class EvolutionOrchestrator {
       const patched = this.sessionManager.get(sessionId);
       const changes = this.changesSinceEvaluation(patched);
       const unmet = this.unmetAcs(patched);
-      const driftThreshold = this.executeConfig?.driftThreshold ?? DRIFT_THRESHOLD;
       const skipped = personSkippedTaskIds(patched);
       const impactedTaskIds = identifyImpactedTasks(
         plan.atomicTasks,
-        patched.driftHistory,
         changes,
-        driftThreshold,
         unmet.toFix.map((ac) => ac.acId),
       ).filter((id) => !skipped.includes(id));
       const heldAcIds = new Set(unfinishedAcs(patched).map((ac) => ac.acId));

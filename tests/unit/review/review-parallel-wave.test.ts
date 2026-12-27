@@ -8,6 +8,7 @@ import {
   codeBlock,
   codeBlockContaining,
   codeBlockContainingIn,
+  loadSkillBody,
 } from '../../helpers/skill-section.js';
 
 /**
@@ -19,7 +20,10 @@ import {
  */
 
 const reviewPath = resolve('plugin/skills/review/SKILL.md');
-const review = parseSkillMd(readFileSync(reviewPath, 'utf-8'), reviewPath);
+const review = parseSkillMd(
+  loadSkillBody(reviewPath, (p) => readFileSync(p, 'utf-8')),
+  reviewPath,
+);
 
 describe('3.5단계 continuity-judge는 3단계 리뷰어 산출물을 입력으로 받지 않는다', () => {
   const continuityHeading = () => {

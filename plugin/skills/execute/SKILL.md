@@ -79,7 +79,7 @@ PR 여러 개로 나눈 계획은 PR이 다 머지된 뒤에 평가한다. 절�
 ### Phase 4 — Evolve (when evaluation fails)
 
 - **Flow A — Structural Fix**: fix lint/build/test failures → re-evaluate
-- **Flow B — Contextual Evolution**: patch Spec ACs/constraints → re-execute impacted tasks → re-evaluate
+- **Flow B — Contextual Evolution**: patch Spec ACs/constraints → re-execute impacted tasks → re-evaluate. 제약만 바꾸면 미충족 AC가 없는 한 재실행할 태스크가 없다
 - **Flow C — Lateral Thinking**: when stagnation detected, rotate through Multistability / Simplicity / Reification / Invariance personas
 - **Flow D — Human Decision**: when all four personas are exhausted, the session pauses as `awaiting_human` — ask the human, then `gate_resolve` and follow `nextAction`
 
@@ -536,7 +536,7 @@ role_match/role_consensus로 얻은 `roleGuidance`를 참조해 태스크를 수
 
 → `{ status, nextTaskId?, allTasksCompleted, artifactCheck?, baselineScope?, attribution?, sharedFiles?, sharedFileCount?, driftScore?, taskAttempts?, blockedTasks? }`
 
-`driftScore.thresholdExceeded`가 `true`면 Spec과의 drift 경고 — 계속 진행하되 다음 태스크에서 방향 보정. `driftScore.code`는 바뀐 파일이 보고와 계획에서 벗어난 비율을 남긴 기록이다. 이 값을 보고 따로 할 일은 없다.
+`driftScore.code`는 바뀐 파일이 보고와 계획에서 벗어난 비율을 남긴 기록이다. 이 값을 보고 따로 할 일은 없다.
 
 **artifacts 대조.** `status: "completed"`로 보고하면 서버가 보고를 태스크 기준점 뒤로 실제로 바뀐 파일 전부와 견준다. 기준점은 그 태스크가 처음 착수 가능해진 때의 작업 트리다. 수정하거나 새로 만들거나 커밋하거나 지운 파일은 모두 바뀐 것으로 친다. 상대 경로는 `execute_start`의 `cwd` 기준이다. 디렉토리나 gitignore에 걸린 경로는 확인할 수 없으니 바꾼 소스 파일을 하나씩 적는다. `evolve_re_execute`의 `completed`도 똑같이 대조한다. `failed`와 `skipped`, `evolve_fix`로 낸 결과는 대조하지 않는다.
 
@@ -830,7 +830,7 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 | 흐름 | 할 일 |
 |---|---|
 | Flow A | `plan_amend`로 이름만 더하면 되고 고칠 코드가 없으면 PR을 띄우지 않는다. [Flow A](#flow-a--structural-fix)의 첫 문단대로 `evolve_fix`를 `fixTasks: []`로 부른 뒤 이 절의 4단계로 간다. 고칠 코드가 있으면 다음과 같이 한다. `evolve_fix`로 `fixContext`를 받고 실패한 명령과 출력을 지시서에 담아 고칠 PR 하나를 [`handoff`](../handoff/SKILL.md)로 띄운다. 고칠 PR의 URL과 브랜치를 미룬 기록에 덧붙인다. PR이 머지되면 이 절의 3단계대로 기본 브랜치를 받고 `fixTasks`를 낸 뒤 이 절의 4단계로 간다. `fixDescription`에 PR URL을 적고 `artifacts`는 `gh pr diff --name-only` 결과로 채운다. 그 사이 세션이 끝났으면 이 절의 1단계 표에서 `evolveStage`가 `fix`인 두 행 가운데 `hasEvaluation`이 맞는 쪽으로 이어 받는다 |
-| Flow B, C | 패치(`evolve_patch`나 `evolve_lateral_result`)를 내기 전에 직전 평가의 AC별 `gaps`와 실패한 명령, 종료 코드, 출력을 비밀 값을 가려 미룬 기록의 "직전 평가" 칸에 적는다. 앞 평가 내용이 있으면 덮어쓴다. 스펙은 맞고 코드만 덜 됐으면 `specPatch`를 `{}`로 낸다. 받은 `impactedTaskIds`를 새 PR 묶음으로 나눠 dispatch 2단계 소절대로 handoff의 PR 여러 개 경로로 보낸다. 지시서마다 그 태스크가 맡은 AC의 `gaps`와 실패한 명령, 종료 코드, 출력을 미룬 기록의 "직전 평가" 칸에서 옮겨 적는다. 비밀 값은 가린 채로 둔다. `worker_done`마다 그 PR 묶음의 태스크를 `evolve_re_execute`로 대신 낸다. PR이 머지되기 전이라 이 워크트리에는 바뀐 파일이 없으니 `artifacts`는 비우고 `noCodeChange: true`로 낸다. `output`에는 PR URL과 브랜치, 바꾼 파일 목록(`gh pr diff <PR URL> --name-only`)을 적는다. 기본 브랜치는 PR 묶음의 결과를 다 낸 뒤에 받는다. 먼저 받으면 들어온 파일마다 이유를 요구받는다. 새 PR을 미룬 기록에 덧붙이고 PR이 다 머지되면 이 절의 1단계부터 다시 한다. `unclaimedAcIds`가 오면 그 AC를 구현할 PR 묶음을 지시서에 적는다. `impactedTaskIds`가 비었는데 `unclaimedAcIds`가 있으면 그 AC를 구현할 PR 하나를 handoff로 띄우고 URL과 브랜치를 미룬 기록에 덧붙인다. 지시서에는 AC 문장을 적고 `gaps`와 실패한 명령 결과를 같은 칸에서 비밀 값을 가린 채로 옮겨 적는다. PR이 머지되면 이 절의 1단계부터 다시 한다 |
+| Flow B, C | 패치(`evolve_patch`나 `evolve_lateral_result`)를 내기 전에 직전 평가의 AC별 `gaps`와 실패한 명령, 종료 코드, 출력을 비밀 값을 가려 미룬 기록의 "직전 평가" 칸에 적는다. 앞 평가 내용이 있으면 덮어쓴다. 스펙은 맞고 코드만 덜 됐으면 `specPatch`를 `{}`로 낸다. 받은 `impactedTaskIds`를 새 PR 묶음으로 나눠 dispatch 2단계 소절대로 handoff의 PR 여러 개 경로로 보낸다. 지시서마다 그 태스크가 맡은 AC의 `gaps`와 실패한 명령, 종료 코드, 출력을 미룬 기록의 "직전 평가" 칸에서 옮겨 적는다. 비밀 값은 가린 채로 둔다. `worker_done`마다 그 PR 묶음의 태스크를 `evolve_re_execute`로 대신 낸다. PR이 머지되기 전이라 이 워크트리에는 바뀐 파일이 없으니 `artifacts`는 비우고 `noCodeChange: true`로 낸다. `output`에는 PR URL과 브랜치, 바꾼 파일 목록(`gh pr diff <PR URL> --name-only`)을 적는다. 기본 브랜치는 PR 묶음의 결과를 다 낸 뒤에 받는다. 먼저 받으면 들어온 파일마다 이유를 요구받는다. 새 PR을 미룬 기록에 덧붙이고 PR이 다 머지되면 이 절의 1단계부터 다시 한다. `unclaimedAcIds`가 오면 그 AC를 구현할 PR 묶음을 지시서에 적는다. `impactedTaskIds`가 비었는데 `unclaimedAcIds`가 있으면 그 AC를 구현할 PR 하나를 handoff로 띄우고 URL과 브랜치를 미룬 기록에 덧붙인다. 지시서에는 AC 문장을 적고 `gaps`와 실패한 명령 결과를 같은 칸에서 비밀 값을 가린 채로 옮겨 적는다. PR이 머지되면 이 절의 1단계부터 다시 한다. `impactedTaskIds`와 `unclaimedAcIds`가 둘 다 비었으면 PR을 띄우지 않는다. `nextAction`이 없으면 다시 평가할 수 없는 세션이라 사람에게 보고하고 멈춘다. `waitingAcIds`가 있으면 Flow B의 `waitingAcIds` 안내대로 처리하고 이 절의 4단계로 간다. `nextAction`이 있고 `waitingAcIds`가 없으면 고칠 코드가 남았는지 본다. 남았으면 그 내용을 AC에 적어 다시 패치한다. 남지 않았으면 이 절의 4단계로 간다 |
 
 ---
 
@@ -871,6 +871,8 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 //    문자열은 문장이 그대로인 AC에만 쓴다. 문장을 고쳐 문자열로 보내면 새 manual AC가 되고 원래 AC는 지워진다
 //    verifyBy와 check를 새로 쓰거나 바꿀 때는 evolveContext.evolvePrompt의 규칙을 따른다
 //    스펙은 맞고 코드만 덜 됐으면 specPatch를 {}로 낸다. 직전 평가에서 충족되지 않은 AC의 태스크가 재실행 대상으로 잡힌다
+//    미충족 AC가 없으면 {}는 아무 태스크도 안 고른다. 고칠 점이 있으면 AC에 적어 패치한다
+//    제약만 바꾼 패치도 미충족 AC가 없으면 아무 태스크도 안 고른다. 코드를 고쳐야 하는 제약은 그 내용을 AC에도 적는다
 {
   "action": "evolve_patch",
   "sessionId": "...",
@@ -977,7 +979,7 @@ Call 3이 끝나면 그 자리의 활성 세션 기록은 이 세션을 가리�
 
 | `optionId` | 응답 | 다음 |
 |---|---|---|
-| `patch_spec` | `gate_resolved`, 세션 `executing` | 사람이 말한 대로 AC나 제약을 고쳐 `evolve_patch` (Flow B) |
+| `patch_spec` | `gate_resolved`, 세션 `executing` | 사람이 말한 대로 AC나 제약을 고쳐 `evolve_patch` (Flow B). 코드를 고쳐야 하는 제약은 AC에도 적는다 |
 | `manual_task` | `gate_resolved`, 세션 `executing` | 사람이 태스크를 처리했는지 확인한 뒤 `evaluate` |
 | `restart` | `terminated` | 세션 종료. 태스크를 더 잘게 쪼갠 새 스펙으로 `start`를 안내 |
 | `abort` | `terminated` | 세션 종료. 막힌 지점과 시도한 접근을 보고 |

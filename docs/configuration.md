@@ -25,7 +25,7 @@
   "$schema": "./node_modules/@tienne/gestalt/schemas/gestalt.schema.json",
   "llm": { "apiKey": "", "model": "claude-sonnet-5" },
   "interview": { "resolutionThreshold": 0.8, "maxRounds": 10, "rescore": "record" },
-  "execute": { "driftThreshold": 0.6, "successThreshold": 0.85, "goalAlignmentThreshold": 0.8, "taskBreakerThreshold": 3, "taskBaseline": "per_task", "changeCheckIgnore": [] },
+  "execute": { "successThreshold": 0.85, "goalAlignmentThreshold": 0.8, "taskBreakerThreshold": 3, "taskBaseline": "per_task", "changeCheckIgnore": [] },
   "reasoningModel": "fable",
   "reasoningModelFallback": "opus",
   "tierModels": { "frugal": "haiku", "standard": "sonnet", "frontier": "opus" },
@@ -51,7 +51,7 @@ interface GestaltConfig {
   llm: { apiKey: string; model: string };
   interview: { resolutionThreshold: number; maxRounds: number; rescore: 'off' | 'record' | 'gate' };
   execute: {
-    driftThreshold: number;
+    driftThreshold: number; // 더는 쓰지 않는다. 기존 설정을 읽으려고 남겼다
     successThreshold: number;
     goalAlignmentThreshold: number;
     taskBreakerThreshold: number; // 0 이상 정수, 0이면 끔
@@ -139,7 +139,7 @@ interface GestaltConfig {
 | `GESTALT_MODEL`                           | string                                               | `"claude-sonnet-5"`         | 기본 LLM 모델 이름 (`llm.model` 매핑)                                                                                                                                                                                                         |
 | `GESTALT_RESOLUTION_THRESHOLD`            | number (0–1)                                         | `0.8`                       | 인터뷰 완료 기준 해상도 점수. 이 값 이상이면 인터뷰를 충분히 완료된 것으로 판단                                                                                                                                                               |
 | `GESTALT_MAX_ROUNDS`                      | number (int)                                         | `10`                        | 인터뷰 최대 라운드 수                                                                                                                                                                                                                         |
-| `GESTALT_DRIFT_THRESHOLD`                 | number (0–1)                                         | `0.6`                       | Execute 평가 시 드리프트 허용 임계값. 초과 시 Evolve 루프 진입                                                                                                                                                                                |
+| `GESTALT_DRIFT_THRESHOLD`                 | number (0–1)                                         | `0.6`                       | 더는 쓰지 않는다. 기존 설정을 읽을 때 실패하지 않게 받기만 한다 |
 | `GESTALT_EVOLVE_SUCCESS_THRESHOLD`        | number (0–1)                                         | `0.85`                      | Evolve 성공 판정 기준 점수                                                                                                                                                                                                                    |
 | `GESTALT_EVOLVE_GOAL_ALIGNMENT_THRESHOLD` | number (0–1)                                         | `0.80`                      | 목표 정렬도 최소 임계값. 미달 시 재실행 트리거                                                                                                                                                                                                |
 | `GESTALT_TASK_BREAKER_THRESHOLD` | number (0 이상 정수) | `3` | 같은 태스크가 이만큼 연속으로 실패하면 막고 사람에게 묻는다. `0`이면 안 막는다. 세션을 시작할 때의 값이 세션에 기록돼서 바꿔도 이미 시작한 세션에는 적용되지 않는다(이 기록이 없는 예전 세션만 지금 설정을 쓴다). 동작은 [연속 실패 차단](./03-execute.md#연속-실패-차단) |

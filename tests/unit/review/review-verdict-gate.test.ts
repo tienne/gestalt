@@ -20,14 +20,16 @@ import {
   codeBlock,
   codeBlockContaining,
   freeVariables,
+  loadSkillBody,
 } from '../../helpers/skill-section.js';
 
 const reviewPath = resolve('plugin/skills/review/SKILL.md');
 const loopPath = resolve('plugin/skills/review-loop/SKILL.md');
 const shipPath = resolve('plugin/skills/ship/SKILL.md');
-const review = parseSkillMd(readFileSync(reviewPath, 'utf-8'), reviewPath);
+const readText = (p: string) => readFileSync(p, 'utf-8');
+const review = parseSkillMd(loadSkillBody(reviewPath, readText), reviewPath);
 const loop = parseSkillMd(readFileSync(loopPath, 'utf-8'), loopPath);
-const ship = parseSkillMd(readFileSync(shipPath, 'utf-8'), shipPath);
+const ship = parseSkillMd(loadSkillBody(shipPath, readText), shipPath);
 const contractPath = resolve('plugin/skills/review-loop/CONTRACT.md');
 const contract = { body: readFileSync(contractPath, 'utf-8') };
 

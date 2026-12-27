@@ -69,8 +69,9 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1,
-          "description": "Drift detection threshold (env: GESTALT_DRIFT_THRESHOLD)",
-          "default": 0.3
+          "description": "No longer used. Accepted so existing settings keep loading (env: GESTALT_DRIFT_THRESHOLD)",
+          "deprecated": true,
+          "default": 0.6
         },
         "successThreshold": {
           "type": "number",

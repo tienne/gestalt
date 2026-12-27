@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeEach, afterEach, vi, beforeAll } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
+import { EventType } from '#core/events/types.js';
 import { validateSpecPatch } from '#engine/execute/spec-patch-validator.js';
 import { applySpecPatch, foldSpecChanges } from '#engine/execute/spec-patch-applier.js';
 import { identifyImpactedTasks } from '#engine/execute/impact-identifier.js';
@@ -20,7 +21,6 @@ import type {
   ContinuityResult,
   TaskExecutionResult,
   AtomicTask,
-  DriftScore,
   SpecPatch,
   EvolutionGeneration,
   StructuralResult,
@@ -28,7 +28,6 @@ import type {
   ProjectMemory,
 } from '#core/core/types.js';
 import type { ExecuteConfig } from '#core/core/config.js';
-import { DRIFT_THRESHOLD } from '#core/core/constants.js';
 import { captureWorkingTreeBaseline } from '#engine/execute/artifact-verifier.js';
 import { handleExecutePassthrough } from '../../../src/mcp/tools/execute-passthrough.js';
 import { asRequested } from '../../helpers/structural.js';
@@ -37,10 +36,7 @@ import type { IHostAdapter } from '../../../src/mcp/host-adapter.js';
 import type { ExecuteInput } from '../../../src/mcp/schemas.js';
 import { buildStatusResponse, type StatusSources } from '../../../src/mcp/tools/status.js';
 import { SessionNotFoundError } from '#core/core/errors.js';
-import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
 import { CODE_EVIDENCE } from '../../helpers/evidence.js';
-
-beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
 
 // 막힘 기록은 홈에 남는다. 워커 홈은 다음 실행까지 이어져서 다른 테스트의 결정 목록에 섞인다
 let home: string;
@@ -481,19 +477,9 @@ describe('Impact Identifier', () => {
     },
   ];
 
-  it('identifies drift-exceeded tasks', () => {
-    const driftHistory: DriftScore[] = [
-      { taskId: 'task-1', overall: 0.4, dimensions: [], thresholdExceeded: true },
-    ];
-    const delta = { fieldsChanged: [], similarity: 0.9, generation: 1 };
-
-    const result = identifyImpactedTasks(tasks, driftHistory, delta, 0.3);
-    expect(result).toContain('task-1');
-  });
-
   it('identifies AC-linked tasks when AC changes', () => {
     const delta = { fieldsChanged: ['acceptanceCriteria'], similarity: 0.8, generation: 1 };
-    const result = identifyImpactedTasks(tasks, [], delta, 0.3);
+    const result = identifyImpactedTasks(tasks, delta);
     // task-0, task-1, task-2 have sourceAC
     expect(result).toContain('task-0');
     expect(result).toContain('task-1');
@@ -508,17 +494,12 @@ describe('Impact Identifier', () => {
       sourceACIds: t.sourceAC.map((i) => `AC-${i + 1}`),
     }));
     const impacted = (acChanges?: AcChanges, list: AtomicTask[] = linked) =>
-      identifyImpactedTasks(
-        list,
-        [],
-        {
-          fieldsChanged: ['acceptanceCriteria'],
-          similarity: 0.8,
-          generation: 1,
-          ...(acChanges && { acChanges }),
-        },
-        0.3,
-      );
+      identifyImpactedTasks(list, {
+        fieldsChanged: ['acceptanceCriteria'],
+        similarity: 0.8,
+        generation: 1,
+        ...(acChanges && { acChanges }),
+      });
     const byAc = (acId: string) =>
       linked.filter((t) => t.sourceACIds.includes(acId)).map((t) => t.taskId);
     const allLinked = linked.filter((t) => t.sourceAC.length > 0).map((t) => t.taskId);
@@ -576,33 +557,33 @@ describe('Impact Identifier', () => {
       const noChange = { fieldsChanged: [], similarity: 1, generation: 1 };
 
       it('패치가 AC를 안 바꿨어도 그 AC를 맡은 태스크를 고른다', () => {
-        expect(identifyImpactedTasks(linked, [], noChange, 0.3, ['AC-2'])).toEqual(byAc('AC-2'));
-        expect(identifyImpactedTasks(linked, [], noChange, 0.3)).toEqual([]);
+        expect(identifyImpactedTasks(linked, noChange, ['AC-2'])).toEqual(byAc('AC-2'));
+        expect(identifyImpactedTasks(linked, noChange)).toEqual([]);
       });
 
       it('맡은 태스크가 없으면 AC에 연결된 태스크를 전부 고른다', () => {
-        expect(identifyImpactedTasks(linked, [], noChange, 0.3, ['AC-9'])).toEqual(allLinked);
+        expect(identifyImpactedTasks(linked, noChange, ['AC-9'])).toEqual(allLinked);
       });
     });
   });
 
   it('identifies implicit tasks when ontology changes', () => {
     const delta = { fieldsChanged: ['ontologySchema.entities'], similarity: 0.9, generation: 1 };
-    const result = identifyImpactedTasks(tasks, [], delta, 0.3);
+    const result = identifyImpactedTasks(tasks, delta);
     expect(result).toContain('task-3');
   });
 
-  it('expands to dependent tasks', () => {
-    const driftHistory: DriftScore[] = [
-      { taskId: 'task-0', overall: 0.4, dimensions: [], thresholdExceeded: true },
+  it('고른 태스크에 의존하는 태스크를 끝까지 따라가고 관계없는 태스크는 뺀다', () => {
+    const chained: AtomicTask[] = [
+      { ...tasks[0]!, taskId: 'a', sourceAC: [0], sourceACIds: ['AC-1'], dependsOn: [] },
+      { ...tasks[0]!, taskId: 'b', sourceAC: [1], sourceACIds: ['AC-2'], dependsOn: ['a'] },
+      { ...tasks[0]!, taskId: 'c', sourceAC: [2], sourceACIds: ['AC-3'], dependsOn: ['b'] },
+      { ...tasks[0]!, taskId: 'other', sourceAC: [3], sourceACIds: ['AC-4'], dependsOn: [] },
     ];
-    const delta = { fieldsChanged: [], similarity: 0.9, generation: 1 };
+    const delta = { fieldsChanged: [], similarity: 1, generation: 1 };
 
-    const result = identifyImpactedTasks(tasks, driftHistory, delta, 0.3);
-    // task-0 impacted → task-1, task-2 depend on it
-    expect(result).toContain('task-0');
-    expect(result).toContain('task-1');
-    expect(result).toContain('task-2');
+    expect(identifyImpactedTasks(chained, delta, ['AC-1'])).toEqual(['a', 'b', 'c']);
+    expect(identifyImpactedTasks(chained, delta, ['AC-2'])).toEqual(['b', 'c']);
   });
 });
 
@@ -1242,10 +1223,19 @@ describe('재실행 단계의 연속 실패 차단', () => {
   });
 });
 
-describe('evolve 패치의 영향 태스크 식별에 쓰는 드리프트 임계값', () => {
+describe('텍스트 드리프트 점수가 남은 옛 세션의 재실행 대상', () => {
+  const ALL_TASKS = ['task-0', 'task-1', 'task-2', 'task-3'];
+  // 이 설정이 남은 사용자도 그대로 돌아야 한다
+  const LEGACY_CONFIG: ExecuteConfig = {
+    driftThreshold: 0.05,
+    successThreshold: 0.85,
+    goalAlignmentThreshold: 0.8,
+  };
+
   beforeEach(() => {
-    dbPath = `.gestalt-test/evolve-threshold-${randomUUID()}.db`;
+    dbPath = `.gestalt-test/evolve-legacy-drift-${randomUUID()}.db`;
     eventStore = new EventStore(dbPath);
+    engine = new PassthroughExecuteEngine(eventStore, undefined, undefined, LEGACY_CONFIG);
   });
 
   afterEach(() => {
@@ -1253,45 +1243,95 @@ describe('evolve 패치의 영향 태스크 식별에 쓰는 드리프트 임계
     if (existsSync(dbPath)) rmSync(dbPath);
   });
 
-  // constraints만 바꾸고 AC는 다 충족으로 내서 AC로 고르는 태스크가 없게 하고 드리프트 기준만 남긴다
-  async function patchConstraintsOnly(): Promise<string[]> {
+  /** 모든 태스크가 임계값을 넘었다고 적힌 옛 이벤트를 넣고 다른 프로세스에서 이어 받는다 */
+  async function patchLegacySession(patch: SpecPatch, satisfied: boolean[]) {
     const sessionId = await setupCompletedExecution();
+    for (const taskId of ALL_TASKS) {
+      const spec = {
+        overall: 0.9,
+        dimensions: [{ name: 'goal' as const, score: 0.9, detail: 'd' }],
+        thresholdExceeded: true,
+      };
+      const driftScore = { taskId, ...spec, status: 'CRITICAL', threshold: 0.6, hint: 'h' };
+      eventStore.append('execute', sessionId, EventType.EXECUTE_DRIFT_MEASURED, {
+        taskId,
+        ...spec,
+        driftScore,
+      });
+      eventStore.append('execute', sessionId, EventType.EXECUTE_DRIFT_RETROSPECTIVE, {
+        taskId,
+        driftScore,
+      });
+    }
+    engine = new PassthroughExecuteEngine(eventStore, undefined, undefined, LEGACY_CONFIG);
+    const legacy = engine.getSession(sessionId).driftHistory.filter((d) => d.thresholdExceeded);
+    expect(legacy.map((d) => d.taskId)).toEqual(ALL_TASKS);
+
     submitPassingStructural(sessionId);
     engine.submitEvaluation(sessionId, {
-      verifications: [
-        { acIndex: 0, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
-        { acIndex: 1, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
-        { acIndex: 2, satisfied: true, evidence: CODE_EVIDENCE, gaps: [] },
-      ],
+      verifications: satisfied.map((ok, acIndex) => ({
+        acIndex,
+        satisfied: ok,
+        evidence: ok ? CODE_EVIDENCE : [],
+        gaps: ok ? [] : ['부족'],
+      })),
       overallScore: 0.4,
       goalAlignment: 0.5,
       recommendations: [],
     });
     engine.startContextualEvolve(sessionId);
-    const patchResult = engine.submitSpecPatch(sessionId, {
-      constraints: ['Must use JWT', 'Must support OAuth2', 'Must rate limit login'],
-    });
-    if (!isOk(patchResult)) throw new Error('patch failed');
-    return patchResult.value.impactedTaskIds;
+    const patched = engine.submitSpecPatch(sessionId, patch);
+    if (!isOk(patched)) throw patched.error;
+    return { sessionId, ...patched.value };
   }
 
-  it('설정이 없으면 상수 기준으로 드리프트가 높았던 태스크를 다시 돌린다', async () => {
-    engine = new PassthroughExecuteEngine(eventStore);
-
-    const ids = await patchConstraintsOnly();
-    expect([...ids].sort()).toEqual(['task-0', 'task-1', 'task-2', 'task-3']);
+  it('AC를 다 채웠고 제약만 바꾸면 다시 돌릴 태스크가 없고 바로 재평가할 수 있다', async () => {
+    const { sessionId, impactedTaskIds } = await patchLegacySession(
+      { constraints: ['Must use JWT', 'Must support OAuth2', 'Must rate limit login'] },
+      [true, true, true],
+    );
+    expect(impactedTaskIds).toEqual([]);
+    expect(isOk(engine.startEvaluation(sessionId))).toBe(true);
   });
 
-  it('config.execute.driftThreshold를 0.9로 주면 그 기준으로 골라 다시 돌릴 태스크가 없다', async () => {
-    const config: ExecuteConfig = {
-      driftThreshold: 0.9,
-      successThreshold: 0.85,
-      goalAlignmentThreshold: 0.8,
-    };
-    engine = new PassthroughExecuteEngine(eventStore, undefined, undefined, config);
+  it('채우지 못한 AC를 맡은 태스크와 그 뒤 태스크만 골라 재실행을 끝낸다', async () => {
+    const { sessionId, impactedTaskIds, reExecuteContext } = await patchLegacySession({}, [
+      true,
+      false,
+      true,
+    ]);
+    expect(impactedTaskIds).toEqual(['task-2', 'task-3']);
 
-    expect(DRIFT_THRESHOLD).toBeLessThan(0.9);
-    expect(await patchConstraintsOnly()).toEqual([]);
+    let next = reExecuteContext;
+    const ran: string[] = [];
+    while (next) {
+      const { taskId } = next.currentTask;
+      ran.push(taskId);
+      const result = await engine.submitReExecuteTaskResult(sessionId, {
+        taskId,
+        status: 'completed',
+        output: '다시 했다',
+        artifacts: [],
+      });
+      if (!isOk(result)) throw result.error;
+      next = result.value.reExecuteContext ?? undefined;
+    }
+    expect(ran).toEqual(['task-2', 'task-3']);
+    expect(isOk(engine.startEvaluation(sessionId))).toBe(true);
+  });
+
+  it('바꾼 AC를 맡은 태스크를 고른다', async () => {
+    const { impactedTaskIds } = await patchLegacySession(
+      {
+        acceptanceCriteria: [
+          { id: 'AC-1', criterion: 'Users can register with email and password' },
+          { id: 'AC-2', criterion: 'Users can login and receive JWT token' },
+          { id: 'AC-3', criterion: 'Token refresh endpoint rotates the refresh token' },
+        ],
+      },
+      [true, true, true],
+    );
+    expect(impactedTaskIds).toEqual(['task-3']);
   });
 });
 

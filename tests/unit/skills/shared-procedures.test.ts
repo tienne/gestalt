@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { loadSkillBody } from '../../helpers/skill-section.js';
 
 const read = (rel: string) => readFileSync(resolve(rel), 'utf-8');
-const skill = (name: string) => read(`plugin/skills/${name}/SKILL.md`);
+const skill = (name: string) => loadSkillBody(`plugin/skills/${name}/SKILL.md`, read);
 
 /**
  * 스킬 여럿이 같은 절차를 따로 적어 두면 한쪽만 고쳐져 갈라진다(명령 꼴이 실제로 갈렸다).
@@ -38,7 +39,7 @@ describe('로컬 PR 고르기 공유 절차', () => {
     expect(body).not.toContain('쓰지 않고 새로 만들어요. 그 PR은 열린 채로 남아요');
   });
 
-  it('review의 재리뷰 비교 표는 다른 용도라 본문에 남는다', () => {
+  it('review의 재리뷰 비교 표는 다른 용도라 따로 남는다', () => {
     expect(skill('review')).toContain('--is-ancestor <sinceSha> <headSha>');
   });
 });

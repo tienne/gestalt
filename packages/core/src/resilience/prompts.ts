@@ -179,6 +179,7 @@ Apply your lateral thinking strategy and generate a Spec patch. Respond with ONL
 Rules:
 - Only include specPatch fields that need to change
 - acceptanceCriteria/constraints: provide the FULL list (not just additions)
+- Changing only constraints selects no task when every criterion is satisfied. If a constraint needs code changes, also state it in an acceptance criterion
 - acceptanceCriteria: keep the id of every criterion you keep or modify. Omit id for new criteria. Never reuse a removed id
 ${AC_PATCH_CHECK_RULE}
 - ontologySchema: must include ALL existing entities/relations + any new ones

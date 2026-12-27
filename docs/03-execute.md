@@ -1,6 +1,6 @@
 # 3단계: Execute
 
-이 단계를 마치면 Spec을 게슈탈트 4원리로 분해하고, DAG 기반 실행 순서를 확정하며, 태스크마다 드리프트를 실시간으로 측정할 수 있어요.
+이 단계를 마치면 Spec을 게슈탈트 4원리로 분해하고, DAG 기반 실행 순서를 확정하며, 태스크마다 바뀐 파일이 보고와 계획에서 얼마나 벗어났는지 기록할 수 있어요.
 
 Execute는 두 개의 Phase로 나뉘어요. Planning Phase에서 Spec을 ExecutionPlan으로 변환하고, Execution Phase에서 태스크를 위상 정렬 순서대로 실행해요.
 
@@ -227,7 +227,7 @@ git 레포가 아니면 대조하지 않아요. 실행 권한만 바뀐 파일�
 | 세요 | 안 세요 |
 | :--- | :------ |
 | `execute_task`에 `status: "failed"`로 낸 결과 | 서버가 git을 못 불러 확인하지 못한 것(`serverError: true`) |
-| `completed`로 냈지만 [대조](#완료-보고-대조)에서 돌아온 것(`verification_failed`). 이유를 안 적은 것도 세고 artifacts 문제와 겹쳐도 한 번이에요 | 드리프트 경고 |
+| `completed`로 냈지만 [대조](#완료-보고-대조)에서 돌아온 것(`verification_failed`). 이유를 안 적은 것도 세고 artifacts 문제와 겹쳐도 한 번이에요 | 바뀐 파일의 이탈 점수(`driftScore.code`) |
 | `evolve_re_execute`에 `failed`로 냈거나 대조에서 돌아온 것 | structural fix 반복 |
 
 같은 태스크가 `completed`로 기록되면 0으로 돌아가요. Spec 패치로 다시 돌게 된 태스크도 0부터 세요. `serverError: true`가 계속 나도 `failed`로 내면 실패로 세니 내지 말고 사람에게 오류를 알려요.
@@ -288,34 +288,22 @@ gestalt conductor decision resolve <id> --choose <retry|manual|skip|abort>
 
 ---
 
-## Drift Detection
+## 바뀐 파일의 이탈 점수
 
-태스크 결과가 제출될 때마다 Spec과의 이탈 정도를 자동으로 측정해요.
-
-Jaccard 유사도 기반 3차원 드리프트로 계산해요.
-
-```
-driftScore = Goal × 0.5 + Constraint × 0.3 + Ontology × 0.2
-
-Goal:       1 - Jaccard(task.keywords, spec.goal.keywords)
-Constraint: violated_constraints / total_constraints
-Ontology:   1 - Jaccard(task.entities, spec.ontologySchema.entities)
-```
-
-`driftScore > driftThreshold(기본 0.6)`이면 `retrospectiveContext`를 반환해요. Caller는 태스크를 수정하거나, 이후 Evolve 단계에서 Spec을 패치할 수 있어요.
-
-### 바뀐 파일로 낸 이탈 점수
-
-`execute_task`에 낸 `completed`가 기록되면 `driftScore.code`에 점수가 하나 더 붙어요. [대조](#완료-보고-대조)에서 찾은 바뀐 파일 중 보고에 없었거나 계획에 없는 파일의 비율이에요. 0이면 안 벗어난 것이고 1이면 전부 벗어난 거예요.
+`execute_task`에 낸 `completed`가 기록되면 `driftScore.code`에 점수가 붙어요. [대조](#완료-보고-대조)에서 찾은 바뀐 파일 중 보고에 없었거나 계획에 없는 파일의 비율이에요. 0이면 안 벗어난 것이고 1이면 전부 벗어난 거예요.
 
 - 보고와 계획 양쪽에 없는 파일은 한 번만 세요. 이유를 적어 받은 파일도 세요.
 - 다른 태스크가 바꿨을 수 있는 파일은 바뀐 파일 수에만 넣고 벗어난 것으로 치지 않아요.
 - `files`가 없는 옛 계획이면 보고에 없던 파일만 세요. 이때 벗어난 파일이 0개인데 다른 태스크가 바꿨을 수 있는 파일이 있으면, 빠뜨린 파일이 있는지 확인할 수 없어 0점 대신 `skipped: "unattributable"`로 건너뛰어요.
 - 못 쟀으면 0으로 적지 않고 `status: "skipped"`와 사유를 남겨요.
 
-기록만 하는 값이라 이 점수 때문에 할 일은 없어요. 위 계산식의 점수나 경고를 바꾸지 않아요. 대조를 통과시킬지, 어떤 태스크를 재실행할지 정할 때도 쓰지 않아요. `evolve_re_execute`는 드리프트를 재지 않아서 이 점수도 없어요. 응답 칸은 [MCP 레퍼런스](./mcp-reference.md#execute_task--example-request--response)를 보세요.
+기록만 하는 값이라 이 점수 때문에 할 일은 없어요. 경고를 띄우지 않고 대조를 통과시킬지, 어떤 태스크를 재실행할지 정할 때도 쓰지 않아요. `evolve_re_execute`는 이탈을 재지 않아서 이 점수도 없어요. 응답 칸은 [MCP 레퍼런스](./mcp-reference.md#execute_task--example-request--response)를 보세요.
 
-소스: `packages/engine/src/execute/drift-detector.ts`, `packages/engine/src/execute/code-drift.ts`, `packages/core/src/core/constants.ts`
+### 없어진 텍스트 점수
+
+예전에는 태스크의 `output` 문장을 Spec의 목표, 제약, 온톨로지와 견줘 `driftScore.overall`을 내고 임계값을 넘으면 `retrospectiveContext`를 붙였어요. 태스크 대부분이 임계값을 넘어 경고로 쓸 수 없어서 없앴어요. 이전 세션에 저장된 점수는 그대로 읽지만 아무 판단에도 쓰지 않아요. `execute.driftThreshold`와 `GESTALT_DRIFT_THRESHOLD`를 두어도 읽기만 하고 동작은 바뀌지 않아요.
+
+소스: `packages/engine/src/execute/code-drift.ts`
 
 ---
 
@@ -397,13 +385,9 @@ ges_execute({
 
 각 원리가 다음 단계의 입력을 만들어요. 전경과 배경(무엇)이 없으면 폐쇄성(어떻게)이 방향을 잃어요. 근접성(어디서 같이)이 없으면 연속성(어떤 순서로)이 기준점이 없어요. 병렬 처리보다 순차 의존이 더 정확한 계획을 만들어요.
 
-**왜 Drift Detection을 태스크 제출 시마다 하나요?**
+**왜 결과 문장이 아니라 바뀐 파일을 보나요?**
 
-태스크 완료 후 드리프트를 발견하면 이미 다음 태스크에 오염이 전파됐을 수 있어요. 실시간으로 측정해서 이탈을 조기에 포착하고, Evolve 단계에서 패치 범위를 최소화해요.
-
-**왜 Jaccard 유사도를 쓰나요?**
-
-키워드 집합 간 겹침 비율은 LLM 임베딩 없이도 계산할 수 있어요. 동일 Spec에서 반복 측정할 때 일관성도 보장돼요. 임베딩 기반 의미 유사도는 같은 문장도 호출마다 미세하게 달라질 수 있어요.
+`output`은 에이전트가 했다고 말한 내용이라, 예전 텍스트 점수는 Spec과 겹치는 단어가 적으면 제대로 구현해도 나쁘게 나왔어요. 바뀐 파일은 git에서 바로 확인할 수 있어서 보고나 계획과 그대로 견줄 수 있어요.
 
 ---
 
@@ -413,13 +397,13 @@ ges_execute({
 | :--------------------------------------------------- | :--------------------------------------------------------------------------------------------- |
 | `packages/engine/src/execute/passthrough-engine.ts`  | Passthrough 모드 Execute 핸들러                                                                |
 | `packages/engine/src/execute/dag-validator.ts`       | Kahn's Algorithm DAG 검증                                                                      |
-| `packages/engine/src/execute/drift-detector.ts`      | Jaccard 기반 드리프트 측정                                                                     |
+| `packages/engine/src/execute/code-drift.ts`          | 바뀐 파일이 보고와 계획에서 벗어난 비율 계산                                                   |
 | `packages/engine/src/execute/task-breaker.ts` | 연속 실패 집계와 차단, 착수 목록 |
 | `packages/engine/src/execute/session-manager.ts`     | ExecuteSession 상태 관리                                                                       |
 | `packages/engine/src/agent/role-agent-registry.ts`   | RoleAgentRegistry                                                                              |
 | `packages/engine/src/agent/role-match-engine.ts`     | 에이전트 매칭 컨텍스트 생성                                                                    |
 | `packages/engine/src/agent/role-consensus-engine.ts` | 다중 관점 합성                                                                                 |
-| `packages/core/src/core/constants.ts`                | PLANNING_PRINCIPLE_SEQUENCE, DRIFT_WEIGHTS                                                     |
+| `packages/core/src/core/constants.ts`                | PLANNING_PRINCIPLE_SEQUENCE                                                                    |
 | `packages/engine/src/execute/rule-writer.ts`         | `active-session.json` 라이프사이클, 규칙 내용 포맷, `AGENTS.md` 구간 헬퍼, 규칙 파일 경로 상수 |
 | `src/mcp/host-adapter.ts`                            | 클라이언트별 규칙 파일 쓰기와 삭제                                                             |
 | `src/mcp/tools/execute-passthrough.ts`               | MCP 핸들러                                                                                     |

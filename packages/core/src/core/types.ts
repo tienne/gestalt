@@ -738,12 +738,6 @@ export type EvaluationInput = Omit<EvaluationResult, 'verifications' | 'selfGrad
 };
 
 // ─── Drift Detection ───────────────────────────────────────────
-export interface DriftDimension {
-  name: 'goal' | 'constraint' | 'ontology';
-  score: number; // 0.0-1.0 (higher = more drift)
-  detail: string;
-}
-
 /**
  * 이탈 점수를 못 낸 이유. task_baseline_off는 execute.taskBaseline이 session인 경우다.
  * unattributable은 계획에 files가 없는데 다른 태스크의 것일 수 있는 파일이 섞여 0점인지 확인할 수 없는 경우다
@@ -770,23 +764,20 @@ export type CodeDrift =
     }
   | { status: 'skipped'; skipped: CodeDriftSkipReason; error?: string };
 
-export interface DriftScore {
-  taskId: string;
-  overall: number; // weighted sum of dimensions
-  dimensions: DriftDimension[];
+/** 스펙 문장과 결과 문장을 견준 옛 점수. 새 실행은 안 재고 저장된 이벤트를 읽을 때만 나온다 */
+export interface LegacySpecDrift {
+  overall: number;
+  dimensions: { name: 'goal' | 'constraint' | 'ontology'; score: number; detail: string }[];
   thresholdExceeded: boolean;
   status: 'OK' | 'WARNING' | 'CRITICAL';
   threshold: number;
   hint: string;
-  /** 옛 이벤트에는 없다 */
-  code?: CodeDrift;
 }
 
-export interface RetrospectiveResult {
+export interface DriftScore extends Partial<LegacySpecDrift> {
   taskId: string;
-  driftScore: DriftScore;
-  causeAnalysis: string;
-  correctionSuggestions: string[];
+  /** 옛 이벤트에는 없다 */
+  code?: CodeDrift;
 }
 
 // ─── Evolution Loop ───────────────────────────────────────────

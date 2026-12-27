@@ -1,5 +1,5 @@
 /**
- * 테스트가 쓰는 임베딩 모델을 받아 transformers의 캐시 디렉토리에 둔다 (.github/workflows/ci.yml의 test, matrix-full 잡).
+ * 메모리 검색과 지식베이스가 쓰는 임베딩 모델을 받아 transformers의 캐시 디렉토리에 둔다 (.github/workflows/ci.yml의 test, matrix-full 잡).
  *
  * transformers는 받은 파일을 캐시 디렉토리에 바로 쓴다. 쓰다가 끊기면 잘린 파일이 남고 다음 실행이 그걸 읽는다.
  * 그래서 옆 디렉토리에 받아 네트워크 없이 다시 읽히는지 본 다음에 이름을 바꾼다. 실패하면 캐시 디렉토리를 안 만들고

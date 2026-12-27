@@ -1,13 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { loadSkillBody } from '../../helpers/skill-section.js';
 
 const read = (p: string) => readFileSync(resolve(p), 'utf-8');
 
 const judge = read('plugin/skills/_shared/screen-change.md');
 const before = read('plugin/skills/_shared/before-screenshot.md');
 const pr = read('plugin/skills/pr/SKILL.md');
-const ship = read('plugin/skills/ship/SKILL.md');
+const ship = loadSkillBody('plugin/skills/ship/SKILL.md', read);
 const execute = read('plugin/skills/execute/SKILL.md');
 
 const VERDICTS = ['changed', 'unchanged', 'unverified', 'none'] as const;

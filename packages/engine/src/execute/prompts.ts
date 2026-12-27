@@ -8,7 +8,6 @@ import type {
   PlanningStepResult,
   TaskExecutionResult,
   StructuralResult,
-  DriftScore,
   StructuralCommandResult,
   EvaluationResult,
   EvolutionGeneration,
@@ -371,44 +370,6 @@ export const EXECUTE_EVALUATION_SYSTEM_PROMPT = `You are a Gestalt-trained evalu
 
 ${KOREAN_TONE_GUIDE}`;
 
-export function buildDriftRetrospectivePrompt(
-  spec: Spec,
-  task: AtomicTask,
-  taskResult: TaskExecutionResult,
-  driftScore: DriftScore,
-): string {
-  const dimSummary = driftScore.dimensions
-    .map((d) => `  ${d.name}: ${d.score.toFixed(3)} — ${d.detail}`)
-    .join('\n');
-
-  return `## Drift Retrospective
-
-A task has exceeded the drift threshold (${driftScore.overall.toFixed(3)} > threshold).
-
-**Spec Goal**: ${spec.goal}
-
-**Constraints**: ${spec.constraints.join(', ')}
-
-**Task**: ${task.taskId} — ${task.title}
-**Task Description**: ${task.description}
-**Task Output**: ${taskResult.output}
-
-**Drift Dimensions**:
-${dimSummary}
-
-Analyze the drift and respond with ONLY a JSON object:
-{
-  "taskId": "${task.taskId}",
-  "driftScore": ${JSON.stringify(driftScore)},
-  "causeAnalysis": "Explain why this task drifted from the Spec",
-  "correctionSuggestions": ["Concrete suggestion 1", "Concrete suggestion 2"]
-}
-
-Rules:
-- causeAnalysis: specific, evidence-based explanation of the drift
-- correctionSuggestions: actionable items to bring the task back in alignment`;
-}
-
 export function acCheckStatus(run: AcCheckRun): string {
   if (run.result === 'manual') return `MANUAL (${run.downgradeReason})`;
   if (run.result === undefined) return `WAITING FOR HUMAN VERDICT (exit ${run.exitCode})`;
@@ -662,6 +623,7 @@ Generate a Spec patch to address the gaps. Respond with ONLY a JSON object:
 Rules:
 - Only include fields that need to change (omit unchanged fields)
 - If the Spec is right and only the code falls short, respond with {}. Tasks that own unsatisfied criteria are re-run either way
+- Changing only constraints selects no task when every criterion is satisfied. If a constraint needs code changes, also state it in an acceptance criterion
 - acceptanceCriteria/constraints: provide the FULL list (not just additions)
 - acceptanceCriteria: keep the id of every criterion you keep or modify. Omit id for new criteria. Never reuse a removed id
 ${AC_PATCH_CHECK_RULE}
