@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import { postDeployChecksSchema } from '#core/core/config.js';
 import { isPlainObject } from '#core/core/json-file.js';
+import { log } from '#core/core/log.js';
 import type { DeploySignalEnvironment } from './jira.js';
 import { defaultBranches, remoteGitEnv, runSoft, type CommandRunner } from './launcher.js';
 
@@ -81,13 +82,19 @@ export async function resolveDefaultBranchCommit(
   const before = await findTracked();
   // 받아 둔 기본 브랜치가 없으면 이름을 모르니 origin에 설정된 범위를 그대로 받는다
   const refspec = before ? [`+${before.remote}:${before.tracking}`] : [];
-  await runSoft(
+  const fetched = await runSoft(
     runner,
     'git',
     ['-C', repoPath, 'fetch', '--quiet', '--no-tags', 'origin', ...refspec],
     { env: await remoteGitEnv(runner, repoPath), timeoutMs: FETCH_TIMEOUT_MS },
   );
-  return (await findTracked())?.sha ?? before?.sha;
+  const sha = (await findTracked())?.sha ?? before?.sha;
+  if (fetched.code !== 0) {
+    // stderr에는 인증 정보가 든 원격 URL이 섞일 수 있어 안 싣는다
+    const next = sha ? '받아 둔 origin 커밋을 써요' : '기본 브랜치 커밋을 못 찾았어요';
+    log(`conductor post-deploy ${repoPath}: origin을 fetch하지 못했어요. ${next}`);
+  }
+  return sha;
 }
 
 function parseChecks(
