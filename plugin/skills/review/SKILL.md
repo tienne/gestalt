@@ -351,7 +351,7 @@ git diff --name-only <baseSha>..<headSha>            # 점 두 개 — pr diff�
 #### 직전 라운드 코멘트 모으기 (`roundMode`가 `full`이 아닐 때만)
 
 > **이 단계의 상세** → [`references/round-comments.md`](./references/round-comments.md)
-> 위 조건이 맞을 때만 이 파일을 읽고 따릅니다. 읽기 전에는 3단계 파도를 띄우지 않습니다. 조건이 안 맞으면 열지 않고 다음 단계로 갑니다.
+> `roundMode`가 `full`이 아닐 때만 이 파일을 읽고 따릅니다. 읽기 전에는 3단계 파도를 띄우지 않습니다. `full`이면 열지 않고 다음 단계로 갑니다.
 
 ### 1.04단계: 연관 PR 확정 (1.02단계를 돌렸을 때만)
 
@@ -460,8 +460,16 @@ gestalt pr checkout <id> --remove --json
 
 **두 세션을 잇는 기록은 GitHub 코멘트뿐입니다.** 원래 PR은 다른 세션이 리뷰했고 그 세션의 상태 자리는 여기서 안 보입니다. 그래서 관련 레포의 머지된 PR 코멘트를 직접 훑습니다. 사용자가 원래 PR을 말해 주지 않았다고 이 단계를 건너뛰지 않습니다. 하네스 대상이 없는 PR이어도 돌립니다. 이어받는 쪽 PR은 하네스 문서가 아닌 코드만 바꾸는 경우가 흔합니다.
 
+1.02단계를 건너뛰었으면 `refsTmp`가 아직 없습니다. 그때만 아래로 만들고 출력된 절대 경로를 다음 블록의 `refsTmp=`에 넣습니다. 이때는 `--candidates`를 붙이지 않습니다. 1.02단계를 돌렸으면 이 블록은 건너뜁니다. 다시 만들면 `$$`가 달라져 `refs.json`을 못 찾습니다.
+
 ```bash
-refsTmp=<1.02단계에서 만든 절대 경로. 1.02단계를 건너뛰었으면 같은 규칙으로 여기서 만듭니다>
+refsTmp="$(cd "$(git rev-parse --git-common-dir)" && pwd)/gestalt-review/<PR 식별자 또는 target>/$$"
+mkdir -p "$refsTmp"
+echo "$refsTmp"
+```
+
+```bash
+refsTmp=<1.02단계에서 만든 절대 경로. 1.02단계를 건너뛰었으면 바로 위에서 출력된 경로>
 gestalt harness-refs followup find --repo <owner/name> --pr <번호> \
   --candidates "$refsTmp/refs.json" --json > "$refsTmp/followup-find.json"
 ```
@@ -490,7 +498,7 @@ CLI가 아예 안 뜨면(명령이 없는 옛 버전) 이 단계를 건너뛰고
 변경 파일이 15개를 넘으면 파일별 인벤토리를 먼저 만듭니다. 리뷰어 여럿이 각자 전부 훑느라 같은 파일을 몇 번씩 읽는 대신, 어디를 정독할지 정할 길잡이를 하나 만들어 나눠 갖는 겁니다. 15개 이하면 이 단계를 건너뜁니다 — 그 규모에선 인벤토리 만드는 비용이 더 큽니다.
 
 > **이 단계의 상세** → [`references/change-inventory.md`](./references/change-inventory.md)
-> 변경 파일이 15개를 넘을 때만 읽습니다. 넘으면 이 파일대로 인벤토리를 만들거나 실패를 확인하기 전에 3단계로 가지 않습니다. 15개 이하면 열지 않습니다.
+> 변경 파일이 15개를 넘을 때만 읽습니다. 넘으면 이 파일대로 인벤토리를 만듭니다. 인벤토리가 나오거나 생성에 실패한 걸 확인하기 전에는 3단계로 가지 않습니다. 15개 이하면 열지 않습니다.
 
 ### 1.5단계: 기획 컨텍스트 분석
 
@@ -711,8 +719,8 @@ Agent {
       떼어 내기나 링크 삭제와 확인이 실패하면 이 줄 대신 "대상 head 코드 없음. 변경 diff 블록만 근거로 쓰고 사용처 개수처럼 코드 전체를 찾아야 하는 항목은 판정 불가로 summary에 적는다"를 싣는다>
 
     <재리뷰 블록 — 1.03단계 roundMode가 full이 아닐 때만 싣는다. references/round-comments.md의
-      "3단계 프롬프트에 싣는 재리뷰 블록"에서 roundMode에 맞는 하나를 골라 글자 그대로 옮긴다.
-      full이면 이 자리를 뺀다>
+      "3단계 프롬프트에 싣는 재리뷰 블록"에서 roundMode에 맞는 하나를 골라 글자 그대로
+      옮기고 값을 채운다. full이면 이 자리를 뺀다>
 
     <참조 후보 블록 — harness-reviewer 프롬프트에만, 1.02단계를 돌렸을 때만 싣는다.
       references/reference-candidates.md의 "3단계 프롬프트에 싣는 참조 후보 블록"을 글자 그대로

@@ -6,7 +6,7 @@ gestalt review-loop approve-gate --pr <PR URL> --scope <precondition|thisRound|n
   --user-choice <proceedWithoutRefs|wait> --event <본문에서 계산한 값> --round <rounds의 nextRound> --record
 ```
 
-`--scope`는 사용자가 이 세션 어디서든 직접 한 말로 approve를 명시했는지에 따라 정합니다. 처음부터 조건으로 걸었으면 `precondition`, 이번 라운드에 말했으면 `thisRound`, 아니면 `none`입니다. `--issue`는 1.02단계와 1.04단계, 1.17단계에서 실제로 잡힌 것만 넣고 여러 개면 반복합니다. `--reference-check-skipped`와 `--user-choice`도 해당하는 라운드에만 붙입니다. GitHub PR이면 `--pr`을 꼭 넣습니다. 빠지면 어느 PR인지 몰라 위험 등급을 안 보고 응답의 `risk`가 `null`로 옵니다. 그 응답으로는 `APPROVE`를 게시하지 않고 `--pr`을 붙여 다시 부릅니다. PR이 없는 리뷰면 `--pr`을 뺍니다. 명령이 실패해 출력이 없으면 `APPROVE`를 게시하지 않습니다. 막힌 판정은 `APPROVE`를 `COMMENT`로 내립니다. 다른 이벤트는 그대로입니다. 이 값이 위 계산과 다르면 `approve-gate` 쪽이 맞습니다.
+`--scope`는 사용자가 이 세션 어디서든 직접 한 말로 approve를 명시했는지에 따라 정합니다. 처음부터 조건으로 걸었으면 `precondition`, 이번 라운드에 말했으면 `thisRound`, 아니면 `none`입니다. `--issue`는 1.02단계와 1.04단계, 1.17단계에서 실제로 잡힌 것만 넣고 여러 개면 반복합니다. `--reference-check-skipped`와 `--user-choice`도 해당하는 라운드에만 붙입니다. GitHub PR이면 `--pr`을 꼭 넣습니다. 빠지면 어느 PR인지 몰라 위험 등급을 안 보고 응답의 `risk`가 `null`로 옵니다. 그 응답으로는 `APPROVE`를 게시하지 않고 `--pr`을 붙여 다시 부릅니다. PR이 없는 리뷰면 `--pr`을 뺍니다. 명령이 실패해 출력이 없으면 `APPROVE`를 게시하지 않습니다. 막힌 판정은 `APPROVE`를 `COMMENT`로 내립니다. 다른 이벤트는 그대로입니다. 이 값이 SKILL.md 본문의 계산과 다르면 `approve-gate` 쪽이 맞습니다.
 
 **막는 규칙은 셋이고 `approve-gate`가 적용합니다.** 이 문서가 다시 계산하지 않습니다.
 
@@ -28,7 +28,7 @@ gestalt review-loop approve-gate --pr <PR URL> --scope <precondition|thisRound|n
 
 ## 게시
 
-작성한 코멘트를 한 번의 리뷰로 묶어 게시합니다. 이슈마다 개별 호출하지 않고 `comments` 배열로 모읍니다. `event`는 바로 위에서 결정한 값을 넣습니다.
+작성한 코멘트를 한 번의 리뷰로 묶어 게시합니다. 이슈마다 개별 호출하지 않고 `comments` 배열로 모읍니다. `event`는 SKILL.md 본문에서 계산한 값입니다. `approve-gate`를 불렀으면 그 응답의 `event`를 넣고 `postVerdict`가 `false`거나 본인 PR이면 위 규칙대로 `COMMENT`를 넣습니다.
 
 ```bash
 gh api repos/{owner}/{repo}/pulls/{number}/reviews \
