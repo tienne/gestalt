@@ -293,34 +293,74 @@ function finishRecord(
   return { ...record, state, reason };
 }
 
+interface DeployTarget {
+  repo: string;
+  environment: PostDeployEnvironment;
+}
+
+/** 같은 레포, 같은 환경에서 확인 중인 다른 배포의 묶음. ref가 없으면 다른 배포인지 알 수 없어 뺀다 */
+function otherWatching(
+  { store }: PostDeployContext,
+  { repo, environment }: DeployTarget,
+  ref: string,
+): PostDeployGroup[] {
+  return postDeployGroups(store.orders()).filter(
+    (g) =>
+      g.repo === repo &&
+      g.environment === environment &&
+      g.ref !== undefined &&
+      g.ref !== ref &&
+      g.members.some((m) => m.record.state === 'watching'),
+  );
+}
+
 /**
- * 같은 레포, 같은 환경에서 확인 중인 다른 배포를 넘긴다. 이미 알린 묶음은 사람 답을 기다리므로 그대로 둔다.
- * 어느 한쪽에 ref가 없으면 다른 배포인지 알 수 없어 넘기지 않는다
+ * 이미 새 배포에 밀린 배포의 신호인지. 같은 배포를 늦게 보고한 주문도 있어 배포마다 처음 온 신호끼리 비교한다.
+ * 끝난 기록까지 봐야 새 배포의 확인이 끝난 뒤에 온 늦은 보고도 가려낸다
  */
-function supersedeOlder(
-  ctx: PostDeployContext,
-  order: Order,
-  environment: PostDeployEnvironment,
-  record: PostDeployRecord,
-): void {
-  if (record.ref === undefined) return;
-  for (const group of postDeployGroups(ctx.store.orders())) {
-    const sameTarget = group.repo === order.repo && group.environment === environment;
-    if (!sameTarget || group.ref === undefined || group.ref === record.ref) continue;
-    for (const m of group.members) {
-      if (m.record.state !== 'watching') continue;
-      const older = Date.parse(m.record.signalAt) <= Date.parse(record.signalAt);
-      const target = older ? m : { order, record };
-      saveRecord(
-        ctx,
-        target.order.id,
-        environment,
-        target.record,
-        finishRecord(target.record, 'superseded', REASONS.superseded),
-      );
-      if (!older) return;
+function isOutdated(ctx: PostDeployContext, target: DeployTarget, record: PostDeployRecord) {
+  const { ref } = record;
+  if (ref === undefined) return false;
+  const firstAt = new Map([[ref, Date.parse(record.signalAt)]]);
+  for (const order of ctx.store.orders()) {
+    const known = order.repo === target.repo ? order.postDeploy?.[target.environment] : undefined;
+    if (known?.ref === undefined) continue;
+    if (known.ref === ref && known.state === 'superseded') return true;
+    const at = Date.parse(known.signalAt);
+    firstAt.set(known.ref, Math.min(at, firstAt.get(known.ref) ?? at));
+  }
+  return otherWatching(ctx, target, ref).some((g) => firstAt.get(g.ref!)! > firstAt.get(ref)!);
+}
+
+/** 새 배포가 왔으므로 확인 중인 다른 배포를 끝낸다. 이미 알린 묶음은 사람 답을 기다리므로 그대로 둔다 */
+function supersedeOthers(ctx: PostDeployContext, target: DeployTarget, ref: string): void {
+  for (const group of otherWatching(ctx, target, ref)) {
+    for (const { order, record } of group.members) {
+      if (record.state !== 'watching') continue;
+      const next = finishRecord(record, 'superseded', REASONS.superseded);
+      saveRecord(ctx, order.id, target.environment, record, next);
     }
   }
+}
+
+/** 확인할 값을 채운 기록. 확인할 수 없으면 이유를 알리고 not-checked로 끝낸 기록을 준다 */
+async function plannedRecord(
+  ctx: PostDeployContext,
+  orderId: string,
+  { repo, environment }: DeployTarget,
+  fresh: PostDeployRecord,
+): Promise<PostDeployRecord> {
+  const plan: StartPlan =
+    environment === 'unknown'
+      ? { reason: REASONS.noEnvironment }
+      : await planCheck(ctx, repo, environment);
+  if ('reason' in plan) {
+    if (plan.failure) warnConfigProblem(ctx, orderId, environment, plan.failure);
+    noteNotChecked(ctx, orderId, environment, plan.reason);
+    return finishRecord(fresh, 'not-checked', plan.reason);
+  }
+  const { durationSec, intervalSec, failureThreshold, timeoutSec } = plan.check;
+  return { ...fresh, commit: plan.commit, durationSec, intervalSec, failureThreshold, timeoutSec };
 }
 
 /**
@@ -351,6 +391,7 @@ export async function startPostDeployCheck(
     checks: 0,
     consecutiveFailures: 0,
   };
+  const target: DeployTarget = { repo: before.repo, environment };
   const joined = findGroup(store, orderId, environment, fresh.ref);
   let next: PostDeployRecord;
   if (joined) {
@@ -359,28 +400,13 @@ export async function startPostDeployCheck(
       holdsOrder: opts.holdsOrder,
       signalAt: fresh.signalAt,
     };
+  } else if (isOutdated(ctx, target, fresh)) {
+    next = finishRecord(fresh, 'superseded', REASONS.superseded);
   } else {
-    const plan: StartPlan = signal.environment
-      ? await planCheck(ctx, before.repo, signal.environment)
-      : { reason: REASONS.noEnvironment };
-    if ('reason' in plan) {
-      next = finishRecord(fresh, 'not-checked', plan.reason);
-      if (plan.failure) warnConfigProblem(ctx, orderId, environment, plan.failure);
-      noteNotChecked(ctx, orderId, environment, plan.reason);
-    } else {
-      const { durationSec, intervalSec, failureThreshold, timeoutSec } = plan.check;
-      next = {
-        ...fresh,
-        commit: plan.commit,
-        durationSec,
-        intervalSec,
-        failureThreshold,
-        timeoutSec,
-      };
-    }
+    next = await plannedRecord(ctx, orderId, target, fresh);
   }
   if (!saveRecord(ctx, orderId, environment, existing, next)) return;
-  if (next.state === 'watching') supersedeOlder(ctx, before, environment, next);
+  if (next.state === 'watching' && next.ref !== undefined) supersedeOthers(ctx, target, next.ref);
 }
 
 /**

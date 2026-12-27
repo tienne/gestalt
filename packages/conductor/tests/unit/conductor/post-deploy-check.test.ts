@@ -30,6 +30,11 @@ const REPO = 'acme/app';
 const SEC = 1000;
 const MIN = 60 * SEC;
 const DEV_COMMAND = './health.sh dev';
+const STAGE_COMMAND = './health.sh stage';
+const BOTH_ENVIRONMENTS = {
+  dev: { command: DEV_COMMAND },
+  stage: { command: STAGE_COMMAND },
+};
 const RUN1 = 'https://github.com/acme/app/actions/runs/1';
 const RUN2 = 'https://github.com/acme/app/actions/runs/2';
 
@@ -491,6 +496,39 @@ describe('배포 뒤 운영 상태 확인', { timeout: 60_000 }, () => {
       expect(n.dev(id), id).toMatchObject({ state: 'watching', checks: 1 });
   });
 
+  it('환경이나 레포가 다르면 같은 배포라도 따로 확인하고 서로 끝내지 않는다', async () => {
+    const other = 'acme/other';
+    const config = { postDeployChecks: { environments: BOTH_ENVIRONMENTS } };
+    for (const second of [RUN1, RUN2]) {
+      const env = setup({ config });
+      env.merged('ord-a');
+      env.deployed('ord-a', RUN1, 'dev');
+      env.advance(MIN);
+      env.deployed('ord-a', second, 'stage');
+      await env.run();
+      expect(env.store.order('ord-a')!.postDeploy, second).toMatchObject({
+        dev: { state: 'watching', checks: 1 },
+        stage: { state: 'watching', checks: 1 },
+      });
+      expect(env.shell.calls.map((c) => c.args[1]).sort(), second).toEqual([
+        DEV_COMMAND,
+        STAGE_COMMAND,
+      ]);
+
+      const repo = setup();
+      repo.deps.config.repoPaths = { [REPO]: repo.root, [other]: repo.root };
+      repo.merged('ord-a');
+      repo.merged('ord-b', { repo: other });
+      repo.deployed('ord-a', RUN1, 'dev');
+      repo.advance(MIN);
+      repo.deployed('ord-b', second, 'dev');
+      await repo.run();
+      expect(repo.shell.calls, second).toHaveLength(2);
+      for (const id of ['ord-a', 'ord-b'])
+        expect(repo.dev(id), `${second} ${id}`).toMatchObject({ state: 'watching', checks: 1 });
+    }
+  });
+
   it('늦게 들어온 같은 배포의 주문은 진행 값을 이어받는다', async () => {
     const t = setup();
     t.merged('ord-a');
@@ -547,6 +585,81 @@ describe('배포 뒤 운영 상태 확인', { timeout: 60_000 }, () => {
     expect(t.store.order('ord-old')!.status).toBe('done');
     expect(t.dev('ord-new')!.state).toBe('watching');
     expect(t.shell.calls).toHaveLength(1);
+  });
+
+  it('이미 새 배포에 밀린 환경이 있어도 남은 환경의 확인이 주문을 붙잡는다', async () => {
+    const both = { config: { postDeployChecks: { environments: BOTH_ENVIRONMENTS } } };
+    const t = setup(both);
+    t.merged('ord-new');
+    t.merged('ord-old');
+    t.deployed('ord-old', RUN1, 'dev');
+    t.deployed('ord-old', RUN1, 'stage');
+    t.advance(MIN);
+    t.deployed('ord-new', RUN2, 'dev');
+    await t.run();
+    expect(t.store.order('ord-old')).toMatchObject({
+      status: 'merged',
+      postDeploy: { dev: { state: 'superseded' }, stage: { state: 'watching', checks: 1 } },
+    });
+    await t.after(30 * MIN);
+    expect(t.store.order('ord-old')).toMatchObject({
+      status: 'done',
+      postDeploy: { stage: { state: 'passed' } },
+    });
+
+    // 남은 환경까지 확인할 게 없으면 바로 끝낸다
+    const n = setup();
+    n.merged('ord-new');
+    n.merged('ord-old');
+    n.deployed('ord-old', RUN1, 'dev');
+    n.deployed('ord-old', RUN1, 'stage');
+    n.advance(MIN);
+    n.deployed('ord-new', RUN2, 'dev');
+    await n.run();
+    expect(n.store.order('ord-old')).toMatchObject({
+      status: 'done',
+      postDeploy: { dev: { state: 'superseded' }, stage: { state: 'not-checked' } },
+    });
+  });
+
+  it('늦게 보고된 옛 배포는 새 배포의 확인을 끝내지 않는다', async () => {
+    const t = setup();
+    for (const [id, ref] of [
+      ['ord-a', RUN1],
+      ['ord-b', RUN2],
+      ['ord-c', RUN1],
+    ] as const) {
+      t.merged(id);
+      t.deployed(id, ref, 'dev');
+      await t.after(MIN);
+    }
+    expect(t.dev('ord-b')!.state).toBe('watching');
+    expect(t.dev('ord-c')!.state).toBe('superseded');
+    expect(t.store.order('ord-c')!.status).toBe('done');
+
+    // 새 배포의 확인이 끝난 뒤에 와도 옛 배포는 확인하지 않는다
+    await t.after(30 * MIN);
+    expect(t.dev('ord-b')!.state).toBe('passed');
+    const calls = t.shell.calls.length;
+    t.merged('ord-d');
+    t.deployed('ord-d', RUN1, 'dev');
+    await t.after(MIN);
+    expect(t.dev('ord-d')!.state).toBe('superseded');
+    expect(t.shell.calls).toHaveLength(calls);
+  });
+
+  it('같은 배포의 늦은 보고가 한 tick에 섞여도 처음 신호로 앞뒤를 가른다', async () => {
+    const t = setup();
+    for (const id of ['ord-a', 'ord-c', 'ord-b']) t.merged(id);
+    t.deployed('ord-a', RUN1, 'dev');
+    t.advance(MIN);
+    t.deployed('ord-b', RUN2, 'dev');
+    t.advance(MIN);
+    t.deployed('ord-c', RUN1, 'dev');
+    await t.run();
+    expect(t.dev('ord-a')!.state).toBe('superseded');
+    expect(t.dev('ord-c')!.state).toBe('superseded');
+    expect(t.dev('ord-b')!.state).toBe('watching');
   });
 
   it('확인 중인 주문은 슬롯과 뒤 주문에 영향이 없다', async () => {
