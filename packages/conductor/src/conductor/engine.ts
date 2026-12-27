@@ -47,6 +47,7 @@ import {
 import type { ReadDeploymentEvidence } from './deployment-evidence.js';
 import { reconcileDeployments, reconcileWorker } from './gate-completion.js';
 import { oneLine } from './bot-needs-you.js';
+import { heldOrderNext, remainingDeployFailure } from './deploy-failure.js';
 import { createApprovedDeployOrder, deployApprovalProblem } from './deploy-request.js';
 import {
   approvedFollowUpRef,
@@ -64,7 +65,6 @@ import {
   type JiraIntakeSource,
 } from './intake.js';
 import {
-  isEarlierEnvironment,
   syncJira,
   waitsForDeploy,
   type DeploySignal,
@@ -1930,43 +1930,9 @@ export async function afterHumanMerge(
   return { jira: out.jira, errors: out.errors };
 }
 
-/**
- * 대상에 남은 배포 실패가 이번 배포의 성공 기록을 막는지. 이번 배포보다 앞 환경의 실패만 남았으면
- * earlier이고 막지 않는다. 마지막 신호는 뒤에 온 다른 환경의 보고가 덮으므로 환경별 신호도 같이 본다.
- * 같은 환경이나 뒤 환경의 신호를 못 읽었으면 실패가 가려졌을 수 있어 unreadable이고 그 환경을 같이 돌려준다
- */
-async function remainingDeployFailure(
-  source: DeploySource,
-  target: Order,
-  environment: DeploySignal['environment'],
-): Promise<{
-  failure: 'none' | 'earlier' | 'blocking' | 'unreadable';
-  last: DeploySignal;
-  unreadable: string[];
-}> {
-  const last = await source.status(target);
-  const byEnvironment =
-    environment !== undefined && isSafeOrderId(target.id)
-      ? ((await source.envSignals?.(target.id)) ?? [])
-      : [];
-  const failures = [last, ...byEnvironment].filter((s) => s.status === 'failed');
-  const notEarlier = (s: DeploySignal) => !isEarlierEnvironment(s.environment, environment);
-  const unreadable = byEnvironment
-    .filter((s) => s.status === 'unknown' && notEarlier(s))
-    .map((s) => s.environment ?? 'unknown');
-  if (failures.some(notEarlier)) return { failure: 'blocking', last, unreadable };
-  if (unreadable.length > 0) return { failure: 'unreadable', last, unreadable };
-  return { failure: failures.length > 0 ? 'earlier' : 'none', last, unreadable };
-}
-
 /** escalated인 대상에 배포 성공을 남겼을 때 무엇을 해야 정산이 이어지는지 알리는 문장 */
 function heldTargetNotice(store: ConductorStore, orderId: string): string {
-  const gates = store.openGates(orderId).map((g) => `${g.id}: ${g.reason.replace(/\s+/g, ' ')}`);
-  const next =
-    gates.length > 0
-      ? `열린 게이트의 사유를 각각 확인하고 모두 승인하면 이어서 해요 (${gates.join(', ')})`
-      : `열린 게이트가 없어 자동으로는 안 이어져요. 이어서 하려면 gestalt conductor order take-over ${orderId}로 넘겨받아 주세요. tick이 PR 머지를 확인하면 지라 이동과 배포 뒤 확인을 이어서 해요`;
-  return `배포 대상 ${orderId}에 배포 성공을 남겼지만 주문이 escalated라 지라 이동과 배포 뒤 확인은 안 했어요. ${next}`;
+  return `배포 대상 ${orderId}에 배포 성공을 남겼지만 주문이 escalated라 지라 이동과 배포 뒤 확인은 안 했어요. ${heldOrderNext(store, orderId)}`;
 }
 
 /**
