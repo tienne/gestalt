@@ -127,7 +127,7 @@ describe('gitErrorLine', () => {
 describe('runGit의 deadline', () => {
   let started: string;
   // vi.stubEnv 대신 env로 넘긴다. 같은 워커의 앞 파일이 process.env를 일반 객체로 바꿔 두면
-  // Node 24.23부터는 거기서 고친 PATH가 자식에게 안 가서 진짜 git이 돈다
+  // 일부 Node(24.23 이상의 24.x 등)에서는 거기서 고친 PATH가 자식에게 안 가서 진짜 git이 돈다
   let env: NodeJS.ProcessEnv;
 
   // SIGTERM을 무시하는 git이라 기본 시그널로는 안 끊긴다
