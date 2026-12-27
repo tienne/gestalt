@@ -93,15 +93,17 @@ import {
   type PrWatchSource,
 } from './pr-watch.js';
 import {
-  isHeldByPostDeploy,
-  isSafeOrderId,
-  postDeployContext,
   runPostDeployChecks,
   startPostDeployCheck,
   warnUnreadableSignal,
-  type PostDeployContext,
   type PostDeployNotChecked,
 } from './post-deploy-check.js';
+import {
+  isHeldByPostDeploy,
+  isSafeOrderId,
+  postDeployContext,
+  type PostDeployContext,
+} from './post-deploy-record.js';
 import { copyReportRefs } from './ref-copy.js';
 import { parseWorkerReport } from './result.js';
 import {

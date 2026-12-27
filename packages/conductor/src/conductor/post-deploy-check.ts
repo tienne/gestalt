@@ -1,11 +1,9 @@
-import { join } from 'node:path';
 import { errorMessage } from '#core/core/errors.js';
 import { writeTextAtomic } from '#core/core/json-file.js';
 import { commandRunBlocker, judgeCommands } from '#engine/execute/command-trust/judge.js';
 import { syncPendingCommands } from '#engine/execute/command-trust/pending.js';
 import { oneLine } from './bot-needs-you.js';
 import type { EngineDeps, TickReport } from './engine.js';
-import { openOrReuse } from './gates.js';
 import {
   waitsForDeploy,
   type DeploySignal,
@@ -20,10 +18,26 @@ import {
   type PostDeployConfigFailure,
   type PostDeployConfigProblem,
 } from './post-deploy-config.js';
+import {
+  applyPostDeployDecisions,
+  attachUnalertedOrders,
+  openAlert,
+} from './post-deploy-decision.js';
+import {
+  finishRecord,
+  groupLabel,
+  groupLead,
+  isSafeOrderId,
+  logPath,
+  postDeployContext,
+  postDeployGroups,
+  saveGroup,
+  saveRecord,
+  type PostDeployContext,
+  type PostDeployGroup,
+} from './post-deploy-record.js';
 import type { ConductorStore } from './store.js';
 import {
-  POST_DEPLOY_HEALTH,
-  isPostDeployOpen,
   type Order,
   type OrderStatus,
   type PostDeployEnvironment,
@@ -39,11 +53,9 @@ import {
  * 남기지 않는다. 명령은 돌릴 때마다 고정한 커밋에서 다시 읽고 출력은 실패한 차례의 끝부분만 로그 파일에 둔다.
  */
 
-const LOG_DIR = 'post-deploy';
 const LOG_MAX_BYTES = 8 * 1024;
 const LOG_MODE = 0o600;
 const LOG_DIR_MODE = 0o700;
-const REF_MAX = 200;
 /** 신호 파일의 배포 주소가 이보다 길면 주소로 보지 않는다. 자르면 다른 배포끼리 한 묶음이 될 수 있다 */
 const REF_STORE_MAX = 2 * 1024;
 /** 승인 대기 목록에서 평가의 수용 기준 id 자리에 적는 접두어 */
@@ -51,16 +63,9 @@ const POST_DEPLOY_PENDING_PREFIX = 'post-deploy:';
 const MS_PER_SEC = 1000;
 /** 멈추라는 신호를 무시하는 명령을 강제로 끝내기까지 기다리는 시간 */
 const KILL_GRACE_SEC = 5;
-/** 저장소에서 읽은 값을 파일 이름과 git 인자로 쓰기 전에 본다 */
-const ORDER_ID_RE = /^[\w-]+$/;
+/** 저장소에서 읽은 값을 git 인자로 쓰기 전에 본다 */
 const COMMIT_RE = /^[0-9a-f]{40,64}$/;
 
-const ACTIVE_STATES: ReadonlySet<PostDeployState> = new Set([
-  'watching',
-  'alerted',
-  'reverting',
-  'fixing',
-]);
 /** 사람이 가져갔거나 머지 뒤 정산으로 돌아오지 않는 주문. 이 주문의 확인은 더 돌리지 않는다 */
 const RELEASED_STATUSES: ReadonlySet<OrderStatus> = new Set([
   'human-owned',
@@ -69,6 +74,9 @@ const RELEASED_STATUSES: ReadonlySet<OrderStatus> = new Set([
   'failed',
 ]);
 
+/** 사람이 알림에 답해서 끝난 기록의 상태 */
+const ANSWERED_STATES: ReadonlySet<PostDeployState> = new Set(['skipped', 'reverting', 'fixing']);
+
 const REASONS = {
   noEnvironment: '배포 신호에 환경 없음',
   noRepoPath: 'repoPaths에 레포 경로 없음',
@@ -76,7 +84,6 @@ const REASONS = {
   rejected: '거절한 명령',
   judgeFailed: '명령 판정 실패',
   superseded: '같은 환경에 새 배포가 옴',
-  answered: '사람이 알림에 답함',
   released: '주문이 정산에서 빠짐',
 } as const;
 
@@ -96,128 +103,6 @@ export interface PostDeployNotChecked {
   orderId: string;
   environment: PostDeployEnvironment;
   reason: string;
-}
-
-export interface PostDeployContext {
-  store: ConductorStore;
-  deps: EngineDeps;
-  report: TickReport;
-  /** 레포 경로별 기본 브랜치 커밋. 한 tick에서 주문마다 fetch하지 않게 한 번 구한 값을 같이 쓴다 */
-  commits: Map<string, Promise<string | undefined>>;
-}
-
-export interface PostDeployMember {
-  order: Order;
-  record: PostDeployRecord;
-}
-
-/** 레포와 환경, 배포 ref가 같은 확인. 명령과 알림 게이트를 하나씩만 쓴다 */
-export interface PostDeployGroup {
-  repo: string;
-  environment: PostDeployEnvironment;
-  ref?: string;
-  /**
-   * postDeployGroups가 만든 묶음은 비어 있지 않고 먼저 만든 주문이 앞에 온다.
-   * saveGroup이 돌려주는 묶음은 하나도 저장하지 못하면 비어 있다
-   */
-  members: PostDeployMember[];
-}
-
-export function postDeployContext(
-  store: ConductorStore,
-  deps: EngineDeps,
-  report: TickReport,
-): PostDeployContext {
-  return { store, deps, report, commits: new Map() };
-}
-
-function recordEntries(order: Order): [PostDeployEnvironment, PostDeployRecord][] {
-  return Object.entries(order.postDeploy ?? {}) as [PostDeployEnvironment, PostDeployRecord][];
-}
-
-/** 아직 안 끝난 확인이 이 주문을 merged로 붙잡고 있는지 */
-export function isHeldByPostDeploy(order: Order): boolean {
-  return recordEntries(order).some(([, r]) => r.holdsOrder && ACTIVE_STATES.has(r.state));
-}
-
-/** 주문 id를 파일 이름에 써도 되는지. 환경별 신호 파일을 읽고 지우기 전에도 본다 */
-export function isSafeOrderId(orderId: string): boolean {
-  return ORDER_ID_RE.test(orderId);
-}
-
-/**
- * 확인 중이거나 알린 기록을 묶음으로 모은다. ref가 없으면 같은 배포인지 알 수 없어 주문 하나가 한 묶음이다.
- * 저장하지 않고 부를 때마다 주문 기록에서 다시 계산한다
- */
-export function postDeployGroups(orders: readonly Order[]): PostDeployGroup[] {
-  const groups = new Map<string, PostDeployGroup>();
-  const sorted = [...orders].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  for (const order of sorted) {
-    for (const [environment, record] of recordEntries(order)) {
-      if (!isPostDeployOpen(record)) continue;
-      const { ref } = record;
-      const key = JSON.stringify(
-        ref === undefined
-          ? [order.repo, environment, 'order', order.id]
-          : [order.repo, environment, 'ref', ref],
-      );
-      const group = groups.get(key) ?? {
-        repo: order.repo,
-        environment,
-        ...(ref === undefined ? {} : { ref }),
-        members: [],
-      };
-      group.members.push({ order, record });
-      groups.set(key, group);
-    }
-  }
-  return [...groups.values()];
-}
-
-function sameTurn(a: PostDeployRecord | undefined, b: PostDeployRecord | undefined): boolean {
-  return (
-    a?.state === b?.state &&
-    a?.signalAt === b?.signalAt &&
-    a?.startedAt === b?.startedAt &&
-    a?.lastCheckAt === b?.lastCheckAt
-  );
-}
-
-/**
- * 한 환경의 기록을 바꾼다. 주문을 붙잡던 확인이 이 기록으로 다 끝나면 merged 주문을 done으로 넘긴다.
- * deployedAt이 없으면 아직 시작하지 않은 환경이 있을 수 있어 넘기지 않는다.
- * 붙잡힌 적 없는 주문은 두고 간다. 신호가 여럿이면 뒤에 시작할 환경이 붙잡을 수 있어 정산이 마지막에 끝낸다.
- * 명령을 기다리는 사이 CLI가 주문을 바꿨을 수 있어 최신 상태에 합치고 그새 이 환경의
- * state, signalAt, startedAt, lastCheckAt 중 하나라도 달라졌으면 쓰지 않는다
- */
-function saveRecord(
-  { store }: PostDeployContext,
-  orderId: string,
-  environment: PostDeployEnvironment,
-  base: PostDeployRecord | undefined,
-  next: PostDeployRecord,
-): boolean {
-  store.reload();
-  const order = store.order(orderId);
-  if (!order || !sameTurn(order.postDeploy?.[environment], base)) return false;
-  const postDeploy = { ...order.postDeploy, [environment]: next };
-  const finished =
-    order.status === 'merged' &&
-    order.deployedAt !== undefined &&
-    isHeldByPostDeploy(order) &&
-    !isHeldByPostDeploy({ ...order, postDeploy });
-  return store.appendIfCurrent(
-    {
-      type: 'order-updated',
-      at: store.timestamp(),
-      orderId,
-      patch: { postDeploy, ...(finished ? { status: 'done' as const } : {}) },
-    },
-    () => {
-      const now = store.order(orderId);
-      return now?.status === order.status && sameTurn(now.postDeploy?.[environment], base);
-    },
-  );
 }
 
 function noteNotChecked(
@@ -275,14 +160,6 @@ async function planCheck(
   return { check: read.check, commit: commit! };
 }
 
-/** 같은 묶음이 이미 확인 중이면 그 진행 값을 이어받을 기록 */
-function groupLead(group: PostDeployGroup): PostDeployMember {
-  return group.members.reduce((lead, m) => {
-    if (m.record.state !== lead.record.state) return m.record.state === 'alerted' ? m : lead;
-    return m.record.checks > lead.record.checks ? m : lead;
-  });
-}
-
 function findGroup(
   store: ConductorStore,
   orderId: string,
@@ -295,14 +172,6 @@ function findGroup(
   return postDeployGroups(others).find(
     (g) => g.repo === repo && g.environment === environment && g.ref === ref,
   );
-}
-
-function finishRecord(
-  record: PostDeployRecord,
-  state: PostDeployState,
-  reason: string,
-): PostDeployRecord {
-  return { ...record, state, reason };
 }
 
 interface DeployTarget {
@@ -386,10 +255,12 @@ function isRepeatReport(
   signalAt: string,
 ): boolean {
   if (!existing || ref === undefined || existing.ref !== ref) return false;
-  if (isPostDeployOpen(existing)) return true;
-  if (existing.state !== 'skipped' || existing.gateId === undefined) return false;
-  const resolvedAt = store.snapshot.gates[existing.gateId]?.resolvedAt;
-  return resolvedAt !== undefined && Date.parse(signalAt) <= Date.parse(resolvedAt);
+  if (existing.state === 'watching') return true;
+  const isAlerted = existing.state === 'alerted';
+  if (!isAlerted && !ANSWERED_STATES.has(existing.state)) return false;
+  const gate = existing.gateId === undefined ? undefined : store.snapshot.gates[existing.gateId];
+  if (gate?.resolvedAt === undefined) return isAlerted;
+  return Date.parse(signalAt) <= Date.parse(gate.resolvedAt);
 }
 
 /**
@@ -398,7 +269,8 @@ function isRepeatReport(
  * 이미 끝났거나 첫 배포를 정산한 적이 있는 주문이면 holdsOrder를 거짓으로 준다.
  *
  * 신호를 다 처리해 지워도 되면 참이다. 이 환경의 알림이 아직 답을 기다리면 기록을 덮지 않고 거짓을 준다.
- * 덮으면 열린 게이트의 답이 갈 기록이 없어진다. 알린 배포를 다시 보고한 신호는 남겨 둘 이유가 없어 참이다.
+ * 덮으면 열린 게이트의 답이 갈 기록이 없어진다. 알린 배포를 답이 오기 전에 다시 보고한 신호는 남겨 둘 이유가 없어
+ * 참이다.
  * 그새 다른 쪽이 기록을 바꿔서 저장에 실패했을 때도 거짓이다
  */
 export async function startPostDeployCheck(
@@ -488,71 +360,68 @@ async function startLateCheck(
   return startPostDeployCheck(ctx, order.id, signal, { holdsOrder: false });
 }
 
+/** 주문 하나의 뒤늦은 신호를 처리한다. 알림의 답을 기다리느라 남겨 둔 신호가 있으면 참이다 */
 async function startLateChecksOf(
   ctx: PostDeployContext,
   source: DeploySource,
   order: Order,
-): Promise<void> {
+): Promise<boolean> {
   const { errors } = ctx.report;
   let signals: DeploySignal[];
   try {
     signals = (await source.envSignals?.(order.id)) ?? [];
   } catch (err) {
     errors.push(`${order.id}: 뒤늦은 배포 신호를 못 읽었어요: ${errorMessage(err)}`);
-    return;
+    return false;
   }
+  let left = false;
   for (const signal of signals) {
     try {
       if (await startLateCheck(ctx, order, signal)) await source.clearEnvSignal?.(order.id, signal);
+      else if (
+        ctx.store.order(order.id)?.postDeploy?.[signal.environment ?? 'unknown']?.state ===
+        'alerted'
+      )
+        left = true;
     } catch (err) {
       errors.push(
         `${order.id}: ${signal.environment} 뒤늦은 배포 신호를 처리하지 못했어요: ${errorMessage(err)}`,
       );
     }
   }
+  return left;
 }
 
 /**
  * 첫 배포 정산이 끝난 주문에 온 환경별 신호로 확인을 시작하고 처리한 신호를 지운다.
  * 지라와 deployedAt은 안 바꾼다. 주문을 붙잡던 확인이 새 기록으로 바뀌어 하나도 안 남으면 merged 주문은
- * done이 된다. 배포를 기다리지 않는 주문의 신호는 지우기만 한다
+ * done이 된다. 배포를 기다리지 않는 주문의 신호는 지우기만 한다. 신호를 남겨 둔 주문의 id를 준다
  */
-async function startLatePostDeployChecks(ctx: PostDeployContext): Promise<void> {
+async function startLatePostDeployChecks(ctx: PostDeployContext): Promise<Set<string>> {
   const { store, deps, report } = ctx;
+  const left = new Set<string>();
   const source = deps.deploy;
-  if (!source?.envSignals) return;
+  if (!source?.envSignals) return left;
   try {
     const listed = await source.envSignalOrders?.();
     const withSignals = listed && new Set(listed);
     const targets = store
       .orders()
       .filter((o) => takesLateSignals(o) && (withSignals?.has(o.id) ?? true));
-    for (const order of targets) await startLateChecksOf(ctx, source, order);
+    for (const order of targets)
+      if (await startLateChecksOf(ctx, source, order)) left.add(order.id);
   } catch (err) {
     report.errors.push(`뒤늦은 배포 신호 목록을 못 읽었어요: ${errorMessage(err)}`);
   }
+  return left;
 }
 
-/**
- * 닫힌 알림 게이트를 읽어 확인을 끝낸다. 지금은 어떤 답이든 skipped로 끝낸다.
- * 게이트가 저장소에 없으면 보관된 것이라 답한 것으로 본다
- */
-function settleAnsweredAlerts(ctx: PostDeployContext): void {
-  const { store } = ctx;
-  for (const group of postDeployGroups(store.orders())) {
-    for (const { order, record } of group.members) {
-      if (record.state !== 'alerted') continue;
-      const gate = record.gateId ? store.snapshot.gates[record.gateId] : undefined;
-      if (gate?.status === 'open') continue;
-      saveRecord(
-        ctx,
-        order.id,
-        group.environment,
-        record,
-        finishRecord(record, 'skipped', REASONS.answered),
-      );
-    }
-  }
+/** 알림의 답을 기다리느라 남겨 둔 신호로 확인을 시작한다. 답이 아직 없으면 신호는 그대로 남는다 */
+async function startLeftChecks(ctx: PostDeployContext, orderIds: Set<string>): Promise<void> {
+  const source = ctx.deps.deploy;
+  if (!source) return;
+  for (const order of ctx.store.orders())
+    if (orderIds.has(order.id)) await startLateChecksOf(ctx, source, order);
 }
 
 /** 사람이 넘겨받거나 취소한 주문의 확인을 끝낸다. 주문 상태는 안 바꾼다 */
@@ -572,7 +441,8 @@ function endReleasedChecks(ctx: PostDeployContext): void {
 }
 
 /**
- * 확인 차례를 한 번 돈다. 답한 알림을 먼저 끝내야 그동안 남겨 둔 새 배포의 신호로 확인을 시작할 수 있다.
+ * 확인 차례를 한 번 돈다. 같은 배포를 늦게 보고한 주문도 후속 주문에 들어가게 답보다 신호를 먼저 읽는다.
+ * 알린 주문에 온 새 배포의 신호는 답을 반영해야 확인을 시작할 수 있어서 답 뒤에 한 번 더 읽는다.
  * 간격이 찬 묶음마다 명령을 한 번 돌리고 묶음끼리는 동시에 돌린다
  */
 export async function runPostDeployChecks(
@@ -581,9 +451,11 @@ export async function runPostDeployChecks(
   report: TickReport,
 ): Promise<void> {
   const ctx = postDeployContext(store, deps, report);
-  settleAnsweredAlerts(ctx);
+  attachUnalertedOrders(ctx);
   endReleasedChecks(ctx);
-  await startLatePostDeployChecks(ctx);
+  const left = await startLatePostDeployChecks(ctx);
+  applyPostDeployDecisions(ctx);
+  await startLeftChecks(ctx, left);
   await Promise.all(
     postDeployGroups(store.orders()).map(async (group) => {
       try {
@@ -593,26 +465,6 @@ export async function runPostDeployChecks(
       }
     }),
   );
-}
-
-function groupLabel(group: PostDeployGroup): string {
-  return `${group.members.map((m) => m.order.id).join(', ')} ${group.environment}`;
-}
-
-/** 묶음의 모든 주문에 같은 진행 값을 적는다. 주문을 붙잡는지와 어느 신호에서 왔는지는 주문마다 다르다 */
-function saveGroup(
-  ctx: PostDeployContext,
-  group: PostDeployGroup,
-  shared: PostDeployRecord,
-): PostDeployGroup {
-  const members: PostDeployMember[] = [];
-  for (const { order, record } of group.members) {
-    const { holdsOrder, signalAt } = record;
-    const next: PostDeployRecord = { ...shared, holdsOrder, signalAt };
-    if (saveRecord(ctx, order.id, group.environment, record, next))
-      members.push({ order, record: next });
-  }
-  return { ...group, members };
 }
 
 function isDue(record: PostDeployRecord, now: string): boolean {
@@ -634,12 +486,7 @@ function reachedThreshold(record: PostDeployRecord): boolean {
 async function runGroup(ctx: PostDeployContext, group: PostDeployGroup): Promise<void> {
   const { report } = ctx;
   const lead = groupLead(group).record;
-  if (lead.state === 'alerted') {
-    // 알린 뒤 일부 주문에만 적고 끊겼으면 나머지에도 같은 게이트를 적는다
-    const rest = group.members.filter((m) => m.record.state === 'watching');
-    saveGroup(ctx, { ...group, members: rest }, lead);
-    return;
-  }
+  if (lead.state === 'alerted') return;
   // 실패를 적고 게이트를 열기 전에 끊겼으면 명령을 다시 안 돌리고 알리기만 한다
   if (reachedThreshold(lead)) {
     openAlert(ctx, group, lead);
@@ -809,10 +656,6 @@ function afterRun(lead: PostDeployRecord, outcome: CommandOutcome, now: string):
   return next;
 }
 
-function logPath(store: ConductorStore, orderId: string, environment: PostDeployEnvironment) {
-  return join(store.dir, LOG_DIR, `${orderId}.${environment}.log`);
-}
-
 /** 끝에서 LOG_MAX_BYTES만 남긴다. 한글 한 글자가 중간에 잘리면 그 글자는 버린다 */
 function outputTail(output: string): Buffer {
   const bytes = Buffer.from(output, 'utf-8');
@@ -836,30 +679,4 @@ function writeFailureLogs(ctx: PostDeployContext, group: PostDeployGroup, output
       );
     }
   }
-}
-
-/** 묶음에 게이트 하나를 연다. 주문에 매달면 정산이 주문을 escalated로 올리므로 주문 없이 연다 */
-function openAlert(ctx: PostDeployContext, group: PostDeployGroup, lead: PostDeployRecord): void {
-  const { store, report } = ctx;
-  const { repo, environment, ref } = group;
-  const ids = group.members.map((m) => m.order.id).join(', ');
-  const target = ref === undefined ? '배포 주소 없음' : oneLine(ref, REF_MAX);
-  const { gate } = openOrReuse(store, {
-    type: 'no-procedure',
-    reason: [
-      `${repo} 배포 뒤 ${environment} 확인 명령이 ${lead.consecutiveFailures}번 연달아 실패했어요.`,
-      `배포: ${target}. 주문: ${ids}.`,
-      `마지막 출력: ${logPath(store, group.members[0]!.order.id, environment)}`,
-    ].join(' '),
-    refs: ref === undefined ? [] : [ref],
-    payload: {
-      kind: POST_DEPLOY_HEALTH,
-      repo,
-      environment,
-      ...(ref === undefined ? {} : { ref }),
-      orders: group.members.map((m) => m.order.id).join(','),
-    },
-  });
-  report.escalated.push(gate.id);
-  saveGroup(ctx, group, { ...lead, state: 'alerted', gateId: gate.id });
 }

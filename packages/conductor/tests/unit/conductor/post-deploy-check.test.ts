@@ -693,7 +693,7 @@ describe('배포 뒤 운영 상태 확인', { timeout: 60_000 }, () => {
     });
     expect(gate!.orderId).toBeUndefined();
     expect(gate!.reason).toContain(`dev 확인 명령이 ${threshold}번 연달아 실패했어요`);
-    expect(gate!.reason).not.toMatch(/\(1\)/);
+    expect(gate!.reason).toMatch(/ \(1\) 되돌리기 \(2\) 고치기 \(3\) 넘어가기$/);
 
     const reports = [await t.after(5 * MIN), await t.after(60 * MIN)];
     expect(t.shell.calls).toHaveLength(threshold);
@@ -709,7 +709,7 @@ describe('배포 뒤 운영 상태 확인', { timeout: 60_000 }, () => {
   });
 
   it.each(['approved', 'rejected'] as const)(
-    '알림 게이트에 %s로 답하면 확인을 넘기고 주문을 끝낸다',
+    '알림 게이트에 넘어가기를 %s로 답하면 확인을 넘기고 주문을 끝낸다',
     async (decision) => {
       const t = setup({ shell: fail, config: checksFor(DEV_COMMAND, { failureThreshold: 1 }) });
       t.merged('ord-a');
@@ -722,7 +722,7 @@ describe('배포 뒤 운영 상태 확인', { timeout: 60_000 }, () => {
         at: t.store.timestamp(),
         gateId: gate!.id,
         decision,
-        answer: '확인했어요',
+        answer: '넘어가기',
       } as Parameters<typeof t.store.append>[0]);
       await t.after(MIN);
       expect(t.dev('ord-a')).toMatchObject({ state: 'skipped', gateId: gate!.id });
