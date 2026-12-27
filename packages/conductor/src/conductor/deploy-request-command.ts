@@ -1,6 +1,5 @@
-import { join } from 'node:path';
 import { isPlainObject } from '#core/core/json-file.js';
-import { fileDeploySource, GhAccounts } from './adapters.js';
+import { GhAccounts, storeDeploySource } from './adapters.js';
 import { loadBotPolicy } from './bot-approval.js';
 import { waitForDecisionLock } from './bot-decision.js';
 import { assertBotOwner, type BotOwner } from './bot-owner.js';
@@ -138,12 +137,7 @@ async function checkTarget(
   const hold =
     target.status === 'escalated' && !environment
       ? undefined
-      : await deployTargetHold(
-          store,
-          fileDeploySource(join(store.dir, 'deploy')),
-          target,
-          environment,
-        );
+      : await deployTargetHold(store, storeDeploySource(store.dir), target, environment);
   if (hold) {
     const again = hold.code === 'deploy-signal-unreadable' ? '. 그 뒤 다시 요청해 주세요' : '';
     return {

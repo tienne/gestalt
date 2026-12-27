@@ -1,7 +1,7 @@
 import { mkdirSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { getVersion } from '#core/core/version.js';
-import { writeDeploySignal } from './adapters.js';
+import { deploySignalDir, writeDeploySignal } from './adapters.js';
 import { readBotOwnership } from './bot-owner.js';
 import { oneOf } from './command-options.js';
 import { assertConductorSession } from './conductor-session.js';
@@ -118,7 +118,7 @@ export function deployReport(ctx: Ctx, opts: DeployReportOptions): CommandOutput
           at: store.timestamp(),
         }),
   };
-  writeDeploySignal(join(store.dir, 'deploy'), opts.order, signal);
+  writeDeploySignal(deploySignalDir(store.dir), opts.order, signal);
   if (opts.json) return { json: { orderId: opts.order, ...signal } };
   return { lines: ['배포 결과를 남겼어요. 다음 tick에 반영돼요'] };
 }

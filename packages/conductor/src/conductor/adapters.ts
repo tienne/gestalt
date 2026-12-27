@@ -162,6 +162,12 @@ export function fileDeploySource(dir: string): DeploySource {
   };
 }
 
+/** 컨덕터 저장소에서 배포 신호를 두는 자리. 쓰는 쪽과 읽는 쪽이 같은 경로를 봐야 한다 */
+export const deploySignalDir = (storeDir: string) => join(storeDir, 'deploy');
+
+export const storeDeploySource = (storeDir: string): DeploySource =>
+  fileDeploySource(deploySignalDir(storeDir));
+
 /** 큐 파일 하나의 상한. 주문 설명은 접수에서 4000자로 잘리니 이보다 클 일이 없다 */
 export const QUEUE_FILE_MAX_BYTES = 256 * 1024;
 /** 못 읽은 큐 파일을 옮겨 두는 하위 디렉토리. 사람이 보고 지운다 */

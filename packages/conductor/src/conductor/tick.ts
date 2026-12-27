@@ -1,7 +1,6 @@
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  fileDeploySource,
   fileQueue,
   GhAccounts,
   GhAccountSwitcher,
@@ -10,6 +9,7 @@ import {
   hostJiraClient,
   hostSlackClient,
   prWatchTargets,
+  storeDeploySource,
 } from './adapters.js';
 import { dailyArchiveFor } from './archive.js';
 import { readMergeEvidence } from './bot-approval.js';
@@ -183,7 +183,7 @@ export async function runConductorTick(
     ...launchersFor(ctx, ctx.env),
     jira: hostJiraClient(deferred),
     slack: hostSlackClient(deferred),
-    deploy: fileDeploySource(join(ctx.store.dir, 'deploy')),
+    deploy: storeDeploySource(ctx.store.dir),
     deploymentEvidence: (target) => readDeploymentEvidence(target, gh),
     ...(prSource ? { prSource } : {}),
     prState: new GhPrStateSource({ accounts: gh }),
