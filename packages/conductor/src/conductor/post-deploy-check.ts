@@ -4,7 +4,6 @@ import { commandRunBlocker, judgeCommands } from '#engine/execute/command-trust/
 import { syncPendingCommands } from '#engine/execute/command-trust/pending.js';
 import { oneLine } from './bot-needs-you.js';
 import type { EngineDeps, TickReport } from './engine.js';
-import { openOrReuse } from './gates.js';
 import {
   waitsForDeploy,
   type DeploySignal,
@@ -19,6 +18,7 @@ import {
   type PostDeployConfigFailure,
   type PostDeployConfigProblem,
 } from './post-deploy-config.js';
+import { applyPostDeployDecisions, openAlert } from './post-deploy-decision.js';
 import {
   finishRecord,
   groupLabel,
@@ -34,12 +34,12 @@ import {
 } from './post-deploy-record.js';
 import type { ConductorStore } from './store.js';
 import {
-  POST_DEPLOY_HEALTH,
   isPostDeployOpen,
   type Order,
   type OrderStatus,
   type PostDeployEnvironment,
   type PostDeployRecord,
+  type PostDeployState,
 } from './types.js';
 
 /**
@@ -53,7 +53,6 @@ import {
 const LOG_MAX_BYTES = 8 * 1024;
 const LOG_MODE = 0o600;
 const LOG_DIR_MODE = 0o700;
-const REF_MAX = 200;
 /** 신호 파일의 배포 주소가 이보다 길면 주소로 보지 않는다. 자르면 다른 배포끼리 한 묶음이 될 수 있다 */
 const REF_STORE_MAX = 2 * 1024;
 /** 승인 대기 목록에서 평가의 수용 기준 id 자리에 적는 접두어 */
@@ -72,6 +71,9 @@ const RELEASED_STATUSES: ReadonlySet<OrderStatus> = new Set([
   'failed',
 ]);
 
+/** 사람이 알림에 답해서 끝난 기록의 상태 */
+const ANSWERED_STATES: ReadonlySet<PostDeployState> = new Set(['skipped', 'reverting', 'fixing']);
+
 const REASONS = {
   noEnvironment: '배포 신호에 환경 없음',
   noRepoPath: 'repoPaths에 레포 경로 없음',
@@ -79,7 +81,6 @@ const REASONS = {
   rejected: '거절한 명령',
   judgeFailed: '명령 판정 실패',
   superseded: '같은 환경에 새 배포가 옴',
-  answered: '사람이 알림에 답함',
   released: '주문이 정산에서 빠짐',
 } as const;
 
@@ -252,7 +253,7 @@ function isRepeatReport(
 ): boolean {
   if (!existing || ref === undefined || existing.ref !== ref) return false;
   if (isPostDeployOpen(existing)) return true;
-  if (existing.state !== 'skipped' || existing.gateId === undefined) return false;
+  if (!ANSWERED_STATES.has(existing.state) || existing.gateId === undefined) return false;
   const resolvedAt = store.snapshot.gates[existing.gateId]?.resolvedAt;
   return resolvedAt !== undefined && Date.parse(signalAt) <= Date.parse(resolvedAt);
 }
@@ -398,28 +399,6 @@ async function startLatePostDeployChecks(ctx: PostDeployContext): Promise<void> 
   }
 }
 
-/**
- * 닫힌 알림 게이트를 읽어 확인을 끝낸다. 지금은 어떤 답이든 skipped로 끝낸다.
- * 게이트가 저장소에 없으면 보관된 것이라 답한 것으로 본다
- */
-function settleAnsweredAlerts(ctx: PostDeployContext): void {
-  const { store } = ctx;
-  for (const group of postDeployGroups(store.orders())) {
-    for (const { order, record } of group.members) {
-      if (record.state !== 'alerted') continue;
-      const gate = record.gateId ? store.snapshot.gates[record.gateId] : undefined;
-      if (gate?.status === 'open') continue;
-      saveRecord(
-        ctx,
-        order.id,
-        group.environment,
-        record,
-        finishRecord(record, 'skipped', REASONS.answered),
-      );
-    }
-  }
-}
-
 /** 사람이 넘겨받거나 취소한 주문의 확인을 끝낸다. 주문 상태는 안 바꾼다 */
 function endReleasedChecks(ctx: PostDeployContext): void {
   for (const group of postDeployGroups(ctx.store.orders())) {
@@ -446,7 +425,7 @@ export async function runPostDeployChecks(
   report: TickReport,
 ): Promise<void> {
   const ctx = postDeployContext(store, deps, report);
-  settleAnsweredAlerts(ctx);
+  applyPostDeployDecisions(ctx);
   endReleasedChecks(ctx);
   await startLatePostDeployChecks(ctx);
   await Promise.all(
@@ -479,12 +458,7 @@ function reachedThreshold(record: PostDeployRecord): boolean {
 async function runGroup(ctx: PostDeployContext, group: PostDeployGroup): Promise<void> {
   const { report } = ctx;
   const lead = groupLead(group).record;
-  if (lead.state === 'alerted') {
-    // 알린 뒤 일부 주문에만 적고 끊겼으면 나머지에도 같은 게이트를 적는다
-    const rest = group.members.filter((m) => m.record.state === 'watching');
-    saveGroup(ctx, { ...group, members: rest }, lead);
-    return;
-  }
+  if (lead.state === 'alerted') return;
   // 실패를 적고 게이트를 열기 전에 끊겼으면 명령을 다시 안 돌리고 알리기만 한다
   if (reachedThreshold(lead)) {
     openAlert(ctx, group, lead);
@@ -677,30 +651,4 @@ function writeFailureLogs(ctx: PostDeployContext, group: PostDeployGroup, output
       );
     }
   }
-}
-
-/** 묶음에 게이트 하나를 연다. 주문에 매달면 정산이 주문을 escalated로 올리므로 주문 없이 연다 */
-function openAlert(ctx: PostDeployContext, group: PostDeployGroup, lead: PostDeployRecord): void {
-  const { store, report } = ctx;
-  const { repo, environment, ref } = group;
-  const ids = group.members.map((m) => m.order.id).join(', ');
-  const target = ref === undefined ? '배포 주소 없음' : oneLine(ref, REF_MAX);
-  const { gate } = openOrReuse(store, {
-    type: 'no-procedure',
-    reason: [
-      `${repo} 배포 뒤 ${environment} 확인 명령이 ${lead.consecutiveFailures}번 연달아 실패했어요.`,
-      `배포: ${target}. 주문: ${ids}.`,
-      `마지막 출력: ${logPath(store, group.members[0]!.order.id, environment)}`,
-    ].join(' '),
-    refs: ref === undefined ? [] : [ref],
-    payload: {
-      kind: POST_DEPLOY_HEALTH,
-      repo,
-      environment,
-      ...(ref === undefined ? {} : { ref }),
-      orders: group.members.map((m) => m.order.id).join(','),
-    },
-  });
-  report.escalated.push(gate.id);
-  saveGroup(ctx, group, { ...lead, state: 'alerted', gateId: gate.id });
 }

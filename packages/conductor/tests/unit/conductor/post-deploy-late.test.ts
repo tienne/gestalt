@@ -60,7 +60,7 @@ const answer = (t: Setup, gateId: string) =>
     at: t.store.timestamp(),
     gateId,
     decision: 'approved',
-    answer: '확인했어요',
+    answer: '넘어가기',
   } as Parameters<typeof t.store.append>[0]);
 
 // 묶음마다 git을 여러 번 띄우므로 부하가 걸린 머신에서는 기본 5초를 넘긴다
