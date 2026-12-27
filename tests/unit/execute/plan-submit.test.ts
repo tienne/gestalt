@@ -450,10 +450,8 @@ describe('컨덕터에 넘기는 계획', () => {
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-  function setOrigin(verb: 'add' | 'set-url', name: string) {
-    execFileSync('git', ['remote', verb, 'origin', `https://github.com/acme/${name}.git`], {
-      cwd: root,
-    });
+  function setOrigin(verb: 'add' | 'set-url', name: string, cwd = root) {
+    execFileSync('git', ['remote', verb, 'origin', `https://github.com/acme/${name}.git`], { cwd });
   }
 
   async function prepare(spec = makeSpec()) {
@@ -588,6 +586,27 @@ describe('컨덕터에 넘기는 계획', () => {
     expect(res.error).toContain('origin');
     // 레포가 어긋났다는 기록만 남고 계획 이벤트는 없다
     expect(eventTypes(sessionId)).toEqual([...before, 'execute.repository.checked']);
+    expect(fx.engine.getSession(sessionId)).toMatchObject({
+      status: 'planning',
+      planningSteps: [],
+    });
+  });
+
+  it('다른 레포에서 conductor로 내면 아무 단계도 저장하지 않는다', async () => {
+    const { sessionId, spec } = fx.startedSession(makeSpec(), root);
+    const other = join(root, 'other');
+    execFileSync('git', ['init', '-q', other]);
+    setOrigin('add', 'second', other);
+
+    const res = await call({
+      action: 'plan_submit',
+      sessionId,
+      conductor: true,
+      plan: planOf(spec),
+      codeGraphRepoRoot: other,
+    });
+
+    expect(res.error).toContain('acme/second');
     expect(fx.engine.getSession(sessionId)).toMatchObject({
       status: 'planning',
       planningSteps: [],
