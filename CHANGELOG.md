@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.205.0] - 2026-12-28
+
+### Changed
+
+- **CM-8 심각도를 `high`에서 `warning`으로 낮췄어요.** 주석의 단언을 확인하는 테스트가 없다는 것만으로는 리뷰를 막지 않아요. 단언이 코드와 실제로 어긋나면 그대로 CM-5(`high`)예요.
+- **review와 ship 스킬을 부를 때 실리는 글이 줄었어요.** 조건이 맞을 때만 쓰는 절차를 각 스킬의 `references/`로 옮겼어요. review 본문은 196KB에서 164KB로, ship 본문은 108KB에서 90KB로 줄었어요. 규칙은 그대로예요.
+  - 본문에는 언제 읽는지와 읽기 전에 진행하면 안 된다는 말을 남겼어요. 승인 확인과 외부 텍스트 규칙도 본문에 그대로 있어요.
+- **SKILL.md 크기를 보는 `verify:skill-size` 검사를 더했어요.** `scripts/skill-size-ratchet.json`의 기록보다 4,096바이트 넘게 늘거나 줄면 실패해요. 줄었으면 기록도 같이 내려야 해요. 기록에 없는 스킬은 20,480바이트까지예요. `pnpm gate`와 CI에서 돌아요.
+
+### Removed
+
+- `execute_task`가 결과 문장을 목표, 제약, 온톨로지와 견줘 내던 드리프트 점수와 `retrospectiveContext`, `Drift threshold exceeded` 경고를 없앴어요. 태스크 대부분이 임계값을 넘어 경고로 쓸 수 없었고 응답만 길어졌어요. `driftScore`에는 바뀐 파일이 보고와 계획에서 벗어난 비율인 `code`만 남아요
+- `evolve_patch`는 바뀐 AC, 채우지 못한 AC, 온톨로지 변경에 걸린 태스크와 그 뒤에 의존하는 태스크만 다시 돌려요. 제약만 바꾼 패치는 채우지 못한 AC가 없으면 다시 돌릴 태스크가 없어요. 이때 응답이 이유를 알려 주고 코드를 고쳐야 하는 제약은 AC에도 적으라고 안내해요
+- `ges_status`와 `ges_execute`의 `status` 응답에서 `driftAlerts`를 뺐어요
+- `execute.driftThreshold`와 `GESTALT_DRIFT_THRESHOLD`는 더는 쓰지 않아요. 설정에 남아 있어도 그대로 읽혀요
+- 패키지에서 `DRIFT_WEIGHTS`, `DriftDimension`, `RetrospectiveResult` export를 뺐어요. `DriftScore` 타입은 `taskId`만 필수이고 옛 점수 칸은 선택 필드로 바뀌었어요
+
+### Fixed
+
+- **dev 배포가 실패한 적이 있어도 stage 배포 성공이 반영돼요.** 전에는 운영 채팅에서 승인한 배포가 성공해도 앞 환경의 실패 신호가 남아 있으면 대상 주문을 건너뛰었어요. 같은 환경이나 뒤 환경의 실패, 환경을 모르는 실패는 전처럼 막아요.
+  - 머지된 뒤 사람에게 올라간 주문도 앞 환경의 실패만 남았다면 이어갈 수 있어요. 경고에 적힌 게이트를 승인하면 지라 이동과 배포 뒤 확인이 이어져요.
+- **dev 배포가 실패해 사람에게 올라간 주문도 stage 배포를 요청할 수 있어요.** 전에는 PR이 이미 머지됐는데도 "아직 머지되지 않았어요"라며 운영 채팅의 배포 요청을 막았어요. 이제 배포하려는 환경보다 앞 환경의 배포 실패만 남았으면 요청부터 승인, 배포 시작까지 이어져요.
+  - 요청 결과의 `afterDeploy`에 배포가 성공한 뒤 승인할 게이트를 알려줘요. 그 게이트를 승인해야 지라 이동과 배포 뒤 확인이 이어져요.
+  - 같은 환경이나 뒤 환경의 실패가 남아서 막을 때는 무엇 때문에 막혔고 무엇을 하면 되는지 알려줘요.
+  - 배포 신호 파일을 못 읽으면 승인을 버리지 않고 다음 tick에 다시 봐요.
+
 ## [0.204.0] - 2026-12-27
 
 ### Added
