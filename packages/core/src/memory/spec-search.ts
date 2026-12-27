@@ -44,14 +44,22 @@ function isPredicate(eojeol: string): boolean {
   return final === FINAL_NIEUN || final === FINAL_SSANGSIOT;
 }
 
-/** "만들고 싶어", "만들어 주세요"처럼 부탁하는 말의 줄기 */
-const REQUEST_STEM = /^(만들|만드|만든|싶|주세)/;
+/** "만들고 싶어", "필요해"처럼 부탁하는 말의 줄기 */
+const REQUEST_STEM =
+  /^(만들|만드|만든|싶|필요$|필요[하한해할]|하고$|하고싶|하려|[있했됐]으면|좋겠)/;
+const REQUEST_ENDING = /(줘요?|줄래요?|주세요)$/;
 
 function koreanWords(text: string, stopwords: ReadonlySet<string>): string[] {
-  // "예약한다"는 서술어로 빼면 "예약"까지 사라진다
-  const nouns = text.replace(/(?<=[가-힣]{2})(한다|된다|했다)(?![가-힣])/g, '');
+  const nouns = text
+    // "예약한다"와 "예약해줘"는 어절째 빼면 "예약"까지 사라진다
+    .replace(/(?<=[가-힣]{2})(한다|된다|했다|해줘요?|해줄래요?|해주세요)(?![가-힣])/g, '')
+    // "붙여 주세요"의 "붙여"
+    .replace(/[가-힣]*[어여아려쳐워춰꿔]\s+(?=줘|줄래|주세요)/g, '');
   return koreanEojeols(nouns, stopwords)
-    .filter(({ stem, surface }) => !isPredicate(surface) && !REQUEST_STEM.test(stem))
+    .filter(
+      ({ stem, surface }) =>
+        !isPredicate(surface) && !REQUEST_ENDING.test(surface) && !REQUEST_STEM.test(stem),
+    )
     .map(({ stem }) => (/^.[을를에]$/.test(stem) ? stem[0]! : stem))
     .filter((word) => !stopwords.has(word));
 }
@@ -81,17 +89,36 @@ function searchWords(text: string, stopwords: ReadonlySet<string>): string[] {
   return [...new Set([...koreanWords(text, stopwords), ...englishWords(text)])];
 }
 
+// "인"과 "함"은 "로그"와 "로그인", "보관"과 "보관함"이 섞여서 넣지 않는다
+const WORD_TAILS = '들 할 한 해 했 된 될 됐 됨 시 중'.split(' ');
+
+// stripSuffix가 "앱으로"에서 "로"만 떼어 "앱으"로 남기므로 "으"도 받는다
+const PARTICLES = new Set(
+  '의 은 는 이 가 도 만 과 와 로 으 으로 에서 까지 부터 이나 마다 들'.split(' '),
+);
+/** 한 글자 말에 조사가 붙은 것처럼 보이는 명사 */
+const NOT_PARTICLED = new Set(
+  '회의 문의 동의 주의 정의 차이 길이 종이 평가 단가 원가 주가 시도 별도 연도 속도 지도 초과'.split(
+    ' ',
+  ),
+);
+
 /**
  * 한글은 조사가 겹치거나("인터뷰에서도") 붙여 쓴 말("결제단계")이 있어 앞이나 뒤가 같으면 같은 말로 본다.
- * 한 글자만 더 붙은 말은 "로그"와 "로그인"처럼 다른 낱말이 많아 조사와 "들"일 때만 받는다. 그래서
- * "결제"로 "결제창"은 못 찾는다. 영문에 같은 기준을 쓰면 "port"와 "report"가 섞여서 똑같을 때만 맞춘다
+ * 한 글자만 더 붙은 말은 "로그"와 "로그인"처럼 다른 낱말이 많아 조사와 WORD_TAILS일 때만 받는다. 그래서
+ * "결제"로 "결제창"은 못 찾는다. 한 글자 말은 "앱의"처럼 조사만 붙은 꼴을 받는다.
+ * 영문에 앞뒤 일치 기준을 쓰면 "port"와 "report"가 섞여서 똑같을 때만 맞춘다
  */
 function sameWord(a: string, b: string): boolean {
   if (a === b) return true;
   if (!hasHangul(a) || !hasHangul(b)) return false;
   const [short, long] = a.length < b.length ? [a, b] : [b, a];
-  if (short.length < 2) return false;
-  if (long.length - short.length < 2) return stripSuffix(long) === short || long === `${short}들`;
+  if (short.length < 2) {
+    return long.startsWith(short) && PARTICLES.has(long.slice(1)) && !NOT_PARTICLED.has(long);
+  }
+  if (long.length - short.length < 2) {
+    return stripSuffix(long) === short || WORD_TAILS.some((tail) => long === short + tail);
+  }
   return long.startsWith(short) || long.endsWith(short);
 }
 
