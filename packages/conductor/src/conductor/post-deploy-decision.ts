@@ -218,7 +218,6 @@ function latestGateId(store: ConductorStore, gateId: string): string {
   return next ? latestGateId(store, next.id) : gateId;
 }
 
-/** 알림을 연 뒤 일부 주문에만 적고 끊겼으면 나머지에도 같은 게이트를 적는다 */
 function attachUnalerted(ctx: PostDeployContext, group: PostDeployGroup): void {
   const lead = groupLead(group).record;
   if (lead.state !== 'alerted') return;
@@ -239,26 +238,30 @@ function alertsByGate(store: ConductorStore, group: PostDeployGroup): Map<string
   return alerts;
 }
 
+function eachGroup({ store, report }: PostDeployContext, run: (group: PostDeployGroup) => void) {
+  for (const group of postDeployGroups(store.orders())) {
+    try {
+      run(group);
+    } catch (err) {
+      report.errors.push(
+        `${groupLabel(group)} 알림의 답을 반영하지 못했어요: ${errorMessage(err)}`,
+      );
+    }
+  }
+}
+
+/** 알림을 연 뒤 일부 주문에만 적고 끊긴 묶음을 마저 적는다. 새 배포 신호가 그 주문의 확인을 끝내기 전에 부른다 */
+export function attachUnalertedOrders(ctx: PostDeployContext): void {
+  eachGroup(ctx, (group) => attachUnalerted(ctx, group));
+}
+
 /**
  * 닫힌 알림 게이트의 답을 확인 기록에 반영한다. 주문을 붙잡던 확인이 끝나면 merged 주문은 done이 된다.
  * 묶음 하나가 실패하면 그 기록을 alerted로 두고 다음 tick에 다시 한다
  */
 export function applyPostDeployDecisions(ctx: PostDeployContext): void {
-  const { store, report } = ctx;
-  const each = (run: (group: PostDeployGroup) => void) => {
-    for (const group of postDeployGroups(store.orders())) {
-      try {
-        run(group);
-      } catch (err) {
-        report.errors.push(
-          `${groupLabel(group)} 알림의 답을 반영하지 못했어요: ${errorMessage(err)}`,
-        );
-      }
-    }
-  };
-  each((group) => attachUnalerted(ctx, group));
-  each((group) => {
-    for (const [gateId, alert] of alertsByGate(store, group)) applyAnswer(ctx, alert, gateId);
+  eachGroup(ctx, (group) => {
+    for (const [gateId, alert] of alertsByGate(ctx.store, group)) applyAnswer(ctx, alert, gateId);
   });
 }
 

@@ -444,6 +444,20 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
     expect(t.dev('ord-c')!.state).toBe('reverting');
   });
 
+  it('답한 뒤 다음 tick 전에 늦게 보고한 주문도 같은 후속 주문에 넣는다', async () => {
+    const t = await alerted();
+    t.merged('ord-c', { status: 'done', prRef: 'acme/app#9' });
+    resolveGate(t.store, t.gate.id, 'approved', '되돌려줘');
+    t.advance(MIN);
+    t.deployed('ord-c', RUN1, 'dev');
+    await t.after(MIN);
+    expect(followUps(t)).toHaveLength(1);
+    expect(followUps(t)[0]!.description).toContain('https://github.com/acme/app/pull/9');
+    expect(t.dev('ord-c')!.state).toBe('reverting');
+    await t.after(MIN);
+    expect(t.store.openGates()).toEqual([]);
+  });
+
   describe('중간에 끊겼을 때', () => {
     /** 알림 게이트는 열었는데 어느 주문에도 적지 못한 채 tick이 끊긴 상태 */
     async function unrecordedAlert() {
@@ -614,6 +628,18 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
       expect(existsSync(signalFile(t))).toBe(false);
       expect(t.shell.calls).toHaveLength(1);
       expect(followUps(t)).toHaveLength(1);
+    });
+
+    it.each(answers)('%s 뒤에 같은 배포를 다시 보고하면 새로 확인한다', async (answer) => {
+      const t = await alerted();
+      resolveGate(t.store, t.gate.id, 'approved', answer);
+      t.shell.next(ok);
+      t.advance(MIN);
+      t.deployed('ord-a', RUN1, 'dev');
+      await t.after(MIN);
+      expect(followUps(t)).toHaveLength(1);
+      expect(t.dev('ord-a')).toMatchObject({ state: 'watching', ref: RUN1, checks: 1 });
+      expect(existsSync(signalFile(t))).toBe(false);
     });
 
     it.each(answers)('%s와 같은 tick에 읽은 새 배포는 확인을 시작한다', async (answer) => {

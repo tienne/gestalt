@@ -18,7 +18,11 @@ import {
   type PostDeployConfigFailure,
   type PostDeployConfigProblem,
 } from './post-deploy-config.js';
-import { applyPostDeployDecisions, openAlert } from './post-deploy-decision.js';
+import {
+  applyPostDeployDecisions,
+  attachUnalertedOrders,
+  openAlert,
+} from './post-deploy-decision.js';
 import {
   finishRecord,
   groupLabel,
@@ -34,7 +38,6 @@ import {
 } from './post-deploy-record.js';
 import type { ConductorStore } from './store.js';
 import {
-  isPostDeployOpen,
   type Order,
   type OrderStatus,
   type PostDeployEnvironment,
@@ -252,10 +255,12 @@ function isRepeatReport(
   signalAt: string,
 ): boolean {
   if (!existing || ref === undefined || existing.ref !== ref) return false;
-  if (isPostDeployOpen(existing)) return true;
-  if (!ANSWERED_STATES.has(existing.state) || existing.gateId === undefined) return false;
-  const resolvedAt = store.snapshot.gates[existing.gateId]?.resolvedAt;
-  return resolvedAt !== undefined && Date.parse(signalAt) <= Date.parse(resolvedAt);
+  if (existing.state === 'watching') return true;
+  const isAlerted = existing.state === 'alerted';
+  if (!isAlerted && !ANSWERED_STATES.has(existing.state)) return false;
+  const gate = existing.gateId === undefined ? undefined : store.snapshot.gates[existing.gateId];
+  if (gate?.resolvedAt === undefined) return isAlerted;
+  return Date.parse(signalAt) <= Date.parse(gate.resolvedAt);
 }
 
 /**
@@ -264,7 +269,8 @@ function isRepeatReport(
  * 이미 끝났거나 첫 배포를 정산한 적이 있는 주문이면 holdsOrder를 거짓으로 준다.
  *
  * 신호를 다 처리해 지워도 되면 참이다. 이 환경의 알림이 아직 답을 기다리면 기록을 덮지 않고 거짓을 준다.
- * 덮으면 열린 게이트의 답이 갈 기록이 없어진다. 알린 배포를 다시 보고한 신호는 남겨 둘 이유가 없어 참이다.
+ * 덮으면 열린 게이트의 답이 갈 기록이 없어진다. 알린 배포를 답이 오기 전에 다시 보고한 신호는 남겨 둘 이유가 없어
+ * 참이다.
  * 그새 다른 쪽이 기록을 바꿔서 저장에 실패했을 때도 거짓이다
  */
 export async function startPostDeployCheck(
@@ -354,49 +360,68 @@ async function startLateCheck(
   return startPostDeployCheck(ctx, order.id, signal, { holdsOrder: false });
 }
 
+/** 주문 하나의 뒤늦은 신호를 처리한다. 알림의 답을 기다리느라 남겨 둔 신호가 있으면 참이다 */
 async function startLateChecksOf(
   ctx: PostDeployContext,
   source: DeploySource,
   order: Order,
-): Promise<void> {
+): Promise<boolean> {
   const { errors } = ctx.report;
   let signals: DeploySignal[];
   try {
     signals = (await source.envSignals?.(order.id)) ?? [];
   } catch (err) {
     errors.push(`${order.id}: 뒤늦은 배포 신호를 못 읽었어요: ${errorMessage(err)}`);
-    return;
+    return false;
   }
+  let left = false;
   for (const signal of signals) {
     try {
       if (await startLateCheck(ctx, order, signal)) await source.clearEnvSignal?.(order.id, signal);
+      else if (
+        ctx.store.order(order.id)?.postDeploy?.[signal.environment ?? 'unknown']?.state ===
+        'alerted'
+      )
+        left = true;
     } catch (err) {
       errors.push(
         `${order.id}: ${signal.environment} 뒤늦은 배포 신호를 처리하지 못했어요: ${errorMessage(err)}`,
       );
     }
   }
+  return left;
 }
 
 /**
  * 첫 배포 정산이 끝난 주문에 온 환경별 신호로 확인을 시작하고 처리한 신호를 지운다.
  * 지라와 deployedAt은 안 바꾼다. 주문을 붙잡던 확인이 새 기록으로 바뀌어 하나도 안 남으면 merged 주문은
- * done이 된다. 배포를 기다리지 않는 주문의 신호는 지우기만 한다
+ * done이 된다. 배포를 기다리지 않는 주문의 신호는 지우기만 한다. 신호를 남겨 둔 주문의 id를 준다
  */
-async function startLatePostDeployChecks(ctx: PostDeployContext): Promise<void> {
+async function startLatePostDeployChecks(ctx: PostDeployContext): Promise<Set<string>> {
   const { store, deps, report } = ctx;
+  const left = new Set<string>();
   const source = deps.deploy;
-  if (!source?.envSignals) return;
+  if (!source?.envSignals) return left;
   try {
     const listed = await source.envSignalOrders?.();
     const withSignals = listed && new Set(listed);
     const targets = store
       .orders()
       .filter((o) => takesLateSignals(o) && (withSignals?.has(o.id) ?? true));
-    for (const order of targets) await startLateChecksOf(ctx, source, order);
+    for (const order of targets)
+      if (await startLateChecksOf(ctx, source, order)) left.add(order.id);
   } catch (err) {
     report.errors.push(`뒤늦은 배포 신호 목록을 못 읽었어요: ${errorMessage(err)}`);
   }
+  return left;
+}
+
+/** 알림의 답을 기다리느라 남겨 둔 신호로 확인을 시작한다. 답이 아직 없으면 신호는 그대로 남는다 */
+async function startLeftChecks(ctx: PostDeployContext, orderIds: Set<string>): Promise<void> {
+  const source = ctx.deps.deploy;
+  if (!source) return;
+  for (const order of ctx.store.orders())
+    if (orderIds.has(order.id)) await startLateChecksOf(ctx, source, order);
 }
 
 /** 사람이 넘겨받거나 취소한 주문의 확인을 끝낸다. 주문 상태는 안 바꾼다 */
@@ -416,7 +441,8 @@ function endReleasedChecks(ctx: PostDeployContext): void {
 }
 
 /**
- * 확인 차례를 한 번 돈다. 답한 알림을 먼저 끝내야 그동안 남겨 둔 새 배포의 신호로 확인을 시작할 수 있다.
+ * 확인 차례를 한 번 돈다. 같은 배포를 늦게 보고한 주문도 후속 주문에 들어가게 답보다 신호를 먼저 읽는다.
+ * 알린 주문에 온 새 배포의 신호는 답을 반영해야 확인을 시작할 수 있어서 답 뒤에 한 번 더 읽는다.
  * 간격이 찬 묶음마다 명령을 한 번 돌리고 묶음끼리는 동시에 돌린다
  */
 export async function runPostDeployChecks(
@@ -425,9 +451,11 @@ export async function runPostDeployChecks(
   report: TickReport,
 ): Promise<void> {
   const ctx = postDeployContext(store, deps, report);
-  applyPostDeployDecisions(ctx);
+  attachUnalertedOrders(ctx);
   endReleasedChecks(ctx);
-  await startLatePostDeployChecks(ctx);
+  const left = await startLatePostDeployChecks(ctx);
+  applyPostDeployDecisions(ctx);
+  await startLeftChecks(ctx, left);
   await Promise.all(
     postDeployGroups(store.orders()).map(async (group) => {
       try {
