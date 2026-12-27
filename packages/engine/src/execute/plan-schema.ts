@@ -111,6 +111,14 @@ export const planningStepSchema = z.object({
   plannedStructure: plannedStructure.optional(),
 });
 
+/** plan_submit이 받는 네 단계 결과. 칸 모양은 단계별 제출과 같다 */
+export const planSubmitSchema = planningStepSchema.omit({ principle: true }).required({
+  classifiedACs: true,
+  atomicTasks: true,
+  taskGroups: true,
+  dagValidation: true,
+});
+
 /** 저장된 계획. acId를 저장하기 전의 계획도 읽고 빠진 id를 채워 돌려준다 */
 export const executionPlanSchema = z
   .object({

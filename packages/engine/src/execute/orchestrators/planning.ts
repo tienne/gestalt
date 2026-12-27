@@ -33,7 +33,11 @@ import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import { ExecuteSessionManager } from '../session.js';
 import { EXECUTE_AGGREGATE_TYPE } from '../repository.js';
-import { EXECUTE_SYSTEM_PROMPT, buildPlanningStepPrompt } from '../prompts.js';
+import {
+  EXECUTE_SYSTEM_PROMPT,
+  buildPlanSubmitPrompt,
+  buildPlanningStepPrompt,
+} from '../prompts.js';
 import { validateDAG } from '../dag-validator.js';
 import { computeParallelGroups } from '../parallel-groups.js';
 import { assignModelHints } from '../model-hint.js';
@@ -48,6 +52,9 @@ import type {
   PassthroughPlanStepResult,
   PassthroughPlanCompleteResult,
   PassthroughPlanAmendResult,
+  PassthroughPlanSubmitResult,
+  PlanProblem,
+  PlanSubmitInput,
 } from './types.js';
 import {
   checkPublicApiAdditions,
@@ -71,6 +78,16 @@ export class PlanningRewoundError extends InvalidPlanningStepError {
   }
 }
 
+/** plan_submit으로 낸 계획이 검증에 떨어졌다는 신호. 세션에는 아무것도 저장하지 않았다 */
+export class PlanRejectedError extends InvalidPlanningStepError {
+  constructor(public readonly problems: PlanProblem[]) {
+    super(
+      `Plan rejected, nothing was saved. ${problems.map((p) => `${p.field}: ${p.message}`).join('; ')}`,
+    );
+    this.name = 'PlanRejectedError';
+  }
+}
+
 const REWIND_PRINCIPLE = GestaltPrinciple.CLOSURE;
 const CLOSURE_STEP_INDEX = PLANNING_PRINCIPLE_SEQUENCE.indexOf(GestaltPrinciple.CLOSURE);
 
@@ -84,38 +101,58 @@ function findProximityStep(session: ExecuteSession): ProximityResult | undefined
     | undefined;
 }
 
+function dagIssues(dag: DAGValidation): string[] {
+  return [...(dag.cycleDetails ?? []), ...(dag.conflictDetails ?? [])];
+}
+
 // 호출자가 보고한 continuity를 믿지 않고 서버가 closure와 proximity 결과로 다시 계산한다
 function validateServerDAG(closure: ClosureResult, proximity: ProximityResult): DAGValidation {
   return validateDAG(closure.atomicTasks, proximity.taskGroups);
 }
 
+interface ResolvedStep<T extends PlanningStepResult = PlanningStepResult> {
+  step: T;
+  /** 비어 있지 않으면 step을 저장하면 안 된다 */
+  problems: string[];
+}
+
 /**
- * 호스트가 순번이나 id로 가리킨 AC를 현재 스펙에 맞춰 둘 다 채운다. 못 맞추면 저장하지 않게 오류를 돌려준다.
+ * 호스트가 순번이나 id로 가리킨 AC를 현재 스펙에 맞춰 둘 다 채운다. 못 맞춘 항목은 problems에 모은다.
  * implicit 태스크의 순번은 전부터 검사하지 않아서 스펙에 없는 값도 받는다.
  */
-function resolveStepAcRefs(
+function resolveClassifiedAcs(
   spec: Spec,
-  step: PlanningStepInput,
-): Result<PlanningStepResult, string> {
-  if (step.principle === 'figure_ground') {
-    const classifiedACs: FigureGroundResult['classifiedACs'] = [];
-    for (const [i, item] of (step.classifiedACs ?? []).entries()) {
-      const ref = resolveAcRef(spec, item);
-      if (!ref.ok) return err(`classifiedACs[${i}]: ${ref.error}`);
-      classifiedACs.push({ ...item, ...ref.value });
-    }
-    return ok({ ...step, classifiedACs });
+  inputs: PlanSubmitInput['classifiedACs'] = [],
+): ResolvedStep<FigureGroundResult> {
+  const problems: string[] = [];
+  const classifiedACs: FigureGroundResult['classifiedACs'] = [];
+  for (const [i, item] of inputs.entries()) {
+    const ref = resolveAcRef(spec, item);
+    if (ref.ok) classifiedACs.push({ ...item, ...ref.value });
+    else problems.push(`classifiedACs[${i}]: ${ref.error}`);
   }
-  if (step.principle === 'closure') {
-    const atomicTasks: AtomicTask[] = [];
-    for (const task of step.atomicTasks ?? []) {
-      const refs = resolveTaskAcRefs(spec, task, { allowUnknownIndex: task.isImplicit });
-      if (!refs.ok) return err(`Task "${task.taskId}": ${refs.error}`);
-      atomicTasks.push({ ...task, ...refs.value });
-    }
-    return ok({ ...step, atomicTasks });
-  }
-  return ok(step);
+  return { step: { principle: 'figure_ground', classifiedACs }, problems };
+}
+
+/** AC를 못 맞춘 태스크도 step에 남긴다. 빼면 뒤 검사가 없는 태스크를 가리킨다고 잘못 알린다 */
+function resolveAtomicTasks(
+  spec: Spec,
+  inputs: PlanSubmitInput['atomicTasks'] = [],
+): ResolvedStep<ClosureResult> {
+  const problems: string[] = [];
+  const atomicTasks = inputs.map((task): AtomicTask => {
+    const refs = resolveTaskAcRefs(spec, task, { allowUnknownIndex: task.isImplicit });
+    if (refs.ok) return { ...task, ...refs.value };
+    problems.push(`Task "${task.taskId}": ${refs.error}`);
+    return { ...task, sourceAC: task.sourceAC ?? [] };
+  });
+  return { step: { principle: 'closure', atomicTasks }, problems };
+}
+
+function resolveStepAcRefs(spec: Spec, step: PlanningStepInput): ResolvedStep {
+  if (step.principle === 'figure_ground') return resolveClassifiedAcs(spec, step.classifiedACs);
+  if (step.principle === 'closure') return resolveAtomicTasks(spec, step.atomicTasks);
+  return { step, problems: [] };
 }
 
 export class PlanningOrchestrator {
@@ -181,14 +218,13 @@ export class PlanningOrchestrator {
       }
 
       const resolved = resolveStepAcRefs(session.spec, stepInput);
-      if (!resolved.ok) return err(new InvalidPlanningStepError(resolved.error));
-      const stepResult = resolved.value;
+      const stepResult = resolved.step;
 
-      // Validate step result content
-      const validationError = this.validateStepResult(session, stepResult);
-      if (validationError) {
-        return err(new InvalidPlanningStepError(validationError));
-      }
+      // 한 단계씩 낼 때는 전부터 첫 문제 하나만 알린다
+      const problem =
+        resolved.problems[0] ??
+        this.validateStepResult(session.spec, stepResult, findClosureStep(session))[0];
+      if (problem !== undefined) return err(new InvalidPlanningStepError(problem));
 
       // 새 closure가 검증을 통과한 뒤에 되감아야 잘못 낸 closure 때문에 앞 결과를 잃지 않는다
       if (resubmitsClosure) {
@@ -254,6 +290,61 @@ export class PlanningOrchestrator {
         return err(e);
       }
       return err(new ExecuteError(`Failed to process planning step: ${errorMessage(e)}`));
+    }
+  }
+
+  /**
+   * 네 단계를 한 번에 받는다. 하나라도 틀리면 문제를 모두 모아 PlanRejectedError로 돌려주고 저장하지 않는다.
+   * 남는 단계와 이벤트는 planStep을 네 번 부르고 planComplete를 부른 것과 같다.
+   *
+   * 의존 경고가 있으면 네 단계만 저장하고 확정하지 않는다. 확정한 계획은 못 고치기 때문이다.
+   * 고친 계획을 planSubmit으로 다시 내거나 planComplete로 그대로 확정한다.
+   */
+  planSubmit(
+    sessionId: string,
+    plan: PlanSubmitInput,
+    opts: { conductor?: { cwd?: string } } = {},
+  ): Result<PassthroughPlanSubmitResult, ExecuteError> {
+    try {
+      const session = this.sessionManager.get(sessionId);
+      this.sessionManager.assertPlanRepository(
+        sessionId,
+        opts.conductor?.cwd,
+        undefined,
+        opts.conductor !== undefined,
+      );
+
+      if (session.status !== 'planning') {
+        const next =
+          session.status === 'plan_complete' ? '. Call plan_complete to read the saved plan' : '';
+        return err(new ExecuteError(`Session is not in planning state: ${session.status}${next}`));
+      }
+
+      const { steps, problems } = this.checkPlan(session.spec, plan);
+      if (problems.length > 0) return err(new PlanRejectedError(problems));
+
+      if (session.planningSteps.length > 0) {
+        this.sessionManager.rewindPlanning(sessionId, 0, {
+          toPrinciple: GestaltPrinciple.FIGURE_GROUND,
+          reason: 'caller_resubmitted_plan',
+        });
+      }
+      for (const step of steps) this.sessionManager.addPlanningStep(sessionId, step);
+
+      const dependencyWarnings = this.checkDependencies(session, steps[1].atomicTasks);
+      if (dependencyWarnings.length > 0) {
+        return ok({ session: this.sessionManager.get(sessionId), dependencyWarnings });
+      }
+
+      if (opts.conductor) {
+        this.sessionManager.selectConductorPlan(sessionId, opts.conductor.cwd);
+      }
+      return this.planComplete(sessionId);
+    } catch (e) {
+      if (e instanceof ExecuteSessionNotFoundError || e instanceof PlanRepositoryError) {
+        return err(e);
+      }
+      return err(new ExecuteError(`Failed to submit plan: ${errorMessage(e)}`));
     }
   }
 
@@ -375,50 +466,114 @@ export class PlanningOrchestrator {
     });
   }
 
+  /** 네 단계를 planStep과 같은 함수로 검사하고 문제를 모두 모은다 */
+  private checkPlan(
+    spec: Spec,
+    plan: PlanSubmitInput,
+  ): {
+    steps: [FigureGroundResult, ClosureResult, ProximityResult, ContinuityResult];
+    problems: PlanProblem[];
+  } {
+    const figureGround = resolveClassifiedAcs(spec, plan.classifiedACs);
+    const closure = resolveAtomicTasks(spec, plan.atomicTasks);
+    const proximity: ProximityResult = { principle: 'proximity', taskGroups: plan.taskGroups };
+    const continuity: ContinuityResult = {
+      principle: 'continuity',
+      dagValidation: plan.dagValidation,
+      ...(plan.plannedStructure ? { plannedStructure: plan.plannedStructure } : {}),
+    };
+
+    const inField = (field: PlanProblem['field'], messages: string[]): PlanProblem[] =>
+      messages.map((message) => ({ field, message }));
+    const problems = [
+      ...inField('classifiedACs', [
+        ...figureGround.problems,
+        ...this.validateFigureGround(spec, figureGround.step),
+      ]),
+      ...inField('atomicTasks', [...closure.problems, ...this.validateClosure(closure.step)]),
+      // 태스크가 없으면 그룹마다 없는 태스크를 가리킨다는 문제가 덩달아 나온다
+      ...(closure.step.atomicTasks.length > 0
+        ? inField('taskGroups', this.validateProximity(closure.step, proximity))
+        : []),
+    ];
+    problems.push(
+      ...inField(
+        'dagValidation',
+        this.validateSubmittedDAG(closure.step, proximity, continuity, problems.length === 0),
+      ),
+    );
+
+    return { steps: [figureGround.step, closure.step, proximity, continuity], problems };
+  }
+
+  /**
+   * 앞 단계에 문제가 있어도 순환은 같이 알린다. 충돌은 앞 단계 검사와 겹치므로 앞이 깨끗할 때만 싣는다.
+   */
+  private validateSubmittedDAG(
+    closure: ClosureResult,
+    proximity: ProximityResult,
+    continuity: ContinuityResult,
+    earlierStepsClean: boolean,
+  ): string[] {
+    const ids = closure.atomicTasks.map((t) => t.taskId);
+    // taskId가 겹치면 위상 정렬이 순환이 없어도 있다고 답한다
+    if (new Set(ids).size !== ids.length) return [];
+
+    const server = validateServerDAG(closure, proximity);
+    const serverIssues = [
+      ...(server.cycleDetails ?? []),
+      ...(earlierStepsClean ? (server.conflictDetails ?? []) : []),
+    ];
+    if (serverIssues.length > 0 || continuity.dagValidation.isValid) return serverIssues;
+
+    const reported = dagIssues(continuity.dagValidation);
+    return reported.length > 0 ? reported : ['isValid is false but no details were given'];
+  }
+
   private validateStepResult(
-    session: ExecuteSession,
+    spec: Spec,
     stepResult: PlanningStepResult,
-  ): string | null {
+    closureStep: ClosureResult | undefined,
+  ): string[] {
     switch (stepResult.principle) {
       case 'figure_ground':
-        return this.validateFigureGround(session.spec, stepResult);
+        return this.validateFigureGround(spec, stepResult);
       case 'closure':
         return this.validateClosure(stepResult);
       case 'proximity':
-        return this.validateProximity(session, stepResult);
+        return this.validateProximity(closureStep, stepResult);
       case 'continuity':
-        return null; // Cross-validated separately
+        return []; // Cross-validated separately
       default:
-        return `Unknown principle: ${(stepResult as PlanningStepResult).principle}`;
+        return [`Unknown principle: ${(stepResult as PlanningStepResult).principle}`];
     }
   }
 
-  private validateFigureGround(spec: Spec, result: FigureGroundResult): string | null {
+  private validateFigureGround(spec: Spec, result: FigureGroundResult): string[] {
     const { classifiedACs } = result;
     if (!classifiedACs || classifiedACs.length === 0) {
-      return 'classifiedACs is required and must not be empty';
+      return ['classifiedACs is required and must not be empty'];
     }
 
     const missing = missingAcs(spec, classifiedACs);
-    return missing.length > 0 ? `ACs not classified: ${missing.join(', ')}` : null;
+    return missing.length > 0 ? [`ACs not classified: ${missing.join(', ')}`] : [];
   }
 
-  private validateClosure(result: ClosureResult): string | null {
+  private validateClosure(result: ClosureResult): string[] {
     const { atomicTasks } = result;
     if (!atomicTasks || atomicTasks.length === 0) {
-      return 'atomicTasks is required and must not be empty';
+      return ['atomicTasks is required and must not be empty'];
     }
 
+    const problems: string[] = [];
     if (atomicTasks.length > MAX_ATOMIC_TASKS) {
-      return `Too many atomic tasks: ${atomicTasks.length} (max ${MAX_ATOMIC_TASKS})`;
+      problems.push(`Too many atomic tasks: ${atomicTasks.length} (max ${MAX_ATOMIC_TASKS})`);
     }
 
     // Check taskId uniqueness
     const taskIds = new Set<string>();
     for (const task of atomicTasks) {
-      if (taskIds.has(task.taskId)) {
-        return `Duplicate taskId: ${task.taskId}`;
-      }
+      if (taskIds.has(task.taskId)) problems.push(`Duplicate taskId: ${task.taskId}`);
       taskIds.add(task.taskId);
     }
 
@@ -426,30 +581,30 @@ export class PlanningOrchestrator {
     for (const task of atomicTasks) {
       for (const dep of task.dependsOn) {
         if (!taskIds.has(dep)) {
-          return `Task "${task.taskId}" depends on non-existent task "${dep}"`;
+          problems.push(`Task "${task.taskId}" depends on non-existent task "${dep}"`);
         }
       }
     }
 
-    return null;
+    return problems;
   }
 
-  private validateProximity(session: ExecuteSession, result: ProximityResult): string | null {
+  private validateProximity(
+    closureStep: ClosureResult | undefined,
+    result: ProximityResult,
+  ): string[] {
     const { taskGroups } = result;
     if (!taskGroups || taskGroups.length === 0) {
-      return 'taskGroups is required and must not be empty';
+      return ['taskGroups is required and must not be empty'];
     }
 
+    const problems: string[] = [];
     if (taskGroups.length > MAX_TASK_GROUPS) {
-      return `Too many task groups: ${taskGroups.length} (max ${MAX_TASK_GROUPS})`;
+      problems.push(`Too many task groups: ${taskGroups.length} (max ${MAX_TASK_GROUPS})`);
     }
 
-    // Get valid task IDs from Closure step
-    const closureStep = session.planningSteps.find((s) => s.principle === 'closure') as
-      | ClosureResult
-      | undefined;
     if (!closureStep) {
-      return 'Closure step must be completed before Proximity';
+      return [...problems, 'Closure step must be completed before Proximity'];
     }
 
     const validTaskIds = new Set(closureStep.atomicTasks.map((t) => t.taskId));
@@ -458,17 +613,14 @@ export class PlanningOrchestrator {
     // Check groupId uniqueness
     const groupIds = new Set<string>();
     for (const group of taskGroups) {
-      if (groupIds.has(group.groupId)) {
-        return `Duplicate groupId: ${group.groupId}`;
-      }
+      if (groupIds.has(group.groupId)) problems.push(`Duplicate groupId: ${group.groupId}`);
       groupIds.add(group.groupId);
 
       for (const tid of group.taskIds) {
         if (!validTaskIds.has(tid)) {
-          return `Group "${group.groupId}" references invalid task "${tid}"`;
-        }
-        if (assignedTaskIds.has(tid)) {
-          return `Task "${tid}" is assigned to multiple groups`;
+          problems.push(`Group "${group.groupId}" references invalid task "${tid}"`);
+        } else if (assignedTaskIds.has(tid)) {
+          problems.push(`Task "${tid}" is assigned to multiple groups`);
         }
         assignedTaskIds.add(tid);
       }
@@ -476,12 +628,10 @@ export class PlanningOrchestrator {
 
     // Check all tasks are grouped
     for (const tid of validTaskIds) {
-      if (!assignedTaskIds.has(tid)) {
-        return `Task "${tid}" is not assigned to any group`;
-      }
+      if (!assignedTaskIds.has(tid)) problems.push(`Task "${tid}" is not assigned to any group`);
     }
 
-    return null;
+    return problems;
   }
 
   /**
@@ -495,10 +645,7 @@ export class PlanningOrchestrator {
   ): PlanningRewoundError {
     const dagValidation = serverDAG.isValid ? callerDAG : serverDAG;
     const keepSteps = PLANNING_PRINCIPLE_SEQUENCE.indexOf(REWIND_PRINCIPLE);
-    const issues = [
-      ...(dagValidation.cycleDetails ?? []),
-      ...(dagValidation.conflictDetails ?? []),
-    ];
+    const issues = dagIssues(dagValidation);
 
     this.sessionManager.rewindPlanning(session.sessionId, keepSteps, {
       toPrinciple: REWIND_PRINCIPLE,
@@ -541,6 +688,8 @@ export class PlanningOrchestrator {
       totalSteps: PLANNING_TOTAL_STEPS,
       spec,
       previousSteps,
+      // 이미 낸 단계가 있으면 plan_step으로 이어 가면 되므로 첫 단계에만 싣는다
+      ...(previousSteps.length === 0 ? { planSubmitPrompt: buildPlanSubmitPrompt(spec) } : {}),
     };
   }
 }
