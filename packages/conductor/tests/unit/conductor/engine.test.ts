@@ -4016,7 +4016,8 @@ describe('배포 주문의 대상 주문 배포 기록', () => {
       });
     });
 
-    it('한 대상을 못 남겨 다음 tick에 다시 남겨도 시각이 그대로다', async () => {
+    /** ord-done의 기록만 실패한 첫 tick까지 돈다. retry는 디스크를 고치고 다음 tick을 돈다 */
+    async function halfRecorded() {
       const { store, advance, source } = finishedDeploy({ deployApproval: approval });
       let broken = true;
       const { deps: d } = deps({
@@ -4032,16 +4033,44 @@ describe('배포 주문의 대상 주문 배포 기록', () => {
       const first = await tick(store, d, { force: true });
       expect(first.errors).toEqual([expect.stringContaining('ord-done에 배포 성공을 못 남겼어요')]);
       expect(store.order('ord-deploy')!.deploysRecordedAt).toBeUndefined();
+      const retry = () => {
+        broken = false;
+        advance(60_000);
+        return tick(store, d, { force: true });
+      };
+      return { store, source, retry };
+    }
 
-      broken = false;
-      advance(60_000);
-      await tick(store, d, { force: true });
+    it('한 대상을 못 남겨 다음 tick에 다시 남겨도 시각이 그대로다', async () => {
+      const { store, source, retry } = await halfRecorded();
+      await retry();
       for (const id of ['ord-a', 'ord-done'])
         expect(
           (await source.envSignals!(id)).map((s) => s.at),
           id,
         ).toEqual([deployedAt]);
       expect(store.order('ord-deploy')!.deploysRecordedAt).toBeDefined();
+    });
+
+    it.each<[string, DeploySignal]>([
+      [
+        '--env stage',
+        { status: 'success', ref: 'run2', environment: 'stage', at: '2026-10-31T00:00:30.000Z' },
+      ],
+      ['--env 없는', { status: 'success', ref: 'run2' }],
+    ])('다시 도는 사이에 들어온 %s 새 신호를 옛 신호로 덮지 않는다', async (_label, newer) => {
+      const { store, source, retry } = await halfRecorded();
+      await source.record!('ord-a', newer);
+      const envBefore = await source.envSignals!('ord-a');
+
+      const r = await retry();
+      expect(await source.status(order({ id: 'ord-a' }))).toEqual(newer);
+      expect(await source.envSignals!('ord-a')).toEqual(envBefore);
+      expect(r.deployTargets).toEqual([
+        expect.objectContaining({ orderId: 'ord-a', outcome: 'skipped' }),
+        { deployOrderId: 'ord-deploy', orderId: 'ord-done', outcome: 'recorded' },
+      ]);
+      expect(store.order('ord-deploy')!.deploysRecordedAt).toBe(r.at);
     });
   });
 

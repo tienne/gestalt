@@ -1947,6 +1947,7 @@ async function recordDeployTargets(
         : {}),
     };
     let failed = false;
+    const recordedTargets = new Set(d.deploysRecordedTargets);
     for (const id of d.deploys!) {
       const target = store.order(id);
       const skip = (reason: string) =>
@@ -1998,8 +1999,15 @@ async function recordDeployTargets(
         }
         if (!target.deployedAt) store.updateOrder(id, { deployedAt: report.at });
       }
+      // 다시 쓰면 그 사이 deploy report로 들어온 새 배포 신호를 옛 신호로 덮는다
+      if (recordedTargets.has(id)) {
+        skip('이 배포의 신호를 이미 남겼어요');
+        continue;
+      }
       try {
         await deploy.record(id, signal);
+        recordedTargets.add(id);
+        store.updateOrder(d.id, { deploysRecordedTargets: [...recordedTargets] });
         report.deployTargets.push({ deployOrderId: d.id, orderId: id, outcome: 'recorded' });
       } catch (err) {
         failed = true;
@@ -2008,8 +2016,8 @@ async function recordDeployTargets(
         );
       }
     }
-    // 못 남긴 대상이 있으면 다음 tick에 다시 돈다. 이미 남긴 대상은 정산으로 done이 돼 그때 건너뛴다.
-    // 승인한 배포 요청의 주문은 done 대상도 지라 전환만 다시 확인하고 앞으로만 옮긴다
+    // 못 남긴 대상이 있으면 다음 tick에 다시 돈다. 이미 신호를 남긴 대상에는 다시 쓰지 않는다.
+    // 승인한 배포 요청의 done 대상은 지라 전환만 앞으로 다시 확인한다
     if (!failed) store.updateOrder(d.id, { deploysRecordedAt: report.at });
   }
 }

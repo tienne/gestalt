@@ -159,6 +159,11 @@ export interface Order {
   deployResult?: { at: string; ref?: string };
   /** 대상 주문에 배포 신호를 남긴 시각. 한 번만 남긴다 */
   deploysRecordedAt?: string;
+  /**
+   * 배포 신호를 이미 남긴 대상 주문 id. 다른 대상 때문에 다시 돌 때 이 대상의 신호는 다시 쓰지 않는다.
+   * 옛 주문에는 없고 없으면 아직 아무 대상에도 안 남긴 것으로 본다
+   */
+  deploysRecordedTargets?: string[];
   /** 운영 채팅에서 승인한 배포 요청으로 만든 배포 주문이면 그 승인 범위. 워커가 이 범위의 배포를 다시 묻지 않는다 */
   deployApproval?: DeployApproval;
 }
