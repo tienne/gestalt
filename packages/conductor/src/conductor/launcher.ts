@@ -198,6 +198,8 @@ export interface CommandResult {
   code: number;
   stdout: string;
   stderr: string;
+  /** timeoutMs를 넘겨 멈췄으면 참이다 */
+  timedOut?: boolean;
 }
 export interface CommandOptions {
   cwd?: string;
@@ -229,8 +231,11 @@ export const execRunner: CommandRunner = (cmd, args, opts) =>
       },
       (err, stdout, stderr) => {
         if (err?.killed) {
+          // 출력이 maxBuffer를 넘겨도 killed가 참이라 시간 초과와 가른다
+          const timedOut = String(err.code) !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
           done({
             code: 1,
+            ...(timedOut ? { timedOut } : {}),
             stdout: String(stdout),
             stderr: `${cmd} ${args[0] ?? ''}가 ${Math.round(timeout / 1000)}초 안에 안 끝나 멈췄어요\n${String(stderr)}`,
           });
