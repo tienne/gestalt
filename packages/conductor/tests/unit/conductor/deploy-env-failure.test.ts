@@ -1,9 +1,10 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { writeDeploySignal } from '#conductor/conductor/adapters.js';
 import { openOrReuse, resolveGate } from '#conductor/conductor/gates.js';
 import type { DeploySignal, DeploySignalEnvironment } from '#conductor/conductor/jira.js';
+import { takeOver } from '#conductor/conductor/ownership.js';
 import { tickLines } from '#conductor/conductor/tick-output.js';
 import type { Order } from '#conductor/conductor/types.js';
 import { cleanupStateDirs, order } from './fixtures.js';
@@ -25,6 +26,9 @@ const failedReport = (t: Setup, environment?: DeploySignalEnvironment) =>
     ref: RUN1,
     ...(environment ? { environment, at: t.now().toISOString() } : {}),
   });
+
+const envFile = (t: Setup, environment: DeploySignalEnvironment) =>
+  join(t.deployDir, `ord-a.${environment}.json`);
 
 const lastSignal = (t: Setup) =>
   JSON.parse(readFileSync(join(t.deployDir, 'ord-a.json'), 'utf-8')) as DeploySignal;
@@ -127,6 +131,17 @@ describe('다른 환경의 배포 실패가 남은 대상의 배포 주문 정�
       expect(t.store.order('ord-deploy')!.deploysRecordedAt).toBe(r.at);
     });
 
+    it('승인하지 않은 배포는 환경별 실패를 보지 않고 마지막 신호로만 정한다', async () => {
+      const t = setup({ config: BOTH });
+      t.merged('ord-a');
+      failedReport(t, 'stage');
+      t.deployed('ord-a', RUN1, 'dev');
+      deployFinished(t);
+
+      expect((await t.run()).deployTargets).toEqual([recorded]);
+      expect(t.moves).toEqual(IN_QA);
+    });
+
     it('이미 끝난 대상도 막고 지라를 안 옮긴다', async () => {
       const t = setup({ config: BOTH });
       t.merged('ord-a', { status: 'done' });
@@ -189,6 +204,59 @@ describe('다른 환경의 배포 실패가 남은 대상의 배포 주문 정�
       expect(stage(t)!.state).toBe('watching');
     });
 
+    it.each<DeploySignalEnvironment>(['stage', 'prod'])(
+      '깨진 %s 신호 파일이 있으면 오류를 남기고 고쳐질 때까지 다시 시도한다',
+      async (environment) => {
+        const t = setup({ config: BOTH });
+        t.merged('ord-a');
+        failedReport(t, 'dev');
+        writeFileSync(envFile(t, environment), '{');
+        deployFinished(t, 'stage');
+
+        const first = await t.run();
+        expect(first.errors).toEqual([
+          expect.stringContaining('ord-a의 환경별 배포 신호를 못 읽어'),
+        ]);
+        expect(first.deployTargets).toEqual([]);
+        expect(lastSignal(t)).toMatchObject({ status: 'failed', environment: 'dev' });
+        expect(existsSync(envFile(t, environment))).toBe(true);
+        expect(t.store.order('ord-deploy')!.deploysRecordedAt).toBeUndefined();
+
+        t.deployed('ord-a', RUN1, environment);
+        const second = await t.after(MIN);
+        expect(second.errors).toEqual([]);
+        expect(second.deployTargets).toEqual([recorded]);
+      },
+    );
+
+    it('이미 끝난 대상의 깨진 신호 파일은 오류만 남기고 다음 tick에도 성공으로 안 넘어간다', async () => {
+      const t = setup({ config: BOTH });
+      t.merged('ord-a', { status: 'done' });
+      failedReport(t, 'dev');
+      writeFileSync(envFile(t, 'prod'), '{');
+      deployFinished(t, 'stage');
+
+      const first = await t.run();
+      expect(first.errors).toEqual([expect.stringContaining('ord-a의 환경별 배포 신호를 못 읽어')]);
+      const second = await t.after(MIN);
+
+      expect([...first.deployTargets, ...second.deployTargets]).toEqual([]);
+      expect(lastSignal(t).status).toBe('failed');
+      expect(t.moves).toEqual([]);
+      expect(stage(t)).toBeUndefined();
+    });
+
+    it('깨진 앞 환경의 신호 파일은 막지 않는다', async () => {
+      const t = setup({ config: BOTH });
+      t.merged('ord-a');
+      failedReport(t, 'dev');
+      writeFileSync(envFile(t, 'dev'), '{');
+      deployFinished(t, 'stage');
+
+      expect((await t.run()).deployTargets).toEqual([recorded]);
+      expect(t.moves).toEqual(IN_QA);
+    });
+
     it('환경별 신호를 안 주는 어댑터는 마지막 신호로만 정한다', async () => {
       const t = setup({ config: BOTH });
       t.merged('ord-a');
@@ -204,7 +272,7 @@ describe('다른 환경의 배포 실패가 남은 대상의 배포 주문 정�
   });
 
   describe('배포 실패로 escalated가 된 대상', () => {
-    /** tick이 dev 실패를 먼저 읽어 게이트를 연 뒤에 stage 배포가 끝난다 */
+    /** tick이 dev 실패를 먼저 읽어 게이트를 연 뒤에 주어진 환경의 배포가 끝난다. 환경이 없으면 승인한 배포가 아니다 */
     async function escalated(environment: 'dev' | 'stage' | undefined) {
       const t = setup({ config: BOTH });
       t.merged('ord-a');
@@ -230,7 +298,7 @@ describe('다른 환경의 배포 실패가 남은 대상의 배포 주문 정�
       expect(tickLines({ report: before, handoffClose: [] })).toEqual(
         expect.arrayContaining([
           '배포 성공 기록: ord-a (배포 주문 ord-deploy)',
-          expect.stringMatching(`^경고: .*${gateId}.*승인`),
+          expect.stringMatching(`^경고: .*승인하면 이어서 해요 .*${gateId}: `),
         ]),
       );
       expect(lastSignal(t)).toMatchObject({ status: 'success', environment: 'stage', ref: RUN2 });
@@ -272,15 +340,52 @@ describe('다른 환경의 배포 실패가 남은 대상의 배포 주문 정�
       untouched(t);
     });
 
-    it('게이트를 이미 거절했으면 신호를 남기되 이어지지 않는다고 알린다', async () => {
+    it('게이트를 이미 거절했으면 신호를 남기고 안내대로 넘겨받으면 이어진다', async () => {
       const { t, gateId } = await escalated('stage');
       resolveGate(t.store, gateId, 'rejected');
 
       const r = await t.run();
 
       expect(r.deployTargets).toEqual([recorded]);
-      expect(r.warnings).toEqual([expect.stringContaining('열린 게이트가 없어')]);
+      expect(r.warnings).toEqual([
+        expect.stringMatching(/열린 게이트가 없어.*order take-over ord-a/),
+      ]);
       untouched(t);
+
+      await takeOver(t.store, 'ord-a', t.deps.launchers);
+      t.deps.prState = {
+        state: async () => ({ state: 'MERGED', mergedAt: t.now().toISOString() }),
+      };
+      await t.after(20 * MIN);
+      expect(t.moves).toEqual(IN_QA);
+      expect(stage(t)).toMatchObject({ state: 'watching', ref: RUN2 });
+    });
+
+    it('다른 이유로 올라간 대상도 앞 환경의 실패가 남았으면 신호를 남기고 게이트의 사유를 알린다', async () => {
+      const t = setup({ config: BOTH });
+      t.merged('ord-a', { status: 'escalated' });
+      openOrReuse(t.store, { orderId: 'ord-a', type: 'no-procedure', reason: '플래그\n변경' });
+      failedReport(t, 'dev');
+      deployFinished(t, 'stage');
+
+      const r = await t.run();
+
+      expect(r.deployTargets).toEqual([recorded]);
+      expect(r.warnings).toEqual([expect.stringMatching(/사유를 각각 확인하고.*: 플래그 변경\)$/)]);
+      untouched(t);
+    });
+
+    it('머지된 적 없는 대상에는 신호를 안 남긴다', async () => {
+      const t = setup({ config: BOTH });
+      t.merged('ord-a', { status: 'escalated', mergedAt: undefined });
+      failedReport(t, 'dev');
+      deployFinished(t, 'stage');
+
+      const r = await t.run();
+
+      expect(r.deployTargets).toEqual([]);
+      expect(r.warnings).toEqual([expect.stringContaining('머지된 상태가 아니라(escalated)')]);
+      expect(lastSignal(t)).toMatchObject({ status: 'failed', environment: 'dev' });
     });
 
     it.each<[string, 'dev' | undefined]>([
@@ -326,6 +431,7 @@ describe('다른 환경의 배포 실패가 남은 대상의 배포 주문 정�
       expect((await t.run()).deployTargets).toEqual([recorded]);
 
       t.deps.deploy = source;
+      t.deployed('ord-a', RUN1, 'dev');
       const r = await t.after(MIN);
 
       expect(r.deployTargets).toEqual([
@@ -333,6 +439,7 @@ describe('다른 환경의 배포 실패가 남은 대상의 배포 주문 정�
         { ...recorded, orderId: 'ord-b' },
       ]);
       expect(r.warnings).toEqual([]);
+      expect(lastSignal(t)).toMatchObject({ environment: 'dev', ref: RUN1 });
       expect(t.store.order('ord-deploy')!.deploysRecordedAt).toBe(r.at);
     });
   });
