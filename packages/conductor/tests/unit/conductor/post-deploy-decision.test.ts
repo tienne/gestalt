@@ -445,6 +445,61 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
   });
 
   describe('중간에 끊겼을 때', () => {
+    /** 알림 게이트는 열었는데 어느 주문에도 적지 못한 채 tick이 끊긴 상태 */
+    async function unrecordedAlert() {
+      const t = setup({ config: ALERT_AT_ONCE, shell: fail });
+      t.merged('ord-a', { status: 'done' });
+      t.deployed('ord-a', RUN1, 'dev');
+      failOn(t, 'appendIfCurrent', (e) => patchedState(e) === 'alerted');
+      expect((await t.run()).errors).toHaveLength(1);
+      expect(t.dev('ord-a')!.state).toBe('watching');
+      return { ...t, gate: t.store.openGates()[0]! };
+    }
+
+    it('기록을 못 남긴 알림에 답이 와도 게이트를 더 열지 않고 그 답을 반영한다', async () => {
+      const t = await unrecordedAlert();
+      resolveGate(t.store, t.gate.id, 'approved', '되돌려줘');
+      expect((await t.after(MIN)).escalated).toEqual([]);
+      await t.after(MIN);
+      expect(t.store.openGates()).toEqual([]);
+      expect(followUps(t)).toHaveLength(1);
+      expect(t.dev('ord-a')).toMatchObject({ state: 'reverting', gateId: t.gate.id });
+    });
+
+    it('기록을 못 남긴 사이 같은 배포에 주문이 늘어도 먼저 연 게이트를 쓴다', async () => {
+      const t = await unrecordedAlert();
+      t.merged('ord-b', { status: 'done', prRef: 'acme/app#8' });
+      t.deployed('ord-b', RUN1, 'dev');
+      expect((await t.after(MIN)).escalated).toEqual([t.gate.id]);
+      expect(t.store.openGates().map((g) => g.id)).toEqual([t.gate.id]);
+      for (const id of ['ord-a', 'ord-b'])
+        expect(t.dev(id), id).toMatchObject({ state: 'alerted', gateId: t.gate.id });
+    });
+
+    it('다른 배포가 연 알림은 이어 쓰지 않는다', async () => {
+      const t = await unrecordedAlert();
+      t.merged('ord-x', { status: 'done' });
+      t.deployed('ord-x', RUN1, 'stage');
+      await t.after(MIN);
+      const gates = t.store.openGates().map((g) => g.id);
+      expect(gates).toHaveLength(2);
+      expect(t.dev('ord-a')!.gateId).toBe(t.gate.id);
+      expect(t.store.order('ord-x')!.postDeploy!.stage!.gateId).not.toBe(t.gate.id);
+    });
+
+    it('다시 물은 게이트를 어느 주문에도 못 남겼으면 다음 tick에 그 게이트를 적는다', async () => {
+      const t = await alerted();
+      resolveGate(t.store, t.gate.id, 'approved', '확인해볼게');
+      failOn(t, 'appendIfCurrent', (e) => patchedState(e) === 'alerted');
+      await t.after(MIN);
+      const [open] = t.store.openGates();
+      for (const id of ['ord-a', 'ord-b']) expect(t.dev(id)!.gateId, id).toBe(t.gate.id);
+
+      await t.after(MIN);
+      expect(t.store.openGates().map((g) => g.id)).toEqual([open!.id]);
+      for (const id of ['ord-a', 'ord-b']) expect(t.dev(id)!.gateId, id).toBe(open!.id);
+    });
+
     it('주문을 못 만들면 알린 채로 두고 다른 묶음과 tick을 이어간다', async () => {
       const t = await alerted();
       t.merged('ord-x', { status: 'done' });

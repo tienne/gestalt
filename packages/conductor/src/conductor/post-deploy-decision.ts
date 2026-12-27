@@ -143,6 +143,32 @@ function quoteAnswer(answer: string | undefined): string {
   return `받은 답 "${text}"만으로는 무엇을 할지 정하지 못했어요. 하나만 골라 주세요.`;
 }
 
+/**
+ * 첫 알림 게이트를 연 뒤 어느 주문에도 적지 못하고 끊겼으면 그 게이트를 찾는다. 그사이 묶음에 주문이 늘어
+ * 사유가 달라졌거나 이미 답이 달렸으면 openOrReuse가 못 알아본다
+ */
+function unrecordedGate(
+  store: ConductorStore,
+  { repo, environment, ref, members }: PostDeployGroup,
+  { startedAt }: PostDeployRecord,
+): Gate | undefined {
+  const recorded = new Set(
+    store.orders().flatMap((o) => Object.values(o.postDeploy ?? {}).map((r) => r.gateId)),
+  );
+  const orders = members.map((m) => m.order.id).join(',');
+  return Object.values(store.snapshot.gates).find(
+    ({ id, payload, openedAt }) =>
+      payload?.kind === POST_DEPLOY_HEALTH &&
+      payload.repo === repo &&
+      payload.environment === environment &&
+      payload.ref === ref &&
+      (ref !== undefined || payload.orders === orders) &&
+      payload[ASKED_AGAIN_FROM] === undefined &&
+      !recorded.has(id) &&
+      Date.parse(openedAt) >= Date.parse(startedAt),
+  );
+}
+
 /** 묶음에 게이트 하나를 연다. 주문에 매달면 정산이 주문을 escalated로 올리므로 주문 없이 연다 */
 export function openAlert(
   ctx: PostDeployContext,
@@ -151,6 +177,12 @@ export function openAlert(
   answered?: Gate,
 ): void {
   const { store, report } = ctx;
+  const unrecorded = answered ? undefined : unrecordedGate(store, group, lead);
+  if (unrecorded) {
+    if (unrecorded.status === 'open') report.escalated.push(unrecorded.id);
+    saveGroup(ctx, group, { ...lead, state: 'alerted', gateId: unrecorded.id });
+    return;
+  }
   const { repo, environment, ref } = group;
   const ids = group.members.map((m) => m.order.id);
   const target = ref === undefined ? '배포 주소 없음' : oneLine(ref, REF_MAX);
