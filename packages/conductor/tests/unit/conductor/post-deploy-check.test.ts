@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { devNull } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fileDeploySource, writeDeploySignal } from '#conductor/conductor/adapters.js';
 import { tick, type EngineDeps, type TickReport } from '#conductor/conductor/engine.js';
 import type { DeploySignalEnvironment, JiraClient } from '#conductor/conductor/jira.js';
@@ -93,10 +93,17 @@ const ok: CommandResult = { code: 0, stdout: 'ok\n', stderr: '' };
 const fail: CommandResult = { code: 1, stdout: '', stderr: 'down\n' };
 
 function fakeShell(first: CommandResult = ok) {
-  const calls: { cmd: string; args: string[]; cwd?: string; timeoutMs?: number }[] = [];
+  const calls: {
+    cmd: string;
+    args: string[];
+    cwd?: string;
+    timeoutMs?: number;
+    killGraceMs?: number;
+  }[] = [];
   const shell = { result: first as CommandResult | Error };
   const runner: CommandRunner = async (cmd, args, opts) => {
-    calls.push({ cmd, args, cwd: opts?.cwd, timeoutMs: opts?.timeoutMs });
+    const { cwd, timeoutMs, killGraceMs } = opts ?? {};
+    calls.push({ cmd, args, cwd, timeoutMs, killGraceMs });
     if (shell.result instanceof Error) throw shell.result;
     return shell.result;
   };
@@ -223,7 +230,13 @@ describe('배포 뒤 운영 상태 확인', { timeout: 60_000 }, () => {
       lastTimedOut: false,
     });
     expect(t.shell.calls).toEqual([
-      { cmd: 'sh', args: ['-c', DEV_COMMAND], cwd: t.root, timeoutMs: 60 * SEC },
+      {
+        cmd: 'sh',
+        args: ['-c', DEV_COMMAND],
+        cwd: t.root,
+        timeoutMs: 60 * SEC,
+        killGraceMs: 5 * SEC,
+      },
     ]);
     // 처리한 환경별 신호가 남으면 다음 tick이 같은 배포를 다시 읽는다
     expect(await t.deps.deploy!.envSignals!('ord-a')).toEqual([]);
@@ -504,6 +517,19 @@ describe('배포 뒤 운영 상태 확인', { timeout: 60_000 }, () => {
     });
     expect(graceful).toMatchObject({ code: 1, timedOut: true });
     expect(await execRunner('sh', ['-c', 'exit 3'], limits)).toMatchObject({ code: 3 });
+  });
+
+  it('execRunner는 제시간에 끝난 명령 뒤에 강제 종료 타이머를 남기지 않는다', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const limits = { timeoutMs: 60 * SEC, killGraceMs: 5 * SEC };
+      const running = execRunner('sh', ['-c', 'exit 0'], limits);
+      expect(vi.getTimerCount()).toBe(1);
+      expect(await running).toMatchObject({ code: 0 });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('세션이 끊겼다 돌아와도 확인을 이어간다', async () => {
