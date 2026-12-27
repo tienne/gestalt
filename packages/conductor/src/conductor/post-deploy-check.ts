@@ -112,7 +112,7 @@ export interface PostDeployGroup {
   ref?: string;
   /**
    * postDeployGroups가 만든 묶음은 비어 있지 않고 먼저 만든 주문이 앞에 온다.
-   * saveGroup이 돌려주는 묶음은 하나도 못 쓰면 비어 있다
+   * saveGroup이 돌려주는 묶음은 하나도 저장하지 못하면 비어 있다
    */
   members: PostDeployMember[];
 }
@@ -320,7 +320,9 @@ function otherWatching(
 
 /**
  * 이미 새 배포에 밀린 배포의 신호인지. 같은 배포를 늦게 보고한 주문도 있어 배포마다 처음 온 신호끼리 비교한다.
- * 끝난 기록까지 봐야 새 배포의 확인이 끝난 뒤에 온 늦은 보고도 가려낸다
+ * 끝난 기록도 훑는 것은 이 배포가 전에 밀렸는지와 처음 온 신호의 시각을 알기 위해서다.
+ * 비교 상대는 확인 중인 배포뿐이라 더 새 배포의 확인이 모두 끝났고 이 배포의 superseded 기록도 없으면
+ * 밀린 것으로 보지 않는다
  */
 function isOutdated(ctx: PostDeployContext, target: DeployTarget, record: PostDeployRecord) {
   const { ref } = record;
