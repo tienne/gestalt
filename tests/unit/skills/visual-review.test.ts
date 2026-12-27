@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { loadSkillBody } from '../../helpers/skill-section.js';
 
 const read = (p: string) => readFileSync(resolve(p), 'utf-8');
 
-const skill = read('plugin/skills/review/SKILL.md');
+const skill = loadSkillBody('plugin/skills/review/SKILL.md', read);
 const ref = read('plugin/skills/review/references/visual-review.md');
 const agent = read('plugin/review-agents/visual-reviewer/AGENT.md');
 const generated = read('agents/visual-reviewer.md');

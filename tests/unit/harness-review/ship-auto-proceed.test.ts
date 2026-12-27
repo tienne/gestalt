@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseSkillMd } from '#engine/skills/parser.js';
-import { section, codeBlockContaining } from '../../helpers/skill-section.js';
+import { section, codeBlockContaining, loadSkillBody } from '../../helpers/skill-section.js';
 
 /**
  * ship의 기본 진행 방식 계약. 기본은 ⓒ 전까지 묻지 않고 가고 크리티컬 자리에서만 멈춘다.
@@ -10,7 +10,10 @@ import { section, codeBlockContaining } from '../../helpers/skill-section.js';
  */
 
 const SKILL_PATH = resolve('plugin/skills/ship/SKILL.md');
-const skill = parseSkillMd(readFileSync(SKILL_PATH, 'utf-8'), SKILL_PATH);
+const skill = parseSkillMd(
+  loadSkillBody(SKILL_PATH, (p) => readFileSync(p, 'utf-8')),
+  SKILL_PATH,
+);
 const body = skill.body;
 const STOPS = '## 멈추는 자리';
 const CRITICAL = '### 크리티컬 멈춤';

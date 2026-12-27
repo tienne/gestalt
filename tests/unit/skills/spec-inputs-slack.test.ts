@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseSkillMd } from '#engine/skills/parser.js';
-import { codeBlockContaining, section } from '../../helpers/skill-section.js';
+import { codeBlockContaining, loadSkillBody, section } from '../../helpers/skill-section.js';
 
 /**
  * 사용자가 준 슬랙 스레드 링크를 review 1.65단계가 읽어 spec-alignment-reviewer에
@@ -12,7 +12,7 @@ import { codeBlockContaining, section } from '../../helpers/skill-section.js';
 
 const read = (p: string) => readFileSync(resolve(p), 'utf-8');
 const flat = (s: string) => s.replace(/\s+/g, ' ');
-const skillBody = (p: string) => parseSkillMd(read(p), resolve(p)).body;
+const skillBody = (p: string) => parseSkillMd(loadSkillBody(p, read), resolve(p)).body;
 
 const specInputs = read('plugin/skills/review/references/spec-inputs.md');
 const review = skillBody('plugin/skills/review/SKILL.md');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { freeVariables } from '../../helpers/skill-section.js';
+import { freeVariables, loadSkillBody, section } from '../../helpers/skill-section.js';
 
 /**
  * 이 헬퍼는 스킬 문서의 셸 블록이 앞 블록 변수에 기대는지를 본다. 블록은 각각 다른
@@ -98,5 +98,60 @@ describe('셸 블록이 자기 안에서 정의하지 않고 쓰는 변수', () 
     expect(freeVariables(selfContained)).toEqual([]);
     const broken = selfContained.split('\n').slice(1).join('\n');
     expect(freeVariables(broken)).toEqual(['me']);
+  });
+});
+
+describe('loadSkillBody', () => {
+  const load = (files: Record<string, string>) =>
+    loadSkillBody('s/SKILL.md', (p) => {
+      const text = files[p];
+      if (text === undefined) throw new Error(`${p}를 읽을 수 없다`);
+      return text;
+    });
+  // 리터럴로 적으면 verify:rules가 이 파일의 링크로 읽는다
+  const link = (to: string) => `[나](${to})`;
+  const pointer = (file: string, indent = '') =>
+    `${indent}> **이 단계의 상세** → [\`references/${file}\`](./references/${file})\n${indent}> 조건일 때만 읽는다.\n`;
+
+  it('안내 두 줄 자리에 상세를 펼치고 본문 앵커를 본문 안 링크로 바꾼다', () => {
+    const body = load({
+      's/SKILL.md': `## 가\n앞\n${pointer('x.md')}\n뒤\n`,
+      's/references/x.md': `상세 ${link('../SKILL.md#나')}\n`,
+    });
+    expect(body).toBe(`## 가\n앞\n상세 ${link('#나')}\n\n뒤\n`);
+  });
+
+  it('상세의 헤딩을 안내가 있는 절보다 한 단계 아래로 내린다', () => {
+    const body = load({
+      's/SKILL.md': `### 가\n${pointer('x.md')}\n끝말\n\n### 나\n`,
+      's/references/x.md': '## 하나\n\n```bash\n# 주석\n```\n\n### 둘\n',
+    });
+    const part = section(body, '### 가');
+    expect(part).toContain('\n#### 하나\n');
+    expect(part).toContain('\n##### 둘\n');
+    expect(part).toContain('\n# 주석\n');
+    expect(part).toContain('끝말');
+  });
+
+  it('목록 안의 안내는 들여쓰기를 맞춘다', () => {
+    const body = load({
+      's/SKILL.md': `1. 앞\n${pointer('x.md', '   ')}2. 뒤\n`,
+      's/references/x.md': '상세\n\n둘째\n',
+    });
+    expect(body).toBe('1. 앞\n   상세\n\n   둘째\n2. 뒤\n');
+  });
+
+  it('프롬프트 자리 표시는 절의 첫 코드블록으로 바꾸고 그 절은 안내 자리에서 뺀다', () => {
+    const body = load({
+      's/SKILL.md': `## 프롬프트\n\`\`\`\n앞\n  <블록 — references/x.md의\n  "블록 절"을 그대로 싣는다>\n뒤\n\`\`\`\n\n## 상세\n${pointer('x.md')}`,
+      's/references/x.md': '본문\n\n## 블록 절\n\n```\n블록 글\n```\n',
+    });
+    expect(section(body, '## 프롬프트')).toContain('앞\n블록 글\n뒤');
+    expect(section(body, '## 상세')).toContain('본문');
+    expect(body.split('블록 글')).toHaveLength(2);
+  });
+
+  it('없는 참조 파일을 가리키면 던진다', () => {
+    expect(() => load({ 's/SKILL.md': pointer('gone.md') })).toThrow('s/references/gone.md');
   });
 });
