@@ -188,10 +188,13 @@ export function searchSpecs(
   specs: SpecHistoryEntry[],
   topK: number,
 ): SpecHistoryEntry[] {
-  // 부탁 낱말을 빼고 남는 말이 없으면 원래 주제로 찾는다
-  const withoutRequest = topic.replace(REQUESTED_WORK, '');
-  const query = searchWords(withoutRequest, STOPWORDS).length > 0 ? withoutRequest : topic;
   // goal도 "~ 구현"으로 끝나는 일이 많아 그 말까지 겹친 스펙을 먼저 찾는다
   const found = matchSpecs(topic, specs, topK);
-  return found.length > 0 || query === topic ? found : matchSpecs(query, specs, topK);
+  if (found.length > 0) return found;
+
+  const topicWithoutRequest = topic.replace(REQUESTED_WORK, '');
+  // 부탁 낱말을 빼고 남는 말이 없으면 다시 찾지 않는다
+  const canRetry =
+    topicWithoutRequest !== topic && searchWords(topicWithoutRequest, STOPWORDS).length > 0;
+  return canRetry ? matchSpecs(topicWithoutRequest, specs, topK) : found;
 }
