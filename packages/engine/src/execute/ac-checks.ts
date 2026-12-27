@@ -14,9 +14,8 @@ import type { UnfinishedAc } from './task-breaker.js';
 import { findAc } from '#core/core/ac-refs.js';
 import { errorMessage } from '#core/core/errors.js';
 import { log } from '#core/core/log.js';
-import { judgeCommands, type CommandJudgement } from './command-trust/judge.js';
+import { commandRunBlocker, judgeCommands, type CommandJudgement } from './command-trust/judge.js';
 import { syncPendingCommands } from './command-trust/pending.js';
-import { canHideFailure } from './command-trust/shell-split.js';
 
 /**
  * command AC를 어떻게 판정할지 정하고 호스트가 보고한 결과를 AC id로 기록한다.
@@ -54,13 +53,11 @@ function downgradeReason(
   judgement: CommandJudgement,
   humanPresent: boolean,
 ): AcCheckDowngradeReason | undefined {
-  if (judgement.rejected) return 'rejected-command';
-  if (judgement.verdict === 'dangerous') return 'risky-command';
-  if (judgement.verdict !== 'trusted') return 'unknown-command';
-  if (ac.judge === 'human') return humanPresent ? undefined : 'human-judge-unattended';
-  // 같은 문자열을 승인한 사람은 그 종료 코드로 판정하는 것까지 받아들였다고 본다
-  if (canHideFailure(ac.run) && !judgement.approvedExactly) return 'masked-exit-code';
-  return undefined;
+  const blocker = commandRunBlocker(ac.run, judgement);
+  if (ac.judge !== 'human') return blocker;
+  // 사람이 결과를 보고 판정하면 종료 코드가 실패를 숨겨도 상관없다
+  if (blocker && blocker !== 'masked-exit-code') return blocker;
+  return humanPresent ? undefined : 'human-judge-unattended';
 }
 
 /**

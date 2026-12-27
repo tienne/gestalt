@@ -2071,6 +2071,7 @@ export function createCli(): Command {
     .requiredOption('--order <id>', '주문 id')
     .requiredOption('--status <status>', 'success, failed, pending, unknown')
     .option('--ref <url>', '파이프라인 링크')
+    .option('--env <env>', '배포한 환경(dev, stage, prod). 적으면 환경별 신호도 따로 남긴다')
     .addOption(stateDir())
     .option('--json', '에이전트가 파싱할 JSON으로')
     .action((o) => conductorDeployReportCommand(o));

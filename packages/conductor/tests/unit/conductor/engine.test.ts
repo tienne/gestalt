@@ -27,7 +27,7 @@ import {
 } from '#conductor/conductor/engine.js';
 import { readWorkerInfo } from '#conductor/conductor/activity.js';
 import { humanEyeHome } from './human-eye-fixtures.js';
-import { GhAccounts } from '#conductor/conductor/adapters.js';
+import { fileDeploySource, GhAccounts } from '#conductor/conductor/adapters.js';
 import { decisionReceipt, matchBotGate } from '#conductor/conductor/bot-approval.js';
 import {
   approveDeployment,
@@ -70,7 +70,7 @@ import {
   type BaseFile,
 } from '#conductor/conductor/store.js';
 import { readLastSuccessfulTick } from '#conductor/conductor/successful-tick.js';
-import type { Worker, WorkerKind } from '#conductor/conductor/types.js';
+import type { Order, Worker, WorkerKind } from '#conductor/conductor/types.js';
 import {
   cleanupStateDirs,
   clockedStore,
@@ -3956,6 +3956,122 @@ describe('배포 주문의 대상 주문 배포 기록', () => {
     await tick(store, d, { force: true });
     expect(mem.signals.get('ord-a')).toEqual({ status: 'success', ref: 'ord-deploy' });
     expect(store.order('ord-a')!.status).toBe('done');
+  });
+
+  describe('배포 주문이 대상 신호에 승인 환경을 싣는다', () => {
+    const ref = 'https://github.com/acme/app/actions/runs/1';
+    const prRef = 'acme/app#7';
+    const approval = {
+      gateId: 'gate-1',
+      repo: 'acme/app',
+      target: 'ord-done',
+      app: 'web',
+      environment: 'stage',
+      prRef,
+      commit: 'a'.repeat(40),
+    } as const;
+    const deployedAt = '2026-10-31T00:00:00.000Z';
+
+    function finishedDeploy(over: Partial<Order> = {}) {
+      const { store, advance } = clockedStore();
+      const merged = { prRef, mergedAt: deployedAt, issueType: 'bug' } as const;
+      store.addOrder(order({ id: 'ord-a', status: 'merged', issueKey: 'APP-1', ...merged }));
+      store.addOrder(order({ id: 'ord-done', status: 'done', issueKey: 'APP-2', ...merged }));
+      store.addOrder(
+        order({
+          id: 'ord-deploy',
+          status: 'done',
+          deploys: ['ord-a', 'ord-done'],
+          deployResult: { at: deployedAt, ref },
+          ...over,
+        }),
+      );
+      const dir = join(store.dir, 'deploy');
+      return { store, advance, dir, source: fileDeploySource(dir) };
+    }
+
+    it('머지된 대상과 이미 끝난 대상에 환경별 신호 파일이 생긴다', async () => {
+      const { store, source } = finishedDeploy({ deployApproval: approval });
+      const { deps: d } = deps({ jira: fakeJira().client, deploy: source });
+      const r = await tick(store, d, { force: true });
+
+      const signal = { status: 'success', ref, environment: 'stage', at: deployedAt };
+      expect(r.errors).toEqual([]);
+      for (const id of ['ord-a', 'ord-done']) {
+        expect(await source.envSignals!(id), id).toEqual([signal]);
+        expect(await source.status(order({ id })), id).toEqual(signal);
+      }
+      expect(store.order('ord-deploy')!.deploysRecordedAt).toBe(r.at);
+    });
+
+    it('승인한 배포 요청이 아니면 환경도 환경별 파일도 없다', async () => {
+      const { store, dir } = finishedDeploy();
+      const { deps: d } = deps({ jira: fakeJira().client, deploy: fileDeploySource(dir) });
+      await tick(store, d, { force: true });
+
+      expect(readdirSync(dir)).toEqual(['ord-a.json']);
+      expect(JSON.parse(readFileSync(join(dir, 'ord-a.json'), 'utf-8'))).toEqual({
+        status: 'success',
+        ref,
+      });
+    });
+
+    /** ord-done의 기록만 실패한 첫 tick까지 돈다. retry는 디스크를 고치고 다음 tick을 돈다 */
+    async function halfRecorded() {
+      const { store, advance, source } = finishedDeploy({ deployApproval: approval });
+      let broken = true;
+      const { deps: d } = deps({
+        jira: fakeJira().client,
+        deploy: {
+          ...source,
+          record: (id, s) => {
+            if (id === 'ord-done' && broken) throw new Error('디스크가 찼어요');
+            return source.record!(id, s);
+          },
+        },
+      });
+      const first = await tick(store, d, { force: true });
+      expect(first.errors).toEqual([expect.stringContaining('ord-done에 배포 성공을 못 남겼어요')]);
+      expect(store.order('ord-deploy')!.deploysRecordedAt).toBeUndefined();
+      const retry = () => {
+        broken = false;
+        advance(60_000);
+        return tick(store, d, { force: true });
+      };
+      return { store, source, retry };
+    }
+
+    it('한 대상을 못 남겨 다음 tick에 다시 남겨도 시각이 그대로다', async () => {
+      const { store, source, retry } = await halfRecorded();
+      await retry();
+      for (const id of ['ord-a', 'ord-done'])
+        expect(
+          (await source.envSignals!(id)).map((s) => s.at),
+          id,
+        ).toEqual([deployedAt]);
+      expect(store.order('ord-deploy')!.deploysRecordedAt).toBeDefined();
+    });
+
+    it.each<[string, DeploySignal]>([
+      [
+        '--env stage',
+        { status: 'success', ref: 'run2', environment: 'stage', at: '2026-10-31T00:00:30.000Z' },
+      ],
+      ['--env 없는', { status: 'success', ref: 'run2' }],
+    ])('다시 도는 사이에 들어온 %s 새 신호를 옛 신호로 덮지 않는다', async (_label, newer) => {
+      const { store, source, retry } = await halfRecorded();
+      await source.record!('ord-a', newer);
+      const envBefore = await source.envSignals!('ord-a');
+
+      const r = await retry();
+      expect(await source.status(order({ id: 'ord-a' }))).toEqual(newer);
+      expect(await source.envSignals!('ord-a')).toEqual(envBefore);
+      expect(r.deployTargets).toEqual([
+        expect.objectContaining({ orderId: 'ord-a', outcome: 'skipped' }),
+        { deployOrderId: 'ord-deploy', orderId: 'ord-done', outcome: 'recorded' },
+      ]);
+      expect(store.order('ord-deploy')!.deploysRecordedAt).toBe(r.at);
+    });
   });
 
   it('배포 워커가 실패하면 대상에 아무것도 안 남긴다', async () => {

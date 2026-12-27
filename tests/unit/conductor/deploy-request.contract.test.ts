@@ -459,7 +459,12 @@ describe('승인 뒤 배포 주문', () => {
       deployRef: deployUrl,
     });
     await tick(store, deps, { force: true });
-    expect(signals.get(target.id)).toEqual({ status: 'success', ref: deployUrl });
+    expect(signals.get(target.id)).toEqual({
+      status: 'success',
+      ref: deployUrl,
+      environment: 'dev',
+      at: store.order(deployOrder.id)!.deployResult!.at,
+    });
     expect(moves).toContainEqual({ key: 'APP-1', to: 'In-QA' });
     expect(store.order(target.id)).toMatchObject({ status: 'done', jiraStatus: 'In-QA' });
   });

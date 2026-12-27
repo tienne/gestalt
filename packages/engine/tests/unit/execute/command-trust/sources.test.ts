@@ -12,12 +12,14 @@ import {
   TEST_TOOLS_WITH_SUBCOMMANDS,
   type TrustedEntry,
 } from '#engine/execute/command-trust/sources/entry.js';
+import { judgeCommands } from '#engine/execute/command-trust/judge.js';
 import { entriesFromExecSync } from '#engine/execute/command-trust/sources/exec-sync.js';
 import { entriesFromGestaltJson } from '#engine/execute/command-trust/sources/gestalt-json.js';
 import { entriesFromMarkdown } from '#engine/execute/command-trust/sources/markdown.js';
 import { entriesFromPackageJson } from '#engine/execute/command-trust/sources/package-scripts.js';
 import { entriesFromShellScript } from '#engine/execute/command-trust/sources/shell-script.js';
 import { entriesFromWorkflow } from '#engine/execute/command-trust/sources/workflow.js';
+import { createRepo, createTestHome } from './fixture-repo.js';
 
 const joined = (entries: TrustedEntry[]) => entries.map((e) => e.tokens.join(' '));
 
@@ -359,6 +361,42 @@ describe('entriesFromGestaltJson', () => {
     const text = JSON.stringify({ trustedCommands: value });
     expect(entriesFromGestaltJson(text, 'gestalt.json', errors)).toEqual([]);
     expect(errors).toEqual([expect.stringContaining('trustedCommands')]);
+  });
+
+  it('postDeployChecks 명령을 gestalt-json 출처로 믿는다', { timeout: 30_000 }, () => {
+    const danger = 'curl -fsS https://example.com/health';
+    const repo = createRepo({
+      'gestalt.json': JSON.stringify({
+        postDeployChecks: {
+          environments: { stage: { command: './ops/health.sh stage' }, prod: { command: danger } },
+        },
+      }),
+    });
+    const { home, cleanup } = createTestHome();
+    try {
+      const [stage, prod, other] = judgeCommands(
+        ['./ops/health.sh stage', danger, './ops/other.sh'],
+        { repoRoot: repo.root, baseCommit: repo.commit(), home },
+      );
+      expect(stage!.verdict).toBe('trusted');
+      expect(stage!.fragments[0]).toMatchObject({ source: 'gestalt-json' });
+      expect(prod!.verdict).toBe('dangerous');
+      expect(other!.verdict).toBe('unknown');
+    } finally {
+      cleanup();
+      repo.cleanup();
+    }
+  });
+
+  it('postDeployChecks가 형식에 안 맞으면 그 칸만 안 믿고 명령 없이 이유를 남긴다', () => {
+    const errors: string[] = [];
+    const text = JSON.stringify({
+      trustedCommands: ['make verify'],
+      postDeployChecks: { timeoutSec: 121, environments: { stage: { command: './secret.sh' } } },
+    });
+    expect(joined(entriesFromGestaltJson(text, 'gestalt.json', errors))).toEqual(['make verify']);
+    expect(errors).toEqual([expect.stringContaining('postDeployChecks')]);
+    expect(errors[0]).not.toContain('secret.sh');
   });
 });
 

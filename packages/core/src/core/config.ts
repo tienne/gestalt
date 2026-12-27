@@ -676,19 +676,82 @@ const hostModelSchema = z.object({
   tierModels: tierModelsSchema.default({}),
 });
 
+/** 레포 설정에 적는 명령 한 줄 */
+const repoCommandSchema = z
+  .string()
+  .min(1)
+  .max(500)
+  .refine((c) => !/[\r\n]/.test(c), { message: '명령에 줄바꿈을 넣을 수 없습니다' });
+
 /** `gestalt.json`의 `trustedCommands` 칸. 커밋에서 직접 읽는 판정 모듈도 같은 조건으로 검사한다 */
-export const trustedCommandsSchema = z
-  .array(
-    z
-      .string()
-      .min(1)
-      .max(500)
-      .refine((c) => !/[\r\n]/.test(c), {
-        message: 'trustedCommands 항목에 줄바꿈을 넣을 수 없습니다',
-      }),
-  )
-  .max(128)
-  .default([]);
+export const trustedCommandsSchema = z.array(repoCommandSchema).max(128).default([]);
+
+const POST_DEPLOY_LIMITS = {
+  durationSec: { min: 60, max: 86_400, default: 1800 },
+  intervalSec: { min: 60, max: 3600, default: 300 },
+  failureThreshold: { min: 1, max: 10, default: 2 },
+  timeoutSec: { min: 5, max: 120, default: 60 },
+};
+const postDeployNumberSchema = ({ min, max }: { min: number; max: number }) =>
+  z.number().int().min(min).max(max);
+const postDeployEnvironmentSchema = z
+  .object({
+    command: repoCommandSchema,
+    durationSec: postDeployNumberSchema(POST_DEPLOY_LIMITS.durationSec).optional(),
+    intervalSec: postDeployNumberSchema(POST_DEPLOY_LIMITS.intervalSec).optional(),
+    failureThreshold: postDeployNumberSchema(POST_DEPLOY_LIMITS.failureThreshold).optional(),
+    timeoutSec: postDeployNumberSchema(POST_DEPLOY_LIMITS.timeoutSec).optional(),
+  })
+  .strict();
+
+/**
+ * `gestalt.json`의 `postDeployChecks` 블록. 배포 뒤 운영 상태를 확인할 명령과 주기를 환경별로 적는다.
+ *
+ * configSchema에는 일부러 넣지 않는다. 컨덕터와 명령 판정 모듈이 커밋의 gestalt.json에서 직접 읽으므로
+ * loadConfig 결과에는 쓸 곳이 없다. 넣으면 오류 하나 때문에 나머지 설정까지
+ * 기본값으로 돌아갈 수 있다. command가 빠진 환경처럼 걷어낼 값이 없는 오류가 그렇다
+ */
+export const postDeployChecksSchema = z
+  .object({
+    durationSec: postDeployNumberSchema(POST_DEPLOY_LIMITS.durationSec).default(
+      POST_DEPLOY_LIMITS.durationSec.default,
+    ),
+    intervalSec: postDeployNumberSchema(POST_DEPLOY_LIMITS.intervalSec).default(
+      POST_DEPLOY_LIMITS.intervalSec.default,
+    ),
+    failureThreshold: postDeployNumberSchema(POST_DEPLOY_LIMITS.failureThreshold).default(
+      POST_DEPLOY_LIMITS.failureThreshold.default,
+    ),
+    timeoutSec: postDeployNumberSchema(POST_DEPLOY_LIMITS.timeoutSec).default(
+      POST_DEPLOY_LIMITS.timeoutSec.default,
+    ),
+    environments: z
+      .object({
+        dev: postDeployEnvironmentSchema.optional(),
+        stage: postDeployEnvironmentSchema.optional(),
+        prod: postDeployEnvironmentSchema.optional(),
+      })
+      .strict()
+      .default({}),
+  })
+  .strict()
+  .superRefine((checks, ctx) => {
+    const requireIntervalWithinDuration = (
+      path: string[],
+      { durationSec, intervalSec }: { durationSec: number; intervalSec: number },
+    ) => {
+      if (intervalSec <= durationSec) return;
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [...path, 'intervalSec'],
+        message: `intervalSec(${intervalSec})은 durationSec(${durationSec})보다 클 수 없습니다`,
+      });
+    };
+    requireIntervalWithinDuration([], checks);
+    for (const [name, environment] of Object.entries(checks.environments)) {
+      requireIntervalWithinDuration(['environments', name], { ...checks, ...environment });
+    }
+  });
 
 const configSchema = z.object({
   llm: llmConfigSchema.default({}),

@@ -2,7 +2,12 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadConfig, _deepMerge, _buildEnvConfig } from '#core/core/config.js';
+import {
+  loadConfig,
+  postDeployChecksSchema,
+  _deepMerge,
+  _buildEnvConfig,
+} from '#core/core/config.js';
 
 // ─── Helpers ────────────────────────────────────────────────────
 
@@ -577,5 +582,109 @@ describe('loadConfig — personasDir', () => {
     process.env['GESTALT_PERSONAS_DIR'] = fromEnv;
     const config = withCwd(tmpDir, () => loadConfig({}, { skipDotEnv: true }));
     expect(config.personasDir).toBe(fromEnv);
+  });
+});
+
+// ─── postDeployChecks ───────────────────────────────────────────
+
+describe('postDeployChecks 기본값과 범위, 틀린 블록에서도 loadConfig 유지', () => {
+  const stage = { command: 'pnpm health:stage' };
+  const pathsOf = (block: unknown) => {
+    const r = postDeployChecksSchema.safeParse(block);
+    return r.success ? [] : r.error.issues.map((i) => i.path.join('.'));
+  };
+
+  it('비운 값은 기본값으로 채우고 환경별 덮어쓰기는 적은 것만 남긴다', () => {
+    expect(postDeployChecksSchema.parse({ environments: { stage } })).toEqual({
+      durationSec: 1800,
+      intervalSec: 300,
+      failureThreshold: 2,
+      timeoutSec: 60,
+      environments: { stage },
+    });
+    expect(postDeployChecksSchema.parse({}).environments).toEqual({});
+  });
+
+  it.each([
+    [{ durationSec: 60, intervalSec: 60, failureThreshold: 1, timeoutSec: 5 }],
+    [{ durationSec: 86_400, intervalSec: 3600, failureThreshold: 10, timeoutSec: 120 }],
+  ])('범위의 양 끝 값은 받는다: %j', (values) => {
+    expect(postDeployChecksSchema.parse(values)).toMatchObject(values);
+  });
+
+  it.each([
+    ['timeoutSec 상한', { timeoutSec: 121 }, 'timeoutSec'],
+    ['timeoutSec 하한', { timeoutSec: 4 }, 'timeoutSec'],
+    ['durationSec 하한', { durationSec: 59, intervalSec: 59 }, 'durationSec'],
+    ['durationSec 상한', { durationSec: 86_401 }, 'durationSec'],
+    ['intervalSec 하한', { intervalSec: 59 }, 'intervalSec'],
+    ['intervalSec 상한', { durationSec: 7200, intervalSec: 3601 }, 'intervalSec'],
+    ['failureThreshold 하한', { failureThreshold: 0 }, 'failureThreshold'],
+    ['failureThreshold 상한', { failureThreshold: 11 }, 'failureThreshold'],
+    ['정수가 아닌 값', { timeoutSec: 5.5 }, 'timeoutSec'],
+    ['intervalSec이 durationSec보다 크다', { durationSec: 120, intervalSec: 121 }, 'intervalSec'],
+    [
+      '덮어쓴 durationSec이 공통 intervalSec보다 작다',
+      { environments: { prod: { command: 'x', durationSec: 120 } } },
+      'environments.prod.intervalSec',
+    ],
+    [
+      '줄바꿈이 든 명령',
+      { environments: { stage: { command: 'a\nb' } } },
+      'environments.stage.command',
+    ],
+    ['빈 명령', { environments: { stage: { command: '' } } }, 'environments.stage.command'],
+    [
+      '긴 명령',
+      { environments: { stage: { command: 'x'.repeat(501) } } },
+      'environments.stage.command',
+    ],
+    ['명령이 없는 환경', { environments: { stage: {} } }, 'environments.stage.command'],
+    ['모르는 환경', { environments: { qa: stage } }, 'environments'],
+    ['오타가 난 공통 칸', { timeout: 10 }, ''],
+    [
+      '오타가 난 환경 칸',
+      { environments: { stage: { command: 'x', timeout: 10 } } },
+      'environments.stage',
+    ],
+  ])('%s면 거절하고 틀린 칸을 알린다', (_label, block, path) => {
+    expect(pathsOf(block)).toContain(path);
+  });
+
+  it.each([
+    ['durationSec 하한', { durationSec: 59, intervalSec: 59 }, 'durationSec'],
+    ['durationSec 상한', { durationSec: 86_401 }, 'durationSec'],
+    ['intervalSec 하한', { intervalSec: 59 }, 'intervalSec'],
+    ['intervalSec 상한', { durationSec: 7200, intervalSec: 3601 }, 'intervalSec'],
+    ['failureThreshold 하한', { failureThreshold: 0 }, 'failureThreshold'],
+    ['failureThreshold 상한', { failureThreshold: 11 }, 'failureThreshold'],
+    ['timeoutSec 하한', { timeoutSec: 4 }, 'timeoutSec'],
+    ['timeoutSec 상한', { timeoutSec: 121 }, 'timeoutSec'],
+  ])('환경에서 덮어쓴 값도 같은 범위로 거절한다: %s', (_label, values, field) => {
+    const block = { environments: { stage: { ...stage, ...values } } };
+    expect(pathsOf(block)).toContain(`environments.stage.${field}`);
+  });
+
+  it('공통 값끼리 맞으면 환경에서 두 값을 함께 덮어써도 받는다', () => {
+    const block = { environments: { prod: { command: 'x', durationSec: 120, intervalSec: 60 } } };
+    expect(pathsOf(block)).toEqual([]);
+  });
+
+  it.each([
+    ['명령이 없다', { environments: { stage: {} } }],
+    ['범위를 벗어났다', { timeoutSec: 121, environments: { stage } }],
+    ['객체가 아니다', 'pnpm health'],
+  ])('블록이 틀려도(%s) loadConfig는 나머지 설정을 돌려준다', (_label, postDeployChecks) => {
+    const dir = makeTmpDir('gestalt-post-deploy-test');
+    try {
+      writeFileSync(
+        join(dir, 'gestalt.json'),
+        JSON.stringify({ trustedCommands: ['make verify'], postDeployChecks }),
+      );
+      const config = withCwd(dir, () => loadConfig({}, { skipDotEnv: true }));
+      expect(config.trustedCommands).toEqual(['make verify']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

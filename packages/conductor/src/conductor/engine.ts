@@ -66,6 +66,7 @@ import {
 import {
   syncJira,
   waitsForDeploy,
+  type DeploySignal,
   type DeploySource,
   type JiraClient,
   type OrderStage,
@@ -1937,8 +1938,16 @@ async function recordDeployTargets(
       store.updateOrder(d.id, { deploysRecordedAt: report.at });
       continue;
     }
-    const ref = d.deployResult!.ref ?? d.id;
+    const signal: DeploySignal = {
+      status: 'success',
+      ref: d.deployResult!.ref ?? d.id,
+      // 다른 대상 때문에 다음 tick에 다시 돌아도 같은 배포로 보이게 배포가 끝난 시각을 쓴다
+      ...(d.deployApproval
+        ? { environment: d.deployApproval.environment, at: d.deployResult!.at }
+        : {}),
+    };
     let failed = false;
+    const recordedTargets = new Set(d.deploysRecordedTargets);
     for (const id of d.deploys!) {
       const target = store.order(id);
       const skip = (reason: string) =>
@@ -1984,16 +1993,21 @@ async function recordDeployTargets(
         continue;
       }
       if (settled) {
-        if (!(await moveJira(store, deps, report, id, 'deployed', { status: 'success', ref }))) {
+        if (!(await moveJira(store, deps, report, id, 'deployed', signal))) {
           failed = true;
           continue;
         }
         if (!target.deployedAt) store.updateOrder(id, { deployedAt: report.at });
-        report.deployTargets.push({ deployOrderId: d.id, orderId: id, outcome: 'recorded' });
+      }
+      // 다시 쓰면 그 사이 deploy report로 들어온 새 배포 신호를 옛 신호로 덮는다
+      if (recordedTargets.has(id)) {
+        skip('이 배포의 신호를 이미 남겼어요');
         continue;
       }
       try {
-        await deploy.record(id, { status: 'success', ref });
+        await deploy.record(id, signal);
+        recordedTargets.add(id);
+        store.updateOrder(d.id, { deploysRecordedTargets: [...recordedTargets] });
         report.deployTargets.push({ deployOrderId: d.id, orderId: id, outcome: 'recorded' });
       } catch (err) {
         failed = true;
@@ -2002,8 +2016,8 @@ async function recordDeployTargets(
         );
       }
     }
-    // 못 남긴 대상이 있으면 다음 tick에 다시 돈다. 이미 남긴 대상은 정산으로 done이 돼 그때 건너뛴다.
-    // 승인한 배포 요청의 주문은 done 대상도 지라 전환만 다시 확인하고 앞으로만 옮긴다
+    // 못 남긴 대상이 있으면 다음 tick에 다시 돈다. 이미 신호를 남긴 대상에는 다시 쓰지 않는다.
+    // 승인한 배포 요청은 done 대상도 지라 전환을 앞으로만 다시 확인하고 신호를 아직 못 남겼으면 남긴다
     if (!failed) store.updateOrder(d.id, { deploysRecordedAt: report.at });
   }
 }
