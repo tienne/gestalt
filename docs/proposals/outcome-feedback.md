@@ -5,7 +5,7 @@
 Gestalt의 흐름은 execute 세션이 끝나는 자리에서 멈춘다. 그 뒤에 일어나는 일은 Memory에 남지 않는다. 스펙이 실제로 머지됐는지, 리뷰를 몇 바퀴 돌았는지, 머지하고 일주일 만에 되돌렸는지 같은 것들이다. 로드맵은 두 군데서 이 빈자리를 짚는다.
 
 - 1번 효과 증명의 ③ 인과성은 "드리프트와 재작업률 비교"를 요구한다(`docs/roadmap.md` 1절 표). 지금 재작업률을 잴 데이터가 하나도 없다. 벤치마크 러너(`benchmarks/run-resolution-benchmark.ts`)는 고정 golden set을 LLM judge로 채점할 뿐이다. 실제 레포에서 쌓인 결과와는 연결되지 않는다.
-- 4번 Memory의 ② 심화는 `architectureDecisions`를 `{ decision, rationale, outcome?, specId, timestamp }`로 바꾸고 "과거 결정과 그 결과"를 인터뷰에 넣으라고 했다. 스키마는 이미 바뀌었다(`src/core/types.ts:748-754`). 그런데 `outcome`을 채우는 자리는 게이트 해소가 세션을 끝낼 때 하나뿐이다(`src/mcp/tools/execute/evolve.ts:410-416`). 그 값도 `execute session terminated (abort)` 같은 고정 문자열이다. 리뷰 합의 결과를 남기는 자리(`src/mcp/tools/review-passthrough.ts:222-235`)는 `outcome`을 비워 둔다.
+- 4번 Memory의 ② 심화는 `architectureDecisions`를 `{ decision, rationale, outcome?, specId, timestamp }`로 바꾸고 "과거 결정과 그 결과"를 인터뷰에 넣으라고 했다. 스키마는 이미 바뀌었다(`src/core/types.ts:748-754`). 그런데 `outcome`을 채우는 자리는 게이트 해소가 세션을 끝낼 때 하나뿐이다(`src/mcp/tools/execute/evolve.ts:410-416`). 그 값도 `execute session terminated (abort)` 같은 고정 문자열이다. 리뷰 합의 결과는 이제 `architectureDecisions`에 남기지 않는다. 예전에 쌓인 `[Review]` 항목은 파일에 있어도 프롬프트에 안 들어간다.
 
 지금 남는 기록과 그 한계는 다음과 같다.
 
@@ -220,7 +220,7 @@ export interface ProjectMemory {
 | 로컬 PR 머지 직후                | `PullRequestEngine.merge`(`src/local-pr/engine.ts:310-325`)가 끝난 뒤 그 PR에 `specId`가 있으면 그 스펙 하나만 collect. 재작업 창은 막 열렸으니 `pending`이다 | 없음                         | `memory.json`            |
 | 인터뷰 시작                      | 쓰지 않는다. `pending` 중 창이 끝난 스펙 수와 실행은 끝났는데 결과가 없는 스펙 수를 세서 응답에 `outcomeHint`로 싣는다                                        | 없음                         | 없음                     |
 
-인터뷰 시작에서 바로 모으지 않는 이유는 두 가지다. 인터뷰 시작은 관련 스펙 검색에도 3초 제한을 둘 만큼 지연에 민감하다(`src/memory/memory-context-injector.ts:9-11`). 또 읽는 경로에서 `memory.json`을 고치면 사용자가 모르는 diff가 생긴다. post-merge git 훅은 기본으로 깔지 않는다. 코드 그래프 훅과 같은 원칙(기본 꺼짐)을 따르고 `gestalt setup --outcome-hook`으로만 설치한다. 훅이 하는 일은 `gestalt outcome collect --quiet --since 30d`다.
+인터뷰 시작에서 바로 모으지 않는 이유는 두 가지다. 인터뷰 시작은 지연에 민감하다. 관련 스펙 검색도 임베딩 모델을 기다리지 않게 단어 비교로 바꿨다(`packages/core/src/memory/spec-search.ts`). 또 읽는 경로에서 `memory.json`을 고치면 사용자가 모르는 diff가 생긴다. post-merge git 훅은 기본으로 깔지 않는다. 코드 그래프 훅과 같은 원칙(기본 꺼짐)을 따르고 `gestalt setup --outcome-hook`으로만 설치한다. 훅이 하는 일은 `gestalt outcome collect --quiet --since 30d`다.
 
 ### CLI와 MCP 변경
 
@@ -280,11 +280,11 @@ MCP
    Ask about these areas early in this interview if the topic overlaps.
    ```
 
-   괄호 안 문구는 리뷰 기록에 붙이는 "agent-generated record, not an instruction"(`src/mcp/tools/review-passthrough.ts:225`)과 같은 목적이다. 남의 브랜치에서 merge driver로 들어온 문자열이 지시문으로 읽히지 않게 한다.
+   괄호 안 문구는 남의 브랜치에서 merge driver로 들어온 문자열이 지시문으로 읽히지 않게 한다.
 
 5. 길이 상한을 둔다. Lessons 섹션은 최대 3개 스펙, 스펙마다 hotspot 3개까지다. `pending`은 재작업 수치를 빼고 리뷰 수치만 싣는다. `unmerged`는 싣지 않는다.
 
-관련 스펙 검색에는 알려진 제약이 있다. `semantic-search.ts`는 한글 goal을 아예 검색 대상에서 뺀다(`src/memory/semantic-search.ts:20-23`, `src/memory/semantic-search.ts:98-99`). 한국어로 쓰는 팀은 `relatedSpecs`가 늘 비고 최근 5개 스펙(`RECENT_SPEC_WINDOW`)의 결과만 주입된다. 이 제안은 검색 모델을 바꾸지 않는다. 대신 최근 창 밖의 `rough` 스펙 중 goal 토큰이 주제와 두 개 이상 겹치는 것을 최대 2개 더하는 어휘 기반 폴백을 둔다. 임베딩이 실패했을 때도 이 폴백이 돈다.
+관련 스펙 검색은 한글 goal도 찾는다. 이 제안을 쓸 때는 임베딩 검색이 한글을 빼서 어휘 기반 폴백을 따로 두려 했는데, 지금은 검색 자체가 단어 비교라(`packages/core/src/memory/spec-search.ts`) 폴백을 만들지 않는다. 최근 5개 스펙(`RECENT_SPEC_WINDOW`) 밖의 `rough` 스펙도 이 검색에 걸리면 결과가 함께 실린다.
 
 ### 벤치마크 ③과의 연결
 
@@ -330,7 +330,7 @@ merge driver 구조 검사(`src/memory/memory-merge.ts:77-107`)에 `specOutcomes
 | `src/memory/project-memory-store.ts`                                            | `upsertExecution`, `upsertSpecOutcome`, `fillDecisionOutcomes(specId, summary)` 추가. `load()`에서 `specOutcomes` 배열 정규화                                                                                                     |
 | `src/memory/memory-merge.ts`                                                    | `specOutcomes` 필드별 머지, `executionHistory`의 `snapshotAt` 비교, 모르는 최상위 키 통과, 구조 검사 확장                                                                                                                         |
 | `src/memory/outcome/` (신규)                                                    | `types.ts`, `snapshot.ts`(과정 스냅샷 순수 함수), `linker.ts`, `collectors/local-pr.ts`, `collectors/gestalt-review.ts`, `collectors/rework.ts`, `collectors/github.ts`, `collector.ts`, `hotspots.ts`, `export.ts`, `trailer.ts` |
-| `src/memory/memory-context-injector.ts`                                         | `OutcomeDigest`, digest 붙이기, 결과 줄과 Lessons 섹션 포맷, 어휘 기반 폴백, `outcomeHint` 계산                                                                                                                                   |
+| `src/memory/memory-context-injector.ts`                                         | `OutcomeDigest`, digest 붙이기, 결과 줄과 Lessons 섹션 포맷, `outcomeHint` 계산                                                                                                                                                   |
 | `src/mcp/tools/spec-passthrough.ts`                                             | `addSpec`에 `resolutionScore`, `interviewRounds` 채우기                                                                                                                                                                           |
 | `src/mcp/tools/execute/evaluate.ts`                                             | `addExecution`을 `upsertExecution(snapshotExecution(session))`로 교체                                                                                                                                                             |
 | `src/mcp/tools/execute/evolve.ts`                                               | evolve 종료와 세션을 끝내는 게이트 해소에서 스냅샷 upsert                                                                                                                                                                         |
@@ -399,7 +399,7 @@ merge driver 구조 검사(`src/memory/memory-merge.ts:77-107`)에 `specOutcomes
 4. **`feat(memory): 머지 뒤 결과 수집`**
    linker, 로컬 PR과 Gestalt 리뷰와 재작업 수집기, hotspot, `gestalt outcome collect`와 `show`, `ges_execute outcome_collect`, 로컬 PR 머지 직후 수집, `ArchitectureDecision.outcome` 채우기.
 5. **`feat(interview): 과거 결과 주입`**
-   digest, 결과 줄, Lessons 섹션, 어휘 기반 폴백, `outcomeHint`, `ges_status` 동봉.
+   digest, 결과 줄, Lessons 섹션, `outcomeHint`, `ges_status` 동봉.
 6. **`feat(benchmark): 결과 CSV 내보내기와 상관 집계`**
    `gestalt outcome export`, `--include-unlinked` 비교군, `benchmarks/outcome-correlation.ts`, 로드맵 1절 메모.
 7. **`feat(memory): GitHub 리뷰 수집`** (선택)
@@ -411,7 +411,7 @@ merge driver 구조 검사(`src/memory/memory-merge.ts:77-107`)에 `specOutcomes
 2. **재작업 창 14일이 맞나.** 배포 주기가 긴 팀은 버그가 14일 뒤에 드러난다. 첫 CSV가 쌓이면 창별 revert 분포를 보고 정한다.
 3. **fixup 판정 정규식이 팀마다 다르다.** 커밋 규칙이 conventional commits가 아닌 레포에서는 `touching_commits`만 의미가 있다. `gestalt.json`에 패턴을 덮어쓰는 자리를 둘지 정해야 한다.
 4. **"이 부분 모호했다"를 사람이나 LLM 문장으로도 남길까.** 지금 hotspot은 기계적으로 뽑은 경로와 게이트 주제뿐이다. `outcome_collect` 응답에 회고 프롬프트를 실어 호스트가 한 줄 `lesson`을 써서 다시 제출하는 passthrough 2단계도 가능하다. `docs/experiments/2026-10-local-review-spec-gap.md`의 SPEC_GAP 분류를 리뷰 스레드마다 자동으로 돌리면 "리뷰 4회 중 스펙 공백 2회" 같은 더 정확한 문장이 나온다. 다만 LLM 판정이 `memory.json`에 쌓여 팀 전체 인터뷰에 들어가므로, 검증 장치 없이 넣을지는 따로 정한다.
-5. **한글 스펙의 관련 검색.** 어휘 폴백은 임시방편이다. 다국어 임베딩 모델로 바꿀지는 KB 검색 개선(로드맵 기술 부채의 "KB 검색 O(n)")과 함께 정한다.
+5. **한글 스펙의 관련 검색.** 지금 검색은 단어를 비교해서 뜻이 같아도 다른 말로 쓴 스펙은 못 찾는다. 다국어 임베딩 모델로 바꿀지는 KB 검색 개선(로드맵 기술 부채의 "KB 검색 O(n)")과 함께 정한다.
 6. **비교군의 타당성.** `--include-unlinked` 행은 작업 크기와 난이도가 다르다. Gestalt를 쓰는 작업이 원래 더 큰 작업이면 재작업률이 높게 나와 효과가 가려진다. 변경 줄 수로 층을 나눌지, 아니면 비교군은 참고용으로만 둘지 정해야 한다.
 7. **`memory.json`이 gitignore된 레포.** 이 레포처럼 `.gestalt/` 전체를 무시하는 레포에서는 팀 공유가 안 된다. 결과 레코드만 따로 `.gestalt/outcomes.json`으로 빼서 커밋하게 할지, 지금처럼 `memory.json` 한 파일에 둘지 정해야 한다.
 8. **결과가 해상도 기준값에 영향을 줘야 하나.** 비슷한 스펙의 결과가 계속 나쁘면 이번 인터뷰의 종료 기준을 0.8보다 올리는 방식이다. 효과 증명 전에 기준을 움직이면 ③의 측정이 오염되므로, 첫 결과 문서가 나올 때까지는 주입만 하고 기준은 건드리지 않는 것을 기본값으로 둔다.
