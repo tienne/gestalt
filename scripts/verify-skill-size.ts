@@ -7,6 +7,9 @@
  * 기록에는 기본 상한(DEFAULT_LIMIT)을 넘는 스킬만 둔다. 기록에 없는 스킬은 기본 상한까지 자유롭게 는다.
  * 기록한 스킬은 기록에서 SLACK까지 벗어나도 통과한다. 그보다 줄면 기록도 내려야 통과한다.
  * 기록은 기준 ref(PR이면 그 PR의 base, 아니면 origin/main)와 한 번 더 비교해 같은 PR에서 올려 넘기는 길을 막는다.
+ *
+ * 기록을 내릴 때는 `pnpm tsx scripts/verify-skill-size.ts --print`로 지금 크기를 보고 줄어든 스킬의 숫자만 고친다.
+ * 출력으로 파일을 덮어썼으면 diff에 줄어든 숫자만 남긴다. 늘어난 줄이 섞이면 기준 ref 비교에서 실패한다.
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -21,7 +24,7 @@ const SKILLS_DIR = 'plugin/skills';
 
 /** 기록에 없는 스킬이 넘으면 안 되는 바이트 수 */
 export const DEFAULT_LIMIT = 20_480;
-/** 기록에서 벗어나도 되는 바이트 수. 한 PR이 SKILL.md를 늘리는 폭은 대개(최근 60일 기준 83%) 이 안이다 */
+/** 기록에서 벗어나도 되는 바이트 수. 한 PR이 SKILL.md를 늘리는 폭은 대개(2026-12-27까지 60일 기준 83%) 이 안이다 */
 export const SLACK = 4_096;
 
 /** 스킬 이름 → 바이트 수 */
