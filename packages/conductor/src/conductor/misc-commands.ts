@@ -6,7 +6,11 @@ import { readBotOwnership } from './bot-owner.js';
 import { oneOf } from './command-options.js';
 import { assertConductorSession } from './conductor-session.js';
 import { existingRepoContext, repoContextPath } from './context.js';
-import type { DeploySignal } from './jira.js';
+import {
+  DEPLOY_SIGNAL_ENVIRONMENTS,
+  type DeploySignal,
+  type DeploySignalEnvironment,
+} from './jira.js';
 import { measure } from './metrics.js';
 import { monitorOrcaCommand, readConductorMonitor } from './monitor.js';
 import type { JsonOption } from './order-commands.js';
@@ -92,6 +96,7 @@ export interface DeployReportOptions extends JsonOption {
   order: string;
   status: string;
   ref?: string;
+  env?: string;
 }
 
 /** `deploy report` — 배포 결과를 남긴다. 다음 tick이 주문에 반영한다 */
@@ -99,9 +104,19 @@ export function deployReport(ctx: Ctx, opts: DeployReportOptions): CommandOutput
   assertConductorSession(ctx, 'deploy report');
   const { store } = ctx;
   if (!store.order(opts.order)) throw new Error(`모르는 주문이에요: ${opts.order}`);
-  const signal = {
+  const signal: DeploySignal = {
     status: oneOf<DeploySignal['status']>(opts.status, DEPLOY_STATUSES, '--status'),
     ...(opts.ref ? { ref: opts.ref } : {}),
+    ...(opts.env === undefined
+      ? {}
+      : {
+          environment: oneOf<DeploySignalEnvironment>(
+            opts.env,
+            DEPLOY_SIGNAL_ENVIRONMENTS,
+            '--env',
+          ),
+          at: store.timestamp(),
+        }),
   };
   writeDeploySignal(join(store.dir, 'deploy'), opts.order, signal);
   if (opts.json) return { json: { orderId: opts.order, ...signal } };

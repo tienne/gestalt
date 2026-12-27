@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -14,7 +15,13 @@ import { join } from 'node:path';
 import { log } from '#core/core/log.js';
 import { isAccountName } from './account-name.js';
 import { parseQueueBody, type ExternalQueue, type QueueMessage } from './intake.js';
-import type { DeploySignal, DeploySource, JiraClient } from './jira.js';
+import {
+  DEPLOY_SIGNAL_ENVIRONMENTS,
+  type DeploySignal,
+  type DeploySignalEnvironment,
+  type DeploySource,
+  type JiraClient,
+} from './jira.js';
 import {
   execRunner,
   type AccountSwitcher,
@@ -73,34 +80,74 @@ const DEPLOY_STATUSES: ReadonlySet<DeploySignal['status']> = new Set([
   'unknown',
 ]);
 
+const isSignalEnvironment = (value: unknown): value is DeploySignalEnvironment =>
+  (DEPLOY_SIGNAL_ENVIRONMENTS as readonly unknown[]).includes(value);
+
+function writeSignalFile(dir: string, name: string, signal: DeploySignal): void {
+  const tmp = join(dir, `.${name}.json`);
+  writeFileSync(tmp, JSON.stringify(signal));
+  renameSync(tmp, join(dir, `${name}.json`));
+}
+
+/**
+ * 배포 신호를 `<주문 id>.json`에 쓴다. 환경이 있으면 `<주문 id>.<환경>.json`에도 써서 다른 환경의
+ * 보고가 덮지 않게 한다. 주문 정산은 앞 파일을 보고 시작하므로 환경별 파일을 먼저 쓴다
+ */
 export function writeDeploySignal(dir: string, orderId: string, signal: DeploySignal): void {
   if (!/^[\w-]+$/.test(orderId)) throw new Error(`주문 id 형식이 아니에요: ${orderId}`);
   if (!DEPLOY_STATUSES.has(signal.status))
     throw new Error(`배포 상태를 모르겠어요: ${signal.status}`);
+  const { environment } = signal;
+  if (environment !== undefined && !isSignalEnvironment(environment))
+    throw new Error(`배포 환경을 모르겠어요: ${String(environment)}`);
   mkdirSync(dir, { recursive: true });
-  const tmp = join(dir, `.${orderId}.json`);
-  writeFileSync(tmp, JSON.stringify(signal));
-  renameSync(tmp, join(dir, `${orderId}.json`));
+  if (environment === undefined) {
+    writeSignalFile(dir, orderId, signal);
+    return;
+  }
+  const stamped = { ...signal, at: signal.at ?? new Date().toISOString() };
+  writeSignalFile(dir, `${orderId}.${environment}`, stamped);
+  writeSignalFile(dir, orderId, stamped);
+}
+
+/** 신호 파일 하나를 읽는다. 파일이 없으면 undefined, 깨졌거나 모르는 꼴이면 unknown이다 */
+function readSignalFile(file: string, orderId: string): DeploySignal | undefined {
+  if (!existsSync(file)) return undefined;
+  let raw: Partial<DeploySignal>;
+  try {
+    raw = JSON.parse(readFileSync(file, 'utf-8')) as Partial<DeploySignal>;
+  } catch (err) {
+    // 깨진 파일 하나가 매 tick 정산 전체를 끊지 않게 이 주문만 건너뛴다
+    log(`배포 결과 파일을 못 읽어 ${orderId}는 이번에 건너뛰어요: ${String(err)}`);
+    return { status: 'unknown' };
+  }
+  if (!raw || typeof raw !== 'object' || !raw.status || !DEPLOY_STATUSES.has(raw.status))
+    return { status: 'unknown' };
+  return {
+    status: raw.status,
+    ...(raw.ref ? { ref: raw.ref } : {}),
+    ...(isSignalEnvironment(raw.environment) ? { environment: raw.environment } : {}),
+    ...(typeof raw.at === 'string' ? { at: raw.at } : {}),
+  };
 }
 
 /** 호스트가 남긴 배포 결과 파일을 읽는다. 아직 없으면 기다리는 중으로 본다 */
 export function fileDeploySource(dir: string): DeploySource {
+  const envFile = (orderId: string, environment: DeploySignalEnvironment) =>
+    join(dir, `${orderId}.${environment}.json`);
   return {
     record: (orderId, signal) => writeDeploySignal(dir, orderId, signal),
-    status: async (order: Order) => {
-      const file = join(dir, `${order.id}.json`);
-      if (!existsSync(file)) return { status: 'pending' };
-      let raw: Partial<DeploySignal>;
-      try {
-        raw = JSON.parse(readFileSync(file, 'utf-8')) as Partial<DeploySignal>;
-      } catch (err) {
-        // 깨진 파일 하나가 매 tick 정산 전체를 끊지 않게 이 주문만 건너뛴다
-        log(`배포 결과 파일을 못 읽어 ${order.id}는 이번에 건너뛰어요: ${String(err)}`);
-        return { status: 'unknown' };
-      }
-      if (!raw || typeof raw !== 'object' || !raw.status || !DEPLOY_STATUSES.has(raw.status))
-        return { status: 'unknown' };
-      return { status: raw.status, ...(raw.ref ? { ref: raw.ref } : {}) };
+    status: async (order: Order) =>
+      readSignalFile(join(dir, `${order.id}.json`), order.id) ?? { status: 'pending' },
+    envSignals: async (orderId) =>
+      DEPLOY_SIGNAL_ENVIRONMENTS.flatMap((environment) => {
+        const signal = readSignalFile(envFile(orderId, environment), orderId);
+        return signal ? [{ ...signal, environment }] : [];
+      }),
+    clearEnvSignal: (orderId, { environment, at }) => {
+      if (!environment) return;
+      const file = envFile(orderId, environment);
+      if (readSignalFile(file, orderId)?.at === at) rmSync(file, { force: true });
     },
   };
 }
