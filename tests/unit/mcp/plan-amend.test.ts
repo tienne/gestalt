@@ -324,10 +324,10 @@ describe('plan_amend를 받는 단계', () => {
     expect(res.error).toBeUndefined();
   });
 
-  it('plan_complete 전에는 거절한다', async () => {
+  it('계획을 확정하기 전에는 거절하고 plan_submit에 넣으라고 알린다', async () => {
     const { sessionId } = fx.startedSession();
     const res = await amend(sessionId, [{ name: 'farewell', reason: REASON }]);
-    expect(res.error).toContain('plan_complete');
+    expect(res.error).toContain('plan_submit');
   });
 
   it('구조 검사를 통과해 채점만 남은 단계에서는 거절한다', async () => {
@@ -458,7 +458,7 @@ describe('plan_amend를 받는 단계', () => {
       const res = await prepare();
 
       expect(res.error).toBeUndefined();
-      expect(res.nextAction).toBe('plan_step');
+      expect(res.nextAction).toBe('plan_submit');
       expect(res.sessionId).not.toBe(sessionId);
     });
   });

@@ -359,15 +359,16 @@ export class ExecuteSessionManager {
 
   addPlanningStep(sessionId: string, stepResult: PlanningStepResult): void {
     const session = this.get(sessionId);
+    // 기록이 실패하면 세션도 그대로여야 다시 냈을 때 원장과 어긋나지 않는다. 아래 둘도 같다
+    this.record(sessionId, EventType.EXECUTE_PLANNING_STEP_COMPLETED, {
+      principle: stepResult.principle,
+      stepNumber: session.planningSteps.length + 1,
+      stepResult,
+    });
+
     session.planningSteps.push(stepResult);
     session.currentStep = session.planningSteps.length + 1;
     session.updatedAt = new Date().toISOString();
-
-    this.record(sessionId, EventType.EXECUTE_PLANNING_STEP_COMPLETED, {
-      principle: stepResult.principle,
-      stepNumber: session.planningSteps.length,
-      stepResult,
-    });
   }
 
   /**
@@ -376,25 +377,25 @@ export class ExecuteSessionManager {
    */
   rewindPlanning(sessionId: string, keepSteps: number, detail: Record<string, unknown>): void {
     const session = this.get(sessionId);
+    this.record(sessionId, EventType.EXECUTE_PLANNING_REWOUND, { ...detail, keepSteps });
+
     session.planningSteps.splice(keepSteps);
     session.currentStep = session.planningSteps.length + 1;
     session.updatedAt = new Date().toISOString();
-
-    this.record(sessionId, EventType.EXECUTE_PLANNING_REWOUND, { ...detail, keepSteps });
   }
 
   completePlan(sessionId: string, plan: ExecutionPlan): void {
     const session = this.get(sessionId);
-    session.executionPlan = plan;
-    session.status = 'plan_complete';
-    session.updatedAt = new Date().toISOString();
-
     this.record(sessionId, EventType.EXECUTE_PLAN_COMPLETED, {
       planId: plan.planId,
       taskCount: plan.atomicTasks.length,
       groupCount: plan.taskGroups.length,
       executionPlan: plan,
     });
+
+    session.executionPlan = plan;
+    session.status = 'plan_complete';
+    session.updatedAt = new Date().toISOString();
   }
 
   /** 확정한 계획은 그대로 두고 더한 공개 API 이름만 따로 쌓는다. 받아도 되는지는 부르는 쪽이 본다 */

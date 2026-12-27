@@ -4,6 +4,7 @@ import type {
   Spec,
   ExecuteSession,
   ExecutionPlan,
+  PlanningStepInput,
   PlanningStepResult,
   ClassifiedAC,
   AtomicTask,
@@ -38,6 +39,25 @@ export interface ExecuteContext {
   totalSteps: number;
   spec: Spec;
   previousSteps: PlanningStepResult[];
+  /** 네 단계를 한 번에 추론해 plan_submit으로 낼 때 쓰는 프롬프트. 아직 낸 단계가 없을 때만 싣는다 */
+  planSubmitPrompt?: string;
+}
+
+type StepInput<P extends PlanningStepInput['principle']> = Extract<
+  PlanningStepInput,
+  { principle: P }
+>;
+
+/** plan_submit이 한 번에 받는 네 단계 결과 */
+export type PlanSubmitInput = Omit<StepInput<'figure_ground'>, 'principle'> &
+  Omit<StepInput<'closure'>, 'principle'> &
+  Omit<StepInput<'proximity'>, 'principle'> &
+  Omit<StepInput<'continuity'>, 'principle'>;
+
+/** plan_submit 검증에서 나온 문제 하나. field는 고칠 입력 칸이다 */
+export interface PlanProblem {
+  field: 'classifiedACs' | 'atomicTasks' | 'taskGroups' | 'dagValidation';
+  message: string;
 }
 
 export interface PassthroughStartResult {
@@ -56,6 +76,13 @@ export interface PassthroughPlanStepResult {
 export interface PassthroughPlanCompleteResult {
   session: ExecuteSession;
   executionPlan: ExecutionPlan;
+  dependencyWarnings: DependencyWarning[];
+}
+
+/** executionPlan이 없으면 의존 경고 때문에 확정을 미룬 것이다 */
+export interface PassthroughPlanSubmitResult {
+  session: ExecuteSession;
+  executionPlan?: ExecutionPlan;
   dependencyWarnings: DependencyWarning[];
 }
 

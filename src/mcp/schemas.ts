@@ -1,4 +1,4 @@
-import { planningStepSchema } from '#engine/execute/plan-schema.js';
+import { planSubmitSchema, planningStepSchema } from '#engine/execute/plan-schema.js';
 import {
   acceptanceCriteriaSchema,
   acceptanceCriterionInputSchema,
@@ -303,6 +303,7 @@ export const executeInputSchema = guardObject(
     action: z.enum([
       'start',
       'prepare_conductor',
+      'plan_submit',
       'plan_step',
       'plan_complete',
       'plan_amend',
@@ -388,6 +389,11 @@ export const executeInputSchema = guardObject(
     stepResult: planningStepSchema
       .optional()
       .describe('Planning step result (required for plan_step)'),
+    plan: planSubmitSchema
+      .optional()
+      .describe(
+        'All four planning results at once (required for plan_submit). Any problem rejects the whole plan, saves nothing and lists every problem found. Fix them and send the whole plan again',
+      ),
     publicApiAdditions: z
       .array(
         z
@@ -667,7 +673,7 @@ export const executeInputSchema = guardObject(
       .optional()
       .default(true)
       .describe(
-        'When false, omit large prompt fields (systemPrompt, planningPrompt, taskPrompt, etc.) from responses to reduce token usage',
+        'When false, omit large prompt fields (systemPrompt, planningPrompt, planSubmitPrompt, taskPrompt, etc.) from responses to reduce token usage',
       ),
 
     // Code Review

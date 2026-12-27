@@ -6,6 +6,7 @@ import type { ClientType } from '#engine/execute/rule-writer.js';
 import type { ExecuteHandler } from './execute/types.js';
 import {
   handleStart,
+  handlePlanSubmit,
   handlePlanStep,
   handlePlanComplete,
   handlePlanAmend,
@@ -37,6 +38,7 @@ import { formatError } from './tool-failure.js';
 const handlers: Record<string, ExecuteHandler> = {
   start: handleStart,
   prepare_conductor: handlePrepareConductor,
+  plan_submit: handlePlanSubmit,
   plan_step: handlePlanStep,
   plan_complete: handlePlanComplete,
   plan_amend: handlePlanAmend,

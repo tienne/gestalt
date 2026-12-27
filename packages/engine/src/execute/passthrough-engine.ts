@@ -48,6 +48,8 @@ import type {
   PassthroughPlanStepResult,
   PassthroughPlanCompleteResult,
   PassthroughPlanAmendResult,
+  PassthroughPlanSubmitResult,
+  PlanSubmitInput,
   PassthroughExecutionStartResult,
   PassthroughTaskSubmitResult,
   PassthroughRoleMatchResult,
@@ -68,6 +70,8 @@ export type {
   PassthroughPlanStepResult,
   PassthroughPlanCompleteResult,
   PassthroughPlanAmendResult,
+  PassthroughPlanSubmitResult,
+  PlanSubmitInput,
   TaskExecutionContext,
   PassthroughRoleMatchResult,
   PassthroughRoleConsensusResult,
@@ -196,6 +200,14 @@ export class PassthroughExecuteEngine {
     stepResult: PlanningStepInput,
   ): Result<PassthroughPlanStepResult, ExecuteError> {
     return this.planningOrch.planStep(sessionId, stepResult);
+  }
+
+  planSubmit(
+    sessionId: string,
+    plan: PlanSubmitInput,
+    opts: { conductor?: { cwd?: string } } = {},
+  ): Result<PassthroughPlanSubmitResult, ExecuteError> {
+    return this.planningOrch.planSubmit(sessionId, plan, opts);
   }
 
   planComplete(sessionId: string): Result<PassthroughPlanCompleteResult, ExecuteError> {

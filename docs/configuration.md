@@ -237,7 +237,7 @@ interface GestaltConfig {
 
 게슈탈트는 Passthrough 모드라 인터뷰→스펙→실행 플래닝의 추론을 호스트 세션 모델이 수행한다. 이 중 상위 추론 모델이 진짜 값을 하는 곳은 leaf 실행 태스크가 아니라 **스펙 생성과 실행 플래닝(스펙→태스크 DAG 분해)의 깊은 one-shot 추론**이다. 그래서 spec 스킬과 execute 스킬의 Phase 1 플래닝은 `reasoningModel`(기본 `fable`)을 Agent 서브에이전트 `model` 파라미터로 스폰한다.
 
-- **적용 대상**: 스펙 생성(spec 스킬), 실행 플래닝(execute 스킬 `plan_step` / `plan_complete`).
+- **적용 대상**: 스펙 생성(spec 스킬), 실행 플래닝(execute 스킬의 `plan_submit`에 실을 계획. 서브에이전트는 한 번만 띄운다).
 - **비대상**: 인터뷰(Phase 1 Q&A는 대화형이라 제외), execute Phase 2 실행 태스크(기존 태스크별 `model` 힌트를 각 호스트의 `tierModels`로 해석).
 - **값**: 호스트가 받는 모델 ID, Claude 별칭 또는 `inherit`. 영문/숫자로 시작하는 최대 128자 토큰이며 `. _ : / @ + -`를 포함할 수 있다. 서버는 모델 가용성을 검사하지 않는다.
 - **Codex 기본값**: `reasoningModel`, `reasoningModelFallback`, `tierModels`의 세 tier 모두 `inherit`. 스킬은 모델 인자를 생략해 현재 세션 모델을 상속한다. 명시적으로 지정한 모델은 이 기본값보다 우선한다.
