@@ -33,6 +33,7 @@ function report(over: Partial<TickReport> = {}): TickReport {
     rateLimited: [],
     humanOwned: [],
     deployTargets: [],
+    postDeployNotChecked: [],
     idleTicks: 0,
     counts: {
       queued: 0,

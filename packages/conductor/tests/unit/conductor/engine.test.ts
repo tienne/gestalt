@@ -3997,10 +3997,14 @@ describe('배포 주문의 대상 주문 배포 기록', () => {
 
       const signal = { status: 'success', ref, environment: 'stage', at: deployedAt };
       expect(r.errors).toEqual([]);
-      for (const id of ['ord-a', 'ord-done']) {
-        expect(await source.envSignals!(id), id).toEqual([signal]);
+      for (const id of ['ord-a', 'ord-done'])
         expect(await source.status(order({ id })), id).toEqual(signal);
-      }
+      expect(await source.envSignals!('ord-done')).toEqual([signal]);
+      // 머지된 대상의 환경별 파일은 같은 tick의 정산이 읽고 지운다. 읽은 신호는 배포 뒤 확인 기록에 남는다
+      expect(await source.envSignals!('ord-a')).toEqual([]);
+      expect(store.order('ord-a')!.postDeploy).toEqual({
+        stage: expect.objectContaining({ ref, signalAt: deployedAt }),
+      });
       expect(store.order('ord-deploy')!.deploysRecordedAt).toBe(r.at);
     });
 
@@ -4044,11 +4048,8 @@ describe('배포 주문의 대상 주문 배포 기록', () => {
     it('한 대상을 못 남겨 다음 tick에 다시 남겨도 시각이 그대로다', async () => {
       const { store, source, retry } = await halfRecorded();
       await retry();
-      for (const id of ['ord-a', 'ord-done'])
-        expect(
-          (await source.envSignals!(id)).map((s) => s.at),
-          id,
-        ).toEqual([deployedAt]);
+      expect(store.order('ord-a')!.postDeploy!.stage!.signalAt).toBe(deployedAt);
+      expect((await source.envSignals!('ord-done')).map((s) => s.at)).toEqual([deployedAt]);
       expect(store.order('ord-deploy')!.deploysRecordedAt).toBeDefined();
     });
 
