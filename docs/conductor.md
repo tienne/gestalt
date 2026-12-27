@@ -1358,7 +1358,7 @@ gestalt conductor deploy report --order <주문-ID> --status success --env stage
 
 레포가 `gestalt.json`의 [`postDeployChecks`](./configuration.md#배포-뒤-확인-명령-postdeploychecks)에 확인 명령을 적어 두면 배포에 성공한 뒤 tick이 그 명령을 간격을 두고 돌린다. 연달아 실패하면 사람에게 알린다. 배포를 기다리는 주문(지라 이슈가 있는 bug, task, sub-bug)만 확인한다.
 
-첫 배포가 성공하면 지라를 In-QA로 옮기고 확인을 시작하면서 `deployedAt`을 적는다. 주문은 `merged`로 남아 있다가 확인이 끝나면 `done`이 된다. 여러 환경을 확인하면 모두 끝나야 `done`이 된다. 기다리는 동안 슬롯은 차지하지 않고 `--after`로 이 주문을 기다리던 주문도 그대로 뜬다.
+첫 배포가 성공하면 지라를 In-QA로 옮기고 배포된 환경의 확인을 모두 시작한 다음 `deployedAt`을 적는다. 주문은 `merged`로 남아 있다가 확인이 끝나면 `done`이 된다. 여러 환경을 확인하면 모두 끝나야 `done`이 된다. 기다리는 동안 슬롯은 차지하지 않고 `--after`로 이 주문을 기다리던 주문도 그대로 뜬다.
 
 - **읽는 커밋**: 확인을 시작할 때 origin 기본 브랜치의 커밋을 하나 정하고 끝날 때까지 그 커밋의 `gestalt.json`만 읽는다. 도중에 기본 브랜치가 바뀌어도 같은 명령을 돌린다. 작업 트리의 파일은 안 본다.
 - **돌리는 자리**: `repoPaths`에 적은 체크아웃의 루트에서 `sh -c`로 돌린다. 환경 변수는 컨덕터를 띄운 환경의 것을 그대로 받는다.

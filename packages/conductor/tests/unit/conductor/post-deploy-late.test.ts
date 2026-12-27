@@ -548,6 +548,70 @@ describe('첫 배포 뒤에 온 배포의 확인', { timeout: 60_000 }, () => {
     expect(resumed.postDeploy!.dev).toMatchObject({ state: 'watching', holdsOrder: true });
   });
 
+  describe('첫 정산이 dev 기록만 남기고 끊겼으면', () => {
+    /** dev와 stage를 함께 정산하다 stage를 시작하기 전에 끊긴 상태 폴더를 만들고 그 저장소를 연다 */
+    async function crashedAfterDev(over: Record<string, unknown> = {}) {
+      const config = { postDeployChecks: { ...over, environments: BOTH_ENVIRONMENTS } };
+      const t = setup({ config });
+      t.merged('ord-a');
+      for (const environment of ['dev', 'stage'] as const) t.deployed('ord-a', RUN1, environment);
+      const crashed = join(tempStateDir(), 'crashed');
+      t.deps.gitRunner = async (...args) => {
+        if (!existsSync(crashed) && t.dev('ord-a')) {
+          cpSync(t.dir, crashed, { recursive: true });
+          rmSync(join(crashed, 'tick.lock'), { recursive: true, force: true });
+        }
+        return execRunner(...args);
+      };
+      await t.run();
+      const store = ConductorStore.open(crashed, { now: t.now });
+      const deploy = fileDeploySource(join(crashed, 'deploy'));
+      t.deps.deploy = deploy;
+      const saved = store.order('ord-a')!;
+      expect(saved.postDeploy!.dev!.state).toBe('watching');
+      expect(saved.postDeploy!.stage).toBeUndefined();
+      return { t, store, deploy, saved };
+    }
+
+    it('다음 tick이 정산을 이어 두 환경 모두 주문을 붙잡는다', async () => {
+      const { t, store, saved } = await crashedAfterDev();
+      await t.after(MIN, store);
+
+      const resumed = store.order('ord-a')!;
+      expect(resumed.status).toBe('merged');
+      expect(resumed.deployedAt).toBeDefined();
+      expect(resumed.postDeploy).toMatchObject({
+        dev: { state: 'watching', holdsOrder: true, startedAt: saved.postDeploy!.dev!.startedAt },
+        stage: { state: 'watching', holdsOrder: true },
+      });
+
+      await t.after(30 * MIN, store);
+      expect(store.order('ord-a')!.status).toBe('done');
+    });
+
+    it('정산을 마치기 전에 dev 확인이 끝나도 주문은 stage 확인을 기다린다', async () => {
+      const { t, store, deploy } = await crashedAfterDev({ durationSec: 60, intervalSec: 60 });
+      t.deps.deploy = {
+        ...deploy,
+        status: async () => {
+          throw new Error('배포 신호를 못 읽음');
+        },
+      };
+      await t.after(2 * MIN, store);
+      expect(store.order('ord-a')).toMatchObject({
+        status: 'merged',
+        postDeploy: { dev: { state: 'passed' } },
+      });
+
+      t.deps.deploy = deploy;
+      await t.after(MIN, store);
+      expect(store.order('ord-a')).toMatchObject({
+        status: 'merged',
+        postDeploy: { dev: { state: 'passed' }, stage: { state: 'watching', holdsOrder: true } },
+      });
+    });
+  });
+
   it.each([
     ['확인을 마친', finished],
     [

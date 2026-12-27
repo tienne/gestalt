@@ -2044,6 +2044,7 @@ async function recordDeployTargets(
 /**
  * 머지된 주문을 끝낸다. bug, task, sub-bug는 배포 파이프라인이 성공해야 In-QA로 옮기고 끝낸다.
  * 배포가 실패하면 그 주문만 사람에게 올린다. 배포 뒤 확인이 붙잡은 주문은 확인이 끝낸다.
+ * 붙잡힌 주문이라도 deployedAt이 없으면 첫 정산이 중간에 끊긴 것이라 정산을 다시 지나 남은 환경의 확인을 시작한다.
  */
 async function settleMerged(
   store: ConductorStore,
@@ -2051,7 +2052,9 @@ async function settleMerged(
   report: TickReport,
 ): Promise<void> {
   const checks = postDeployContext(store, deps, report);
-  const merged = store.orders().filter((o) => o.status === 'merged' && !isHeldByPostDeploy(o));
+  const merged = store
+    .orders()
+    .filter((o) => o.status === 'merged' && (!isHeldByPostDeploy(o) || o.deployedAt === undefined));
   for (const order of merged) {
     try {
       await settleOne(checks, order);
@@ -2075,7 +2078,7 @@ async function settleOne(checks: PostDeployContext, order: Order): Promise<void>
   const signal = await deps.deploy.status(order);
   if (signal.status === 'success') {
     await moveJira(store, deps, report, order.id, 'deployed', signal);
-    // 확인 기록보다 먼저 적으면 그 사이에 끊겼을 때 다음 tick이 첫 배포인 줄 몰라 주문을 붙잡지 않는다
+    // 환경별 확인을 모두 시작하기 전에 적으면 그 사이에 끊겼을 때 남은 환경의 확인이 주문을 붙잡지 않는다
     await startFirstDeployChecks(checks, deps.deploy, order, signal);
     store.updateOrder(order.id, { deployedAt: report.at });
     store.reload();
