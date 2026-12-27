@@ -186,11 +186,12 @@ function sameTurn(a: PostDeployRecord | undefined, b: PostDeployRecord | undefin
 /**
  * 한 환경의 기록을 바꾼다. 주문을 붙잡던 확인이 이 기록으로 다 끝나면 merged 주문을 done으로 넘긴다.
  * 붙잡힌 적 없는 주문은 두고 간다. 신호가 여럿이면 뒤에 시작할 환경이 붙잡을 수 있어 정산이 마지막에 끝낸다.
+ * 첫 배포의 기록은 deployedAt과 함께 저장한다. 기록만 남고 끊기면 확인이 끝난 주문에 deployedAt이 빠진다.
  * 명령을 기다리는 사이 CLI가 주문을 바꿨을 수 있어 최신 상태에 합치고 그새 이 환경의
  * state, signalAt, startedAt, lastCheckAt 중 하나라도 달라졌으면 쓰지 않는다
  */
 function saveRecord(
-  { store }: PostDeployContext,
+  { store, report }: PostDeployContext,
   orderId: string,
   environment: PostDeployEnvironment,
   base: PostDeployRecord | undefined,
@@ -204,12 +205,17 @@ function saveRecord(
     order.status === 'merged' &&
     isHeldByPostDeploy(order) &&
     !isHeldByPostDeploy({ ...order, postDeploy });
+  const isFirstDeploy = next.holdsOrder && order.deployedAt === undefined;
   return store.appendIfCurrent(
     {
       type: 'order-updated',
       at: store.timestamp(),
       orderId,
-      patch: { postDeploy, ...(finished ? { status: 'done' as const } : {}) },
+      patch: {
+        postDeploy,
+        ...(isFirstDeploy ? { deployedAt: report.at } : {}),
+        ...(finished ? { status: 'done' as const } : {}),
+      },
     },
     () => {
       const now = store.order(orderId);

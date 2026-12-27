@@ -1,14 +1,14 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { writeDeploySignal } from '#conductor/conductor/adapters.js';
+import { fileDeploySource, writeDeploySignal } from '#conductor/conductor/adapters.js';
 import { planArchive } from '#conductor/conductor/archive.js';
 import { resolveGate } from '#conductor/conductor/gates.js';
 import type { DeploySignal, DeploySignalEnvironment } from '#conductor/conductor/jira.js';
 import { execRunner } from '#conductor/conductor/launcher.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import type { PostDeployRecord, PostDeployState } from '#conductor/conductor/types.js';
-import { cleanupStateDirs, order } from './fixtures.js';
+import { cleanupStateDirs, order, tempStateDir } from './fixtures.js';
 import {
   BOTH_ENVIRONMENTS,
   MIN,
@@ -523,29 +523,65 @@ describe('첫 배포 뒤에 온 배포의 확인', { timeout: 60_000 }, () => {
     expect(t.dev('ord-a')).toMatchObject({ state: 'watching', holdsOrder: true });
   });
 
-  it('게이트를 승인해 정산을 다시 지나는 주문의 뒤늦은 배포도 주문을 붙잡지 않는다', async () => {
+  it('첫 정산이 확인 기록을 남기기 전에 끊겨도 다음 tick의 확인이 주문을 붙잡는다', async () => {
     const t = setup({ config: BOTH });
-    await finished(t);
-    const gate = {
-      id: 'gate-end',
-      orderId: 'ord-a',
-      type: 'no-procedure' as const,
-      status: 'open' as const,
-      reason: '끝난 주문에 남은 질문',
-      refs: [],
-      openedAt: t.store.timestamp(),
+    t.merged('ord-a');
+    t.deployed('ord-a', RUN1, 'dev');
+    const crashed = join(tempStateDir(), 'crashed');
+    t.deps.gitRunner = async (...args) => {
+      if (!existsSync(crashed)) {
+        cpSync(t.dir, crashed, { recursive: true });
+        rmSync(join(crashed, 'tick.lock'), { recursive: true, force: true });
+      }
+      return execRunner(...args);
     };
-    t.store.openGate(gate);
-    t.store.updateOrder('ord-a', { status: 'escalated' });
-    t.deployed('ord-a', RUN2, 'stage');
-    resolveGate(t.store, gate.id, 'approved');
-    expect(t.store.order('ord-a')!.status).toBe('merged');
+    await t.run();
 
-    await t.after(MIN);
+    const store = ConductorStore.open(crashed, { now: t.now });
+    expect(store.order('ord-a')!.postDeploy).toBeUndefined();
+    t.deps.deploy = fileDeploySource(join(crashed, 'deploy'));
+    await t.after(MIN, store);
 
-    expect(stage(t, 'ord-a')).toMatchObject({ state: 'watching', holdsOrder: false, ref: RUN2 });
-    expect(t.store.order('ord-a')!.status).toBe('done');
+    const resumed = store.order('ord-a')!;
+    expect(resumed.status).toBe('merged');
+    expect(resumed.deployedAt).toBeDefined();
+    expect(resumed.postDeploy!.dev).toMatchObject({ state: 'watching', holdsOrder: true });
   });
+
+  it.each([
+    ['확인을 마친', finished],
+    [
+      '확인 기록 없이 배포까지 정산된',
+      async (t: Setup) => {
+        t.merged('ord-a', { status: 'done', deployedAt: '2026-11-01T00:00:00.000Z' });
+      },
+    ],
+  ])(
+    '게이트를 승인해 정산을 다시 지나는 %s 주문의 뒤늦은 배포도 주문을 붙잡지 않는다',
+    async (_l, prepare) => {
+      const t = setup({ config: BOTH });
+      await prepare(t);
+      const gate = {
+        id: 'gate-end',
+        orderId: 'ord-a',
+        type: 'no-procedure' as const,
+        status: 'open' as const,
+        reason: '끝난 주문에 남은 질문',
+        refs: [],
+        openedAt: t.store.timestamp(),
+      };
+      t.store.openGate(gate);
+      t.store.updateOrder('ord-a', { status: 'escalated' });
+      t.deployed('ord-a', RUN2, 'stage');
+      resolveGate(t.store, gate.id, 'approved');
+      expect(t.store.order('ord-a')!.status).toBe('merged');
+
+      await t.after(MIN);
+
+      expect(stage(t, 'ord-a')).toMatchObject({ state: 'watching', holdsOrder: false, ref: RUN2 });
+      expect(t.store.order('ord-a')!.status).toBe('done');
+    },
+  );
 
   it('주문 하나의 신호를 처리하지 못해도 다른 주문과 이미 도는 확인은 이어진다', async () => {
     const t = setup({ config: BOTH });

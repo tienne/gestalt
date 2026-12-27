@@ -2075,8 +2075,9 @@ async function settleOne(checks: PostDeployContext, order: Order): Promise<void>
   const signal = await deps.deploy.status(order);
   if (signal.status === 'success') {
     await moveJira(store, deps, report, order.id, 'deployed', signal);
-    store.updateOrder(order.id, { deployedAt: report.at });
+    // 확인 기록보다 먼저 적으면 그 사이에 끊겼을 때 다음 tick이 첫 배포인 줄 몰라 주문을 붙잡지 않는다
     await startFirstDeployChecks(checks, deps.deploy, order, signal);
+    store.updateOrder(order.id, { deployedAt: report.at });
     store.reload();
     const settled = store.order(order.id);
     if (settled?.status === 'merged' && !isHeldByPostDeploy(settled))
@@ -2120,7 +2121,7 @@ async function startFirstDeployChecks(
     const starts =
       covered || (success.length > 0 && !signal.environment) ? success : [...success, signal];
     const kept = new Set<DeploySignal>();
-    // 게이트를 승인해 merged로 돌아온 주문은 첫 배포가 이미 정산돼 있어 새 확인이 붙잡지 않는다
+    // deployedAt이 이미 적힌 주문(정산 뒤 게이트 승인으로 merged에 돌아온 경우)은 첫 배포가 아니어서 새 확인이 붙잡지 않는다
     const holdsOrder = order.deployedAt === undefined;
     for (const s of found) warnUnreadableSignal(report, order.id, s);
     for (const s of starts)
