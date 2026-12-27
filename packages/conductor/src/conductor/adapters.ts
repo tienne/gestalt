@@ -99,7 +99,7 @@ export function writeDeploySignal(dir: string, orderId: string, signal: DeploySi
     throw new Error(`배포 상태를 모르겠어요: ${signal.status}`);
   const { environment } = signal;
   if (environment !== undefined && !isSignalEnvironment(environment))
-    throw new Error(`배포 환경을 모르겠어요: ${String(environment)}`);
+    throw new Error(`모르는 배포 환경이에요: ${String(environment)}`);
   mkdirSync(dir, { recursive: true });
   if (environment === undefined) {
     writeSignalFile(dir, orderId, signal);

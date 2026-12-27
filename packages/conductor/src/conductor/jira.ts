@@ -22,7 +22,10 @@ export interface DeploySignal {
   ref?: string;
   /** 배포한 환경. 옛 신호 파일이나 환경을 안 적은 보고에는 없다 */
   environment?: DeploySignalEnvironment;
-  /** 신호를 남긴 시각. environment가 있을 때만 있다. 같은 신호를 두 번 처리하지 않는 데 쓴다 */
+  /**
+   * 배포를 구분하는 시각. 승인한 배포는 완료 보고를 반영한 시각이고 deploy report는 신호를 남긴 시각이다.
+   * environment가 있을 때만 있다. 같은 신호를 두 번 처리하지 않는 데 쓴다
+   */
   at?: string;
 }
 

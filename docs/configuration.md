@@ -809,6 +809,8 @@ Makefile 타깃과 justfile 레시피, `scripts/` 아래 셸 파일은 레포에
 
 > **지금 버전은 확인 명령을 돌리지 않는다.** 설정 형식을 검사하고 적은 명령을 [믿는 명령](#믿는-명령-trustedcommands)의 출처로 쓰는 데까지만 들어 있다. 아래 주기와 실패 횟수는 형식만 검사하고 아직 쓰는 곳이 없다.
 
+어느 환경에 배포했는지는 배포 신호에 남긴다. `gestalt conductor deploy report --env <dev|stage|prod>`로 적고 여기 적은 환경 이름과 같은 값을 쓴다. 이 신호를 읽어 확인을 시작하는 기능도 아직 없다. 신호 파일의 자리와 내용은 [배포 신호의 환경](./conductor.md#배포-신호의-환경)에 있다.
+
 ```json
 {
   "postDeployChecks": {
@@ -849,7 +851,7 @@ Makefile 타깃과 justfile 레시피, `scripts/` 아래 셸 파일은 레포에
 작업 트리의 `gestalt.json`은 읽지 않는다. 작업 트리에서 읽으면 리뷰를 안 거친 명령이 컨덕터를 띄운 컴퓨터에서 돌 수 있어서다.
 
 - 컨덕터가 쓸 읽기 모듈(`packages/conductor/src/conductor/post-deploy-config.ts`)은 origin 기본 브랜치의 커밋을 찾아 그 커밋에서 읽는다. fetch에 실패하면 이미 받아 둔 origin 커밋을 쓰고 푸시하지 않은 로컬 커밋은 안 본다. 이 모듈을 부르는 곳은 아직 없다
-- 평가의 명령 판정은 다른 레포 출처와 같이 실행을 시작한 커밋에서 읽는다. 그래서 여기 적은 단순한 명령은 지금도 [command AC 검사](./04-evaluate.md#command-ac-검사)에서 믿는 명령이 된다
+- 평가에서 명령을 판정할 때도 다른 레포 출처처럼 이 칸을 실행을 시작한 커밋에서 읽는다. 그래서 여기 적은 단순한 명령은 지금도 [command AC 검사](./04-evaluate.md#command-ac-검사)에서 믿는 명령이 된다
 
 ### 명령 고르기
 

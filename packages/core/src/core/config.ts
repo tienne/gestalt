@@ -708,8 +708,8 @@ const postDeployEnvironmentSchema = z
  * `gestalt.json`의 `postDeployChecks` 블록. 배포 뒤 운영 상태를 확인할 명령과 주기를 환경별로 적는다.
  *
  * configSchema에는 일부러 넣지 않는다. 컨덕터와 명령 판정 모듈이 커밋의 gestalt.json에서 직접 읽으므로
- * loadConfig 결과에는 쓸 곳이 없다. 넣으면 command가 빠진 환경처럼 걷어낼 값이 없는 오류 하나로
- * 나머지 설정까지 기본값으로 돌아간다
+ * loadConfig 결과에는 쓸 곳이 없다. 넣으면 오류 하나 때문에 나머지 설정까지
+ * 기본값으로 돌아갈 수 있다. command가 빠진 환경처럼 걷어낼 값이 없는 오류가 그렇다
  */
 export const postDeployChecksSchema = z
   .object({

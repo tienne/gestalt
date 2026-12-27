@@ -5,7 +5,7 @@ import { parseJsonObject } from './parse-json.js';
 
 /**
  * `trustedCommands`와 화면 리뷰가 돌리는 `visualReview.local.install`, `visualReview.local.dev`,
- * 컨덕터가 배포 뒤에 돌리는 `postDeployChecks.environments.*.command`.
+ * 컨덕터가 배포 뒤에 돌릴 `postDeployChecks.environments.*.command`.
  * 못 읽은 칸은 믿지 않고 이유를 errors에 남긴다
  */
 export function entriesFromGestaltJson(
