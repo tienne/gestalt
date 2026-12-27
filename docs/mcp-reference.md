@@ -888,7 +888,7 @@ ges_execute({
 
 ### 결정 칸 (`decisions`)
 
-그 레포에 사람이 답할 것이 남아 있으면 응답에 `decisions`가 실린다. 평가가 믿지 못한 AC 명령의 승인(`command-approval`), `humanEye` AC의 사람 확인(`human-eye-check`), [막힌 태스크](#막힌-태스크-blockedtasks-taskattempts)(`blocked-task`) 세 종류다. 없으면 칸 자체가 없다. 셋을 합쳐 최근에 올라온 것부터 다섯 개까지 싣는다. 넘치면 `decisionsOmitted`에 안 실은 수가 온다. 나머지 명령은 `gestalt commands pending`으로 보고 사람 확인은 `gestalt conductor tick` 출력에서 본다. 일부 대기 목록을 못 읽었으면 `decisionsError`에 이유가 문자열로 오고 읽은 것은 `decisions`에 그대로 실린다. 하던 요청은 그대로 처리된다.
+그 레포에 사람이 답할 것이 남아 있으면 응답에 `decisions`가 실린다. 평가가 믿지 못한 AC 명령이나 컨덕터의 [배포 뒤 확인](./conductor.md#배포-뒤-운영-상태-확인) 명령의 승인(`command-approval`), `humanEye` AC의 사람 확인(`human-eye-check`), [막힌 태스크](#막힌-태스크-blockedtasks-taskattempts)(`blocked-task`) 세 종류다. 없으면 칸 자체가 없다. 셋을 합쳐 최근에 올라온 것부터 다섯 개까지 싣는다. 넘치면 `decisionsOmitted`에 안 실은 수가 온다. 나머지 명령은 `gestalt commands pending`으로 보고 사람 확인은 `gestalt conductor tick` 출력에서 본다. 일부 대기 목록을 못 읽었으면 `decisionsError`에 이유가 문자열로 오고 읽은 것은 `decisions`에 그대로 실린다. 하던 요청은 그대로 처리된다.
 
 ```json
 {
