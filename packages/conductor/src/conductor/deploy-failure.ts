@@ -1,3 +1,4 @@
+import { oneLine } from './bot-needs-you.js';
 import { isEarlierEnvironment, type DeploySignal, type DeploySource } from './jira.js';
 import { isSafeOrderId } from './post-deploy-record.js';
 import type { ConductorStore } from './store.js';
@@ -49,9 +50,14 @@ export async function remainingDeployFailure(
   return { failure: failures.length > 0 ? 'earlier' : 'none', ...found };
 }
 
+/** 게이트 사유에는 어댑터 오류가 길게 들어올 수 있다. 전문은 `bot gate <id>`로 읽는다 */
+const GATE_REASON_MAX = 120;
+
 /** 머지된 뒤 escalated인 주문의 정산을 이으려면 사람이 무엇을 해야 하는지 알리는 문장 */
 export function heldOrderNext(store: ConductorStore, orderId: string): string {
-  const gates = store.openGates(orderId).map((g) => `${g.id}: ${g.reason.replace(/\s+/g, ' ')}`);
+  const gates = store
+    .openGates(orderId)
+    .map((g) => `${g.id}: ${oneLine(g.reason, GATE_REASON_MAX)}`);
   return gates.length > 0
     ? `열린 게이트의 사유를 각각 확인하고 모두 승인하면 이어서 해요 (${gates.join(', ')})`
     : `열린 게이트가 없어 자동으로는 안 이어져요. 이어서 하려면 gestalt conductor order take-over ${orderId}로 넘겨받아 주세요. tick이 PR 머지를 확인하면 지라 이동과 배포 뒤 확인을 이어서 해요`;

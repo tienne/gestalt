@@ -186,7 +186,7 @@ function deployFailedHold(id: string, environments: string[]): DeployHold {
   return {
     code: 'deploy-failed',
     problem: `배포 대상 ${id}에 ${names.join('와 ')}가 남아 있어요`,
-    next: `${next.join('. ')}. 그 뒤 다시 요청해 주세요`,
+    next: `${next.join('. ')}. 그 뒤 다시 요청해 주세요. 그때도 사람 확인을 기다린다고 막히면 그 안내대로 merged로 돌린 뒤 요청해 주세요`,
   };
 }
 
@@ -199,8 +199,8 @@ const unreadableHold = (id: string, which: string[], detail?: string): DeployHol
 
 /**
  * 머지된 대상의 지금 상태가 이 환경의 배포를 막는지. 요청, 승인 뒤 주문 생성, 배포 시작이 같이 쓴다.
- * escalated는 이번 배포보다 앞 환경의 배포 실패만 남았을 때 지나간다. 배포가 성공한 뒤 신호를 남기는
- * 자리(recordDeployTargets)와 같은 판정이라 여기를 지난 배포는 성공 신호도 남는다
+ * escalated는 이번 배포보다 앞 환경의 배포 실패만 남았을 때 지나간다. 남은 실패는 recordDeployTargets와
+ * 같은 remainingDeployFailure로 가린다. merged와 done은 여기서 신호를 안 본다
  */
 export async function deployTargetHold(
   store: ConductorStore,
@@ -235,7 +235,7 @@ export async function deployTargetHold(
   if (found.failure === 'earlier') return undefined;
   return {
     code: 'escalated',
-    problem: `PR은 머지됐지만 배포 대상 ${id}가 배포 실패가 아닌 이유로 사람 확인을 기다려요(${status})`,
+    problem: `PR은 머지됐고 배포 대상 ${id}에 남은 배포 실패는 없지만 사람 확인을 기다려요(${status})`,
     next: `${heldOrderNext(store, id)}. 주문이 merged로 돌아온 뒤 다시 요청해 주세요`,
   };
 }

@@ -156,16 +156,26 @@ async function checkTarget(
   return { status: 'ok', target, prRef, commit: pr.commit };
 }
 
+/** 앞 환경의 배포 실패 말고 다른 이유로도 열린 게이트가 있을 수 있어 승인하는 사람에게 보인다 */
+function heldTargetNote(store: ConductorStore, target: Order): string {
+  if (target.status !== 'escalated') return '';
+  const gates = store.openGates(target.id).map((g) => `${g.id} ${g.type}`);
+  return `. 대상 주문이 escalated라 사람 확인이 안 끝났어요. 열린 게이트: ${gates.join(', ') || '없음'}`;
+}
+
 /**
  * escalated인 대상은 배포가 성공해도 사람이 정산을 이어 줘야 한다. 요청을 받을 때 그 자리를 미리 알린다.
  * 배포 전에 처리하면 남은 실패로 다시 escalated가 되거나(승인) 배포가 막혀서(take-over) 때를 같이 적는다
  */
-function afterDeployOf(store: ConductorStore, targetId: string) {
+function afterDeployOf(store: ConductorStore, targetId: string, deployOrder?: Order) {
   if (store.order(targetId)?.status !== 'escalated') return {};
+  const guide = deployOrder?.deploysRecordedTargets?.includes(targetId)
+    ? `${targetId}의 배포가 성공했지만 escalated라 지라 이동과 배포 뒤 확인을 아직 안 했어요. 이제 처리해 주세요`
+    : `${targetId}가 escalated라 배포가 성공해도 지라 이동과 배포 뒤 확인은 바로 안 해요. 아래 작업은 지금 말고 배포가 성공한 뒤에 해 주세요`;
   return {
     afterDeploy: {
       gateIds: store.openGates(targetId).map((g) => g.id),
-      guidance: `${targetId}가 escalated라 배포가 성공해도 지라 이동과 배포 뒤 확인은 바로 안 해요. 지금 말고 배포가 성공한 뒤에 처리해 주세요. ${heldOrderNext(store, targetId)}`,
+      guidance: `${guide}. ${heldOrderNext(store, targetId)}`,
     },
   };
 }
@@ -229,7 +239,7 @@ export async function requestDeploy(
         guidance: order
           ? `같은 범위의 배포를 이미 승인해 ${order.id}로 접수했어요. 다시 묻지 않아요`
           : '같은 범위의 배포를 이미 승인했어요. 다음 tick이 배포 주문을 만들어요',
-        ...afterDeployOf(store, target.id),
+        ...afterDeployOf(store, target.id, order),
       };
     }
     if (open) {
@@ -240,7 +250,7 @@ export async function requestDeploy(
         id: newId('gate'),
         type: 'deploy-request',
         status: 'open',
-        reason: `${target.repo} ${target.id}(${prUrlOfRef(prRef)})를 ${opts.app} ${env.environment}에 배포할지 정해 주세요. 머지 커밋 ${commit.slice(0, 12)}`,
+        reason: `${target.repo} ${target.id}(${prUrlOfRef(prRef)})를 ${opts.app} ${env.environment}에 배포할지 정해 주세요. 머지 커밋 ${commit.slice(0, 12)}${heldTargetNote(store, target)}`,
         refs: [prUrlOfRef(prRef)],
         payload: {
           scopeKey,
