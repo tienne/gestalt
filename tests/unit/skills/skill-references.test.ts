@@ -155,8 +155,16 @@ describe('본문에 남긴 안전 규칙', () => {
   it('review는 상세를 열지 정하는 조건을 본문에 둔다', () => {
     const review = read('plugin/skills/review/SKILL.md');
     const result = section(review, '## 결과 표시');
-    for (const row of ['코드가 바뀌면 낡을 수 있는 문서', '연관 PR', '후속 작업', '완료 조건 대조'])
-      expect(result).toMatch(new RegExp(`^\\| ${row} \\| .+ \\|$`, 'm'));
+    const rows: Record<string, string> = {
+      '코드가 바뀌면 낡을 수 있는 문서': '`낡을 수 있는 문서:` 줄이 있었다',
+      '연관 PR': '1.04단계를 돌렸고 후보나 재확인할 자리가 있다',
+      '후속 작업': '1.17단계에서 표시를 찾았거나 조회가 막혔다. `none`이면 뺀다',
+      '완료 조건 대조': '`spec-alignment-reviewer`를 띄웠다',
+    };
+    for (const [row, when] of Object.entries(rows)) {
+      const line = result.split('\n').find((l) => l.startsWith(`| ${row} |`));
+      expect(line, row).toContain(when);
+    }
     expect(review).toMatch(/^ *- 3\.5단계 `continuityVerdict\.driftFindings`/m);
     expect(review).toMatch(/^ *- 1\.04단계가 넘긴 자리:/m);
     expect(review).toMatch(/^ *- 1\.17단계 `followup-check\.json`의 `actions`/m);
