@@ -1383,7 +1383,7 @@ export function createCli(): Command {
 
   const commands = program
     .command('commands')
-    .description('평가가 믿지 못해 안 돌린 AC 검사 명령을 보고 승인하거나 거절한다');
+    .description('평가나 배포 뒤 확인이 믿지 못해 안 돌린 명령을 보고 승인하거나 거절한다');
 
   commands
     .command('pending')
