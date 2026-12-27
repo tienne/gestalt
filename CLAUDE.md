@@ -25,7 +25,7 @@ pnpm gate          # 커밋 전 게이트 — 검사 목록은 CI가 도는 것�
                    # verify:changelog는 changelog.d/ 조각의 형식을 본다. 릴리스 때 pnpm changelog:assemble <버전>이 조각을 CHANGELOG.md에 합치고 지운다(형식은 changelog.d/README.md)
                    # verify:skill-size는 plugin/skills의 SKILL.md 바이트 수를 scripts/skill-size-ratchet.json과 대조한다. 기록보다 4096바이트 넘게 늘거나 줄면 실패한다. 기록에 없는 스킬은 20480바이트까지다
                    # 넘으면 기록을 올리지 말고 조건이 맞을 때만 읽는 절을 그 스킬의 references/로 옮긴다. 넘게 줄었으면 기록을 내린다
-                   # 기록을 origin/main(PR이면 base)보다 올려도 실패한다. 새 기록은 기록 합계가 안 늘었을 때만 받는다
+                   # 기록을 origin/main(PR이면 base)보다 올려도 실패한다. 기준에 없던 스킬의 기록은 기록 합계가 안 늘었을 때만 받는다
                    # 강제하는 훅은 없다. 커밋 전에 사람이 부른다
                    # PR CI는 scripts/ci-plan.ts가 바뀐 파일과 nx affected로 검사와 테스트 범위를 좁힌다. 애매하면 전체를 돈다(docs/nx.md의 "PR CI의 affected")
                    # gate는 늘 전체를 돈다. main push와 nightly, 릴리스도 전체다
