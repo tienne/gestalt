@@ -316,6 +316,34 @@ describe('배포 뒤 운영 상태 확인', { timeout: 60_000 }, () => {
     },
   );
 
+  it('신호 파일의 배포 주소를 못 믿으면 정리하거나 없는 것으로 다룬다', async () => {
+    const cases: [string, unknown, string | undefined][] = [
+      ['숫자', 7, undefined],
+      ['제어 문자만', '\u0000\u001b\n', undefined],
+      ['너무 긴 값', 'a'.repeat(3 * 1024), undefined],
+      ['제어 문자가 섞인 값', `${RUN1}\n\u001b[31m위조`, `${RUN1} [31m위조`],
+    ];
+    for (const [label, ref, stored] of cases) {
+      const t = setup({ shell: fail });
+      for (const id of ['ord-a', 'ord-b']) {
+        t.merged(id);
+        t.deployed(id, RUN1, 'dev');
+        writeFileSync(
+          join(t.deployDir, `${id}.dev.json`),
+          JSON.stringify({ status: 'success', ref, environment: 'dev', at: t.now().toISOString() }),
+        );
+      }
+      const first = await t.run();
+      expect(first.errors, label).toEqual([]);
+      expect(t.dev('ord-a')!.ref, label).toBe(stored);
+      await t.after(5 * MIN);
+      const gates = Object.values(t.store.snapshot.gates);
+      expect(gates, label).toHaveLength(stored === undefined ? 2 : 1);
+      // eslint-disable-next-line no-control-regex
+      for (const gate of gates) expect(gate.reason, label).not.toMatch(/[\u0000-\u001f]/);
+    }
+  });
+
   it('지라 배포 대기 대상이 아닌 주문은 환경이 실린 신호가 와도 기록을 남기지 않는다', async () => {
     const t = setup();
     t.merged('ord-a', { issueType: 'story' });

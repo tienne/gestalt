@@ -38,6 +38,8 @@ const LOG_MAX_BYTES = 8 * 1024;
 const LOG_MODE = 0o600;
 const LOG_DIR_MODE = 0o700;
 const REF_MAX = 200;
+/** 신호 파일의 배포 주소가 이보다 길면 주소로 보지 않는다. 자르면 다른 배포끼리 한 묶음이 될 수 있다 */
+const REF_STORE_MAX = 2 * 1024;
 /** 승인 대기 목록에서 평가의 수용 기준 id 자리에 적는 접두어 */
 const POST_DEPLOY_PENDING_PREFIX = 'post-deploy:';
 const MS_PER_SEC = 1000;
@@ -228,6 +230,15 @@ function warnConfigProblem(
   );
 }
 
+/**
+ * 신호 파일에서 읽은 배포 주소. 파일은 누구나 쓸 수 있고 이 값은 상태 조회와 알림에 그대로 나가므로
+ * 문자열인지 보고 제어 문자를 뺀다. 쓸 수 없는 값이면 주소 없는 신호로 다룬다
+ */
+function readRef({ ref }: Pick<DeploySignal, 'ref'>): string | undefined {
+  if (typeof ref !== 'string' || ref.length > REF_STORE_MAX) return undefined;
+  return oneLine(ref, REF_STORE_MAX) || undefined;
+}
+
 type StartPlan =
   | { check: PostDeployCheck; commit: string }
   | { reason: string; failure?: PostDeployConfigFailure };
@@ -330,10 +341,11 @@ export async function startPostDeployCheck(
   const existing = before.postDeploy?.[environment];
   if (existing && signal.at !== undefined && existing.signalAt === signal.at) return;
 
+  const ref = readRef(signal);
   const fresh: PostDeployRecord = {
     state: 'watching',
     holdsOrder: opts.holdsOrder,
-    ...(signal.ref ? { ref: signal.ref } : {}),
+    ...(ref ? { ref } : {}),
     signalAt: signal.at ?? report.at,
     startedAt: report.at,
     checks: 0,
