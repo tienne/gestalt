@@ -641,8 +641,28 @@ describe('postDeployChecks 기본값과 범위, 틀린 블록에서도 loadConfi
     ],
     ['명령이 없는 환경', { environments: { stage: {} } }, 'environments.stage.command'],
     ['모르는 환경', { environments: { qa: stage } }, 'environments'],
+    ['오타가 난 공통 칸', { timeout: 10 }, ''],
+    [
+      '오타가 난 환경 칸',
+      { environments: { stage: { command: 'x', timeout: 10 } } },
+      'environments.stage',
+    ],
   ])('%s면 거절하고 틀린 칸을 알린다', (_label, block, path) => {
     expect(pathsOf(block)).toContain(path);
+  });
+
+  it.each([
+    ['durationSec 하한', { durationSec: 59, intervalSec: 59 }, 'durationSec'],
+    ['durationSec 상한', { durationSec: 86_401 }, 'durationSec'],
+    ['intervalSec 하한', { intervalSec: 59 }, 'intervalSec'],
+    ['intervalSec 상한', { durationSec: 7200, intervalSec: 3601 }, 'intervalSec'],
+    ['failureThreshold 하한', { failureThreshold: 0 }, 'failureThreshold'],
+    ['failureThreshold 상한', { failureThreshold: 11 }, 'failureThreshold'],
+    ['timeoutSec 하한', { timeoutSec: 4 }, 'timeoutSec'],
+    ['timeoutSec 상한', { timeoutSec: 121 }, 'timeoutSec'],
+  ])('환경에서 덮어쓴 값도 같은 범위로 거절한다: %s', (_label, values, field) => {
+    const block = { environments: { stage: { ...stage, ...values } } };
+    expect(pathsOf(block)).toContain(`environments.stage.${field}`);
   });
 
   it('공통 값끼리 맞으면 환경에서 두 값을 함께 덮어써도 받는다', () => {
