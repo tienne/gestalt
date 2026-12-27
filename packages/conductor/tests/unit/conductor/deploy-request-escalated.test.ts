@@ -252,6 +252,48 @@ describe('배포 실패로 escalated가 된 주문의 배포 요청', { timeout:
     });
   });
 
+  it('배포 시작을 알리기 전에 신호 파일이 깨지면 그 배포를 사람에게 올린다', async () => {
+    const t = chat();
+    await failedDeploy(t, 'dev');
+    const { gateId } = await opened(t);
+    await approveInChat(t, gateId);
+    await t.after(MIN);
+    const [deployOrder] = deployOrders(t);
+
+    breakFile(t, 'ord-a.json');
+    reportStart(t, deployOrder!);
+    await t.after(MIN);
+
+    expect(t.store.snapshot.bypasses).toEqual([]);
+    expect(t.store.openGates(deployOrder!.id)).toEqual([
+      expect.objectContaining({ type: 'no-procedure' }),
+    ]);
+  });
+
+  it('앞 환경 실패와 다른 이유의 게이트가 함께 열려 있으면 승인 요청의 사유에 보인다', async () => {
+    const t = chat();
+    const failure = await failedDeploy(t, 'dev');
+    const { gate } = openOrReuse(t.store, {
+      orderId: TARGET,
+      type: 'interview',
+      reason: '권한 확인',
+    });
+
+    const { gateId } = await opened(t);
+
+    const { reason } = t.store.snapshot.gates[gateId]!;
+    expect(reason).toContain('escalated');
+    expect(reason).toContain(`${failure.id} ${failure.type}`);
+    expect(reason).toContain(`${gate.id} interview`);
+  });
+
+  it('merged인 대상의 승인 요청 사유에는 게이트 안내를 붙이지 않는다', async () => {
+    const t = chat();
+    t.merged(TARGET);
+    const { gateId } = await opened(t);
+    expect(t.store.snapshot.gates[gateId]!.reason).toMatch(/머지 커밋 a{12}$/);
+  });
+
   describe('배포가 성공한 뒤 할 일 안내', () => {
     it('열린 게이트가 있으면 그 게이트를 배포 성공 뒤에 승인하라고 알린다', async () => {
       const t = chat();
@@ -296,6 +338,44 @@ describe('배포 실패로 escalated가 된 주문의 배포 요청', { timeout:
         status: 'duplicate',
         afterDeploy: { gateIds: [failure.id] },
       });
+    });
+
+    it('배포가 성공으로 끝난 뒤에 다시 요청하면 이제 처리하라고 알린다', async () => {
+      const t = chat();
+      const failure = await failedDeploy(t, 'dev');
+      const { gateId } = await opened(t);
+      await approveInChat(t, gateId);
+      await t.after(MIN);
+      const [deployOrder] = deployOrders(t);
+      report(t, deployOrder!, { status: 'done', deployRef: RUN2 });
+      await t.after(MIN);
+      expect(t.store.order(deployOrder!.id)!.deploysRecordedTargets).toEqual([TARGET]);
+
+      const result = await request(t);
+
+      expect(result).toMatchObject({
+        status: 'duplicate',
+        afterDeploy: { gateIds: [failure.id], guidance: expect.stringContaining(failure.id) },
+      });
+      const { afterDeploy } = result as Extract<typeof result, { status: 'duplicate' }>;
+      expect(afterDeploy!.guidance).toContain('이제 처리해 주세요');
+      expect(afterDeploy!.guidance).not.toContain('지금 말고');
+    });
+
+    it('게이트의 긴 사유는 한 줄로 접고 잘라서 알린다', async () => {
+      const t = chat();
+      await failedDeploy(t, 'dev');
+      openOrReuse(t.store, {
+        orderId: TARGET,
+        type: 'interview',
+        reason: `첫 줄\n\u001b[31m${'긴'.repeat(300)}끝`,
+      });
+
+      const { afterDeploy } = await opened(t);
+
+      expect(afterDeploy!.guidance).toContain('첫 줄 [31m긴');
+      expect(afterDeploy!.guidance).not.toContain('\u001b');
+      expect(afterDeploy!.guidance).not.toContain('긴끝');
     });
 
     it('서명 승인을 쓰는 레포의 요청 결과에도 싣는다', async () => {
@@ -399,6 +479,34 @@ describe('배포 실패로 escalated가 된 주문의 배포 요청', { timeout:
       expect(result.guidance).toContain('stage 배포 실패');
     });
 
+    it('환경을 아는 실패와 모르는 실패가 함께 남았으면 둘 다 알린다', async () => {
+      const t = chat();
+      t.merged(TARGET, { status: 'escalated' });
+      signal(t, 'failed', 'stage');
+      signal(t, 'failed');
+      const { guidance } = await blocked(t);
+      expect(guidance).toContain('stage 배포 실패와 환경을 모르는 배포 실패');
+      expect(guidance).toContain('--status success --env stage');
+      expect(guidance).toContain('--status failed --env');
+    });
+
+    it('stage 성공을 남긴 뒤에도 사람 확인이 남았으면 그 게이트를 승인한 뒤 받는다', async () => {
+      const t = chat();
+      const failure = await failedDeploy(t, 'stage');
+      expect((await blocked(t)).guidance).toContain('merged로 돌린 뒤 요청');
+
+      signal(t, 'success', 'stage', RUN2);
+      const held = await blocked(t);
+      expect(held.reason).toBe('escalated');
+      expect(held.guidance).toContain('남은 배포 실패는 없지만');
+      expect(held.guidance).toContain(failure.id);
+
+      resolveGate(t.store, failure.id, 'approved');
+      await t.after(MIN);
+      expect(target(t).status).toBe('merged');
+      await opened(t);
+    });
+
     it('배포 실패가 없는 escalated는 열린 게이트를 처리하라고 알린다', async () => {
       const t = chat();
       t.merged(TARGET, { status: 'escalated' });
@@ -445,6 +553,8 @@ describe('배포 실패로 escalated가 된 주문의 배포 요청', { timeout:
         expect(result.reason).toBe('target-status');
         expect(result.guidance).not.toContain(NOT_MERGED);
         expect(result.guidance).toContain(status);
+        expect(result.guidance).toContain('배포 주문을 따로 요청');
+        expect(result.guidance).not.toContain('mark-merged');
       },
     );
   });
@@ -463,6 +573,13 @@ describe('배포 실패로 escalated가 된 주문의 배포 요청', { timeout:
         reason: 'deploy-signal-unreadable',
         guidance: expect.stringContaining('배포 신호를 못 읽어'),
       });
+    });
+
+    it('마지막 신호로 dev 실패가 확인되면 dev 신호 파일이 깨졌어도 받는다', async () => {
+      const t = chat();
+      await failedDeploy(t, 'dev');
+      breakFile(t, 'ord-a.dev.json');
+      await opened(t);
     });
 
     it('dev 신호만 깨지고 마지막 신호에 실패가 없어도 못 읽었다고 알린다', async () => {
