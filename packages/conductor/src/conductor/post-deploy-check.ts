@@ -393,7 +393,7 @@ function isRepeatReport(
 /**
  * 배포 성공 신호 하나로 그 환경의 확인을 시작한다. 확인할 수 없으면 이유만 남기고 끝낸다.
  * 명령은 여기서 안 돌린다. 같은 tick의 runPostDeployChecks가 첫 차례를 돌린다.
- * 이미 끝난 주문이면 holdsOrder를 거짓으로 준다.
+ * 이미 끝났거나 첫 배포를 정산한 적이 있는 주문이면 holdsOrder를 거짓으로 준다.
  *
  * 신호를 다 처리해 지워도 되면 참이다. 이 환경의 알림이 아직 답을 기다리면 기록을 덮지 않고 거짓을 준다.
  * 덮으면 열린 게이트의 답이 갈 기록이 없어진다. 알린 배포를 다시 보고한 신호는 남겨 둘 이유가 없어 참이다.
@@ -456,13 +456,27 @@ function takesLateSignals({ id, status, deployedAt }: Order): boolean {
   return status === 'done' || (status === 'merged' && deployedAt !== undefined);
 }
 
+/** 성공인지 실패인지 읽을 수 없는 신호는 파일을 지우면 흔적이 없어져서 결과에 남긴다 */
+export function warnUnreadableSignal(
+  report: TickReport,
+  orderId: string,
+  { status, environment }: DeploySignal,
+): void {
+  if (status !== 'unknown') return;
+  report.warnings.push(
+    `${orderId}: ${environment} 배포 신호가 깨졌거나 상태를 알 수 없어 운영 상태를 확인하지 않았어요`,
+  );
+}
+
 /** 뒤늦은 신호 하나로 확인을 시작한다. 신호를 지워도 되면 참이다 */
 async function startLateCheck(
   ctx: PostDeployContext,
   order: Order,
   signal: DeploySignal,
 ): Promise<boolean> {
-  if (signal.status !== 'success' || !waitsForDeploy(order) || !order.mergedAt) return true;
+  if (!waitsForDeploy(order) || !order.mergedAt) return true;
+  warnUnreadableSignal(ctx.report, order.id, signal);
+  if (signal.status !== 'success') return true;
   if (signal.at === undefined || Number.isNaN(Date.parse(signal.at))) {
     ctx.report.warnings.push(
       `${order.id}: ${signal.environment} 배포 신호에 시각이 없어 운영 상태를 확인하지 않았어요`,

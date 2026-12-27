@@ -98,6 +98,7 @@ import {
   postDeployContext,
   runPostDeployChecks,
   startPostDeployCheck,
+  warnUnreadableSignal,
   type PostDeployContext,
   type PostDeployNotChecked,
 } from './post-deploy-check.js';
@@ -2102,7 +2103,7 @@ async function settleOne(checks: PostDeployContext, order: Order): Promise<void>
 }
 
 /**
- * 첫 배포의 확인을 시작하고 읽은 환경별 신호를 지운다. 환경별 파일이 없으면 정산이 읽은 신호로 시작한다.
+ * 첫 배포의 확인을 시작하고 처리를 마친 환경별 신호를 지운다. 환경별 파일이 없으면 정산이 읽은 신호로 시작한다.
  * 확인을 시작하지 못해도 지라 이동과 주문 정산은 끝나야 해서 오류는 결과에만 남긴다
  */
 async function startFirstDeployChecks(
@@ -2119,8 +2120,11 @@ async function startFirstDeployChecks(
     const starts =
       covered || (success.length > 0 && !signal.environment) ? success : [...success, signal];
     const kept = new Set<DeploySignal>();
+    // 게이트를 승인해 merged로 돌아온 주문은 첫 배포가 이미 정산돼 있어 새 확인이 붙잡지 않는다
+    const holdsOrder = order.deployedAt === undefined;
+    for (const s of found) warnUnreadableSignal(report, order.id, s);
     for (const s of starts)
-      if (!(await startPostDeployCheck(checks, order.id, s, { holdsOrder: true }))) kept.add(s);
+      if (!(await startPostDeployCheck(checks, order.id, s, { holdsOrder }))) kept.add(s);
     // 성공이 아닌 신호는 확인할 배포가 없어 지우기만 한다. 남긴 신호는 runPostDeployChecks가 다시 읽는다
     for (const s of found) if (!kept.has(s)) await source.clearEnvSignal?.(order.id, s);
   } catch (err) {

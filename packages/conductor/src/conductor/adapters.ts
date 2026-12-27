@@ -131,7 +131,7 @@ function readSignalFile(file: string, orderId: string): DeploySignal | undefined
   };
 }
 
-/** 점으로 시작하는 쓰는 중인 파일과 환경을 안 적은 신호 파일은 걸리지 않는다 */
+/** 쓰는 중인 파일(점으로 시작)과 환경을 안 적은 신호 파일은 걸리지 않는다 */
 const ENV_SIGNAL_FILE_RE = new RegExp(
   `^([\\w-]+)\\.(?:${DEPLOY_SIGNAL_ENVIRONMENTS.join('|')})\\.json$`,
 );
