@@ -74,6 +74,104 @@ describe('searchSpecs', () => {
     expect(find('쿠폰 할인 계산', goals, 2)).toEqual([goals[1], goals[2]]);
   });
 
+  it.each([
+    ['로그인 기능을 만들고 싶어', '로그인 기능을 만든다'],
+    ['쿠폰 기능 만들어줘', '쿠폰을 발급한다'],
+    ['로그인을 추가하고 싶다', 'GitHub 로그인'],
+    ['쿠폰을 추가한다', '쿠폰 발급 화면'],
+    ['새 로그인', 'GitHub 로그인'],
+    ['I want to add login', 'Login with GitHub'],
+  ])('부탁하는 말은 빼고 찾는다: %s', (topic, goal) => {
+    expect(find(topic, [goal])).toEqual([goal]);
+  });
+
+  it.each([
+    ['매장 예약', '사용자가 매장을 예약한다'],
+    ['회원 로그인', '회원이 GitHub으로 로그인한다'],
+    ['확정', '예약이 확정된다. 확정을 알린다'],
+    ['람다', '람다 배포 자동화'],
+  ])('서술어에 붙은 명사와 "다"로 끝나는 명사를 찾는다: %s', (topic, goal) => {
+    expect(find(topic, [goal])).toEqual([goal]);
+  });
+
+  it('서술어와 영어 기능어만 겹치면 관련 스펙으로 보지 않는다', () => {
+    expect(find('배너를 넣는다 그리고 붙인다', ['팝업을 넣는다 버튼을 붙인다'])).toEqual([]);
+    expect(find('how to do this', ['how to do that'])).toEqual([]);
+  });
+
+  it.each([
+    ['훅 설정', '알림 설정 화면'],
+    ['앱 결제', '웹 결제 화면'],
+    ['앱 결제', '앱스토어 결제 화면'],
+    ['코드 리뷰', '상품 리뷰 작성 화면'],
+    ['build cache', 'Image cache eviction policy'],
+  ])('짧거나 흔한 명사도 주제 단어로 센다: %s', (topic, goal) => {
+    expect(find(topic, [goal])).toEqual([]);
+  });
+
+  it.each([
+    ['훅', '웹 앱에 훅을 붙인다'],
+    ['기능 정리', '기능 정리'],
+  ])('짧거나 흔한 말로만 된 주제도 찾는다: %s', (topic, goal) => {
+    expect(find(topic, [goal])).toEqual([goal]);
+  });
+
+  it.each([
+    ['process', 'processes'],
+    ['query', 'queries'],
+    ['box', 'boxes'],
+    ['status', 'statuses'],
+    ['cache', 'caches'],
+    ['response', 'responses'],
+    ['cookie', 'cookies'],
+    ['PR', 'PRs'],
+  ])('단수와 복수를 같은 말로 본다: %s, %s', (one, many) => {
+    expect(find(one, [many])).toEqual([many]);
+    expect(find(many, [one])).toEqual([one]);
+  });
+
+  it.each([
+    ['로그 수집', '로그인 정보 수집'],
+    ['사용자 관리', '비사용자 관리 정책'],
+    ['가게 예약', '가게부 예약 이체'],
+    ['port', 'Monthly report dashboard'],
+    ['report export', 'port export settings'],
+  ])('글자가 일부만 같은 낱말은 섞지 않는다: %s', (topic, goal) => {
+    expect(find(topic, [goal])).toEqual([]);
+  });
+
+  it.each([
+    ['회원 가입', '회원가입'],
+    ['단계 결제 화면', '결제단계 간소화'],
+    ['사용자 목록', '사용자들의 목록'],
+  ])('붙여 쓴 말과 복수형을 앞뒤 어느 쪽이든 찾는다: %s', (topic, goal) => {
+    expect(find(topic, [goal])).toEqual([goal]);
+  });
+
+  it('주제가 길면 겹친 비율로, 짧으면 주제 단어가 들어 있는지로 고른다', () => {
+    const longTopic = '쿠폰 할인 매장 지도 예약 알림 결제 정산 통계 권한';
+    const longGoal =
+      '쿠폰 할인 배너 이미지 업로드 관리 화면 접근성 점검 다국어 번역 검수 일정 공유 댓글 신고 ' +
+      '차단 통계 보고서 권한 감사 기록 백업 복구 테마 글꼴';
+    const unrelated =
+      '쿠폰 할인 배너 이미지 업로드 관리 화면 접근성 점검 다국어 번역 검수 일정 공유';
+
+    expect(find(longTopic, [unrelated])).toEqual([]);
+    expect(find('쿠폰 할인 매장 지도', [longGoal])).toEqual([longGoal]);
+    expect(find(longTopic, ['쿠폰 할인'])).toEqual(['쿠폰 할인']);
+  });
+
+  it('개수를 넘기지 않고 1등보다 한참 덜 닮은 스펙은 뺀다', () => {
+    const same = Array.from({ length: 3 }, () => '쿠폰 할인 계산');
+    expect(find('쿠폰 할인 계산', same, 2)).toHaveLength(2);
+
+    const goals = [
+      '쿠폰 할인 계산 저장',
+      '쿠폰 할인 안내 메일 발송 예약 관리 통계 화면 권한 로그 알림',
+    ];
+    expect(find('쿠폰 할인 계산 저장', goals)).toEqual([goals[0]]);
+  });
+
   it('찾을 단어가 없거나 goal이 문자열이 아니어도 던지지 않는다', () => {
     expect(find('')).toEqual([]);
     expect(find('쿠폰 할인', [])).toEqual([]);

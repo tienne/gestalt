@@ -1,5 +1,5 @@
 import type { SpecHistoryEntry } from '../core/types.js';
-import { hasHangul, koreanEojeols } from '../utils/ko-text.js';
+import { hasHangul, KO_STOPWORDS, koreanEojeols, stripSuffix } from '../utils/ko-text.js';
 
 // 짧은 주제는 주제 단어가 얼마나 들어 있는지(coverage)로, 긴 주제는 두 문장이 서로 얼마나
 // 닮았는지(similarity)로 갈린다. 긴 주제는 관련 스펙도 coverage가 낮고 짧은 주제는 similarity가 낮아서
@@ -11,43 +11,87 @@ const MIN_RATIO_TO_BEST = 0.5;
 // 단어 하나만 겹친 스펙은 대개 다른 이야기다. 주제가 한 단어일 때만 하나로 충분하다
 const MIN_SHARED_WORDS = 2;
 
+// want, add, make, new는 "I want to add ..."처럼 부탁하는 말에 붙는다
 const EN_STOPWORDS = new Set(
   (
-    'a all an and any are as at be but by can could do for from had has have how i if in into is it ' +
-    'its my no not of on or our should so that the this to up was we were what when where which why ' +
-    'will with would you your'
+    'a add all an and any are as at be but by can could do for from had has have how i if in into is ' +
+    'it its make my new no not of on or our should so that the this to up want was we were what when ' +
+    'where which why will with would you your'
   ).split(' '),
 );
 
+const ONE_SYLLABLE_STOPWORDS = '이 그 저 새 각 및 등 중 때 후 전 내 위 몇 건 개 번 두 세'.split(
+  ' ',
+);
+// "코드 리뷰"에서 "코드"를 빼면 "리뷰" 하나만 남아 상품 리뷰까지 걸린다
+const STOPWORDS = new Set(
+  [...KO_STOPWORDS, ...ONE_SYLLABLE_STOPWORDS].filter((w) => w !== '코드' && w !== '파일'),
+);
+const LOOSE_STOPWORDS = new Set([...STOPWORDS].filter((w) => w.length === 1));
+
 const HANGUL_BASE = 0xac00;
 const FINALS = 28;
+const FINAL_NIEUN = 4;
+const FINAL_SSANGSIOT = 20;
 
-/** "넣는다", "만든다"처럼 받침 뒤에 "다"가 붙은 서술어. 주제를 가리키는 말이 아니라서 뺀다 */
+/**
+ * "넣는다", "만들었다"처럼 "ㄴ다"나 "ㅆ다"로 끝나는 서술어. 주제를 가리키는 말이 아니라서 뺀다.
+ * 받침을 다 보면 "람다" 같은 명사까지 빠진다
+ */
 function isPredicate(eojeol: string): boolean {
   if (eojeol.length < 2 || !eojeol.endsWith('다')) return false;
-  return (eojeol.charCodeAt(eojeol.length - 2) - HANGUL_BASE) % FINALS !== 0;
+  const final = (eojeol.charCodeAt(eojeol.length - 2) - HANGUL_BASE) % FINALS;
+  return final === FINAL_NIEUN || final === FINAL_SSANGSIOT;
 }
 
-function searchWords(text: string): string[] {
-  const words = new Set<string>();
-  for (const { stem, surface } of koreanEojeols(text)) {
-    if (stem.length >= 2 && !isPredicate(surface)) words.add(stem);
+/** "만들고 싶어", "만들어 주세요"처럼 부탁하는 말의 줄기 */
+const REQUEST_STEM = /^(만들|만드|만든|싶|주세)/;
+
+function koreanWords(text: string, stopwords: ReadonlySet<string>): string[] {
+  // "예약한다"는 서술어로 빼면 "예약"까지 사라진다
+  const nouns = text.replace(/(?<=[가-힣]{2})(한다|된다|했다)(?![가-힣])/g, '');
+  return koreanEojeols(nouns, stopwords)
+    .filter(({ stem, surface }) => !isPredicate(surface) && !REQUEST_STEM.test(stem))
+    .map(({ stem }) => (/^.[을를에]$/.test(stem) ? stem[0]! : stem))
+    .filter((word) => !stopwords.has(word));
+}
+
+/** 단수와 복수가 같은 꼴이 되게 줄인다. 사전에 있는 낱말로 남지는 않는다("caches"와 "cache"는 "cach") */
+function englishStem(word: string): string {
+  let stem = word;
+  while (stem.length > 3) {
+    const next = stem
+      .replace(/([^s])s$/, '$1')
+      .replace(/ie$/, 'y')
+      .replace(/(s|x|ch|sh)e$/, '$1');
+    if (next === stem) break;
+    stem = next;
   }
-  for (const [word] of text.toLowerCase().matchAll(/[a-z][a-z0-9]+/g)) {
-    if (EN_STOPWORDS.has(word)) continue;
-    words.add(/[^s]s$/.test(word) && word.length > 3 ? word.slice(0, -1) : word);
-  }
-  return [...words];
+  return stem;
+}
+
+function englishWords(text: string): string[] {
+  const singular = text.replace(/\b([A-Z]{2,})s\b/g, '$1').toLowerCase();
+  return [...singular.matchAll(/[a-z][a-z0-9]+/g)]
+    .filter(([word]) => !EN_STOPWORDS.has(word))
+    .map(([word]) => englishStem(word));
+}
+
+function searchWords(text: string, stopwords: ReadonlySet<string>): string[] {
+  return [...new Set([...koreanWords(text, stopwords), ...englishWords(text)])];
 }
 
 /**
  * 한글은 조사가 겹치거나("인터뷰에서도") 붙여 쓴 말("결제단계")이 있어 앞이나 뒤가 같으면 같은 말로 본다.
- * 영문에 같은 기준을 쓰면 "port"와 "report"가 섞여서 똑같을 때만 맞춘다
+ * 한 글자만 더 붙은 말은 "로그"와 "로그인"처럼 다른 낱말이 많아 조사와 "들"일 때만 받는다. 그래서
+ * "결제"로 "결제창"은 못 찾는다. 영문에 같은 기준을 쓰면 "port"와 "report"가 섞여서 똑같을 때만 맞춘다
  */
 function sameWord(a: string, b: string): boolean {
   if (a === b) return true;
   if (!hasHangul(a) || !hasHangul(b)) return false;
   const [short, long] = a.length < b.length ? [a, b] : [b, a];
+  if (short.length < 2) return false;
+  if (long.length - short.length < 2) return stripSuffix(long) === short || long === `${short}들`;
   return long.startsWith(short) || long.endsWith(short);
 }
 
@@ -63,15 +107,21 @@ export function searchSpecs(
   specs: SpecHistoryEntry[],
   topK: number,
 ): SpecHistoryEntry[] {
-  const topicWords = searchWords(topic);
+  // "기능 정리"처럼 흔한 말로만 된 주제는 다 빼면 찾을 말이 없다
+  const stopwords = searchWords(topic, STOPWORDS).length > 0 ? STOPWORDS : LOOSE_STOPWORDS;
+  const topicWords = searchWords(topic, stopwords);
   if (topicWords.length === 0 || specs.length === 0) return [];
 
-  const docs = specs.map((spec) => ({ spec, words: searchWords(String(spec.goal ?? '')) }));
+  const docs = specs.map((spec) => ({
+    spec,
+    words: searchWords(String(spec.goal ?? ''), stopwords),
+  }));
   const rarity = (containing: number) => Math.log(1 + (docs.length + 1) / (containing + 1));
   const topicWeights = topicWords.map((t) =>
     rarity(docs.filter((d) => d.words.some((w) => sameWord(t, w))).length),
   );
-  // 스펙 쪽 단어는 문장 길이를 맞추는 데만 쓴다. 완전히 같은 말끼리만 세야 스펙이 늘어도 느려지지 않는다
+  // docCounts는 문장 길이를 맞추는 데만 쓴다. 스펙 단어끼리는 완전히 같은 말만 세서 비용이 스펙 수의
+  // 제곱으로 늘지 않게 한다
   const docCounts = new Map<string, number>();
   for (const { words } of docs) {
     for (const w of words) docCounts.set(w, (docCounts.get(w) ?? 0) + 1);
