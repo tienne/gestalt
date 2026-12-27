@@ -346,6 +346,11 @@ describe('wait 결과 넘김', () => {
       issueKey,
       to: 'In-QA' as const,
     });
+    const notChecked = (orderId: string) => ({
+      orderId,
+      environment: 'dev' as const,
+      reason: 'postDeployChecks 없음',
+    });
     const save = (at: string, issue: string, handoff?: WaitTickOutcome['handoff']) =>
       saveWaitCarry(
         stateDir,
@@ -355,6 +360,7 @@ describe('wait 결과 넘김', () => {
             hostActions: [hostAction(issue)],
             errors: ['이미 본 오류'],
             warnings: [issue],
+            postDeployNotChecked: [notChecked(issue)],
           }),
           handoffClose: [],
           ...(handoff ? { handoff } : {}),
@@ -366,7 +372,11 @@ describe('wait 결과 넘김', () => {
     save('2026-11-15T00:01:00.000Z', 'APP-2');
     save('2026-11-15T00:00:00.000Z', 'APP-1', oldHandoff);
     const now = {
-      report: report({ at: '2026-11-15T00:00:30.000Z', hostActions: [hostAction('APP-3')] }),
+      report: report({
+        at: '2026-11-15T00:00:30.000Z',
+        hostActions: [hostAction('APP-3')],
+        postDeployNotChecked: [notChecked('APP-3')],
+      }),
       handoffClose: [],
     };
     consumeWaitCarry(stateDir, (items) => {
@@ -377,6 +387,9 @@ describe('wait 결과 넘김', () => {
       );
       expect(merged.reasons).toEqual(['hostActions', 'warnings', 'carriedHandoff']);
       expect(merged.last?.report.hostActions).toEqual(['APP-1', 'APP-3', 'APP-2'].map(hostAction));
+      expect(merged.last?.report.postDeployNotChecked).toEqual(
+        ['APP-1', 'APP-3', 'APP-2'].map(notChecked),
+      );
       expect(merged.last?.report.at).toBe('2026-11-15T00:01:00.000Z');
       expect(merged.last?.report.warnings).toEqual(['APP-1', 'APP-2']);
       expect(merged.last?.report.errors).toEqual([]);

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { devNull } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -276,6 +276,60 @@ describe('배포 뒤 운영 상태 확인', { timeout: 60_000 }, () => {
       expect(r.warnings).toEqual([expect.stringContaining(reason)]);
       expect(r.warnings[0]).not.toContain(DEV_COMMAND);
     }
+  });
+
+  it('확인하는 동안에는 배포 신호를 다시 읽지 않는다', async () => {
+    const t = setup();
+    t.merged('ord-a');
+    t.deployed('ord-a', RUN1, 'dev');
+    const { at } = await t.run();
+    const source = t.deps.deploy!;
+    const asked: string[] = [];
+    t.deps.deploy = {
+      ...source,
+      status: async (o) => {
+        asked.push(o.id);
+        return source.status(o);
+      },
+    };
+    await t.after(5 * MIN);
+    expect(asked).toEqual([]);
+    expect(t.store.order('ord-a')).toMatchObject({ status: 'merged', deployedAt: at });
+    expect(t.moves).toHaveLength(1);
+  });
+
+  it('이미 처리한 신호를 다시 읽어도 확인을 또 시작하지 않는다', async () => {
+    const t = setup();
+    t.merged('ord-a');
+    t.deployed('ord-a', RUN1, 'dev');
+    const signal = join(t.deployDir, 'ord-a.dev.json');
+    const raw = readFileSync(signal, 'utf-8');
+    await t.run();
+    await t.after(30 * MIN);
+    const done = t.dev('ord-a');
+    expect(done!.state).toBe('passed');
+    const calls = t.shell.calls.length;
+
+    // 신호를 지우기 전에 끊긴 것과 같은 상태
+    t.store.updateOrder('ord-a', { status: 'merged' });
+    writeFileSync(signal, raw);
+    await t.after(MIN);
+    expect(t.dev('ord-a')).toEqual(done);
+    expect(t.shell.calls).toHaveLength(calls);
+    expect(t.store.order('ord-a')!.status).toBe('done');
+  });
+
+  it('환경별 신호를 못 읽어도 지라 이동과 주문 정산은 끝난다', async () => {
+    const t = setup();
+    t.merged('ord-a');
+    t.deployed('ord-a', RUN1, 'dev');
+    t.deps.deploy!.envSignals = async () => {
+      throw new Error('EACCES');
+    };
+    const r = await t.run();
+    expect(r.errors).toEqual(['ord-a: 배포 뒤 운영 상태 확인을 시작하지 못했어요: EACCES']);
+    expect(t.moves).toEqual([{ key: 'APP-ord-a', to: 'In-QA' }]);
+    expect(t.store.order('ord-a')!.status).toBe('done');
   });
 
   it('성공이 아닌 환경별 신호와 깨진 파일은 확인 없이 지운다', async () => {
@@ -850,13 +904,90 @@ describe('배포 뒤 운영 상태 확인', { timeout: 60_000 }, () => {
     expect(t.store.order('ord-a')!.status).toBe('cancelled');
   });
 
+  it('명령이 도는 사이 다른 쪽이 기록만 바꿔도 덮지 않는다', async () => {
+    const t = setup();
+    t.merged('ord-a');
+    t.deployed('ord-a', RUN1, 'dev');
+    await t.run();
+    const other = ConductorStore.open(t.dir, { now: t.now });
+    const replaced = { ...t.dev('ord-a')!, state: 'superseded' as const };
+    t.deps.shellRunner = async () => {
+      other.reload();
+      other.updateOrder('ord-a', { postDeploy: { dev: replaced } });
+      return ok;
+    };
+    await t.after(5 * MIN);
+    expect(t.dev('ord-a')).toEqual(replaced);
+  });
+
+  it('기준에 닿은 채 끊겼으면 명령을 또 안 돌리고 알림부터 연다', async () => {
+    const t = setup({ shell: fail });
+    t.merged('ord-a');
+    t.deployed('ord-a', RUN1, 'dev');
+    await t.run();
+    t.store.updateOrder('ord-a', {
+      postDeploy: { dev: { ...t.dev('ord-a')!, consecutiveFailures: 2 } },
+    });
+    await t.after(5 * MIN);
+    expect(t.shell.calls).toHaveLength(1);
+    expect(Object.values(t.store.snapshot.gates)).toHaveLength(1);
+    expect(t.dev('ord-a')!.state).toBe('alerted');
+  });
+
+  it('묶음의 일부만 알린 상태로 끊겼으면 나머지도 같은 게이트에 붙인다', async () => {
+    const t = setup({ shell: fail });
+    for (const id of ['ord-a', 'ord-b']) {
+      t.merged(id);
+      t.deployed(id, RUN1, 'dev');
+    }
+    await t.run();
+    await t.after(5 * MIN);
+    const alerted = t.dev('ord-a')!;
+    expect(alerted.state).toBe('alerted');
+    const { gateId: _gateId, ...rest } = t.dev('ord-b')!;
+    t.store.updateOrder('ord-b', { postDeploy: { dev: { ...rest, state: 'watching' } } });
+
+    await t.after(5 * MIN);
+    expect(t.dev('ord-b')).toMatchObject({ state: 'alerted', gateId: alerted.gateId });
+    expect(Object.values(t.store.snapshot.gates)).toHaveLength(1);
+    expect(t.shell.calls).toHaveLength(2);
+  });
+
+  it('실패한 명령의 출력만 파일로 남긴다', async () => {
+    const t = setup();
+    const log = join(t.dir, 'post-deploy', 'ord-a.dev.log');
+    t.merged('ord-a');
+    t.deployed('ord-a', RUN1, 'dev');
+    await t.run();
+    expect(existsSync(log)).toBe(false);
+    t.shell.next(fail);
+    await t.after(5 * MIN);
+    t.shell.next(ok);
+    await t.after(5 * MIN);
+    expect(t.dev('ord-a')).toMatchObject({ checks: 3, consecutiveFailures: 0 });
+    expect(readFileSync(log, 'utf-8')).toBe(fail.stderr);
+  });
+
+  it('파일 이름으로 못 쓰는 주문 id면 출력을 파일로 남기지 않는다', async () => {
+    const t = setup({ shell: fail });
+    const id = '../escaped';
+    t.merged(id);
+    t.deps.deploy = {
+      status: async () => ({ status: 'success', ref: RUN1, environment: 'dev' }),
+    };
+    await t.run();
+    expect(t.dev(id)).toMatchObject({ checks: 1, consecutiveFailures: 1 });
+    const files = readdirSync(t.dir, { recursive: true, encoding: 'utf-8' });
+    expect(files.filter((f) => f.includes('escaped'))).toEqual([]);
+  });
+
   it('명령 출력과 명령 문자열은 상태와 알림에 남기지 않는다', async () => {
     const outputMark = 'OUTPUT-MARK-7f3a';
     const commandMark = 'COMMAND-MARK-91bc';
     const command = `./health.sh ${commandMark}`;
     const t = setup({
       config: checksFor(command),
-      shell: { code: 7, stdout: '가'.repeat(5000), stderr: `${outputMark}\n` },
+      shell: { code: 7, stdout: '가'.repeat(5000), stderr: `${outputMark}!\n` },
     });
     t.merged('ord-a');
     t.deployed('ord-a', RUN1, 'dev');
