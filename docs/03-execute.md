@@ -61,19 +61,22 @@ interface DAGValidation {
 
 ## 상태 전이 다이어그램
 
-14개 액션의 전체 흐름이에요.
+액션의 전체 흐름이에요.
 
 ```mermaid
 stateDiagram-v2
   [*] --> Planning : start
 
   state Planning {
-    start --> plan_step : figure_ground 컨텍스트 반환
+    start --> plan_submit : 네 단계를 한 번에 추론하는 프롬프트 반환
+    plan_submit --> plan_submit : 거절되거나 의존 경고를 받아 고쳐 냄
+    plan_submit --> plan_complete : 의존 경고를 그대로 받아들임
+    start --> plan_step : 한 단계씩 낼 때
     plan_step --> plan_step : (closure / proximity / continuity 반복)
     plan_step --> plan_complete : isLastStep === true
   }
 
-  Planning --> Execution : plan_complete → ExecutionPlan 반환
+  Planning --> Execution : plan_submit 또는 plan_complete → ExecutionPlan 반환
 
   state Execution {
     execute_start --> execute_task : 첫 태스크 컨텍스트 반환
@@ -136,14 +139,35 @@ Lateral Persona 4개를 다 써도 점수가 안 오르면 세션은 `awaiting_h
 
 ## 처리 흐름 (Passthrough 모드)
 
-### Planning Phase (5-Call)
+### Planning Phase (2-Call)
 
 ```
 // Call 1: 세션 시작
 ges_execute({ action: "start", spec: { ...specObject } })
-→ executeContext 반환 (systemPrompt, planningPrompt, currentPrinciple: "figure_ground")
+→ executeContext 반환 (systemPrompt, planSubmitPrompt, spec, ...)
 
-// Call 2~4: 각 원리 단계 결과 제출 (isLastStep === true까지 반복)
+// Call 2: 네 단계 결과를 한 번에 제출
+ges_execute({
+  action: "plan_submit",
+  sessionId: "<id>",
+  plan: { classifiedACs, atomicTasks, taskGroups, dagValidation, plannedStructure? }
+})
+→ ExecutionPlan 반환
+  - planSummary: { totalTasks, groupCount, criticalPathLength, parallelGroupCount }
+  - nextStep: 실행 시작 안내 메시지
+```
+
+네 단계는 여전히 figure_ground → closure → proximity → continuity 순서로 추론해요. 제출만 한 번에 해요.
+
+- 검증에서 떨어지면 `status: "plan_rejected"`와 고칠 문제 목록(`problems`)이 오고 아무것도 저장하지 않아요. 고친 계획 전체를 다시 내요.
+- 의존 경고가 있으면 네 단계만 저장하고 `status: "planning_complete"`로 멈춰요. 고친 계획을 다시 내거나 `plan_complete`를 불러 그대로 확정해요.
+
+#### 한 단계씩 낼 때 (6-Call)
+
+이미 `plan_step`으로 몇 단계를 낸 세션은 이 길로 이어 가요. 두 길로 같은 결과를 내면 같은 계획과 이벤트가 남아요.
+
+```
+// 각 원리 단계 결과 제출 (isLastStep === true까지 반복)
 ges_execute({
   action: "plan_step",
   sessionId: "<id>",
@@ -154,11 +178,9 @@ ges_execute({
 })
 → 다음 executeContext 반환
 
-// Call 5: 실행 계획 조립
+// 실행 계획 조립
 ges_execute({ action: "plan_complete", sessionId: "<id>" })
 → ExecutionPlan 반환
-  - planSummary: { totalTasks, groupCount, criticalPathLength, parallelGroupCount }
-  - nextStep: 실행 시작 안내 메시지
 ```
 
 ### Execution Phase
@@ -368,8 +390,9 @@ ges_execute({
 | 액션             | 설명                                                                                            |
 | :--------------- | :---------------------------------------------------------------------------------------------- |
 | `start`          | Spec 제출 → Planning 세션 시작                                                                  |
-| `plan_step`      | 각 원리 단계 결과 제출                                                                          |
-| `plan_complete`  | 실행 계획 조립 → ExecutionPlan 반환                                                             |
+| `plan_submit`    | 네 단계 결과를 한 번에 제출 → 검증 뒤 ExecutionPlan 반환                                        |
+| `plan_step`      | 각 원리 단계 결과를 하나씩 제출                                                                 |
+| `plan_complete`  | 네 단계를 다 낸 세션의 계획 확정 → ExecutionPlan 반환                                           |
 | `plan_amend`     | 확정한 계획에 빠진 공개 API 이름을 이유와 함께 추가                                             |
 | `execute_start`  | Execution Phase 시작 → 첫 태스크 컨텍스트. `cwd` 전달 시 client에 맞는 active context 자동 생성 |
 | `execute_task`   | 태스크 결과 제출 → driftScore + 다음 태스크. 완료 5개 초과 시 `compressionAvailable: true`      |

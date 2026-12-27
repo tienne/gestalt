@@ -532,7 +532,7 @@ Transform the Spec into a dependency-aware execution plan and run it:
 
 #### Parallel Execution
 
-The `plan_complete` response includes `parallelGroups: string[][]`. Tasks with no mutual dependencies are placed in the same group and can run concurrently:
+The response that finalizes the plan (`plan_submit` or `plan_complete`) includes `parallelGroups: string[][]`. Tasks with no mutual dependencies are placed in the same group and can run concurrently:
 
 ```json
 "parallelGroups": [
