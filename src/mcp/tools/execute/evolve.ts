@@ -184,11 +184,14 @@ export async function handleEvolvePatch(
   return formatPatchResult(patchResult.value, 'patch_applied', 'Spec patched.');
 }
 
-/** 제약만 바꾼 패치가 아무 태스크도 고르지 않은 이유. 호출자가 끝냈거나 실패한 세션에는 다시 낼 패치가 없어 안 붙인다 */
+/** AC를 더하거나 고치지 않고 제약만 바꾼 패치가 아무 태스크도 고르지 않은 이유. 호출자가 끝냈거나 실패한 세션에는 다시 낼 패치가 없어 안 붙인다 */
 function constraintOnlyNote(session: ExecuteSession): string {
   if (session.status !== 'executing' && session.status !== 'completed') return '';
-  const fields = session.evolutionHistory.at(-1)?.delta.fieldsChanged ?? [];
-  if (!fields.includes('constraints') || fields.includes('acceptanceCriteria')) return '';
+  const delta = session.evolutionHistory.at(-1)?.delta;
+  if (!delta?.fieldsChanged.includes('constraints')) return '';
+  // AC 목록을 그대로 다시 실어도 fieldsChanged에는 acceptanceCriteria가 들어간다
+  const ac = delta.acChanges;
+  if (ac && ac.added.length + ac.modified.length > 0) return '';
   return ' 제약 변경만으로는 재실행 대상을 고르지 않습니다. 코드를 고쳐야 하는 제약이면 그 내용을 AC에도 적어 evolve_patch를 다시 내세요.';
 }
 

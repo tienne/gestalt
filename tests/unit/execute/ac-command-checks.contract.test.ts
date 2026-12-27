@@ -1308,6 +1308,45 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
         expect(patched.hint).toContain(CONSTRAINT_NOTE);
       });
 
+      it('AC 목록을 그대로 싣고 제약만 바꿔도 같은 안내를 붙인다', async () => {
+        const sessionId = await lowScoreOnce();
+        await call({ action: 'evolve', sessionId });
+        const patched = await call({
+          action: 'evolve_patch',
+          sessionId,
+          specPatch: {
+            acceptanceCriteria: fx.engine.getSession(sessionId).spec.acceptanceCriteria,
+            ...constraintsOnly,
+          },
+        });
+        expect(patched).toMatchObject({ impactedTaskIds: [], nextAction: 'evaluate' });
+        expect(patched.message).toContain(CONSTRAINT_NOTE);
+        expect(patched.hint).toContain(CONSTRAINT_NOTE);
+      });
+
+      it('AC를 지우기만 하면서 제약을 바꿔도 같은 안내를 붙인다', async () => {
+        const { sessionId, spec } = fx.plannedSession(
+          [makeTask('task-0', [], 0)],
+          makeSpec([commandAc(TRUSTED), '맡은 태스크가 없는 AC']),
+          repo.root,
+        );
+        const started = fx.engine.startExecution(
+          sessionId,
+          await fx.engine.captureBaseline(sessionId, repo.root),
+        );
+        if (!started.ok) throw started.error;
+        await finish(sessionId, await evaluate(sessionId), {}, 0.5);
+        await call({ action: 'evolve', sessionId });
+        const patched = await call({
+          action: 'evolve_patch',
+          sessionId,
+          specPatch: { acceptanceCriteria: [spec.acceptanceCriteria[0]!], ...constraintsOnly },
+        });
+        expect(patched).toMatchObject({ impactedTaskIds: [], nextAction: 'evaluate' });
+        expect(patched.message).toContain(CONSTRAINT_NOTE);
+        expect(patched.hint).toContain(CONSTRAINT_NOTE);
+      });
+
       it('빈 패치로 대상이 비면 제약 안내를 안 붙인다', async () => {
         const sessionId = await lowScoreOnce();
         await call({ action: 'evolve', sessionId });
