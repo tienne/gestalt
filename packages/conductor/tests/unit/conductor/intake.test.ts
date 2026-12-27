@@ -207,6 +207,19 @@ describe('intake', () => {
     expect(trusted.scope).toBe('merge-through');
   });
 
+  it('이슈가 이미 가 있는 지라 상태는 믿는 접수에서만 받는다', () => {
+    const s = ConductorStore.open(tempStateDir());
+    const input = {
+      source: 'spoken',
+      repo: 'acme/app',
+      title: 'x',
+      issueKey: 'APP-1',
+      jiraStatus: 'In-QA',
+    } as const;
+    expect(intakeOrder(s, input, config).order.jiraStatus).toBeUndefined();
+    expect(intakeOrder(s, input, config, { trusted: true }).order.jiraStatus).toBe('In-QA');
+  });
+
   it('큐 메시지의 이슈 키와 워커 종류, 지라 상태가 틀리면 게이트로 묻는다', async () => {
     const s = ConductorStore.open(tempStateDir());
     const queue: ExternalQueue = {
