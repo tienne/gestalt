@@ -6,3 +6,4 @@ section: Removed
 - `evolve_patch`는 바뀐 AC, 채우지 못한 AC, 온톨로지 변경에 걸린 태스크와 그 뒤에 의존하는 태스크만 다시 돌려요. 제약만 바꾼 패치는 채우지 못한 AC가 없으면 다시 돌릴 태스크가 없어요. 이때 응답이 이유를 알려 주고 코드를 고쳐야 하는 제약은 AC에도 적으라고 안내해요
 - `ges_status`와 `ges_execute`의 `status` 응답에서 `driftAlerts`를 뺐어요
 - `execute.driftThreshold`와 `GESTALT_DRIFT_THRESHOLD`는 더는 쓰지 않아요. 설정에 남아 있어도 그대로 읽혀요
+- 패키지에서 `DRIFT_WEIGHTS`, `DriftDimension`, `RetrospectiveResult` export를 뺐어요. `DriftScore` 타입은 `taskId`만 필수이고 옛 점수 칸은 선택 필드로 바뀌었어요
