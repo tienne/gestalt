@@ -679,6 +679,63 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
     expect(t.moves).toEqual([]);
   });
 
+  it.each([
+    ['Done', 'Done'],
+    [undefined, 'In-QA'],
+  ] as const)(
+    '지라 상태가 %s이고 직접 정한 값이 다르면 후속 주문에 %s만 적는다',
+    async (jiraStatus, expected) => {
+      const t = setup({ config: ALERT_AT_ONCE, shell: fail });
+      const explicitJiraStatus = jiraStatus ? 'In-QA' : undefined;
+      t.merged('ord-a', { status: 'done', jiraStatus, explicitJiraStatus });
+      t.deployed('ord-a', RUN1, 'dev');
+      await t.run();
+      resolveGate(t.store, t.store.openGates()[0]!.id, 'approved', '되돌려줘');
+      await t.after(MIN);
+      const [followUp] = followUps(t);
+      expect(followUp!.jiraStatus).toBe(expected);
+      expect(followUp!.explicitJiraStatus).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ['시간 초과', { ...fail, timedOut: true }, '마지막 실행은 시간 초과'],
+    ['실행 실패', new Error('spawn ENOENT'), '마지막 실행은 종료 코드 없음'],
+    ['종료 코드', { ...fail, code: 7 }, '마지막 종료 코드 7'],
+  ])('%s로 끝난 확인을 후속 주문 설명에 적는다', async (_l, result, expected) => {
+    const t = setup({ config: ALERT_AT_ONCE });
+    t.shell.next(result);
+    t.merged('ord-a', { status: 'done' });
+    t.merged('ord-b', { status: 'done', prRef: undefined });
+    for (const id of ['ord-a', 'ord-b']) t.deployed(id, RUN1, 'dev');
+    await t.run();
+    resolveGate(t.store, t.store.openGates()[0]!.id, 'approved', '고쳐줘');
+    await t.after(MIN);
+    const { description } = followUps(t)[0]!;
+    expect(description).toContain(expected);
+    expect(description).toContain('머지 PR 기록이 없는 주문: ord-b.');
+    expect(description).not.toContain('ENOENT');
+  });
+
+  it('머지 PR 기록이 하나도 없으면 되돌릴 PR을 찾으라고 적는다', async () => {
+    const t = setup({ config: ALERT_AT_ONCE, shell: fail });
+    t.merged('ord-a', { status: 'done', prRef: undefined });
+    t.deployed('ord-a', RUN1, 'dev');
+    await t.run();
+    resolveGate(t.store, t.store.openGates()[0]!.id, 'approved', '되돌려줘');
+    await t.after(MIN);
+    expect(followUps(t)[0]!.description).toContain('이 배포에 들어간 PR을 찾아 되돌리는 PR 하나');
+  });
+
+  it('답 없이 승인하면 그 사실을 적어 다시 묻는다', async () => {
+    const t = await alerted();
+    resolveGate(t.store, t.gate.id, 'approved');
+    await t.after(MIN);
+    const [open] = t.store.openGates();
+    expect(open!.reason).toContain('답 없이 승인돼서');
+    expect(open!.reason).not.toContain('받은 답');
+  });
+
   it('되돌리기 주문도 머지 승인과 운영 상태 확인을 지난다', async () => {
     const t = setup({
       config: checksFor(DEV_COMMAND, { failureThreshold: 1 }),

@@ -305,13 +305,14 @@ const FOLLOW_UPS = {
     state: 'reverting',
     reason: '사람이 되돌리기를 고름',
     title: '배포 되돌리기',
-    task: '이 PR들을 되돌리는 PR 하나를 만든다.',
+    task: (hasPrs: boolean) =>
+      `${hasPrs ? '이 PR들을' : '이 배포에 들어간 PR을 찾아'} 되돌리는 PR 하나를 만든다.`,
   },
   fix: {
     state: 'fixing',
     reason: '사람이 고치기를 고름',
     title: '배포 뒤 확인 실패 고치기',
-    task: '확인이 실패한 원인을 찾아 고치는 PR을 만든다.',
+    task: () => '확인이 실패한 원인을 찾아 고치는 PR을 만든다.',
   },
 } as const;
 
@@ -327,6 +328,7 @@ function followUpOrder(
 ): Order | undefined {
   const { order: first } = members[0]!;
   const { title, task } = FOLLOW_UPS[decision];
+  const { urls, unknown } = mergedPrs(members);
   const { issueKey, issueType, workerKind, jiraStatus = 'In-QA', explicitJiraStatus } = first;
   const out = intakeOrder(
     store,
@@ -338,8 +340,9 @@ function followUpOrder(
       description: [
         `배포 뒤 운영 상태 확인의 알림(${gate.id})에 사람이 답해서 만든 주문이다.`,
         `${environment} 확인 명령이 ${describeFailure(groupLead({ repo, environment, members }).record)}.`,
-        ...mergedPrLines(members),
-        task,
+        ...(urls.length > 0 ? [`이 배포에 들어간 머지 PR: ${urls.join(', ')}.`] : []),
+        ...(unknown.length > 0 ? [`머지 PR 기록이 없는 주문: ${unknown.join(', ')}.`] : []),
+        task(urls.length > 0),
         '머지와 배포는 이 답으로 승인된 것이 아니라 따로 승인을 받는다.',
       ].join(' '),
       scope: 'approval',
@@ -363,16 +366,14 @@ function describeFailure(record: PostDeployRecord): string {
   return `${times}(마지막 종료 코드 ${record.lastExitCode})`;
 }
 
-function mergedPrLines(members: readonly PostDeployMember[]): string[] {
-  const prs = new Set<string>();
+/** 묶음의 머지 PR 주소와 PR 기록이 없는 주문의 id */
+function mergedPrs(members: readonly PostDeployMember[]): { urls: string[]; unknown: string[] } {
+  const urls = new Set<string>();
   const unknown: string[] = [];
   for (const { order } of members) {
     const prRef = order.prRef ? normalizePrRef(order.prRef) : null;
-    if (prRef) prs.add(prUrlOfRef(prRef));
+    if (prRef) urls.add(prUrlOfRef(prRef));
     else unknown.push(order.id);
   }
-  return [
-    ...(prs.size > 0 ? [`이 배포에 들어간 머지 PR: ${[...prs].join(', ')}.`] : []),
-    ...(unknown.length > 0 ? [`머지 PR 기록이 없는 주문: ${unknown.join(', ')}.`] : []),
-  ];
+  return { urls: [...urls], unknown };
 }
