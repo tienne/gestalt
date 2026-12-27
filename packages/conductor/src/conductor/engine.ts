@@ -2052,8 +2052,8 @@ async function recordDeployTargets(
         skip('실패했거나 못 읽은 배포 신호가 있어 이 배포의 성공을 안 남겼어요');
         continue;
       }
-      // 이미 남긴 대상은 실패를 다시 판정하지 않는다. 그 사이 다른 배포 보고가 왔거나 envSignals가 없는 어댑터면
-      // 판정이 달라져 머지 안 된 대상이라는 경고가 잘못 나간다
+      // 신호를 이미 남긴 escalated 대상은 실패를 다시 판정하지 않는다. 그 사이 다른 배포 보고가 왔거나
+      // envSignals가 없는 어댑터면 판정이 달라져 머지 안 된 대상이라는 경고가 잘못 나간다
       if (held && recordedTargets.has(id)) {
         skip('이 배포의 신호를 이미 남겼어요');
         continue;

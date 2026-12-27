@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { writeDeploySignal } from '#conductor/conductor/adapters.js';
@@ -268,6 +268,43 @@ describe('다른 환경의 배포 실패가 남은 대상의 배포 주문 정�
         expect(t.moves).toEqual(IN_QA);
       },
     );
+
+    it('마지막 신호 파일까지 깨졌으면 고쳐질 때까지 다시 시도한다', async () => {
+      const t = setup({ config: BOTH });
+      t.merged('ord-a');
+      failedReport(t, 'dev');
+      writeFileSync(join(t.deployDir, 'ord-a.json'), '{');
+      writeFileSync(envFile(t, 'prod'), '{');
+      deployFinished(t, 'stage');
+
+      const first = await t.run();
+      expect(first.errors).toEqual([expect.stringMatching(/ \(prod\)\. .*tick마다 다시 봐요$/)]);
+      expect(t.store.order('ord-deploy')!.deploysRecordedAt).toBeUndefined();
+      expect(t.store.order('ord-deploy')!.deploysRejectedTargets).toBeUndefined();
+
+      t.deployed('ord-a', RUN1, 'prod');
+      failedReport(t, 'dev');
+      const second = await t.after(MIN);
+      expect(second.errors).toEqual([]);
+      expect(second.deployTargets).toEqual([recorded]);
+    });
+
+    it('마지막 신호가 아직 없는 대상의 깨진 신호 파일은 다시 안 본다', async () => {
+      const t = setup({ config: BOTH });
+      t.merged('ord-a');
+      mkdirSync(t.deployDir, { recursive: true });
+      writeFileSync(envFile(t, 'prod'), '{');
+      deployFinished(t, 'stage');
+
+      const first = await t.run();
+      expect(first.errors).toEqual([expect.stringContaining('이 배포 주문으로는 다시 안 봐요')]);
+      expect(t.store.order('ord-deploy')!.deploysRecordedAt).toBe(first.at);
+      const second = await t.after(MIN);
+
+      expect([...first.deployTargets, ...second.deployTargets]).toEqual([]);
+      expect(existsSync(join(t.deployDir, 'ord-a.json'))).toBe(false);
+      expect(t.moves).toEqual([]);
+    });
 
     it.each<[string, Partial<Order>]>([
       ['이미 끝난 대상', { status: 'done' }],
