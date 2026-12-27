@@ -508,6 +508,19 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
     expect(t.store.openGates()).toEqual([]);
   });
 
+  it('넘어가기로 답한 뒤 다음 tick 전에 늦게 보고한 주문도 확인 없이 같이 넘어간다', async () => {
+    const t = await alerted();
+    t.merged('ord-c', { status: 'done' });
+    resolveGate(t.store, t.gate.id, 'approved', '넘어가기');
+    const checked = t.shell.calls.length;
+    t.advance(MIN);
+    t.deployed('ord-c', RUN1, 'dev');
+    await t.after(MIN);
+    expect(t.dev('ord-c')).toMatchObject({ state: 'skipped', gateId: t.gate.id });
+    expect(t.shell.calls).toHaveLength(checked);
+    expect(followUps(t)).toEqual([]);
+  });
+
   describe('중간에 끊겼을 때', () => {
     /** 알림 게이트는 열었는데 어느 주문에도 적지 못한 채 tick이 끊긴 상태 */
     async function unrecordedAlert() {
@@ -540,15 +553,21 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
         expect(t.dev(id), id).toMatchObject({ state: 'alerted', gateId: t.gate.id });
     });
 
-    it('다른 배포가 연 알림은 이어 쓰지 않는다', async () => {
+    it.each([
+      ['ref가', { ref: RUN2 }],
+      ['환경이', { environment: 'stage' }],
+      ['레포가', { repo: '/repos/other' }],
+    ])('%s 다른 배포가 연 알림은 이어 쓰지 않는다', async (_l, other) => {
       const t = await unrecordedAlert();
-      t.merged('ord-x', { status: 'done' });
-      t.deployed('ord-x', RUN1, 'stage');
+      const { environment, repo, ref } = { environment: 'dev', repo: REPO, ref: RUN1, ...other };
+      const record = { ...t.dev('ord-a')!, ref, holdsOrder: false };
+      // 게이트의 주인이 없고 기록이 게이트보다 먼저 시작해서 배포를 비교해야만 가릴 수 있다
+      t.store.updateOrder('ord-a', { status: 'cancelled' });
+      t.merged('ord-x', { status: 'done', repo, postDeploy: { [environment]: record } });
       await t.after(MIN);
-      const gates = t.store.openGates().map((g) => g.id);
-      expect(gates).toHaveLength(2);
-      expect(t.dev('ord-a')!.gateId).toBe(t.gate.id);
-      expect(t.store.order('ord-x')!.postDeploy!.stage!.gateId).not.toBe(t.gate.id);
+      const alert = t.store.order('ord-x')!.postDeploy![environment]!;
+      expect(alert.state).toBe('alerted');
+      expect(alert.gateId).not.toBe(t.gate.id);
     });
 
     it('다시 물은 게이트를 어느 주문에도 못 남겼으면 다음 tick에 그 게이트를 적는다', async () => {

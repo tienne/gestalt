@@ -475,6 +475,21 @@ describe('첫 배포 뒤에 온 배포의 확인', { timeout: 60_000 }, () => {
       expect(t.dev('ord-a')).toMatchObject({ state: 'watching', ref: RUN1, checks: 1 });
     });
 
+    it('답한 뒤에 다시 보고한 배포가 또 실패하면 옛 답을 쓰지 않고 새로 알린다', async () => {
+      const t = setup({ config: ALERT_AT_ONCE, shell: fail });
+      const gateId = await alerted(t);
+      answer(t, gateId);
+      await t.after(MIN);
+
+      t.deployed('ord-a', RUN1, 'dev');
+      await t.after(MIN);
+
+      const again = t.dev('ord-a')!;
+      expect(again.state).toBe('alerted');
+      expect(again.gateId).not.toBe(gateId);
+      expect(t.store.openGates().map((g) => g.id)).toEqual([again.gateId]);
+    });
+
     it('다른 환경의 신호는 바로 처리하고 실패 신호는 지운다', async () => {
       const t = setup({ config: ALERT_AT_ONCE, shell: fail });
       await alerted(t);
