@@ -331,16 +331,76 @@ export function codeBlockContainingIn(body: string, prefix: string, needle: stri
 /**
  * SKILL.md가 `references/`로 뺀 단계를 원래 자리에 다시 펼친다. 스킬 본문이 조건부 단계를
  * 참조 파일로 나눠도 절 단위 단언은 나뉘기 전과 같은 문서를 보게 하려는 것이다.
- * 펼칠 자리는 `> **이 단계의 상세** → [`references/x.md`]` 줄과 바로 다음 안내 줄 둘이다.
+ *
+ * 아래 자리를 펼친다.
+ * - `> **이 단계의 상세** → [`references/x.md`]` 줄과 바로 다음 안내 줄. 목록 안이면 들여쓰기를
+ *   맞춘다. 참조 파일의 헤딩이 그 자리의 절을 끊으면 끊지 않을 만큼 내린다.
+ * - 프롬프트 펜스 안의 `<... references/x.md의 "절 이름"...>` 자리 표시. 그 절의 첫 코드블록을
+ *   넣는다. 이렇게 넣은 절은 상세 안내 자리에서는 빼서 같은 글이 두 번 안 나온다.
  */
 export function loadSkillBody(skillPath: string, read: (p: string) => string): string {
   const dir = skillPath.replace(/[^/]+$/, '');
-  return read(skillPath).replace(
-    /^> \*\*이 단계의 상세\*\* → \[`(references\/[^`]+)`\]\([^)]*\)\n> [^\n]*\n/gm,
-    (_m, ref: string) =>
-      read(`${dir}${ref}`)
-        // 리터럴로 적으면 verify:rules가 링크 앵커로 읽는다
-        .replace(/\]\(\.\.\/SKILL\.md#/g, () => ']' + '(#')
-        .replace(/\n*$/, '\n'),
+  const inPrompt = new Map<string, string[]>();
+
+  const withPrompts = read(skillPath).replace(
+    /^ *<[^<>]*?references\/([\w-]+\.md)의\s+"([^"]+)"[^<>]*>\n/gm,
+    (_m, file: string, name: string) => {
+      const heading = `## ${name}`;
+      inPrompt.set(file, [...(inPrompt.get(file) ?? []), heading]);
+      return codeBlock(read(`${dir}references/${file}`), heading) + '\n';
+    },
   );
+
+  return withPrompts.replace(
+    /^( *)> \*\*이 단계의 상세\*\* → \[`references\/([^`]+)`\]\([^)]*\)\n *> [^\n]*\n/gm,
+    (_m, indent: string, file: string, offset: number) => {
+      let text = read(`${dir}references/${file}`);
+      for (const heading of inPrompt.get(file) ?? [])
+        text = text.replace(section(text, heading), '');
+      return (
+        demoteHeadings(text, headingLevelAt(withPrompts, offset))
+          // 리터럴로 적으면 verify:rules가 링크 앵커로 읽는다
+          .replace(/\]\(\.\.\/SKILL\.md#/g, () => ']' + '(#')
+          .replace(/^(?=.)/gm, indent)
+          .replace(/\n*$/, '\n')
+      );
+    },
+  );
+}
+
+/** 코드펜스 밖의 헤딩 줄마다 `edit`을 부른다. bash 주석을 헤딩으로 읽지 않으려는 것이다 */
+function mapHeadings(text: string, edit: (line: string, level: number) => string): string {
+  let open: string | null = null;
+  return text
+    .split('\n')
+    .map((line) => {
+      const marker = line.match(/^\s*(`{3,}|~{3,})/)?.[1];
+      if (marker) {
+        if (open === null) open = marker;
+        else if (marker[0] === open[0] && marker.length >= open.length) open = null;
+        return line;
+      }
+      const level = open === null ? line.match(/^(#{1,6}) /)?.[1]!.length : undefined;
+      return level === undefined ? line : edit(line, level);
+    })
+    .join('\n');
+}
+
+function headingLevelAt(body: string, offset: number): number {
+  let last = 1;
+  mapHeadings(body.slice(0, offset), (line, level) => {
+    last = level;
+    return line;
+  });
+  return last;
+}
+
+function demoteHeadings(text: string, parent: number): string {
+  let top = Infinity;
+  mapHeadings(text, (line, level) => {
+    top = Math.min(top, level);
+    return line;
+  });
+  const by = Math.max(0, parent + 1 - top);
+  return by === 0 ? text : mapHeadings(text, (line) => '#'.repeat(by) + line);
 }

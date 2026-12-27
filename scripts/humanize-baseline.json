@@ -2,8 +2,8 @@
   "CHANGELOG.md": 28,
   "CLAUDE.md": 2,
   "docs/01-interview.md": 2,
-  "docs/02-spec.md": 3,
-  "docs/03-execute.md": 7,
+  "docs/02-spec.md": 2,
+  "docs/03-execute.md": 6,
   "docs/04-evaluate.md": 2,
   "docs/05-evolve.md": 3,
   "docs/06-code-review.md": 5,
@@ -56,7 +56,6 @@
   "scripts/verify-plugin-assets.ts": 1,
   "scripts/verify-rule-refs.ts": 1,
   "tests/unit/agent/role-agent.test.ts": 1,
-  "tests/unit/execute/drift-detection-absolute.test.ts": 1,
   "tests/unit/execute/session-selector-execute.test.ts": 2,
   "tests/unit/mcp/session-selector.test.ts": 2,
   "tests/unit/mcp/surface-leak.test.ts": 1

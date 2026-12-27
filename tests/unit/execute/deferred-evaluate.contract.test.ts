@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, beforeAll, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
@@ -17,10 +17,7 @@ import {
   type ExecuteFixture,
 } from '../../helpers/execute-fixture.js';
 import { createFakeRepo, cleanupFakeRepos, type FakeRepo } from '../../helpers/fake-repo.js';
-import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
 import { FIXTURE_EVIDENCE } from '../../helpers/evidence.js';
-
-beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
 
 /**
  * PR 여러 개로 나눈 계획은 코디네이터가 태스크마다 PR 주소만 남기고(noCodeChange) evaluate를 PR이

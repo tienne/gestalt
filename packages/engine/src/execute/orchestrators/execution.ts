@@ -23,12 +23,7 @@ import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
 import { ExecuteSessionManager } from '../session.js';
 import { EXECUTE_AGGREGATE_TYPE } from '../repository.js';
-import {
-  EXECUTE_EXECUTION_SYSTEM_PROMPT,
-  buildTaskExecutionPrompt,
-  buildDriftRetrospectivePrompt,
-} from '../prompts.js';
-import { measureDrift } from '../drift-detector.js';
+import { EXECUTE_EXECUTION_SYSTEM_PROMPT, buildTaskExecutionPrompt } from '../prompts.js';
 import { measureCodeDrift } from '../code-drift.js';
 import { findPlanTask, taskIdsWithStatus } from '../parallel-groups.js';
 import {
@@ -41,8 +36,6 @@ import { captureWorkingTreeBaseline } from '../artifact-verifier.js';
 import { acceptedResult, verificationFailureRecord, verifyCompletion } from '../change-audit.js';
 import { recordWithCheckpoint } from '../task-checkpoint.js';
 import { log } from '#core/core/log.js';
-import type { ExecuteConfig } from '#core/core/config.js';
-import { DRIFT_THRESHOLD } from '#core/core/constants.js';
 import type { AgentRegistry } from '../../agent/registry.js';
 import { mergeSystemPrompt } from '../../agent/prompt-resolver.js';
 import type { ExecuteCodeGraph } from '../code-graph-port.js';
@@ -52,7 +45,6 @@ import { RolePromptGenerator } from '../../agent/role-prompt-generator.js';
 import { RoleConsensusEngine } from '../../agent/role-consensus-engine.js';
 import type {
   TaskExecutionContext,
-  DriftRetrospectiveContext,
   PassthroughRoleMatchResult,
   PassthroughRoleConsensusResult,
   PassthroughExecutionStartResult,
@@ -93,7 +85,6 @@ export class ExecutionOrchestrator {
     private eventStore: EventStore,
     private agentRegistry?: AgentRegistry,
     private roleAgentRegistry?: RoleAgentRegistry,
-    private executeConfig?: ExecuteConfig,
     private codeGraph?: ExecuteCodeGraph,
   ) {}
 
@@ -153,7 +144,6 @@ export class ExecutionOrchestrator {
   async submitTaskResult(
     sessionId: string,
     taskResult: TaskExecutionResult,
-    driftThreshold?: number,
   ): Promise<Result<PassthroughTaskSubmitResult, ExecuteError>> {
     try {
       const session = this.sessionManager.get(sessionId);
@@ -204,46 +194,13 @@ export class ExecutionOrchestrator {
       // Clear role state from previous role_match/role_consensus cycle
       this.sessionManager.clearRoleState(sessionId);
 
-      // Drift Detection (only for completed tasks)
       let driftScore: DriftScore | undefined;
-      let retrospectiveContext: DriftRetrospectiveContext | undefined;
-
-      if (taskResult.status === 'completed') {
-        const threshold = driftThreshold ?? this.executeConfig?.driftThreshold ?? DRIFT_THRESHOLD;
-        const specDrift = await measureDrift(session.spec, task, taskResult, threshold);
+      if (verification) {
         driftScore = {
-          ...specDrift,
-          ...(verification ? { code: measureCodeDrift(verification, task.files) } : {}),
+          taskId: taskResult.taskId,
+          code: measureCodeDrift(verification, task.files),
         };
         this.sessionManager.addDriftScore(sessionId, driftScore);
-
-        // 회고는 스펙 이탈만 다룬다. 기록만 하는 code를 넣으면 호스트가 고칠 거리로 읽는다
-        if (specDrift.thresholdExceeded) {
-          this.eventStore.append(
-            EXECUTE_AGGREGATE_TYPE,
-            sessionId,
-            EventType.EXECUTE_DRIFT_RETROSPECTIVE,
-            {
-              taskId: taskResult.taskId,
-              driftScore: specDrift,
-            },
-          );
-
-          retrospectiveContext = {
-            systemPrompt: mergeSystemPrompt(
-              EXECUTE_EXECUTION_SYSTEM_PROMPT,
-              this.agentRegistry,
-              'execute',
-            ),
-            retrospectivePrompt: buildDriftRetrospectivePrompt(
-              session.spec,
-              task,
-              taskResult,
-              specDrift,
-            ),
-            driftScore: specDrift,
-          };
-        }
       }
 
       const updatedSession = this.sessionManager.get(sessionId);
@@ -255,7 +212,6 @@ export class ExecutionOrchestrator {
         taskContext,
         allTasksCompleted,
         driftScore,
-        retrospectiveContext,
         verification,
       });
     } catch (e) {

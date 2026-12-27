@@ -40,14 +40,6 @@ function slimTaskContext(ctx: Record<string, unknown>): Record<string, unknown> 
   };
 }
 
-export function slimRetrospectiveContext(ctx: Record<string, unknown>): Record<string, unknown> {
-  const { systemPrompt: _sp, ...rest } = ctx as {
-    systemPrompt?: unknown;
-    [key: string]: unknown;
-  };
-  return rest;
-}
-
 // ─── Verbose=false Helpers ──────────────────────────────────────────────────
 // When verbose=false, strip large prompt fields to reduce response token usage.
 // Callers that omit verbose (default=true) receive identical responses as before.

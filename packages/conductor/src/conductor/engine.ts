@@ -64,6 +64,7 @@ import {
   type JiraIntakeSource,
 } from './intake.js';
 import {
+  isEarlierEnvironment,
   syncJira,
   waitsForDeploy,
   type DeploySignal,
@@ -1930,10 +1931,52 @@ export async function afterHumanMerge(
 }
 
 /**
+ * 대상에 남은 배포 실패가 이번 배포의 성공 기록을 막는지. 이번 배포보다 앞 환경의 실패만 남았으면
+ * earlier이고 막지 않는다. 마지막 신호는 뒤에 온 다른 환경의 보고가 덮으므로 환경별 신호도 같이 본다.
+ * 같은 환경이나 뒤 환경의 신호를 못 읽었으면 실패가 가려졌을 수 있어 unreadable이고 그 환경을 같이 돌려준다
+ */
+async function remainingDeployFailure(
+  source: DeploySource,
+  target: Order,
+  environment: DeploySignal['environment'],
+): Promise<{
+  failure: 'none' | 'earlier' | 'blocking' | 'unreadable';
+  last: DeploySignal;
+  unreadable: string[];
+}> {
+  const last = await source.status(target);
+  const byEnvironment =
+    environment !== undefined && isSafeOrderId(target.id)
+      ? ((await source.envSignals?.(target.id)) ?? [])
+      : [];
+  const failures = [last, ...byEnvironment].filter((s) => s.status === 'failed');
+  const notEarlier = (s: DeploySignal) => !isEarlierEnvironment(s.environment, environment);
+  const unreadable = byEnvironment
+    .filter((s) => s.status === 'unknown' && notEarlier(s))
+    .map((s) => s.environment ?? 'unknown');
+  if (failures.some(notEarlier)) return { failure: 'blocking', last, unreadable };
+  if (unreadable.length > 0) return { failure: 'unreadable', last, unreadable };
+  return { failure: failures.length > 0 ? 'earlier' : 'none', last, unreadable };
+}
+
+/** escalated인 대상에 배포 성공을 남겼을 때 무엇을 해야 정산이 이어지는지 알리는 문장 */
+function heldTargetNotice(store: ConductorStore, orderId: string): string {
+  const gates = store.openGates(orderId).map((g) => `${g.id}: ${g.reason.replace(/\s+/g, ' ')}`);
+  const next =
+    gates.length > 0
+      ? `열린 게이트의 사유를 각각 확인하고 모두 승인하면 이어서 해요 (${gates.join(', ')})`
+      : `열린 게이트가 없어 자동으로는 안 이어져요. 이어서 하려면 gestalt conductor order take-over ${orderId}로 넘겨받아 주세요. tick이 PR 머지를 확인하면 지라 이동과 배포 뒤 확인을 이어서 해요`;
+  return `배포 대상 ${orderId}에 배포 성공을 남겼지만 주문이 escalated라 지라 이동과 배포 뒤 확인은 안 했어요. ${next}`;
+}
+
+/**
  * 워커가 done으로 끝낸 배포 주문의 대상 주문마다 `deploy report`와 같은 성공 신호를 남긴다. 지라 이동과
  * done 전환은 뒤이은 정산(settleOne)이 맡는다. 대상마다 한 번만 보고 배포 주문에 남긴 시각으로 다시 안 돈다.
- * 머지되지 않은 대상은 이 배포에 안 들어갔으니 기록하지 않고 경고만 남긴다. 신호를 남길 자리가 없거나 쓰다 실패하면
- * 다음 tick에 다시 시도하게 시각을 안 남긴다
+ * 머지되지 않은 대상은 이 배포에 안 들어갔으니 기록하지 않고 경고만 남긴다. 머지된 뒤 escalated인 대상은 올라간
+ * 이유와 상관없이 앞 환경의 배포 실패만 남았으면 신호를 남기고 주문과 게이트는 안 건드린다. 사람이 게이트를
+ * 승인하면 정산이 그 신호를 읽는다.
+ * 신호를 남길 자리가 없거나 쓰다 실패하면 다음 tick에 다시 시도하게 시각을 안 남긴다. 승인한 배포에서
+ * 실패가 막은 대상은 deploysRejectedTargets에 적어 다시 돌아도 판정하지 않는다
  */
 async function recordDeployTargets(
   store: ConductorStore,
@@ -1969,6 +2012,11 @@ async function recordDeployTargets(
     };
     let failed = false;
     const recordedTargets = new Set(d.deploysRecordedTargets);
+    const rejectedTargets = new Set(d.deploysRejectedTargets);
+    const reject = (id: string) => {
+      rejectedTargets.add(id);
+      store.updateOrder(d.id, { deploysRejectedTargets: [...rejectedTargets] });
+    };
     for (const id of d.deploys!) {
       const target = store.order(id);
       const skip = (reason: string) =>
@@ -1988,11 +2036,26 @@ async function recordDeployTargets(
         skip('배포를 기다리지 않는 유형이에요');
         continue;
       }
-      if (!settled && target.status !== 'merged') {
+      const held =
+        target.status === 'escalated' && target.mergedAt !== undefined && !!d.deployApproval;
+      const warnNotMerged = () =>
         report.warnings.push(
           `${d.id}: 배포 대상 ${id}가 머지된 상태가 아니라(${target.status}) 배포 성공을 안 남겼어요. ` +
             '이 배포 주문으로는 다시 안 봐요. 머지된 뒤 배포됐으면 다음 배포 주문의 --deploys에 넣거나 deploy report로 남겨 주세요',
         );
+      if (!settled && !held && target.status !== 'merged') {
+        warnNotMerged();
+        continue;
+      }
+      // 정산과 뒤늦은 신호 처리가 판정에 쓴 환경별 파일을 지우므로 다시 판정하면 막았던 배포가 통과한다
+      if (rejectedTargets.has(id)) {
+        skip('실패했거나 못 읽은 배포 신호가 있어 이 배포의 성공을 안 남겼어요');
+        continue;
+      }
+      // 신호를 이미 남긴 escalated 대상은 실패를 다시 판정하지 않는다. 그 사이 다른 배포 보고가 왔거나
+      // envSignals가 없는 어댑터면 판정이 달라져 머지 안 된 대상이라는 경고가 잘못 나간다
+      if (held && recordedTargets.has(id)) {
+        skip('이 배포의 신호를 이미 남겼어요');
         continue;
       }
       const problem = settled ? deployApprovalProblem(store, d) : undefined;
@@ -2001,8 +2064,34 @@ async function recordDeployTargets(
         continue;
       }
       try {
+        const { failure, last, unreadable } = await remainingDeployFailure(
+          deploy,
+          target,
+          signal.environment,
+        );
+        if (failure === 'unreadable') {
+          // 정산이 끝났거나 마지막 신호로 곧 끝날 대상은 깨진 파일이 지워져 다시 볼 근거가 안 남는다
+          const willRetry =
+            !settled &&
+            target.deployedAt === undefined &&
+            (last.status === 'failed' || last.status === 'unknown');
+          if (willRetry) failed = true;
+          else reject(id);
+          report.errors.push(
+            `${d.id}: 배포 대상 ${id}의 환경별 배포 신호를 못 읽어 배포 성공을 안 남겼어요 (${unreadable.join(', ')}). ` +
+              (willRetry
+                ? '배포 결과를 확인해 그 환경마다 deploy report --env <환경>으로 다시 남겨 주세요. 고쳐질 때까지 tick마다 다시 봐요'
+                : `이 배포 주문으로는 다시 안 봐요. 배포 결과를 확인했으면 이번 배포는 deploy report --env ${signal.environment}로 남겨 주세요`),
+          );
+          continue;
+        }
+        if (failure === 'blocking' && d.deployApproval) reject(id);
+        if (held && failure !== 'earlier') {
+          warnNotMerged();
+          continue;
+        }
         // 호스트가 남긴 실패를 덮으면 실패한 배포의 지라가 In-QA로 옮겨진다
-        if ((await deploy.status(target)).status === 'failed') {
+        if (failure === 'blocking') {
           skip('이미 배포 실패 신호가 있어요');
           continue;
         }
@@ -2030,6 +2119,7 @@ async function recordDeployTargets(
         recordedTargets.add(id);
         store.updateOrder(d.id, { deploysRecordedTargets: [...recordedTargets] });
         report.deployTargets.push({ deployOrderId: d.id, orderId: id, outcome: 'recorded' });
+        if (held) report.warnings.push(`${d.id}: ${heldTargetNotice(store, id)}`);
       } catch (err) {
         failed = true;
         report.errors.push(

@@ -436,11 +436,7 @@ Spec에서 실행 계획을 만들어 실행해요:
 | 3 | **Proximity** | 관련 태스크를 도메인별 그룹으로 묶음 |
 | 4 | **Continuity** | 의존성 DAG 검증 — 순환 없음, 위상 정렬 순서 확인 |
 
-**Execution 단계**에서 위상 정렬 순서대로 태스크를 실행해요. 각 태스크 후 **Drift Detection**이 Spec과 얼마나 맞는지 확인해요:
-
-- 3차원 점수: Goal (50%) + Constraint (30%) + Ontology (20%)
-- Jaccard 유사도 기반 측정
-- 임계값을 초과하면 회고(Retrospective)가 자동으로 시작돼요
+**Execution 단계**에서 위상 정렬 순서대로 태스크를 실행해요. 태스크를 완료할 때마다 실제로 바뀐 파일을 태스크 보고나 계획과 견줘 벗어난 비율을 `driftScore.code`에 남겨요. 기록만 하는 값이라 경고를 띄우거나 재실행 대상을 정하는 데 쓰지 않아요.
 
 #### 병렬 실행 (Parallel Groups)
 
@@ -731,7 +727,6 @@ npx @tienne/gestalt setup
     "maxRounds": 10
   },
   "execute": {
-    "driftThreshold": 0.3,
     "successThreshold": 0.85,
     "goalAlignmentThreshold": 0.80,
     "taskBreakerThreshold": 3
@@ -795,7 +790,7 @@ Anthropic(standard/frontier)과 Ollama(frugal)를 혼합하는 예시예요:
 | `GESTALT_MODEL` | `llm.model` | `claude-sonnet-4-20250514` | LLM 모델 (provider 모드) |
 | `GESTALT_RESOLUTION_THRESHOLD` | `interview.resolutionThreshold` | `0.8` | 인터뷰 완료 임계값 |
 | `GESTALT_MAX_ROUNDS` | `interview.maxRounds` | `10` | 최대 인터뷰 라운드 수 |
-| `GESTALT_DRIFT_THRESHOLD` | `execute.driftThreshold` | `0.3` | 태스크 drift 감지 임계값 |
+| `GESTALT_DRIFT_THRESHOLD` | `execute.driftThreshold` | `0.6` | 더는 쓰지 않아요. 기존 설정이 있어도 그대로 읽혀요 |
 | `GESTALT_EVOLVE_SUCCESS_THRESHOLD` | `execute.successThreshold` | `0.85` | Evolution 성공 점수 |
 | `GESTALT_EVOLVE_GOAL_ALIGNMENT_THRESHOLD` | `execute.goalAlignmentThreshold` | `0.80` | Goal alignment 임계값 |
 | `GESTALT_TASK_BREAKER_THRESHOLD` | `execute.taskBreakerThreshold` | `3` | 태스크를 막는 연속 실패 횟수 (0이면 끔) |
@@ -843,7 +838,7 @@ Claude Code
 │  Execute Engine                  │
 │  ├─ DAG Validator                │
 │  ├─ ParallelGroupsCalculator     │
-│  ├─ DriftDetector                │
+│  ├─ CodeDrift                    │
 │  ├─ EvaluationEngine             │
 │  ├─ AuditEngine                  │
 │  └─ ExecuteSessionManager        │

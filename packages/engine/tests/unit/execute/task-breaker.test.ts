@@ -46,19 +46,6 @@ vi.mock('#engine/execute/artifact-verifier.js', async (load) => ({
     capturedAt: '2026-12-01T00:00:00.000Z',
   })),
 }));
-// 드리프트 점수는 여기서 안 본다. 진짜 측정은 임베딩 모델을 올려서 느리다
-vi.mock('#engine/execute/drift-detector.js', async (load) => ({
-  ...(await load<typeof import('#engine/execute/drift-detector.js')>()),
-  measureDrift: vi.fn(async (_spec: unknown, _task: unknown, result: { taskId: string }) => ({
-    taskId: result.taskId,
-    overall: 0,
-    dimensions: [],
-    thresholdExceeded: false,
-    status: 'OK',
-    threshold: 1,
-    hint: '',
-  })),
-}));
 
 const verify = vi.mocked(verifyArtifacts);
 const changed = vi.mocked(listChangedFiles);

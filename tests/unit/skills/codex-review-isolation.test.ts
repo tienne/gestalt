@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { loadSkillBody } from '../../helpers/skill-section.js';
 
 const runtime = readFileSync('plugin/skills/_shared/host-runtime.md', 'utf8');
 const doubt = readFileSync('plugin/skills/doubt/SKILL.md', 'utf8');
-const review = readFileSync('plugin/skills/review/SKILL.md', 'utf8');
+const review = loadSkillBody('plugin/skills/review/SKILL.md', (p) => readFileSync(p, 'utf8'));
 
 // 호출부 구역별로 검사한다. 다른 구역에 같은 규칙이 있어도 누락을 가리지 못한다.
 function between(text: string, start: string, end: string): string {

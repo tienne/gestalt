@@ -24,6 +24,7 @@ import {
   codeBlock,
   codeBlockContaining,
   freeVariables,
+  loadSkillBody,
 } from '../../helpers/skill-section.js';
 
 /**
@@ -35,7 +36,10 @@ import {
  */
 
 const SKILL_PATH = resolve('plugin/skills/review/SKILL.md');
-const body = parseSkillMd(readFileSync(SKILL_PATH, 'utf-8'), SKILL_PATH).body;
+const body = parseSkillMd(
+  loadSkillBody(SKILL_PATH, (f) => readFileSync(f, 'utf-8')),
+  SKILL_PATH,
+).body;
 
 const VERIFIER_PATH = resolve('plugin/role-agents/suggestion-verifier/AGENT.md');
 const verifier = parseAgentMd(readFileSync(VERIFIER_PATH, 'utf-8'), VERIFIER_PATH).systemPrompt;

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi, beforeAll } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
@@ -21,10 +21,7 @@ import type {
   EvaluationResult,
 } from '#core/core/types.js';
 import { asRequested } from '../../helpers/structural.js';
-import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
 import { CODE_EVIDENCE } from '../../helpers/evidence.js';
-
-beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
 
 // ─── Test Helpers ─────────────────────────────────────────────
 

@@ -10,7 +10,7 @@ import {
   runFollowupFind,
   type FollowupAction,
 } from '../../../src/cli/commands/harness-refs-cross-pr.js';
-import { section, sectionStartingWith } from '../../helpers/skill-section.js';
+import { loadSkillBody, section, sectionStartingWith } from '../../helpers/skill-section.js';
 
 /**
  * 후속 PR 이어받기(AC19)의 문서 계약.
@@ -21,7 +21,10 @@ import { section, sectionStartingWith } from '../../helpers/skill-section.js';
 
 const read = (p: string) => {
   const path = resolve(p);
-  return parseSkillMd(readFileSync(path, 'utf-8'), path).body;
+  return parseSkillMd(
+    loadSkillBody(path, (f) => readFileSync(f, 'utf-8')),
+    path,
+  ).body;
 };
 const loop = read('plugin/skills/review-loop/SKILL.md');
 const review = read('plugin/skills/review/SKILL.md');

@@ -336,7 +336,7 @@ describe('native 잡의 칸', () => {
   it('네이티브 모듈을 안 쓰는 core와 engine 소스만 바뀌면 전체를 돌아도 macOS는 안 돈다', () => {
     const changed = [
       'packages/core/src/core/types.ts',
-      'packages/engine/src/execute/drift-detector.ts',
+      'packages/engine/src/execute/code-drift.ts',
     ];
     expect(cellsFor(changed, ['@gestalt/core', '@gestalt/engine'])).toEqual([UBUNTU]);
   });

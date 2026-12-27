@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseSkillMd } from '#engine/skills/parser.js';
-import { codeBlockContaining, section } from '../../helpers/skill-section.js';
+import { codeBlockContaining, loadSkillBody, section } from '../../helpers/skill-section.js';
 
 /**
  * review를 라운드마다 부르는 스킬(review-loop, ship)이 1라운드에 받은 기획 자료를
@@ -18,7 +18,7 @@ const flat = (s: string) => s.replace(/\s+/g, ' ');
 const LOOP_PATH = 'plugin/skills/review-loop/SKILL.md';
 const SHIP_PATH = 'plugin/skills/ship/SKILL.md';
 const loopRaw = read(LOOP_PATH);
-const shipRaw = read(SHIP_PATH);
+const shipRaw = loadSkillBody(SHIP_PATH, read);
 const loop = parseSkillMd(loopRaw, resolve(LOOP_PATH)).body;
 const ship = parseSkillMd(shipRaw, resolve(SHIP_PATH)).body;
 const specInputs = read('plugin/skills/review/references/spec-inputs.md');

@@ -1,5 +1,7 @@
 # 실행 단계의 diff 기반 드리프트와 태스크 단위 서킷브레이커
 
+> 텍스트로 재던 `overall` 점수는 없앴다. 이 문서에서 `overall`을 전제로 쓴 내용과 파트 0에서 `execute.driftThreshold`를 엔진에 넘기자고 한 부분은 더는 맞지 않는다.
+
 ## 배경
 
 Execute 단계는 태스크가 끝날 때마다 드리프트를 재지만 재는 대상은 호스트가 제출한 `output` 텍스트다. `measureDrift`는 goal 임베딩 코사인(50%), constraint 키워드 겹침(30%), ontology Jaccard(20%)를 더한다(`src/execute/drift-detector.ts:45-54`). 세 차원 모두 `result.output`만 토큰화한다(`src/execute/drift-detector.ts:78`, `:153`, `:192`). 그래서 이 점수는 에이전트가 무엇을 했다고 말했는지를 잴 뿐이고 실제 코드가 어디를 건드렸는지는 보지 않는다. 출력문에 goal 단어를 잘 섞으면 드리프트가 낮게 나오고 범위를 벗어난 파일을 고쳐도 점수에는 아무 흔적이 남지 않는다.

@@ -4,7 +4,7 @@ import type {
   PassthroughEvolvePatchResult,
 } from '#engine/execute/passthrough-engine.js';
 import type { ExecuteInput } from '../../schemas.js';
-import type { NextActionGuide } from '#core/core/types.js';
+import type { ExecuteSession, NextActionGuide } from '#core/core/types.js';
 import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { gestaltNotify } from '#core/utils/notifier.js';
 import type { IHostAdapter } from '../../host-adapter.js';
@@ -144,7 +144,7 @@ export function handleEvolve(
   const evolveGuide: NextActionGuide = {
     nextAction: 'evolve_patch',
     nextActionParams: { sessionId: evolveResult.value.session.sessionId },
-    hint: 'evolveContext에 따라 specPatch를 작성하세요. 스펙은 맞고 코드만 덜 됐으면 specPatch를 {}로 내세요. 충족되지 않은 AC를 맡은 태스크가 재실행 대상으로 잡힙니다.',
+    hint: 'evolveContext에 따라 specPatch를 작성하세요. 스펙은 맞고 코드만 덜 됐으면 specPatch를 {}로 내세요. 충족되지 않은 AC를 맡은 태스크가 재실행 대상으로 잡힙니다. 충족되지 않은 AC가 없으면 {}는 아무 태스크도 고르지 않으니 고칠 점을 AC에 적으세요.',
   };
   return JSON.stringify(
     {
@@ -184,6 +184,17 @@ export async function handleEvolvePatch(
   return formatPatchResult(patchResult.value, 'patch_applied', 'Spec patched.');
 }
 
+/** AC를 더하거나 고치지 않고 제약만 바꾼 패치가 아무 태스크도 고르지 않은 이유. 호출자가 끝냈거나 실패한 세션에는 다시 낼 패치가 없어 안 붙인다 */
+function constraintOnlyNote(session: ExecuteSession): string {
+  if (session.status !== 'executing' && session.status !== 'completed') return '';
+  const delta = session.evolutionHistory.at(-1)?.delta;
+  if (!delta?.fieldsChanged.includes('constraints')) return '';
+  // AC 목록을 그대로 다시 실어도 fieldsChanged에는 acceptanceCriteria가 들어간다
+  const ac = delta.acChanges;
+  if (ac && ac.added.length + ac.modified.length > 0) return '';
+  return ' 제약 변경만으로는 재실행 대상을 고르지 않습니다. 코드를 고쳐야 하는 제약이면 그 내용을 AC에도 적어 evolve_patch를 다시 내세요.';
+}
+
 /** evolve_patch와 evolve_lateral_result가 같이 쓰는 응답. 빈 대상일 때의 status와 첫 문장만 다르다 */
 function formatPatchResult(
   result: PassthroughEvolvePatchResult,
@@ -217,12 +228,13 @@ function formatPatchResult(
 
   if (impactedTaskIds.length === 0) {
     const base = { status: emptyStatus, sessionId, impactedTaskIds: [], ...acFields };
+    const constraintNote = constraintOnlyNote(session);
     // evaluate가 거절할 세션에 evaluate를 부르라고 안내하지 않는다
     if (session.status !== 'executing') {
       return JSON.stringify(
         {
           ...base,
-          message: `${applied} No tasks need re-execution. This session is "${session.status}" and cannot be re-evaluated.`,
+          message: `${applied} No tasks need re-execution. This session is "${session.status}" and cannot be re-evaluated.${constraintNote}`,
         },
         null,
         2,
@@ -234,15 +246,18 @@ function formatPatchResult(
       hint:
         (unclaimedAcIds.length > 0
           ? `${unclaimedAcIds.join(', ')}을(를) 맡은 태스크가 계획에 없습니다. 직접 구현한 뒤 evaluate로 다시 평가하세요.`
-          : '재실행할 태스크가 없습니다. evaluate로 다시 평가하세요.') + waitingHint,
+          : '재실행할 태스크가 없습니다. evaluate로 다시 평가하세요.') +
+        constraintNote +
+        waitingHint,
     };
     return JSON.stringify(
       {
         ...base,
         message:
-          unclaimedAcIds.length > 0
+          (unclaimedAcIds.length > 0
             ? `${applied} No task in the plan owns ${unclaimedAcIds.join(', ')}. Implement them yourself, then call evaluate to re-assess.`
-            : `${applied} No tasks need re-execution. Call evaluate to re-assess.`,
+            : `${applied} No tasks need re-execution. Call evaluate to re-assess.`) +
+          constraintNote,
         ...guide,
       },
       null,

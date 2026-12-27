@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { loadSkillBody } from '../../helpers/skill-section.js';
 
 const read = (p: string) => readFileSync(resolve(p), 'utf-8');
 
 const judge = read('plugin/skills/_shared/screen-change.md');
 const pr = read('plugin/skills/pr/SKILL.md');
-const ship = read('plugin/skills/ship/SKILL.md');
+const ship = loadSkillBody('plugin/skills/ship/SKILL.md', read);
 const deviceTools = read('plugin/skills/device/references/tools.md');
 
 function between(doc: string, heading: string, nextHeading: RegExp): string {
