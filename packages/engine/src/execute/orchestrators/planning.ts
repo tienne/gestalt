@@ -116,10 +116,7 @@ interface ResolvedStep<T extends PlanningStepResult = PlanningStepResult> {
   problems: string[];
 }
 
-/**
- * 호스트가 순번이나 id로 가리킨 AC를 현재 스펙에 맞춰 둘 다 채운다. 못 맞춘 항목은 problems에 모은다.
- * implicit 태스크의 순번은 전부터 검사하지 않아서 스펙에 없는 값도 받는다.
- */
+/** 호스트가 순번이나 id로 가리킨 AC를 현재 스펙에 맞춰 둘 다 채운다. 못 맞춘 항목은 problems에 모은다 */
 function resolveClassifiedAcs(
   spec: Spec,
   inputs: PlanSubmitInput['classifiedACs'] = [],
@@ -134,7 +131,10 @@ function resolveClassifiedAcs(
   return { step: { principle: 'figure_ground', classifiedACs }, problems };
 }
 
-/** AC를 못 맞춘 태스크도 step에 남긴다. 빼면 뒤 검사가 없는 태스크를 가리킨다고 잘못 알린다 */
+/**
+ * AC를 못 맞춘 태스크도 step에 남긴다. 빼면 뒤 검사가 없는 태스크를 가리킨다고 잘못 알린다.
+ * implicit 태스크의 순번은 전부터 검사하지 않아서 스펙에 없는 값도 받는다.
+ */
 function resolveAtomicTasks(
   spec: Spec,
   inputs: PlanSubmitInput['atomicTasks'] = [],
@@ -295,7 +295,7 @@ export class PlanningOrchestrator {
 
   /**
    * 네 단계를 한 번에 받는다. 하나라도 틀리면 문제를 모두 모아 PlanRejectedError로 돌려주고 저장하지 않는다.
-   * 남는 단계와 이벤트는 planStep을 네 번 부르고 planComplete를 부른 것과 같다.
+   * 세션에 저장되는 단계와 이벤트는 planStep을 네 번 부르고 planComplete를 부른 것과 같다.
    *
    * 의존 경고가 있으면 네 단계만 저장하고 확정하지 않는다. 확정한 계획은 못 고치기 때문이다.
    * 고친 계획을 planSubmit으로 다시 내거나 planComplete로 그대로 확정한다.

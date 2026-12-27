@@ -199,6 +199,7 @@ API 키 없이 MCP 서버 실행 시 자동 활성화. LLM 작업을 caller가 �
 | `status` | 뜻 | 다음에 할 일 |
 | --- | --- | --- |
 | `plan_complete` | 계획을 확정했다. 응답 모양은 `plan_complete` 액션과 같다 | `execute_start` |
+| `ready_for_conductor` | `conductor: true`로 확정했다 | `execute_start`를 부르지 않고 [`conductor-plan.md`](../_shared/conductor-plan.md)대로 접수한다 |
 | `planning_complete` | 검증은 통과했고 의존 경고(`dependencyWarnings`)가 있어 확정을 미뤘다 | [의존 경고를 받았을 때](#의존-경고를-받았을-때) |
 | `plan_rejected` | 검증에서 떨어졌고 아무것도 저장하지 않았다. `error`가 함께 실린다 | [계획이 거절됐을 때](#계획이-거절됐을-때) |
 

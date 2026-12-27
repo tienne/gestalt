@@ -48,7 +48,7 @@ function coversManyNames(name: string): boolean {
 export function whyCannotAddPublicApi(session: ExecuteSession): string | undefined {
   const plan = session.executionPlan;
   if (session.status === 'planning' || !plan) {
-    return '아직 계획을 확정하지 않았어요. continuity 단계의 plannedStructure.publicApi에 적고 plan_complete를 부르세요';
+    return '아직 계획을 확정하지 않았어요. plan_submit에 낼 plan.plannedStructure.publicApi에 넣으세요. 네 단계를 이미 냈으면 고친 계획을 plan_submit으로 다시 내세요. plan_step으로 내는 중이면 continuity 단계에 적으면 됩니다';
   }
   if (!plan.plannedStructure?.publicApi) {
     return '확정한 계획에 plannedStructure.publicApi가 없어서 공개 API 대조를 안 해요. 더할 필요가 없어요';

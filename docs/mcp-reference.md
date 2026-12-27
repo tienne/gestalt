@@ -644,7 +644,7 @@ ges_execute({
 
 | 상태                                           | 대신 할 일                                                                    |
 | ---------------------------------------------- | ----------------------------------------------------------------------------- |
-| `plan_complete` 전                             | continuity 단계의 `plannedStructure.publicApi`에 적는다                       |
+| 계획 확정 전                                   | `plan_submit`에 낼 `plan.plannedStructure.publicApi`에 넣는다. 네 단계를 이미 냈으면 고친 계획을 `plan_submit`으로 다시 낸다. `plan_step`으로 내는 중이면 continuity 단계에 적는다 |
 | 계획에 `plannedStructure.publicApi`가 없다     | 공개 API를 대조하지 않으니 더할 필요가 없다. 빈 배열(`[]`)은 있는 것으로 친다 |
 | 아직 시작하지 않은, 컨덕터 주문으로 넘길 계획  | 주문을 받은 워커 세션에서 더한다                                              |
 | 끝낸 실행                                      | 더할 수 없다                                                                  |
