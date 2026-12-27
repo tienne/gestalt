@@ -4,6 +4,7 @@
 # 4.5단계와 같은 자리 규칙입니다. 대상으로 칸을 나누고 실행 단위로 한 겹 더 나눕니다
 refsTmp="$(cd "$(git rev-parse --git-common-dir)" && pwd)/gestalt-review/<PR 식별자 또는 target>/$$"
 mkdir -p "$refsTmp"
+echo "$refsTmp"
 gestalt harness-refs collect --base <baseSha> --head <headSha> --backend <github|local> --json > "$refsTmp/refs.json"
 ```
 
