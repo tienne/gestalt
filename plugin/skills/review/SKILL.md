@@ -1458,7 +1458,7 @@ EXIT 값마다 이 자리에서 할 일입니다.
 
 4단계 `overallApproved`(결함 심급 blocking 여부)와도 일치합니다 — blocking 이슈가 있으면 critical이나 high가 존재하므로 `REQUEST_CHANGES`가 됩니다. 단 `APPROVE`/`REQUEST_CHANGES`는 리뷰 상태를 바꾸는 행위이므로 위 **"게시 확인"**의 미리보기에 이벤트를 싣고 사용자가 게시 의사를 밝혔거나 그 자리에서 동의했을 때만 게시합니다. `APPROVE`는 게시 의사만으로 안 나갑니다. approve 명시나 켜진 `approveWhenNoBlocking`이 같이 있어야 묻지 않고 나갑니다.
 
-**`prTarget`이 `github`이고 위 계산이 `APPROVE`면 모든 라운드에서 `approve-gate`를 부릅니다.** 결함이 없어도 고위험 변경이면 사람이 봐야 합니다. 그 등급은 `approve-gate`가 PR의 커밋으로 직접 계산합니다. 막힘이 없던 라운드라고 건너뛰면 고위험 변경에 승인이 나갑니다. 1.02단계가 참조 검사를 못 봤거나 비워둔 채 진행한 라운드와 1.04단계가 넘긴 이슈가 있는 라운드는 `event`가 무엇이든 부릅니다. 다음 라운드가 이 기록을 보고 새로 생긴 막힘을 가르기 때문입니다. 어느 쪽이든 위 계산이 정한 값을 `--event`로 넘기고 그 응답의 `event`를 그대로 게시합니다.
+**`prTarget`이 `github`이고 위 계산이 `APPROVE`면 모든 라운드에서 `approve-gate`를 부릅니다.** 결함이 없어도 고위험 변경이면 사람이 봐야 합니다. 그 등급은 `approve-gate`가 PR의 커밋으로 직접 계산합니다. 막힘이 없던 라운드라고 건너뛰면 고위험 변경에 승인이 나갑니다. 1.02단계가 참조 검사를 못 봤거나 비워둔 채 진행한 라운드와 1.04단계가 넘긴 이슈가 있는 라운드는 `event`가 무엇이든 부릅니다. 다음 라운드가 이 기록을 보고 새로 생긴 막힘을 가르기 때문입니다. 어느 쪽이든 위 계산이 정한 값을 `--event`로 넘기고 그 응답의 `event`를 그대로 게시합니다. 승인을 거절했거나 autoConfirm이라 `COMMENT`로 내린 경우는 `github-post.md`의 게시 절을 따릅니다.
 
 > **이 단계의 상세** → [`references/github-post.md`](./references/github-post.md)
 > `prTarget`이 `github`이거나 위 조건으로 `approve-gate`를 부르는 라운드에만 읽습니다. 읽기 전에 이벤트를 확정하거나 게시하지 않습니다. 둘 다 아니면 열지 않습니다.

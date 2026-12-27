@@ -28,7 +28,7 @@ gestalt review-loop approve-gate --pr <PR URL> --scope <precondition|thisRound|n
 
 ## 게시
 
-작성한 코멘트를 한 번의 리뷰로 묶어 게시합니다. 이슈마다 개별 호출하지 않고 `comments` 배열로 모읍니다. `event`는 SKILL.md 본문에서 계산한 값입니다. `approve-gate`를 불렀으면 그 응답의 `event`를 넣고 `postVerdict`가 `false`거나 본인 PR이면 위 규칙대로 `COMMENT`를 넣습니다.
+작성한 코멘트를 한 번의 리뷰로 묶어 게시합니다. 이슈마다 개별 호출하지 않고 `comments` 배열로 모읍니다. `event`는 SKILL.md 본문에서 계산한 값입니다. 다만 `approve-gate`를 불렀으면 그 응답의 `event`를 대신 넣습니다. `postVerdict`가 `false`거나 본인 PR이면 앞의 두 값과 상관없이 위 규칙대로 `COMMENT`를 넣습니다. `approveWhenNoBlocking`을 끄고 approve도 명시하지 않은 라운드에서 `APPROVE`가 나왔는데 사용자가 승인을 거절했거나 autoConfirm이라 묻지 않았을 때도 `COMMENT`를 넣습니다([`post-confirm.md`](./post-confirm.md)). 이 마지막 경우에만 `--record`로 부르는 `approve-gate`의 `--event`도 `COMMENT`로 넘깁니다.
 
 ```bash
 gh api repos/{owner}/{repo}/pulls/{number}/reviews \
