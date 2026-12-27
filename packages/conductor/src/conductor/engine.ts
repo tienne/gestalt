@@ -64,6 +64,7 @@ import {
   type JiraIntakeSource,
 } from './intake.js';
 import {
+  isEarlierEnvironment,
   syncJira,
   waitsForDeploy,
   type DeploySignal,
@@ -1930,10 +1931,42 @@ export async function afterHumanMerge(
 }
 
 /**
+ * 대상에 남은 배포 실패가 이번 배포의 성공 기록을 막는지. 이번 배포보다 앞 환경의 실패만 남았으면
+ * earlier이고 막지 않는다. 마지막 신호는 뒤에 온 다른 환경의 보고가 덮으므로 환경별 신호도 같이 본다
+ */
+async function remainingDeployFailure(
+  source: DeploySource,
+  target: Order,
+  environment: DeploySignal['environment'],
+): Promise<'none' | 'earlier' | 'blocking'> {
+  const last = await source.status(target);
+  const byEnvironment =
+    environment !== undefined && isSafeOrderId(target.id)
+      ? ((await source.envSignals?.(target.id)) ?? [])
+      : [];
+  const failures = [last, ...byEnvironment].filter((s) => s.status === 'failed');
+  if (failures.length === 0) return 'none';
+  return failures.every((s) => isEarlierEnvironment(s.environment, environment))
+    ? 'earlier'
+    : 'blocking';
+}
+
+/** 배포 실패로 올라간 대상에 뒤 환경의 성공을 남겼을 때, 무엇을 해야 정산이 이어지는지 알리는 문장 */
+function heldTargetNotice(store: ConductorStore, orderId: string): string {
+  const gates = store.openGates(orderId).map((g) => g.id);
+  const next =
+    gates.length > 0
+      ? `게이트(${gates.join(', ')})를 승인하면 이어서 해요`
+      : '열린 게이트가 없어 이 주문은 더 이어지지 않아요';
+  return `배포 대상 ${orderId}에 배포 성공을 남겼지만 주문이 escalated라 지라 이동과 배포 뒤 확인은 안 했어요. ${next}`;
+}
+
+/**
  * 워커가 done으로 끝낸 배포 주문의 대상 주문마다 `deploy report`와 같은 성공 신호를 남긴다. 지라 이동과
  * done 전환은 뒤이은 정산(settleOne)이 맡는다. 대상마다 한 번만 보고 배포 주문에 남긴 시각으로 다시 안 돈다.
- * 머지되지 않은 대상은 이 배포에 안 들어갔으니 기록하지 않고 경고만 남긴다. 신호를 남길 자리가 없거나 쓰다 실패하면
- * 다음 tick에 다시 시도하게 시각을 안 남긴다
+ * 머지되지 않은 대상은 이 배포에 안 들어갔으니 기록하지 않고 경고만 남긴다. 앞 환경의 배포 실패로 escalated가 된
+ * 대상에는 신호만 남기고 주문과 게이트는 안 건드린다. 사람이 게이트를 승인하면 정산이 그 신호를 읽는다.
+ * 신호를 남길 자리가 없거나 쓰다 실패하면 다음 tick에 다시 시도하게 시각을 안 남긴다
  */
 async function recordDeployTargets(
   store: ConductorStore,
@@ -1988,11 +2021,20 @@ async function recordDeployTargets(
         skip('배포를 기다리지 않는 유형이에요');
         continue;
       }
-      if (!settled && target.status !== 'merged') {
+      const held =
+        target.status === 'escalated' && target.mergedAt !== undefined && !!d.deployApproval;
+      const warnNotMerged = () =>
         report.warnings.push(
           `${d.id}: 배포 대상 ${id}가 머지된 상태가 아니라(${target.status}) 배포 성공을 안 남겼어요. ` +
             '이 배포 주문으로는 다시 안 봐요. 머지된 뒤 배포됐으면 다음 배포 주문의 --deploys에 넣거나 deploy report로 남겨 주세요',
         );
+      if (!settled && !held && target.status !== 'merged') {
+        warnNotMerged();
+        continue;
+      }
+      // 이미 남긴 성공이 앞 환경의 실패를 덮어서, 아래 실패 판정까지 가면 다른 이유로 올라간 주문으로 보인다
+      if (held && recordedTargets.has(id)) {
+        skip('이 배포의 신호를 이미 남겼어요');
         continue;
       }
       const problem = settled ? deployApprovalProblem(store, d) : undefined;
@@ -2001,8 +2043,13 @@ async function recordDeployTargets(
         continue;
       }
       try {
+        const failure = await remainingDeployFailure(deploy, target, signal.environment);
+        if (held && failure !== 'earlier') {
+          warnNotMerged();
+          continue;
+        }
         // 호스트가 남긴 실패를 덮으면 실패한 배포의 지라가 In-QA로 옮겨진다
-        if ((await deploy.status(target)).status === 'failed') {
+        if (failure === 'blocking') {
           skip('이미 배포 실패 신호가 있어요');
           continue;
         }
@@ -2030,6 +2077,7 @@ async function recordDeployTargets(
         recordedTargets.add(id);
         store.updateOrder(d.id, { deploysRecordedTargets: [...recordedTargets] });
         report.deployTargets.push({ deployOrderId: d.id, orderId: id, outcome: 'recorded' });
+        if (held) report.warnings.push(`${d.id}: ${heldTargetNotice(store, id)}`);
       } catch (err) {
         failed = true;
         report.errors.push(
