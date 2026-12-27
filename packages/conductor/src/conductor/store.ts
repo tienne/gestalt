@@ -34,6 +34,7 @@ import {
   PLAN_CHILD_FAILED,
   TERMINAL_ORDER_STATUSES,
   awaitsAfter,
+  isPostDeployOpen,
   type Checkpoint,
   type Gate,
   type ConductorEvent,
@@ -571,6 +572,12 @@ export function removalBlocker(
     return `도는 워커가 있어서 못 ${cannot}: ${orderId}`;
   if (workers.some((w) => w.status === 'stopped'))
     return `멈춘 워커의 워크트리가 남아 있을 수 있어서 못 ${cannot}: ${orderId}`;
+  // 확인 기록은 주문에만 있어서 주문을 빼면 돌던 확인과 알림에 단 답이 갈 곳이 없어진다
+  const checking = Object.entries(o.postDeploy ?? {}).filter(([, r]) => isPostDeployOpen(r));
+  if (checking.length > 0) {
+    const states = checking.map(([environment, r]) => `${environment} ${r.state}`).join(', ');
+    return `배포 뒤 운영 상태 확인이 안 끝나서 못 ${cannot}: ${orderId}(${states})`;
+  }
   return undefined;
 }
 

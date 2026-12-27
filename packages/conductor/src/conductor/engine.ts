@@ -98,6 +98,7 @@ import {
   postDeployContext,
   runPostDeployChecks,
   startPostDeployCheck,
+  warnUnreadableSignal,
   type PostDeployContext,
   type PostDeployNotChecked,
 } from './post-deploy-check.js';
@@ -2043,6 +2044,7 @@ async function recordDeployTargets(
 /**
  * 머지된 주문을 끝낸다. bug, task, sub-bug는 배포 파이프라인이 성공해야 In-QA로 옮기고 끝낸다.
  * 배포가 실패하면 그 주문만 사람에게 올린다. 배포 뒤 확인이 붙잡은 주문은 확인이 끝낸다.
+ * 붙잡힌 주문이라도 deployedAt이 없으면 첫 정산이 중간에 끊긴 것이라 정산을 다시 지나 남은 환경의 확인을 시작한다.
  */
 async function settleMerged(
   store: ConductorStore,
@@ -2050,7 +2052,9 @@ async function settleMerged(
   report: TickReport,
 ): Promise<void> {
   const checks = postDeployContext(store, deps, report);
-  const merged = store.orders().filter((o) => o.status === 'merged' && !isHeldByPostDeploy(o));
+  const merged = store
+    .orders()
+    .filter((o) => o.status === 'merged' && (!isHeldByPostDeploy(o) || o.deployedAt === undefined));
   for (const order of merged) {
     try {
       await settleOne(checks, order);
@@ -2074,8 +2078,9 @@ async function settleOne(checks: PostDeployContext, order: Order): Promise<void>
   const signal = await deps.deploy.status(order);
   if (signal.status === 'success') {
     await moveJira(store, deps, report, order.id, 'deployed', signal);
-    store.updateOrder(order.id, { deployedAt: report.at });
+    // 환경별 확인을 모두 시작하기 전에 적으면 그 사이에 끊겼을 때 남은 환경의 확인이 주문을 붙잡지 않는다
     await startFirstDeployChecks(checks, deps.deploy, order, signal);
+    store.updateOrder(order.id, { deployedAt: report.at });
     store.reload();
     const settled = store.order(order.id);
     if (settled?.status === 'merged' && !isHeldByPostDeploy(settled))
@@ -2102,7 +2107,7 @@ async function settleOne(checks: PostDeployContext, order: Order): Promise<void>
 }
 
 /**
- * 첫 배포의 확인을 시작하고 읽은 환경별 신호를 지운다. 환경별 파일이 없으면 정산이 읽은 신호로 시작한다.
+ * 첫 배포의 확인을 시작하고 처리를 마친 환경별 신호를 지운다. 환경별 파일이 없으면 정산이 읽은 신호로 시작한다.
  * 확인을 시작하지 못해도 지라 이동과 주문 정산은 끝나야 해서 오류는 결과에만 남긴다
  */
 async function startFirstDeployChecks(
@@ -2118,9 +2123,14 @@ async function startFirstDeployChecks(
     const covered = success.some((s) => s.environment === signal.environment);
     const starts =
       covered || (success.length > 0 && !signal.environment) ? success : [...success, signal];
-    for (const s of starts) await startPostDeployCheck(checks, order.id, s, { holdsOrder: true });
-    // 성공이 아닌 신호는 확인할 배포가 없어 지우기만 한다
-    for (const s of found) await source.clearEnvSignal?.(order.id, s);
+    const kept = new Set<DeploySignal>();
+    // deployedAt이 이미 적힌 주문(정산 뒤 게이트 승인으로 merged에 돌아온 경우)은 첫 배포가 아니어서 새 확인이 붙잡지 않는다
+    const holdsOrder = order.deployedAt === undefined;
+    for (const s of found) warnUnreadableSignal(report, order.id, s);
+    for (const s of starts)
+      if (!(await startPostDeployCheck(checks, order.id, s, { holdsOrder }))) kept.add(s);
+    // 성공이 아닌 신호는 확인할 배포가 없어 지우기만 한다. 남긴 신호는 runPostDeployChecks가 다시 읽는다
+    for (const s of found) if (!kept.has(s)) await source.clearEnvSignal?.(order.id, s);
   } catch (err) {
     report.errors.push(
       `${order.id}: 배포 뒤 운영 상태 확인을 시작하지 못했어요: ${errorMessage(err)}`,

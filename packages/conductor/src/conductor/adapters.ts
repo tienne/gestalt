@@ -131,6 +131,11 @@ function readSignalFile(file: string, orderId: string): DeploySignal | undefined
   };
 }
 
+/** 쓰는 중인 파일(점으로 시작)과 환경을 안 적은 신호 파일은 걸리지 않는다 */
+const ENV_SIGNAL_FILE_RE = new RegExp(
+  `^([\\w-]+)\\.(?:${DEPLOY_SIGNAL_ENVIRONMENTS.join('|')})\\.json$`,
+);
+
 /** 호스트가 남긴 배포 결과 파일을 읽는다. 아직 없으면 기다리는 중으로 본다 */
 export function fileDeploySource(dir: string): DeploySource {
   const envFile = (orderId: string, environment: DeploySignalEnvironment) =>
@@ -144,6 +149,11 @@ export function fileDeploySource(dir: string): DeploySource {
         const signal = readSignalFile(envFile(orderId, environment), orderId);
         return signal ? [{ ...signal, environment }] : [];
       }),
+    envSignalOrders: async () => {
+      if (!existsSync(dir)) return [];
+      const ids = readdirSync(dir).flatMap((name) => ENV_SIGNAL_FILE_RE.exec(name)?.[1] ?? []);
+      return [...new Set(ids)];
+    },
     clearEnvSignal: (orderId, { environment, at }) => {
       if (!environment) return;
       const file = envFile(orderId, environment);

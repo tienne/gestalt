@@ -6,7 +6,12 @@ import { syncPendingCommands } from '#engine/execute/command-trust/pending.js';
 import { oneLine } from './bot-needs-you.js';
 import type { EngineDeps, TickReport } from './engine.js';
 import { openOrReuse } from './gates.js';
-import type { DeploySignal, DeploySignalEnvironment } from './jira.js';
+import {
+  waitsForDeploy,
+  type DeploySignal,
+  type DeploySignalEnvironment,
+  type DeploySource,
+} from './jira.js';
 import { execRunner, type CommandResult } from './launcher.js';
 import {
   readPostDeployChecks,
@@ -18,6 +23,7 @@ import {
 import type { ConductorStore } from './store.js';
 import {
   POST_DEPLOY_HEALTH,
+  isPostDeployOpen,
   type Order,
   type OrderStatus,
   type PostDeployEnvironment,
@@ -148,7 +154,7 @@ export function postDeployGroups(orders: readonly Order[]): PostDeployGroup[] {
   const sorted = [...orders].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   for (const order of sorted) {
     for (const [environment, record] of recordEntries(order)) {
-      if (record.state !== 'watching' && record.state !== 'alerted') continue;
+      if (!isPostDeployOpen(record)) continue;
       const { ref } = record;
       const key = JSON.stringify(
         ref === undefined
@@ -179,6 +185,7 @@ function sameTurn(a: PostDeployRecord | undefined, b: PostDeployRecord | undefin
 
 /**
  * 한 환경의 기록을 바꾼다. 주문을 붙잡던 확인이 이 기록으로 다 끝나면 merged 주문을 done으로 넘긴다.
+ * deployedAt이 없으면 아직 시작하지 않은 환경이 있을 수 있어 넘기지 않는다.
  * 붙잡힌 적 없는 주문은 두고 간다. 신호가 여럿이면 뒤에 시작할 환경이 붙잡을 수 있어 정산이 마지막에 끝낸다.
  * 명령을 기다리는 사이 CLI가 주문을 바꿨을 수 있어 최신 상태에 합치고 그새 이 환경의
  * state, signalAt, startedAt, lastCheckAt 중 하나라도 달라졌으면 쓰지 않는다
@@ -196,6 +203,7 @@ function saveRecord(
   const postDeploy = { ...order.postDeploy, [environment]: next };
   const finished =
     order.status === 'merged' &&
+    order.deployedAt !== undefined &&
     isHeldByPostDeploy(order) &&
     !isHeldByPostDeploy({ ...order, postDeploy });
   return store.appendIfCurrent(
@@ -320,6 +328,7 @@ function otherWatching(
 
 /**
  * 이미 새 배포에 밀린 배포의 신호인지. 같은 배포를 늦게 보고한 주문도 있어 배포마다 처음 온 신호끼리 비교한다.
+ * 처음 온 시각은 남아 있는 기록에서만 찾는다. 주문 하나에만 온 배포는 기록이 바뀌면 그 시각도 없어진다.
  * 끝난 기록도 훑는 것은 이 배포가 전에 밀렸는지와 처음 온 신호의 시각을 알기 위해서다.
  * 비교 상대는 확인 중인 배포뿐이라 더 새 배포의 확인이 모두 끝났고 이 배포의 superseded 기록도 없으면
  * 밀린 것으로 보지 않는다
@@ -369,35 +378,61 @@ async function plannedRecord(
   return { ...fresh, commit: plan.commit, durationSec, intervalSec, failureThreshold, timeoutSec };
 }
 
+/** 이미 확인하고 있거나 사람이 답한 배포를 다시 보고한 신호인지. 답한 뒤에 보고한 신호는 새로 확인한다 */
+function isRepeatReport(
+  store: ConductorStore,
+  existing: PostDeployRecord | undefined,
+  ref: string | undefined,
+  signalAt: string,
+): boolean {
+  if (!existing || ref === undefined || existing.ref !== ref) return false;
+  if (isPostDeployOpen(existing)) return true;
+  if (existing.state !== 'skipped' || existing.gateId === undefined) return false;
+  const resolvedAt = store.snapshot.gates[existing.gateId]?.resolvedAt;
+  return resolvedAt !== undefined && Date.parse(signalAt) <= Date.parse(resolvedAt);
+}
+
 /**
  * 배포 성공 신호 하나로 그 환경의 확인을 시작한다. 확인할 수 없으면 이유만 남기고 끝낸다.
  * 명령은 여기서 안 돌린다. 같은 tick의 runPostDeployChecks가 첫 차례를 돌린다.
- * 이미 끝난 주문이면 holdsOrder를 거짓으로 준다
+ * 이미 끝났거나 첫 배포를 정산한 적이 있는 주문이면 holdsOrder를 거짓으로 준다.
+ *
+ * 신호를 다 처리해 지워도 되면 참이다. 이 환경의 알림이 아직 답을 기다리면 기록을 덮지 않고 거짓을 준다.
+ * 덮으면 열린 게이트의 답이 갈 기록이 없어진다. 알린 배포를 다시 보고한 신호는 남겨 둘 이유가 없어 참이다.
+ * 그새 다른 쪽이 기록을 바꿔서 저장에 실패했을 때도 거짓이다
  */
 export async function startPostDeployCheck(
   ctx: PostDeployContext,
   orderId: string,
   signal: Pick<DeploySignal, 'environment' | 'ref' | 'at'>,
   opts: { holdsOrder: boolean },
-): Promise<void> {
+): Promise<boolean> {
   const { store, report } = ctx;
   const environment = signal.environment ?? 'unknown';
   const before = store.order(orderId);
-  if (!before) return;
+  if (!before) return true;
   const existing = before.postDeploy?.[environment];
-  if (existing && signal.at !== undefined && existing.signalAt === signal.at) return;
-
+  if (existing && signal.at !== undefined && existing.signalAt === signal.at) return true;
   const ref = readRef(signal);
+  const signalAt = signal.at ?? report.at;
+  if (isRepeatReport(store, existing, ref, signalAt)) return true;
+  if (existing?.state === 'alerted') return false;
+
   const fresh: PostDeployRecord = {
     state: 'watching',
     holdsOrder: opts.holdsOrder,
     ...(ref ? { ref } : {}),
-    signalAt: signal.at ?? report.at,
+    signalAt,
     startedAt: report.at,
     checks: 0,
     consecutiveFailures: 0,
   };
   const target: DeployTarget = { repo: before.repo, environment };
+  const outdated = isOutdated(ctx, target, fresh);
+  const isOlder =
+    existing !== undefined && Date.parse(existing.signalAt) > Date.parse(fresh.signalAt);
+  // 이 주문이 더 새 배포를 확인하고 있으면 먼저 끝난 배포의 늦은 보고로 그 확인을 끊지 않는다
+  if (existing?.state === 'watching' && (isOlder || outdated)) return true;
   const joined = findGroup(store, orderId, environment, fresh.ref);
   let next: PostDeployRecord;
   if (joined) {
@@ -406,13 +441,96 @@ export async function startPostDeployCheck(
       holdsOrder: opts.holdsOrder,
       signalAt: fresh.signalAt,
     };
-  } else if (isOutdated(ctx, target, fresh)) {
+  } else if (outdated) {
+    if (isOlder) return true;
     next = finishRecord(fresh, 'superseded', REASONS.superseded);
   } else {
     next = await plannedRecord(ctx, orderId, target, fresh);
   }
-  if (!saveRecord(ctx, orderId, environment, existing, next)) return;
+  if (!saveRecord(ctx, orderId, environment, existing, next)) return false;
   if (next.state === 'watching' && next.ref !== undefined) supersedeOthers(ctx, target, next.ref);
+  return true;
+}
+
+/** 뒤늦은 신호를 읽을 주문인지. 정산 전인 merged 주문의 신호는 정산이 읽어야 해서 뺀다 */
+function takesLateSignals({ id, status, deployedAt }: Order): boolean {
+  if (!isSafeOrderId(id)) return false;
+  return status === 'done' || (status === 'merged' && deployedAt !== undefined);
+}
+
+/** 성공인지 실패인지 읽을 수 없는 신호는 파일을 지우면 흔적이 없어져서 결과에 남긴다 */
+export function warnUnreadableSignal(
+  report: TickReport,
+  orderId: string,
+  { status, environment }: DeploySignal,
+): void {
+  if (status !== 'unknown') return;
+  report.warnings.push(
+    `${orderId}: ${environment} 배포 신호가 깨졌거나 상태를 알 수 없어 운영 상태를 확인하지 않았어요`,
+  );
+}
+
+/** 뒤늦은 신호 하나로 확인을 시작한다. 신호를 지워도 되면 참이다 */
+async function startLateCheck(
+  ctx: PostDeployContext,
+  order: Order,
+  signal: DeploySignal,
+): Promise<boolean> {
+  if (!waitsForDeploy(order) || !order.mergedAt) return true;
+  warnUnreadableSignal(ctx.report, order.id, signal);
+  if (signal.status !== 'success') return true;
+  if (signal.at === undefined || Number.isNaN(Date.parse(signal.at))) {
+    ctx.report.warnings.push(
+      `${order.id}: ${signal.environment} 배포 신호에 시각이 없어 운영 상태를 확인하지 않았어요`,
+    );
+    return true;
+  }
+  return startPostDeployCheck(ctx, order.id, signal, { holdsOrder: false });
+}
+
+async function startLateChecksOf(
+  ctx: PostDeployContext,
+  source: DeploySource,
+  order: Order,
+): Promise<void> {
+  const { errors } = ctx.report;
+  let signals: DeploySignal[];
+  try {
+    signals = (await source.envSignals?.(order.id)) ?? [];
+  } catch (err) {
+    errors.push(`${order.id}: 뒤늦은 배포 신호를 못 읽었어요: ${errorMessage(err)}`);
+    return;
+  }
+  for (const signal of signals) {
+    try {
+      if (await startLateCheck(ctx, order, signal)) await source.clearEnvSignal?.(order.id, signal);
+    } catch (err) {
+      errors.push(
+        `${order.id}: ${signal.environment} 뒤늦은 배포 신호를 처리하지 못했어요: ${errorMessage(err)}`,
+      );
+    }
+  }
+}
+
+/**
+ * 첫 배포 정산이 끝난 주문에 온 환경별 신호로 확인을 시작하고 처리한 신호를 지운다.
+ * 지라와 deployedAt은 안 바꾼다. 주문을 붙잡던 확인이 새 기록으로 바뀌어 하나도 안 남으면 merged 주문은
+ * done이 된다. 배포를 기다리지 않는 주문의 신호는 지우기만 한다
+ */
+async function startLatePostDeployChecks(ctx: PostDeployContext): Promise<void> {
+  const { store, deps, report } = ctx;
+  const source = deps.deploy;
+  if (!source?.envSignals) return;
+  try {
+    const listed = await source.envSignalOrders?.();
+    const withSignals = listed && new Set(listed);
+    const targets = store
+      .orders()
+      .filter((o) => takesLateSignals(o) && (withSignals?.has(o.id) ?? true));
+    for (const order of targets) await startLateChecksOf(ctx, source, order);
+  } catch (err) {
+    report.errors.push(`뒤늦은 배포 신호 목록을 못 읽었어요: ${errorMessage(err)}`);
+  }
 }
 
 /**
@@ -453,7 +571,10 @@ function endReleasedChecks(ctx: PostDeployContext): void {
   }
 }
 
-/** 확인 차례를 한 번 돈다. 간격이 찬 묶음마다 명령을 한 번 돌리고 묶음끼리는 동시에 돌린다 */
+/**
+ * 확인 차례를 한 번 돈다. 답한 알림을 먼저 끝내야 그동안 남겨 둔 새 배포의 신호로 확인을 시작할 수 있다.
+ * 간격이 찬 묶음마다 명령을 한 번 돌리고 묶음끼리는 동시에 돌린다
+ */
 export async function runPostDeployChecks(
   store: ConductorStore,
   deps: EngineDeps,
@@ -462,6 +583,7 @@ export async function runPostDeployChecks(
   const ctx = postDeployContext(store, deps, report);
   settleAnsweredAlerts(ctx);
   endReleasedChecks(ctx);
+  await startLatePostDeployChecks(ctx);
   await Promise.all(
     postDeployGroups(store.orders()).map(async (group) => {
       try {
