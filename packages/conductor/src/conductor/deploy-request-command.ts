@@ -1,14 +1,17 @@
 import { isPlainObject } from '#core/core/json-file.js';
-import { GhAccounts } from './adapters.js';
+import { GhAccounts, storeDeploySource } from './adapters.js';
 import { loadBotPolicy } from './bot-approval.js';
 import { waitForDecisionLock } from './bot-decision.js';
 import { assertBotOwner, type BotOwner } from './bot-owner.js';
 import { chatOffer } from './chat-approval.js';
+import { heldOrderNext } from './deploy-failure.js';
 import {
   approvedDeployOrder,
   deployScopeKey,
-  MERGED_STATUSES,
+  deployTargetHold,
+  holdRequestGuidance,
   resolveDeployEnvironment,
+  type DeployEnvironment,
 } from './deploy-request.js';
 import { InputError } from './input-error.js';
 import { isRefName, REPO_RE } from './intake.js';
@@ -102,6 +105,7 @@ type Blocked = { status: 'blocked'; reason: string; guidance: string };
 async function checkTarget(
   store: ConductorStore,
   opts: DeployRequestOptions,
+  environment: DeployEnvironment | undefined,
   readPr: ReadMergedPr,
 ): Promise<Blocked | { status: 'ok'; target: Order; prRef: string; commit: string }> {
   if (!REPO_RE.test(opts.repo)) throw new InputError('--repo는 owner/name 꼴로 적어 주세요');
@@ -124,12 +128,18 @@ async function checkTarget(
       guidance: `${target.id}에 연결된 PR이 없어 배포 범위를 정할 수 없어요`,
     };
   // 컨덕터가 머지를 확인하기 전에는 머지 승인 절차를 아직 못 거친 주문이라 배포를 받지 않는다
-  if (!target.mergedAt || !MERGED_STATUSES.has(target.status))
+  if (!target.mergedAt)
     return {
       status: 'blocked',
       reason: 'not-merged',
       guidance: `${target.id}가 아직 머지되지 않았어요(${target.status}). 머지 승인과 머지가 끝난 뒤 다시 요청해 주세요`,
     };
+  // 환경을 못 정했으면 앞 환경인지 가릴 수 없어 환경을 먼저 묻는다
+  const hold =
+    target.status === 'escalated' && !environment
+      ? undefined
+      : await deployTargetHold(store, storeDeploySource(store.dir), target, environment);
+  if (hold) return { status: 'blocked', reason: hold.code, guidance: holdRequestGuidance(hold) };
   const pr = await readPr(prRef);
   if (pr.state !== 'MERGED' || !pr.commit)
     return {
@@ -138,6 +148,30 @@ async function checkTarget(
       guidance: `GitHub에서 ${prUrlOfRef(prRef)}가 머지된 PR로 확인되지 않았어요. 머지 커밋을 확인한 뒤 다시 요청해 주세요`,
     };
   return { status: 'ok', target, prRef, commit: pr.commit };
+}
+
+/** 앞 환경의 배포 실패 말고 다른 이유로도 열린 게이트가 있을 수 있어 승인하는 사람에게 보인다 */
+function heldTargetNote(store: ConductorStore, targetId: string): string {
+  if (store.order(targetId)?.status !== 'escalated') return '';
+  const gates = store.openGates(targetId).map((g) => `${g.id} ${g.type}`);
+  return `. 대상 주문이 escalated라 사람 확인이 안 끝났어요. 열린 게이트: ${gates.join(', ') || '없음'}`;
+}
+
+/**
+ * escalated인 대상은 배포가 성공해도 사람이 정산을 이어 줘야 한다. 요청을 받을 때 그 자리를 미리 알린다.
+ * 배포 전에 처리하면 남은 실패로 다시 escalated가 되거나(승인) 배포가 막혀서(take-over) 때를 같이 적는다
+ */
+function afterDeployOf(store: ConductorStore, targetId: string, deployOrder?: Order) {
+  if (store.order(targetId)?.status !== 'escalated') return {};
+  const guide = deployOrder?.deploysRecordedTargets?.includes(targetId)
+    ? `${targetId}의 배포가 성공했지만 escalated라 지라 이동과 배포 뒤 확인을 아직 안 했어요. 이제 아래 작업을 해 주세요`
+    : `${targetId}가 escalated라 배포가 성공해도 지라 이동과 배포 뒤 확인은 바로 안 해요. 아래 작업은 지금 말고 배포가 성공한 뒤에 해 주세요`;
+  return {
+    afterDeploy: {
+      gateIds: store.openGates(targetId).map((g) => g.id),
+      guidance: `${guide}. ${heldOrderNext(store, targetId)}`,
+    },
+  };
 }
 
 /**
@@ -153,7 +187,12 @@ export async function requestDeploy(
 ) {
   assertBotOwner(ctx.store.dir, caller);
   const env = resolveDeployEnvironment(opts);
-  const checked = await checkTarget(ctx.store, opts, readPr);
+  const checked = await checkTarget(
+    ctx.store,
+    opts,
+    env.kind === 'resolved' ? env.environment : undefined,
+    readPr,
+  );
   if (checked.status === 'blocked') return checked;
   if (env.kind === 'question')
     return { status: 'needs-environment' as const, question: env.question };
@@ -168,6 +207,9 @@ export async function requestDeploy(
     ...(opts.baseBranch ? { baseBranch: opts.baseBranch } : {}),
   };
   const scopeKey = deployScopeKey(scope);
+
+  const reasonOf = (held: string) =>
+    `${target.repo} ${target.id}(${prUrlOfRef(prRef)})를 ${opts.app} ${env.environment}에 배포할지 정해 주세요. 머지 커밋 ${commit.slice(0, 12)}${held}`;
 
   let gate: Gate;
   let reused = false;
@@ -194,9 +236,20 @@ export async function requestDeploy(
         guidance: order
           ? `같은 범위의 배포를 이미 승인해 ${order.id}로 접수했어요. 다시 묻지 않아요`
           : '같은 범위의 배포를 이미 승인했어요. 다음 tick이 배포 주문을 만들어요',
+        ...afterDeployOf(store, target.id, order),
       };
     }
+    const held = heldTargetNote(store, target.id);
     if (open) {
+      // 요청을 연 뒤 대상이 escalated가 되거나 게이트가 더 열릴 수 있어 승인하는 사람이 볼 사유를 맞춘다
+      if (held && !open.reason.endsWith(held))
+        store.append({
+          type: 'gate-updated',
+          at: store.timestamp(),
+          gateId: open.id,
+          reason: reasonOf(held),
+          refs: open.refs,
+        });
       gate = open;
       reused = true;
     } else {
@@ -204,7 +257,7 @@ export async function requestDeploy(
         id: newId('gate'),
         type: 'deploy-request',
         status: 'open',
-        reason: `${target.repo} ${target.id}(${prUrlOfRef(prRef)})를 ${opts.app} ${env.environment}에 배포할지 정해 주세요. 머지 커밋 ${commit.slice(0, 12)}`,
+        reason: reasonOf(held),
         refs: [prUrlOfRef(prRef)],
         payload: {
           scopeKey,
@@ -248,6 +301,7 @@ export async function requestDeploy(
     reused,
     scope: { ...scope, environmentSource: env.source },
     ...(superseded.length ? { superseded } : {}),
+    ...afterDeployOf(ctx.store, target.id),
   };
   if (approvalPolicy(loadBotPolicy(ctx.store.dir), target.repo) !== 'trusted-chat')
     return {

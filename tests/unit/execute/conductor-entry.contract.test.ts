@@ -150,7 +150,7 @@ describe('인터뷰, 스펙, 실행의 컨덕터 준비 진입점', () => {
       });
       expect(rejected['error']).toContain('대상 레포');
       const b = await fx.call({ action: 'prepare_conductor', spec, codeGraphRepoRoot: second });
-      expect(b).toMatchObject({ status: 'started', nextAction: 'plan_step' });
+      expect(b).toMatchObject({ status: 'started', nextAction: 'plan_submit' });
       expect(b['sessionId']).not.toBe(aSessionId);
       const reused = await fx.call({ action: 'prepare_conductor', spec, codeGraphRepoRoot: first });
       expect(reused).toEqual(aPlan);

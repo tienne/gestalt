@@ -143,6 +143,7 @@ describe('ges_execute plan_step 핸들러', () => {
     expect(res.isLastStep).toBe(true);
     expect(res.stepsCompleted).toBe(4);
     expect(res.nextAction).toBe('plan_complete');
+    expect(res.nextActionParams).toEqual({ sessionId });
     expect(res).not.toHaveProperty('executeContext');
   });
 

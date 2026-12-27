@@ -2,7 +2,10 @@ import { PlanRepositoryError } from '#core/core/errors.js';
 import { real } from '#core/utils/parent-worktree.js';
 import { githubRepositoryName } from '#engine/harness-review/related-repos.js';
 import { isDeepStrictEqual } from 'node:util';
-import type { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
+import type {
+  PassthroughExecuteEngine,
+  PassthroughPlanCompleteResult,
+} from '#engine/execute/passthrough-engine.js';
 import type { ExecuteInput } from '../../schemas.js';
 import type { ExecuteSession, PlanningStepInput, NextActionGuide } from '#core/core/types.js';
 import type { IHostAdapter } from '../../host-adapter.js';
@@ -11,7 +14,7 @@ import { formatError } from '../tool-failure.js';
 import { sanitizeSurfaceContext, getStageLabel } from '#core/gestalt/surface-labels.js';
 import { specSchema, storedSpecSchema } from '#engine/spec/schema.js';
 import { validateFinalizedSession } from '#conductor/conductor/prepared-plan.js';
-import { PlanningRewoundError } from '#engine/execute/orchestrators/planning.js';
+import { PlanRejectedError, PlanningRewoundError } from '#engine/execute/orchestrators/planning.js';
 import { pendingDecisionFields } from '../pending-decisions.js';
 import type { DependencyWarning } from '#engine/execute/dependency-check.js';
 import { sessionNextTask, sessionReadyTaskIds } from '#engine/execute/task-breaker.js';
@@ -33,11 +36,7 @@ export function handleStart(
   if (!result.ok) return formatPlanError(result.error);
 
   const { session, executeContext } = result.value;
-  const startGuide: NextActionGuide = {
-    nextAction: 'plan_step',
-    nextActionParams: { sessionId: session.sessionId },
-    hint: `executeContext.planningPrompt를 사용해 첫 단계(${getStageLabel(executeContext.currentPrinciple)})를 수행하세요.`,
-  };
+  const startGuide = planSubmitGuide(session.sessionId, input.action === 'prepare_conductor');
   const sanitizedStartContext = sanitizeSurfaceContext(
     executeContext as unknown as Record<string, unknown>,
   );
@@ -48,12 +47,21 @@ export function handleStart(
       specId: session.specId,
       executeContext: verbose ? sanitizedStartContext : stripContextPrompts(sanitizedStartContext),
       ...pendingDecisionFields(input.codeGraphRepoRoot ?? input.cwd),
-      message: `Execute session started. Use the executeContext.planningPrompt with executeContext.systemPrompt to generate the first planning step (${getStageLabel(executeContext.currentPrinciple, 'en')}).`,
+      message:
+        'Execute session started. Use the executeContext.planSubmitPrompt with executeContext.systemPrompt to generate the whole plan, then send it once with plan_submit.',
       ...startGuide,
     },
     null,
     2,
   );
+}
+
+function planSubmitGuide(sessionId: string, conductor: boolean): NextActionGuide {
+  return {
+    nextAction: 'plan_submit',
+    nextActionParams: { sessionId, ...(conductor ? { conductor: true } : {}) },
+    hint: 'executeContext.planSubmitPrompt로 네 단계를 차례로 추론하고 결과를 plan에 실어 plan_submit을 한 번 부르세요. 한 단계씩 내려면 executeContext.planningPrompt로 추론해 plan_step을 부르면 됩니다.',
+  };
 }
 
 export function handlePrepareConductor(
@@ -137,8 +145,15 @@ export function handlePrepareConductor(
       stepsCompleted: session.planningSteps.length,
       executeContext: input.verbose === false ? stripContextPrompts(context) : context,
       ...pendingDecisionFields(root),
-      nextAction: context ? 'plan_step' : 'plan_complete',
-      nextActionParams: { sessionId: session.sessionId },
+      ...(session.planningSteps.length === 0
+        ? planSubmitGuide(session.sessionId, true)
+        : {
+            nextAction: context ? 'plan_step' : 'plan_complete',
+            nextActionParams: {
+              sessionId: session.sessionId,
+              ...(context ? {} : { conductor: true }),
+            },
+          }),
     });
   } catch (error) {
     return formatPlanError(error, input.sessionId);
@@ -173,6 +188,72 @@ function warningFields(warnings: DependencyWarning[] | undefined): {
 const RESUBMIT_CLOSURE_HINT =
   'dependencyWarnings를 보고 고칠 의존이 있으면 stepResult.principle을 closure로 두고 plan_step을 다시 내세요. 그 뒤 proximity와 continuity를 다시 냅니다. 경고가 맞지 않으면 그대로 다음 단계를 내도 됩니다.';
 
+const RESUBMIT_PLAN_HINT =
+  '네 단계는 저장했고 계획은 아직 확정하지 않았습니다. dependencyWarnings를 보고 고칠 의존이 있으면 고친 계획 전체를 plan_submit으로 다시 내세요. 경고가 맞지 않거나 같은 경고가 다시 오면 plan_complete를 불러 그대로 확정하세요.';
+
+export function handlePlanSubmit(
+  engine: PassthroughExecuteEngine,
+  input: ExecuteInput,
+  _adapter: IHostAdapter,
+): string {
+  const { sessionId, plan, conductor } = input;
+  if (!sessionId) return formatError('sessionId is required for plan_submit action');
+  if (!plan) return formatError('plan is required for plan_submit action');
+
+  const result = engine.planSubmit(
+    sessionId,
+    plan,
+    conductor ? { conductor: { cwd: input.codeGraphRepoRoot ?? input.cwd } } : {},
+  );
+  if (!result.ok) {
+    return result.error instanceof PlanRejectedError
+      ? formatRejected(sessionId, result.error, conductor)
+      : formatPlanError(result.error, sessionId);
+  }
+
+  const { session, executionPlan, dependencyWarnings } = result.value;
+  if (!executionPlan) {
+    const guide: NextActionGuide = {
+      nextAction: 'plan_complete',
+      nextActionParams: { sessionId, ...(conductor ? { conductor } : {}) },
+      hint: RESUBMIT_PLAN_HINT,
+    };
+    return JSON.stringify(
+      {
+        status: 'planning_complete',
+        sessionId,
+        stepsCompleted: session.planningSteps.length,
+        message:
+          'The plan passed validation but is not finalized because of dependency warnings. Fix it and call plan_submit again, or call plan_complete to accept it as is.',
+        ...warningFields(dependencyWarnings),
+        ...guide,
+      },
+      null,
+      2,
+    );
+  }
+  return formatFinalizedPlan({ session, executionPlan, dependencyWarnings }, conductor);
+}
+
+function formatRejected(sessionId: string, error: PlanRejectedError, conductor?: boolean): string {
+  const guide: NextActionGuide = {
+    nextAction: 'plan_submit',
+    nextActionParams: { sessionId, ...(conductor ? { conductor } : {}) },
+    hint: '저장한 것은 없습니다. problems를 모두 고친 뒤 계획 전체를 plan_submit으로 다시 내세요.',
+  };
+  return JSON.stringify(
+    {
+      error: `Plan rejected with ${error.problems.length} problem(s). Nothing was saved.`,
+      status: 'plan_rejected',
+      sessionId,
+      problems: error.problems,
+      ...guide,
+    },
+    null,
+    2,
+  );
+}
+
 export function handlePlanStep(
   engine: PassthroughExecuteEngine,
   input: ExecuteInput,
@@ -201,7 +282,10 @@ export function handlePlanStep(
   if (isLastStep) {
     const planStepLastGuide: NextActionGuide = {
       nextAction: 'plan_complete',
-      nextActionParams: { sessionId: session.sessionId },
+      nextActionParams: {
+        sessionId: session.sessionId,
+        ...(session.conductorPlan ? { conductor: true } : {}),
+      },
       hint: hasWarnings
         ? `4단계 Planning 완료. plan_complete 전에 의존 경고를 확인하세요. ${RESUBMIT_CLOSURE_HINT}`
         : '4단계 Planning 완료. plan_complete를 호출하세요.',
@@ -274,15 +358,19 @@ export function handlePlanComplete(
     return formatPlanError(result.error, input.sessionId);
   }
 
-  if (input.conductor) {
+  return formatFinalizedPlan(result.value, input.conductor);
+}
+
+function formatFinalizedPlan(result: PassthroughPlanCompleteResult, conductor?: boolean): string {
+  const { session, executionPlan, dependencyWarnings } = result;
+  if (conductor) {
     try {
-      return formatConductorReady(result.value.session, result.value.dependencyWarnings);
+      return formatConductorReady(session, dependencyWarnings);
     } catch (error) {
-      return formatPlanError(error, input.sessionId);
+      return formatPlanError(error, session.sessionId);
     }
   }
 
-  const { executionPlan, dependencyWarnings } = result.value;
   const planSummary = {
     totalTasks: executionPlan.atomicTasks.length,
     groupCount: executionPlan.taskGroups.length,
@@ -291,7 +379,7 @@ export function handlePlanComplete(
   };
   const planCompleteGuide: NextActionGuide = {
     nextAction: 'execute_start',
-    nextActionParams: { sessionId: result.value.session.sessionId },
+    nextActionParams: { sessionId: session.sessionId },
     hint:
       dependencyWarnings.length > 0
         ? '실행 계획이 확정됐습니다. 남은 의존 경고(dependencyWarnings)를 진행 패널에 함께 보여주고 execute_start를 호출하세요.'
@@ -300,7 +388,7 @@ export function handlePlanComplete(
   return JSON.stringify(
     {
       status: 'plan_complete',
-      sessionId: result.value.session.sessionId,
+      sessionId: session.sessionId,
       planSummary,
       executionPlan: {
         planId: executionPlan.planId,

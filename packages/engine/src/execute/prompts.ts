@@ -76,27 +76,11 @@ function formatAcIds(spec: Spec): string {
   return spec.acceptanceCriteria.map((ac) => ac.id).join(', ');
 }
 
-export function buildFigureGroundPrompt(spec: Spec): string {
-  const acList = spec.acceptanceCriteria.map((ac, i) => `  ${formatAcLine(ac, i)}`).join('\n');
+// 한 단계씩 내는 프롬프트와 한 번에 내는 프롬프트가 같은 문구를 쓴다
+const FIGURE_GROUND_TASK =
+  'Classify each acceptance criterion as "figure" (essential, core functionality) or "ground" (supplementary, nice-to-have).';
 
-  return `## Phase 1: Figure-Ground Classification
-
-Classify each acceptance criterion as "figure" (essential, core functionality) or "ground" (supplementary, nice-to-have).
-
-**Spec Goal**: ${spec.goal}
-
-**Constraints**:
-${spec.constraints.map((c) => `- ${c}`).join('\n')}
-
-**Acceptance Criteria**:
-${acList}
-
-**Ontology Entities**: ${spec.ontologySchema.entities.map((e) => e.name).join(', ')}
-
-Respond with ONLY a JSON object:
-{
-  "principle": "figure_ground",
-  "classifiedACs": [
+const FIGURE_GROUND_FIELDS = `  "classifiedACs": [
     {
       "acIndex": 0,
       "acId": "AC-1",
@@ -105,41 +89,19 @@ Respond with ONLY a JSON object:
       "priority": "critical" | "high" | "medium" | "low",
       "reasoning": "why this classification"
     }
-  ]
-}
+  ]`;
 
-Rules:
-- Every AC must be classified: ${formatAcIds(spec)} (indices 0 to ${spec.acceptanceCriteria.length - 1})
+function figureGroundRules(spec: Spec): string {
+  return `- Every AC must be classified: ${formatAcIds(spec)} (indices 0 to ${spec.acceptanceCriteria.length - 1})
 ${AC_REF_RULE}
 - "figure" ACs should be the minimum set needed for the goal
 - Priority reflects execution order importance`;
 }
 
-export function buildClosurePrompt(spec: Spec, figureGroundResult: ClassifiedAC[]): string {
-  const classified = figureGroundResult
-    .map((ac) => `  [${ac.acIndex}] ${ac.acId} (${ac.classification}/${ac.priority}) ${ac.acText}`)
-    .join('\n');
+const CLOSURE_TASK =
+  'Decompose the classified acceptance criteria into atomic, independently executable tasks. Identify implicit sub-tasks that are required but not explicitly stated.';
 
-  return `## Phase 2: Closure — Atomic Task Decomposition
-
-Decompose the classified acceptance criteria into atomic, independently executable tasks. Identify implicit sub-tasks that are required but not explicitly stated.
-
-**Spec Goal**: ${spec.goal}
-
-**Constraints**:
-${spec.constraints.map((c) => `- ${c}`).join('\n')}
-
-**Classified ACs**:
-${classified}
-
-**Ontology**:
-- Entities: ${spec.ontologySchema.entities.map((e) => `${e.name} (${(e.attributes ?? []).join(', ')})`).join('; ')}
-- Relations: ${spec.ontologySchema.relations.map((r) => `${r.from} → ${r.to} [${r.type}]`).join('; ')}
-
-Respond with ONLY a JSON object:
-{
-  "principle": "closure",
-  "atomicTasks": [
+const CLOSURE_FIELDS = `  "atomicTasks": [
     {
       "taskId": "task-1",
       "title": "Short task title",
@@ -158,11 +120,9 @@ Respond with ONLY a JSON object:
         }
       ]
     }
-  ]
-}
+  ]`;
 
-Rules:
-- taskId must be unique (use "task-0", "task-1", ...)
+const CLOSURE_RULES = `- taskId must be unique (use "task-0", "task-1", ...)
 - sourceAC lists the [index] and sourceACIds the id of the ACs the task implements, copied from the list above. Both must name the same ACs
 - isImplicit=true for tasks inferred but not directly stated in any AC
 - files lists the files the task creates or changes, relative to the repo root. Use [] for tasks that change no files (research, decisions, opening a PR)
@@ -173,6 +133,105 @@ Rules:
 - When a later PR builds on an earlier PR, depend on the earlier tasks whose files you use, not on the earlier PR's ship or review task
 - dependencyEvidence has one entry per dependsOn item. uses names the earlier task's files you use; write symbols as path#Name. When the earlier task changes no files (files: []), say in reason what you take from it
 - Each task should be a single, testable unit of work`;
+
+const PROXIMITY_TASK =
+  'Group related atomic tasks into logical task groups based on domain, functionality, or natural affinity.';
+
+const PROXIMITY_FIELDS = `  "taskGroups": [
+    {
+      "groupId": "group-1",
+      "name": "Group Name",
+      "domain": "Domain area",
+      "taskIds": ["task-0", "task-1"],
+      "reasoning": "Why these tasks belong together"
+    }
+  ]`;
+
+const PROXIMITY_RULES = `- Every task must belong to exactly one group
+- groupId must be unique (use "group-0", "group-1", ...)
+- taskIds must reference valid task IDs from the atomic tasks list
+- Groups should reflect natural domain boundaries`;
+
+const CONTINUITY_TASK =
+  'Validate the dependency graph for consistency. Check for cycles, conflicts between groups, and compute the execution order.';
+
+const CONTINUITY_FIELDS = `  "dagValidation": {
+    "isValid": true | false,
+    "hasCycles": true | false,
+    "cycleDetails": ["task-A → task-B → task-A"],
+    "hasConflicts": true | false,
+    "conflictDetails": ["description of conflict"],
+    "topologicalOrder": ["task-0", "task-2", "task-1"],
+    "criticalPath": ["task-0", "task-1", "task-3"]
+  },
+  "plannedStructure": {
+    "modules": ["@scope/new-package"],
+    "publicApi": ["parseConfig"],
+    "dependencies": [{ "from": "@scope/app", "to": "@scope/new-package" }]
+  }`;
+
+const CONTINUITY_RULES = `- topologicalOrder: valid ordering where each task comes after its dependencies
+- criticalPath: the longest chain of dependent tasks (determines minimum execution time)
+- If cycles or conflicts are found, isValid must be false
+- cycleDetails/conflictDetails should describe the issues found
+- plannedStructure is optional. Fill it only when the plan intends to add workspace packages (modules), exported symbols (publicApi), or package dependencies (dependencies). Evaluate compares it with the structure actually built and fails on anything unplanned, missing, or reversed. Omit it when the plan does not change structure`;
+
+export function buildFigureGroundPrompt(spec: Spec): string {
+  const acList = spec.acceptanceCriteria.map((ac, i) => `  ${formatAcLine(ac, i)}`).join('\n');
+
+  return `## Phase 1: Figure-Ground Classification
+
+${FIGURE_GROUND_TASK}
+
+**Spec Goal**: ${spec.goal}
+
+**Constraints**:
+${spec.constraints.map((c) => `- ${c}`).join('\n')}
+
+**Acceptance Criteria**:
+${acList}
+
+**Ontology Entities**: ${spec.ontologySchema.entities.map((e) => e.name).join(', ')}
+
+Respond with ONLY a JSON object:
+{
+  "principle": "figure_ground",
+${FIGURE_GROUND_FIELDS}
+}
+
+Rules:
+${figureGroundRules(spec)}`;
+}
+
+export function buildClosurePrompt(spec: Spec, figureGroundResult: ClassifiedAC[]): string {
+  const classified = figureGroundResult
+    .map((ac) => `  [${ac.acIndex}] ${ac.acId} (${ac.classification}/${ac.priority}) ${ac.acText}`)
+    .join('\n');
+
+  return `## Phase 2: Closure — Atomic Task Decomposition
+
+${CLOSURE_TASK}
+
+**Spec Goal**: ${spec.goal}
+
+**Constraints**:
+${spec.constraints.map((c) => `- ${c}`).join('\n')}
+
+**Classified ACs**:
+${classified}
+
+**Ontology**:
+- Entities: ${spec.ontologySchema.entities.map((e) => `${e.name} (${(e.attributes ?? []).join(', ')})`).join('; ')}
+- Relations: ${spec.ontologySchema.relations.map((r) => `${r.from} → ${r.to} [${r.type}]`).join('; ')}
+
+Respond with ONLY a JSON object:
+{
+  "principle": "closure",
+${CLOSURE_FIELDS}
+}
+
+Rules:
+${CLOSURE_RULES}`;
 }
 
 export function buildProximityPrompt(spec: Spec, atomicTasks: AtomicTask[]): string {
@@ -185,7 +244,7 @@ export function buildProximityPrompt(spec: Spec, atomicTasks: AtomicTask[]): str
 
   return `## Phase 3: Proximity — Task Grouping
 
-Group related atomic tasks into logical task groups based on domain, functionality, or natural affinity.
+${PROXIMITY_TASK}
 
 **Spec Goal**: ${spec.goal}
 
@@ -197,22 +256,11 @@ ${taskList}
 Respond with ONLY a JSON object:
 {
   "principle": "proximity",
-  "taskGroups": [
-    {
-      "groupId": "group-1",
-      "name": "Group Name",
-      "domain": "Domain area",
-      "taskIds": ["task-0", "task-1"],
-      "reasoning": "Why these tasks belong together"
-    }
-  ]
+${PROXIMITY_FIELDS}
 }
 
 Rules:
-- Every task must belong to exactly one group
-- groupId must be unique (use "group-0", "group-1", ...)
-- taskIds must reference valid task IDs from the atomic tasks list
-- Groups should reflect natural domain boundaries`;
+${PROXIMITY_RULES}`;
 }
 
 export function buildContinuityPrompt(
@@ -230,7 +278,7 @@ export function buildContinuityPrompt(
 
   return `## Phase 4: Continuity — DAG Validation
 
-Validate the dependency graph for consistency. Check for cycles, conflicts between groups, and compute the execution order.
+${CONTINUITY_TASK}
 
 **Spec Goal**: ${spec.goal}
 
@@ -243,28 +291,57 @@ ${groupList}
 Respond with ONLY a JSON object:
 {
   "principle": "continuity",
-  "dagValidation": {
-    "isValid": true | false,
-    "hasCycles": true | false,
-    "cycleDetails": ["task-A → task-B → task-A"],
-    "hasConflicts": true | false,
-    "conflictDetails": ["description of conflict"],
-    "topologicalOrder": ["task-0", "task-2", "task-1"],
-    "criticalPath": ["task-0", "task-1", "task-3"]
-  },
-  "plannedStructure": {
-    "modules": ["@scope/new-package"],
-    "publicApi": ["parseConfig"],
-    "dependencies": [{ "from": "@scope/app", "to": "@scope/new-package" }]
-  }
+${CONTINUITY_FIELDS}
 }
 
 Rules:
-- topologicalOrder: valid ordering where each task comes after its dependencies
-- criticalPath: the longest chain of dependent tasks (determines minimum execution time)
-- If cycles or conflicts are found, isValid must be false
-- cycleDetails/conflictDetails should describe the issues found
-- plannedStructure is optional. Fill it only when the plan intends to add workspace packages (modules), exported symbols (publicApi), or package dependencies (dependencies). Evaluate compares it with the structure actually built and fails on anything unplanned, missing, or reversed. Omit it when the plan does not change structure`;
+${CONTINUITY_RULES}`;
+}
+
+/**
+ * 네 단계를 한 번에 추론해 plan_submit으로 내게 하는 프롬프트.
+ * 같은 응답의 spec 필드가 스펙을 담고 있으므로 여기에는 AC 순번과 id의 짝만 적는다.
+ */
+export function buildPlanSubmitPrompt(spec: Spec): string {
+  const acRefs = spec.acceptanceCriteria.map((ac, i) => `[${i}] ${ac.id}`).join(', ');
+
+  return `## Execution Plan — Four Phases, One Answer
+
+Work through the four phases in order. Each phase uses the result of the one before it. Then answer once with the whole plan.
+
+Read the goal, constraints, acceptance criteria and ontology from the \`spec\` object that comes with this prompt.
+
+**AC index and id**: ${acRefs}
+
+### Phase 1: Figure-Ground — classifiedACs
+${FIGURE_GROUND_TASK}
+
+${figureGroundRules(spec)}
+
+### Phase 2: Closure — atomicTasks
+${CLOSURE_TASK}
+
+${CLOSURE_RULES}
+
+### Phase 3: Proximity — taskGroups
+${PROXIMITY_TASK}
+
+${PROXIMITY_RULES}
+
+### Phase 4: Continuity — dagValidation, plannedStructure
+${CONTINUITY_TASK}
+
+${CONTINUITY_RULES}
+- If you find a cycle or a conflict, go back and fix dependsOn or the groups before you answer. A plan with isValid false is rejected
+
+### Answer
+Respond with ONLY one JSON object:
+{
+${FIGURE_GROUND_FIELDS},
+${CLOSURE_FIELDS},
+${PROXIMITY_FIELDS},
+${CONTINUITY_FIELDS}
+}`;
 }
 
 // ─── Execution Phase Prompts ────────────────────────────────────

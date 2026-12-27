@@ -346,7 +346,8 @@ Spec에서 실행 계획을 수립하고 태스크를 실행한다. Planning →
 | Action | Description |
 |--------|-------------|
 | `start` | 실행 계획 세션 시작 |
-| `plan_step` | 계획 단계 결과 제출 (`figure_ground` → `closure` → `proximity` → `continuity` 순서) |
+| `plan_submit` | 네 단계 결과를 한 번에 제출해 검증하고 계획을 확정한다 |
+| `plan_step` | 계획 단계 결과를 하나씩 제출 (`figure_ground` → `closure` → `proximity` → `continuity` 순서) |
 | `prepare_conductor` | Spec, 실행 세션 ID 또는 계획 ID로 공식 플래닝을 시작하거나 재개한다 |
 | `plan_complete` | 최종 실행 계획 조립 및 검증 |
 | `plan_amend` | 확정한 계획에 빠진 공개 API 이름을 이유와 함께 더한다 |
@@ -428,17 +429,64 @@ ges_execute({ action: "start", spec: { goal: "...", /* ... */ } })
 
 ```json
 {
-  "status": "planning",
+  "status": "started",
   "sessionId": "exec-456",
   "executeContext": {
     "systemPrompt": "You are a Gestalt execution planner...",
+    "planSubmitPrompt": "## Execution Plan — Four Phases, One Answer ...",
     "planningPrompt": "Apply the Figure-Ground principle to classify acceptance criteria...",
-    "currentPrinciple": "figure_ground",
     "spec": { "..." : "..." }
   },
-  "message": "Planning started. Apply figure_ground principle first."
+  "nextAction": "plan_submit",
+  "nextActionParams": { "sessionId": "exec-456" }
 }
 ```
+
+`planSubmitPrompt`는 네 단계의 지시와 규칙, 답 모양을 모두 담는다. 스펙 본문은 되풀이하지 않고 같은 응답의 `spec`을 읽게 한다. `planningPrompt`는 첫 단계만 추론하는 프롬프트로 `plan_step`을 쓸 때 본다. 한 단계라도 낸 세션의 응답에는 `planSubmitPrompt`가 없다.
+
+### `plan_submit` — Example Request & Response
+
+```javascript
+ges_execute({
+  action: "plan_submit",
+  sessionId: "exec-456",
+  plan: {
+    classifiedACs: [{ acIndex: 0, acId: "AC-1", "...": "..." }],
+    atomicTasks: [{ taskId: "task-0", dependsOn: [], files: ["src/auth/types.ts"], "...": "..." }],
+    taskGroups: [{ groupId: "group-0", taskIds: ["task-0"], "...": "..." }],
+    dagValidation: { isValid: true, "...": "..." },
+    plannedStructure: { publicApi: ["login"] } // 구조를 안 바꾸면 뺀다
+  }
+})
+```
+
+칸 모양과 검사는 아래 `plan_step`과 같고 세션에 남는 단계와 이벤트, 확정된 계획도 같다. 응답은 `status`로 갈린다.
+
+| `status` | 뜻 | 저장 | `nextAction` |
+| --- | --- | --- | --- |
+| `plan_complete` | 확정했다. 모양은 [`plan_complete` 응답](#plan_complete--response)과 같다 | 네 단계와 계획 | `execute_start` |
+| `ready_for_conductor` | `conductor: true`로 확정했다 | 네 단계와 계획 | 없음 |
+| `planning_complete` | 검증은 통과했고 `dependencyWarnings`가 있어 확정을 미뤘다 | 네 단계 | `plan_complete` |
+| `plan_rejected` | 검증에서 떨어졌다. `error`와 `problems`가 실린다 | 없음 | `plan_submit` |
+
+```json
+{
+  "error": "Plan rejected with 2 problem(s). Nothing was saved.",
+  "status": "plan_rejected",
+  "sessionId": "exec-456",
+  "problems": [
+    { "field": "classifiedACs", "message": "ACs not classified: AC-3 (index 2)" },
+    { "field": "taskGroups", "message": "Task \"task-1\" is not assigned to any group" }
+  ],
+  "nextAction": "plan_submit"
+}
+```
+
+- `field`는 `classifiedACs`, `atomicTasks`, `taskGroups`, `dagValidation` 중 하나다. 고친 계획 전체를 다시 낸다.
+- 앞 칸이 틀려서 덩달아 생기는 문제는 싣지 않으므로 고친 뒤에 새 문제가 나올 수 있다. `taskId`가 겹치면 순환 검사를, 앞 칸에 문제가 있으면 그룹과 의존의 충돌 검사를 건너뛴다.
+- `planning_complete`를 받으면 고친 계획을 `plan_submit`으로 다시 내거나 `plan_complete`를 불러 그대로 확정한다.
+- `plan_step`으로 몇 단계를 낸 세션에 부르면 앞서 낸 단계를 되감고 새 계획을 받는다(이벤트 reason `caller_resubmitted_plan`). 거절되면 앞서 낸 단계는 그대로 남는다.
+- 이미 확정한 세션은 받지 않는다. 확정된 계획은 `plan_complete`로 다시 읽는다.
 
 ### `plan_step` — Example Request
 
@@ -524,7 +572,7 @@ closure 응답과 마지막 단계 응답에는 `dependencyWarnings`가 실릴 �
 
 ### 컨덕터용 플래닝
 
-`prepare_conductor`에 `spec`, `sessionId`, `planId` 중 하나를 준다. 계획이 아직 없으면 응답의 `nextAction`부터 공식 플래닝을 진행한다. 이미 계획이 확정됐거나 `plan_complete`에 `conductor: true`를 붙여 확정하면 `ready_for_conductor`와 Spec, 계획, 실행 세션 ID를 받는다. 실제 접수는 [컨덕터의 일반 주문 경로](conductor.md#인터뷰-스펙-실행에서-계획-넘기기)로 요청한다.
+`prepare_conductor`에 `spec`, `sessionId`, `planId` 중 하나를 준다. 계획이 아직 없으면 응답의 `nextAction`부터 공식 플래닝을 진행한다. 이미 계획이 확정됐거나 `plan_submit`이나 `plan_complete`에 `conductor: true`를 붙여 확정하면 `ready_for_conductor`와 Spec, 계획, 실행 세션 ID를 받는다. 실제 접수는 [컨덕터의 일반 주문 경로](conductor.md#인터뷰-스펙-실행에서-계획-넘기기)로 요청한다.
 
 ### `plan_complete` — Response
 
@@ -596,7 +644,7 @@ ges_execute({
 
 | 상태                                           | 대신 할 일                                                                    |
 | ---------------------------------------------- | ----------------------------------------------------------------------------- |
-| `plan_complete` 전                             | continuity 단계의 `plannedStructure.publicApi`에 적는다                       |
+| 계획 확정 전                                   | `plan_submit`에 낼 `plan.plannedStructure.publicApi`에 넣는다. 네 단계를 이미 냈으면 고친 계획을 `plan_submit`으로 다시 낸다. `plan_step`으로 내는 중이면 continuity 단계에 적는다 |
 | 계획에 `plannedStructure.publicApi`가 없다     | 공개 API를 대조하지 않으니 더할 필요가 없다. 빈 배열(`[]`)은 있는 것으로 친다 |
 | 아직 시작하지 않은, 컨덕터 주문으로 넘길 계획  | 주문을 받은 워커 세션에서 더한다                                              |
 | 끝낸 실행                                      | 더할 수 없다                                                                  |
@@ -1941,8 +1989,8 @@ const { spec } = await ges_generate_spec({ sessionId, spec: generatedSpec });
 
 // 3. Execute — Planning
 const { sessionId: execId } = await ges_execute({ action: "start", spec });
-// ... 4 plan_step calls: figure_ground → closure → proximity → continuity ...
-await ges_execute({ action: "plan_complete", sessionId: execId });
+// ... caller generates the whole plan using executeContext.planSubmitPrompt ...
+await ges_execute({ action: "plan_submit", sessionId: execId, plan });
 
 // 4. Execute — Tasks
 await ges_execute({ action: "execute_start", sessionId: execId });

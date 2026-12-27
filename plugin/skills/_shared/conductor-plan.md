@@ -13,7 +13,7 @@
 
 ## 공식 계획 확정
 
-[execute의 Phase 0과 Planning](../execute/SKILL.md)을 따른다. `start` 대신 `ges_execute { action: "prepare_conductor", spec, codeGraphRepoRoot }`를 호출한다. `codeGraphRepoRoot`는 대상 레포의 절대 경로다. 명시한 계획은 `planId`로 선택한다. 실행 세션을 골랐다면 `sessionId`를 준다. 두 경우에도 대상 레포의 절대 경로를 넘긴다. 준비 중인 계획은 응답의 `nextAction`부터 이어 간다. 후보가 여러 개면 사용자가 선택한 ID로 다시 조회한다. 새 플래닝이 필요하면 네 원리의 `plan_step`을 제출한 뒤 `ges_execute { action: "plan_complete", sessionId, conductor: true }`로 확정한다. `plan_rewound`면 공식 플래닝의 되감기 절차를 적용한다.
+[execute의 Phase 0과 Planning](../execute/SKILL.md)을 따른다. `start` 대신 `ges_execute { action: "prepare_conductor", spec, codeGraphRepoRoot }`를 호출한다. `codeGraphRepoRoot`는 대상 레포의 절대 경로다. 명시한 계획은 `planId`로 선택한다. 실행 세션을 골랐다면 `sessionId`를 준다. 두 경우에도 대상 레포의 절대 경로를 넘긴다. 준비 중인 계획은 응답의 `nextAction`부터 이어 간다. 후보가 여러 개면 사용자가 선택한 ID로 다시 조회한다. 새 플래닝이 필요하면 네 단계 결과를 `ges_execute { action: "plan_submit", sessionId, conductor: true, plan, codeGraphRepoRoot }`로 한 번에 낸다. 검증을 통과하고 의존 경고가 없으면 바로 확정된다. `planning_complete`면 의존 경고 때문에 확정을 미룬 것이다. 고친 계획을 같은 호출로 다시 내거나 `ges_execute { action: "plan_complete", sessionId, conductor: true }`로 그대로 확정한다. `plan_step`으로 몇 단계를 낸 세션은 남은 단계를 마저 내고 같은 `plan_complete` 호출로 확정한다. `plan_rejected`와 `plan_rewound`는 공식 플래닝의 절차를 따른다.
 
 `status: "ready_for_conductor"` 응답이 있어야 접수할 수 있다. 이 경로는 `execute_start` 전에 끝난다. 구현, 브랜치나 워크트리 생성, 환경 검증과 머지 결정은 컨덕터와 배정된 워커가 맡는다.
 

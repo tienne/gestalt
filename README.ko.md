@@ -440,7 +440,7 @@ Spec에서 실행 계획을 만들어 실행해요:
 
 #### 병렬 실행 (Parallel Groups)
 
-`plan_complete` 응답에 `parallelGroups: string[][]`이 포함돼요. 의존성이 없는 태스크를 같은 그룹으로 묶어 동시에 실행해요:
+계획을 확정한 응답(`plan_submit`이나 `plan_complete`)에 `parallelGroups: string[][]`이 포함돼요. 의존성이 없는 태스크를 같은 그룹으로 묶어 동시에 실행해요:
 
 ```json
 "parallelGroups": [
