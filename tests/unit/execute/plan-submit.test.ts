@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { validateFinalizedSession } from '#conductor/conductor/prepared-plan.js';
 import { BANNED_SURFACE_TERMS } from '#core/gestalt/surface-labels.js';
@@ -198,12 +198,6 @@ describe('plan_submit 거절', () => {
     ['빈 태스크', () => ({ atomicTasks: [] }), 'atomicTasks', 'must not be empty'],
     ['빈 그룹', () => ({ taskGroups: [] }), 'taskGroups', 'must not be empty'],
     [
-      '겹친 taskId',
-      (p) => ({ atomicTasks: [...p.atomicTasks, p.atomicTasks[0]!] }),
-      'atomicTasks',
-      'Duplicate taskId: task-0',
-    ],
-    [
       '두 그룹에 든 태스크',
       (p) => ({
         taskGroups: [...p.taskGroups, { ...p.taskGroups[0]!, groupId: 'g2', taskIds: ['task-0'] }],
@@ -214,6 +208,13 @@ describe('plan_submit 거절', () => {
   ])('%s', async (_name, change, field, message) => {
     const { problems } = await reject(change);
     expect(problems).toContainEqual({ field, message: expect.stringContaining(message) });
+  });
+
+  it('taskId가 겹치면 순환이 있다고 덩달아 알리지 않는다', async () => {
+    const { problems } = await reject((p) => ({
+      atomicTasks: [...p.atomicTasks, p.atomicTasks[0]!],
+    }));
+    expect(problems).toEqual([{ field: 'atomicTasks', message: 'Duplicate taskId: task-0' }]);
   });
 
   it('태스크가 비었으면 그룹 문제를 덩달아 알리지 않는다', async () => {
@@ -229,7 +230,12 @@ describe('plan_submit 거절', () => {
         makeTask('task-2', ['task-1'], 2),
       ],
     }));
-    expect(problems.map((p) => p.field)).toEqual(['dagValidation']);
+    expect(problems).toEqual([
+      {
+        field: 'dagValidation',
+        message: 'Cycle detected involving tasks: task-0 → task-1 → task-2',
+      },
+    ]);
   });
 
   it('서버는 유효하다는데 호출자가 무효라고 하면 호출자의 이유를 돌려준다', async () => {
@@ -242,6 +248,15 @@ describe('plan_submit 거절', () => {
       },
     }));
     expect(problems).toEqual([{ field: 'dagValidation', message: '같은 파일을 고친다' }]);
+  });
+
+  it('호출자가 이유 없이 무효라고만 해도 거절한다', async () => {
+    const { problems } = await reject((plan) => ({
+      dagValidation: { ...plan.dagValidation, isValid: false },
+    }));
+    expect(problems).toEqual([
+      { field: 'dagValidation', message: 'isValid is false but no details were given' },
+    ]);
   });
 
   it('중간까지 낸 세션에서 거절돼도 앞서 낸 단계를 잃지 않는다', async () => {
@@ -334,6 +349,58 @@ describe('plan_submit의 의존 경고', () => {
     expect(res.status).toBe('plan_complete');
     expect(res.dependencyWarnings?.map((w) => w.kind)).toContain('linear_plan');
   });
+});
+
+describe('이벤트 저장이 실패했을 때', () => {
+  /** 다음에 쓰는 eventType 이벤트 하나만 실패시킨다 */
+  function failOnce(eventType: EventType) {
+    const append = fx.store.append.bind(fx.store);
+    const spy = vi.spyOn(fx.store, 'append').mockImplementation((...args) => {
+      if (args[2] !== eventType) return append(...args);
+      spy.mockRestore();
+      throw new Error('database is locked');
+    });
+  }
+  const restore = (sessionId: string) =>
+    new PassthroughExecuteEngine(fx.store).getSession(sessionId);
+
+  it('확정을 못 남겼으면 계획 중으로 남고 다시 내면 확정한다', async () => {
+    const { sessionId, spec } = fx.startedSession();
+    failOnce(EventType.EXECUTE_PLAN_COMPLETED);
+
+    const failed = await call({ action: 'plan_submit', sessionId, plan: planOf(spec) });
+    expect(failed.error).toBeTruthy();
+    expect(fx.engine.getSession(sessionId).status).toBe('planning');
+
+    const retried = await call({ action: 'plan_submit', sessionId, plan: planOf(spec) });
+    expect(retried.status).toBe('plan_complete');
+    expect(restore(sessionId).executionPlan?.planId).toBe(retried.executionPlan?.planId);
+  });
+
+  it.each([EventType.EXECUTE_PLANNING_REWOUND, EventType.EXECUTE_PLANNING_STEP_COMPLETED])(
+    '고친 계획을 내다 %s를 못 남겨도 다시 내면 고친 계획만 남는다',
+    async (eventType) => {
+      const { sessionId, spec } = fx.startedSession();
+      await call({ action: 'plan_submit', sessionId, plan: planOf(spec, chain) });
+      const renamed = planOf(
+        spec,
+        chain.map((t) => ({ ...t, title: `고친 ${t.taskId}` })),
+      );
+      failOnce(eventType);
+
+      expect((await call({ action: 'plan_submit', sessionId, plan: renamed })).error).toBeTruthy();
+      expect(restore(sessionId).planningSteps).toEqual(
+        fx.engine.getSession(sessionId).planningSteps,
+      );
+
+      const retried = await call({ action: 'plan_submit', sessionId, plan: renamed });
+      expect(retried.status).toBe('planning_complete');
+      const restored = new PassthroughExecuteEngine(fx.store);
+      expect(restored.getSession(sessionId).planningSteps).toHaveLength(4);
+      const done = restored.planComplete(sessionId);
+      expect(done.ok && done.value.executionPlan.atomicTasks[0]?.title).toBe('고친 task-0');
+    },
+  );
 });
 
 describe('plan_submit을 안내하는 응답', () => {
@@ -445,6 +512,88 @@ describe('컨덕터에 넘기는 계획', () => {
     expect(ready.dependencyWarnings?.length).toBeGreaterThan(0);
   });
 
+  it('경고로 멈춘 계획을 다시 찾아 안내대로 부르면 주문에 쓸 계획이 나온다', async () => {
+    const { spec, sessionId } = await prepare();
+    await call({
+      action: 'plan_submit',
+      sessionId,
+      conductor: true,
+      plan: planOf(spec, chain),
+      codeGraphRepoRoot: root,
+    });
+
+    const again = await call({ action: 'prepare_conductor', spec, codeGraphRepoRoot: root });
+    const ready = await call({
+      action: again.nextAction,
+      ...again.nextActionParams,
+      codeGraphRepoRoot: root,
+    });
+
+    expect(again.nextAction).toBe('plan_complete');
+    expect(ready).toMatchObject({ status: 'ready_for_conductor', sessionId });
+  });
+
+  it('plan_step으로 낸 마지막 단계도 plan_complete에 conductor 표시를 이어 준다', async () => {
+    const { spec, sessionId } = await prepare();
+    let last: Reply = {};
+    for (const stepResult of planningSteps(spec))
+      last = await call({ action: 'plan_step', sessionId, stepResult });
+
+    expect(last).toMatchObject({
+      nextAction: 'plan_complete',
+      nextActionParams: { sessionId, conductor: true },
+    });
+  });
+
+  it('거절된 계획도 다시 낼 때 쓸 conductor 표시를 이어 준다', async () => {
+    const { spec, sessionId } = await prepare();
+    const res = await call({
+      action: 'plan_submit',
+      sessionId,
+      conductor: true,
+      plan: { ...planOf(spec), taskGroups: [] },
+      codeGraphRepoRoot: root,
+    });
+    expect(res).toMatchObject({
+      status: 'plan_rejected',
+      nextActionParams: { sessionId, conductor: true },
+    });
+  });
+
+  it('start로 만든 세션도 conductor로 내면 주문에 쓸 계획이 나온다', async () => {
+    const { sessionId, spec } = fx.startedSession(makeSpec(), root);
+    const res = await call({
+      action: 'plan_submit',
+      sessionId,
+      conductor: true,
+      plan: planOf(spec),
+      codeGraphRepoRoot: root,
+    });
+    expect(res).toMatchObject({ status: 'ready_for_conductor', sessionId });
+  });
+
+  it('start로 만든 세션도 conductor로 낼 때 대상 레포가 달라졌으면 계획을 저장하지 않는다', async () => {
+    const { sessionId, spec } = fx.startedSession(makeSpec(), root);
+    const before = eventTypes(sessionId);
+    setOrigin('set-url', 'second');
+
+    const res = await call({
+      action: 'plan_submit',
+      sessionId,
+      conductor: true,
+      plan: planOf(spec),
+      codeGraphRepoRoot: root,
+    });
+
+    expect(res.error).toContain('origin');
+    // 레포가 어긋났다는 기록만 남고 계획 이벤트는 없다
+    expect(eventTypes(sessionId)).toEqual([...before, 'execute.repository.checked']);
+    expect(fx.engine.getSession(sessionId)).toMatchObject({
+      status: 'planning',
+      planningSteps: [],
+    });
+  });
+
   it('대상 레포가 달라졌으면 아무 단계도 저장하지 않는다', async () => {
     const { spec, sessionId } = await prepare();
     setOrigin('set-url', 'second');
@@ -457,7 +606,7 @@ describe('컨덕터에 넘기는 계획', () => {
       codeGraphRepoRoot: root,
     });
 
-    expect(res.error).toBeTruthy();
+    expect(res.error).toContain('origin');
     expect(res.status).not.toBe('ready_for_conductor');
     expect(fx.engine.getSession(sessionId).planningSteps).toHaveLength(0);
   });
