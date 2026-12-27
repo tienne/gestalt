@@ -586,7 +586,7 @@ PDF는 300쪽을 넘으면 읽지 않고 멈춘다. 추출 프로세스에는 �
 믿는 명령은 이 칸에서만 오지 않는다. 출처는 다섯이다.
 
 1. 로컬 승인 기록. `~/.gestalt/command-trust/records.json`에 레포 단위로 남고 같은 레포의 워크트리끼리 함께 쓴다. `.env`에 적은 `GESTALT_HOME`은 무시하므로 레포가 이 기록의 위치를 바꾸지 못한다
-2. 레포 `gestalt.json`의 `trustedCommands`와 `visualReview.local.install`, `visualReview.local.dev`
+2. 레포 `gestalt.json`의 `trustedCommands`와 `visualReview.local.install`, `visualReview.local.dev`, [`postDeployChecks.environments.*.command`](#배포-뒤-확인-명령-postdeploychecks)
 3. `package.json` 스크립트를 부르는 명령과 스크립트 본문의 명령
 4. `.github/workflows/*.yml`과 `.github/actions/**/action.yml`의 `run` 줄
 5. 레포 코드. 문서의 셸 코드 블록, 셸 스크립트, 빌드 파일, 소스의 `execSync('...')` 문자열이다
@@ -800,6 +800,69 @@ Makefile 타깃과 justfile 레시피, `scripts/` 아래 셸 파일은 레포에
 - 워커가 다른 디렉토리로 옮겨서 부른 경우. 환경 변수가 있는 워커는 옮겨도 막는다
 - 워커가 셸에서 `GESTALT_CONDUCTOR_STATE_DIR`이나 `GESTALT_HOME`을 일부러 다른 폴더로 바꾼 경우
 - 컨덕터를 `--state-dir`로 다른 저장소에 띄운 경우. `gestalt commands`는 그 자리를 모른다. `decision resolve`도 같은 `--state-dir`을 줘야 안다. MCP `evaluate`에는 저장소를 줄 자리가 없어서 이렇게 띄운 컨덕터의 워커가 보낸 `humanVerdicts`는 지시서의 규칙으로만 막는다
+
+---
+
+## 배포 뒤 확인 명령 (`postDeployChecks`)
+
+배포가 끝난 환경이 정상인지 확인할 명령과 주기를 환경별로 적는다. 종료 코드 0을 정상으로 본다.
+
+> **지금 버전은 확인 명령을 돌리지 않는다.** 설정 형식을 검사하고 적은 명령을 [믿는 명령](#믿는-명령-trustedcommands)의 출처로 쓰는 데까지만 들어 있다. 아래 주기와 실패 횟수는 형식만 검사하고 아직 쓰는 곳이 없다.
+
+```json
+{
+  "postDeployChecks": {
+    "durationSec": 1800,
+    "intervalSec": 300,
+    "failureThreshold": 2,
+    "timeoutSec": 60,
+    "environments": {
+      "stage": { "command": "acme-health check --env stage" },
+      "prod": {
+        "command": "acme-health check --env prod",
+        "durationSec": 3600,
+        "failureThreshold": 3
+      }
+    }
+  }
+}
+```
+
+| 칸                 | 뜻                              | 범위                             | 기본값 |
+| ------------------ | ------------------------------- | -------------------------------- | ------ |
+| `durationSec`      | 배포 뒤 확인을 이어 갈 시간(초) | 60~86400 정수                    | `1800` |
+| `intervalSec`      | 확인 간격(초)                   | 60~3600 정수, `durationSec` 이하 | `300`  |
+| `failureThreshold` | 사람에게 알릴 연속 실패 횟수    | 1~10 정수                        | `2`    |
+| `timeoutSec`       | 확인 한 번의 제한 시간(초)      | 5~120 정수                       | `60`   |
+| `environments`     | 환경별 확인 명령                | `dev`, `stage`, `prod`           | `{}`   |
+
+환경마다 `command`는 꼭 적는다. 1~500자이고 줄바꿈은 못 넣는다. 위 네 숫자를 환경 안에 적으면 그 환경에서만 공통 값을 덮어쓴다.
+
+- `intervalSec`은 `durationSec`보다 클 수 없다. 공통 값끼리 한 번 비교하고 환경마다 덮어쓴 값을 합쳐 다시 비교한다. `durationSec`을 300보다 작게 적으면 `intervalSec`도 같이 줄여야 한다
+- 모르는 키는 거절한다. `environments`에 `qa`를 적거나 칸 이름에 오타가 있으면 형식이 틀린 것으로 본다
+- 형식이 하나라도 틀리면 `postDeployChecks`를 통째로 안 믿고 판정 결과의 `sourceErrors`에 이유를 남긴다. `trustedCommands`를 비롯한 다른 설정은 그대로 읽는다
+- 이 칸은 `loadConfig`가 돌려주는 `GestaltConfig`에 없다. 명령 판정 모듈과 컨덕터용 읽기 모듈이 커밋의 `gestalt.json`에서 직접 읽는 칸이라서다
+- 환경변수는 없다
+
+### 읽는 커밋
+
+작업 트리의 `gestalt.json`은 읽지 않는다. 작업 트리에서 읽으면 리뷰를 안 거친 명령이 컨덕터를 띄운 컴퓨터에서 돌 수 있어서다.
+
+- 컨덕터가 쓸 읽기 모듈(`packages/conductor/src/conductor/post-deploy-config.ts`)은 origin 기본 브랜치의 커밋을 찾아 그 커밋에서 읽는다. fetch에 실패하면 이미 받아 둔 origin 커밋을 쓰고 푸시하지 않은 로컬 커밋은 안 본다. 이 모듈을 부르는 곳은 아직 없다
+- 평가의 명령 판정은 다른 레포 출처와 같이 실행을 시작한 커밋에서 읽는다. 그래서 여기 적은 단순한 명령은 지금도 [command AC 검사](./04-evaluate.md#command-ac-검사)에서 믿는 명령이 된다
+
+### 명령 고르기
+
+이 칸에 적었다고 모두 승인 없이 돌려도 되는 명령이 되지는 않는다. [위험 패턴](#위험-패턴)과 [거절 기록](#승인과-거절)이 똑같이 적용되고 아래 명령은 사람이 같은 문자열을 한 번 승인해야 한다.
+
+| 명령                              | 승인이 필요한 이유                              |
+| --------------------------------- | ----------------------------------------------- |
+| `curl`, `wget` 같은 네트워크 명령 | 위험 패턴이다                                   |
+| `$`가 든 명령                     | 단순한 명령이 아니라서 모르는 명령으로 판정한다 |
+| `;`, `\|`, `\|\|`로 이은 명령     | 앞 명령이 실패해도 종료 코드가 0일 수 있다      |
+
+- 비밀 값은 명령에 적지 않는다. `gestalt.json`은 커밋되는 파일이다. 컨덕터를 띄우는 환경의 환경 변수로 넘기고 그 변수를 스스로 읽는 스크립트나 CLI를 부른다. `$TOKEN`처럼 명령 문자열에서 변수를 펼치면 승인을 받아야 한다
+- 레포 파일에 기대지 않는 명령을 권한다. 커밋에서 읽는 건 명령 문자열뿐이라 명령이 부르는 레포 스크립트의 내용은 그 커밋과 다를 수 있다. 컨덕터를 띄운 컴퓨터에 설치한 CLI가 알맞다
 
 ---
 
