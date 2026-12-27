@@ -1394,7 +1394,7 @@ export function createCli(): Command {
   commands
     .command('approve <id>')
     .description(
-      '승인한다. 다음 평가부터 그 레포에서 이 명령을 돌린다(judge가 human이면 사람이 판정한다)',
+      '승인한다. 다음 평가나 배포 뒤 확인부터 그 레포에서 이 명령을 돌린다(judge가 human이면 사람이 판정한다)',
     )
     .action((id: string) => commandsApproveCommand(id));
 
