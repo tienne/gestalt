@@ -10,7 +10,7 @@ import type {
   NodeKind,
 } from './types.js';
 import type { CodeNodeEmbedding } from '#core/llm/embedding-provider.js';
-import { koreanTerms } from './ko-text.js';
+import { koreanTerms } from '#core/utils/ko-text.js';
 
 interface RawNodeRow {
   id: string;

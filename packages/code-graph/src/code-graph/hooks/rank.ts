@@ -1,5 +1,5 @@
 import { NodeKind, type CodeGraphNode } from '../types.js';
-import { extractTickets, koreanEojeols, type KoEojeol } from '../ko-text.js';
+import { extractTickets, koreanEojeols, type KoEojeol } from '#core/utils/ko-text.js';
 
 /**
  * 프롬프트와 이름이 겹치는 노드를 어휘만으로 고른다. 임베딩은 안 쓴다 — 모델을 올리는 데만

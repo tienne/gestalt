@@ -4,7 +4,7 @@ import { resolve, dirname, basename, extname } from 'node:path';
 import { log } from '#core/core/log.js';
 import { extractTypeScriptSkeleton } from './typescript-skeleton.js';
 import { resolveAliasImport } from './typescript-alias.js';
-import { docText } from '../ko-text.js';
+import { docText } from '#core/utils/ko-text.js';
 import {
   NodeKind,
   EdgeKind,
