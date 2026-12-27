@@ -46,6 +46,12 @@ const body = parseSkillMd(
   SKILL_PATH,
 ).body;
 
+const roundComments = readFileSync(
+  resolve('plugin/skills/review/references/round-comments.md'),
+  'utf-8',
+);
+const BLOCK_SECTION = '## 3단계 프롬프트에 싣는 재리뷰 블록';
+
 const PHASE_103 = '### 1.03단계: 재리뷰 판정';
 const FIND_HEAD = '#### 직전 리뷰 head 찾기';
 const DECIDE = '#### 재리뷰로 볼지 정하기';
@@ -802,7 +808,7 @@ describe('3단계 리뷰어 프롬프트의 재리뷰 블록', () => {
   });
 
   it('펜스 뒤 설명이 roundMode별로 어느 블록을 싣는지 적는다', () => {
-    expect(flat(outsideFences(sectionStartingWith(body, PHASE_3)))).toContain(
+    expect(flat(outsideFences(section(roundComments, BLOCK_SECTION)))).toContain(
       '`roundMode`가 `incremental`이나 `narrowed`면 첫 블록을, `unchanged`면 둘째 블록을 싣고 `full`이면 둘 다 뺍니다',
     );
   });
