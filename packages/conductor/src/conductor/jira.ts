@@ -13,9 +13,21 @@ import type { IssueType, JiraStatus, Order } from './types.js';
 
 export type OrderStage = 'identified' | 'started' | 'review' | 'merged' | 'deployed';
 
-/** 배포 신호에 실을 수 있는 환경. 채팅 배포 요청이 받는 환경(deploy-request.ts)과 달리 운영도 받는다 */
+/**
+ * 배포 신호에 실을 수 있는 환경. 채팅 배포 요청이 받는 환경(deploy-request.ts)과 달리 운영도 받는다.
+ * 배포하는 순서대로 적는다. isEarlierEnvironment가 이 순서로 앞뒤를 정한다
+ */
 export const DEPLOY_SIGNAL_ENVIRONMENTS = ['dev', 'stage', 'prod'] as const;
 export type DeploySignalEnvironment = (typeof DEPLOY_SIGNAL_ENVIRONMENTS)[number];
+
+/** a가 b보다 먼저 배포하는 환경인지. 한쪽이라도 환경을 모르면 앞뒤를 정할 수 없어 거짓이다 */
+export function isEarlierEnvironment(
+  a: DeploySignalEnvironment | undefined,
+  b: DeploySignalEnvironment | undefined,
+): boolean {
+  if (a === undefined || b === undefined) return false;
+  return DEPLOY_SIGNAL_ENVIRONMENTS.indexOf(a) < DEPLOY_SIGNAL_ENVIRONMENTS.indexOf(b);
+}
 
 export interface DeploySignal {
   status: 'success' | 'failed' | 'pending' | 'unknown';

@@ -147,7 +147,9 @@ describe('블로킹 없으면 APPROVE (approveWhenNoBlocking)', () => {
   });
 
   it('postVerdict false가 이 값보다 앞선다', () => {
-    expect(event()).toMatch(/`postVerdict`가 `false`면 위 계산을 하지 않고 `event=COMMENT`로 고정/);
+    expect(event()).toMatch(
+      /`postVerdict`가 `false`면 본문의 계산을 하지 않고 `event=COMMENT`로 고정/,
+    );
   });
 
   it('review-loop는 이번 라운드 스레드만 빼고 지난 라운드 미대응은 켜져 있어도 comment다', () => {

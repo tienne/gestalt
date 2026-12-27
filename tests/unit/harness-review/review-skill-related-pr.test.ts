@@ -294,7 +294,7 @@ describe('연관 PR head 기록', () => {
   });
 
   it('1.03단계가 그 파일을 읽어 priorRelatedPrHeads로 들고 간다', () => {
-    const find = flat(section(body, '#### 직전 리뷰 head 찾기'));
+    const find = flat(section(body, '#### 재리뷰로 볼지 정하기'));
     expect(find).toContain('`related-pr-heads.json`');
     expect(find).toContain('`headSha`가 `sinceSha`와 같으면');
     expect(find).toContain('`priorRelatedPrHeads`');

@@ -2125,6 +2125,31 @@ describe('막힌 태스크가 있는 세션의 평가', { timeout: 30_000 }, () 
     return sessionId;
   }
 
+  it('건너뛴 태스크의 AC를 고치며 제약도 바꾸면 대상이 비어도 제약 안내를 안 붙인다', async () => {
+    const spec = makeSpec(['AC0', 'AC1']);
+    const tasks = [makeTask('task-0', [], 0), makeTask('task-1', [], 1)];
+    const { sessionId } = fx.plannedSession(tasks, spec, repo.root);
+    const started = fx.engine.startExecution(sessionId);
+    if (!started.ok) throw started.error;
+    for (let i = 0; i < 3; i += 1) await report(sessionId, 'task-0', 'failed');
+    answerBlockedTask(listBlockedTasks()[0]!.id, 'skip', { answeredAt: new Date().toISOString() });
+    await report(sessionId, 'task-1', 'completed');
+    await evaluateAll(sessionId, [true, true]);
+    await call({ action: 'evolve', sessionId });
+
+    const [first, second] = spec.acceptanceCriteria;
+    const patched = await call({
+      action: 'evolve_patch',
+      sessionId,
+      specPatch: {
+        acceptanceCriteria: [{ ...first!, criterion: '고친 AC0' }, second!],
+        constraints: ['새 제약'],
+      },
+    });
+    expect(patched).toMatchObject({ status: 'patch_applied', impactedTaskIds: [] });
+    expect(JSON.stringify(patched)).not.toContain('제약 변경만으로는');
+  });
+
   it('건너뛴 태스크의 AC만 미충족이면 evolve를 돌리지 않고 끝내게 안내한다', async () => {
     const sessionId = await skippedSession();
     // 끝난 태스크 수가 전체보다 적어도 이어 돌릴 태스크는 없다

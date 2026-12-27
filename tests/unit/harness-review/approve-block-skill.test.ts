@@ -2,13 +2,16 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseSkillMd } from '#engine/skills/parser.js';
-import { sectionStartingWith } from '../../helpers/skill-section.js';
+import { loadSkillBody, sectionStartingWith } from '../../helpers/skill-section.js';
 import { decideApproveGate, resolvePostedEvent } from '#engine/harness-review/approve-gate.js';
 import type { ReviewRound } from '#engine/harness-review/types.js';
 
 const load = (rel: string) => {
   const p = resolve(rel);
-  return parseSkillMd(readFileSync(p, 'utf-8'), p);
+  return parseSkillMd(
+    loadSkillBody(p, (f) => readFileSync(f, 'utf-8')),
+    p,
+  );
 };
 const review = load('plugin/skills/review/SKILL.md');
 const loop = load('plugin/skills/review-loop/SKILL.md');

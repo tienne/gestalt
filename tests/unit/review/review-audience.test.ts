@@ -7,10 +7,14 @@ import {
   section,
   sectionStartingWith,
   codeBlockContainingIn,
+  loadSkillBody,
 } from '../../helpers/skill-section.js';
 
 const SKILL_PATH = resolve('plugin/skills/review/SKILL.md');
-const skill = parseSkillMd(readFileSync(SKILL_PATH, 'utf-8'), SKILL_PATH);
+const skill = parseSkillMd(
+  loadSkillBody(SKILL_PATH, (p) => readFileSync(p, 'utf-8')),
+  SKILL_PATH,
+);
 
 /** 볼드 라벨이 여는 목록 하나만 잘라낸다. 다음 라벨이나 헤딩에서 끊는다. */
 function labelled(body: string, label: string): string {

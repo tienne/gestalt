@@ -1225,17 +1225,17 @@ describe('재실행 단계의 연속 실패 차단', () => {
 
 describe('텍스트 드리프트 점수가 남은 옛 세션의 재실행 대상', () => {
   const ALL_TASKS = ['task-0', 'task-1', 'task-2', 'task-3'];
+  // 이 설정이 남은 사용자도 그대로 돌아야 한다
+  const LEGACY_CONFIG: ExecuteConfig = {
+    driftThreshold: 0.05,
+    successThreshold: 0.85,
+    goalAlignmentThreshold: 0.8,
+  };
 
   beforeEach(() => {
     dbPath = `.gestalt-test/evolve-legacy-drift-${randomUUID()}.db`;
     eventStore = new EventStore(dbPath);
-    // 이 설정이 남은 사용자도 그대로 돌아야 한다
-    const config: ExecuteConfig = {
-      driftThreshold: 0.05,
-      successThreshold: 0.85,
-      goalAlignmentThreshold: 0.8,
-    };
-    engine = new PassthroughExecuteEngine(eventStore, undefined, undefined, config);
+    engine = new PassthroughExecuteEngine(eventStore, undefined, undefined, LEGACY_CONFIG);
   });
 
   afterEach(() => {
@@ -1263,7 +1263,7 @@ describe('텍스트 드리프트 점수가 남은 옛 세션의 재실행 대상
         driftScore,
       });
     }
-    engine = new PassthroughExecuteEngine(eventStore);
+    engine = new PassthroughExecuteEngine(eventStore, undefined, undefined, LEGACY_CONFIG);
     const legacy = engine.getSession(sessionId).driftHistory.filter((d) => d.thresholdExceeded);
     expect(legacy.map((d) => d.taskId)).toEqual(ALL_TASKS);
 

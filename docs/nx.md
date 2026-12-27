@@ -135,7 +135,7 @@ macOS 전체 테스트는 nightly의 matrix-full만 돈다. 예약은 한국 시
 
 ### 임베딩 모델 캐시
 
-예전 드리프트 테스트가 `Xenova/all-MiniLM-L6-v2`(약 23MB)를 실제로 올려서 넣은 캐시다. 텍스트 드리프트 점수를 없앤 뒤로 이 모델을 올려야 통과하는 테스트는 없다. 모델은 메모리 검색과 지식베이스가 계속 쓴다. test와 matrix-full 잡이 `actions/cache`로 모델을 푼다.
+이 캐시는 예전 드리프트 테스트 때문에 넣었다. 그 테스트가 `Xenova/all-MiniLM-L6-v2`(약 23MB)를 실제로 올렸다. 텍스트 드리프트 점수를 없앤 뒤로 이 모델을 올려야 통과하는 테스트는 없다. 모델은 메모리 검색과 지식베이스가 계속 쓴다. test와 matrix-full 잡이 `actions/cache`로 모델을 푼다.
 
 - 자리는 transformers의 기본 캐시 디렉토리인 `node_modules/@xenova/transformers/.cache`다. `node_modules` 안이라 `pnpm install` 뒤에 푼다.
 - 캐시가 없으면 `scripts/ci-embedding-model.ts`가 받는다. 옆 디렉토리에 받아 네트워크 없이 다시 읽히는지 확인하고 이름을 바꾼다. 이 단계가 성공했을 때만 캐시를 저장하므로 받다가 끊긴 파일은 안 들어간다.
@@ -205,7 +205,7 @@ pnpm gate --skip-nx-cache   # 이번 한 번만 캐시 없이 돈다
 | test | 끔 | `default`, `testConfig`, `sharedGlobals` | 없음 | build |
 | test:plugin-install | 끔 | `default`, `testConfig`, `sharedGlobals` | 없음 | build |
 
-build 입력이 넓은 건 postbuild 때문이다. postbuild는 `plugin/`과 `schemas/`, `package.json`을 `dist/`로 복사한 뒤 verify:plugin, verify:rules, verify:rule-overlap, verify:output-style, verify:routing, verify:agents, verify:design-tokens, verify:design-hardcode, verify:silent-catch, verify:lint-hygiene, verify:changelog를 돈다. 이 스크립트들이 `plugin/`과 `docs/`의 md, 루트 `README.md`, `README.ko.md`, `CLAUDE.md`, `CHANGELOG.md`, `src/`와 `packages/*/src/`, `scripts/`, `tests/`의 ts, 루트 `agents/`, `eslint.config.js`와 `eslint-rules/`, `changelog.d/`를 읽는다. 그래서 문서만 고쳐도 build 캐시가 갈린다.
+build 입력이 넓은 건 postbuild 때문이다. postbuild는 `plugin/`과 `schemas/`, `package.json`을 `dist/`로 복사한 뒤 verify:plugin, verify:rules, verify:rule-overlap, verify:output-style, verify:routing, verify:agents, verify:design-tokens, verify:design-hardcode, verify:silent-catch, verify:lint-hygiene, verify:changelog, verify:skill-size를 돈다. 이 스크립트들이 `plugin/`과 `docs/`의 md, 루트 `README.md`, `README.ko.md`, `CLAUDE.md`, `CHANGELOG.md`, `src/`와 `packages/*/src/`, `scripts/`, `tests/`의 ts, 루트 `agents/`, `eslint.config.js`와 `eslint-rules/`, `changelog.d/`를 읽는다. 그래서 문서만 고쳐도 build 캐시가 갈린다.
 
 `lintConfig`와 `testConfig`가 가리키는 파일은 `allCode`와 `default`의 글롭에도 걸린다. 설정 파일이 입력이라는 게 `nx.json`에서 바로 보이게 이름을 따로 붙였다.
 

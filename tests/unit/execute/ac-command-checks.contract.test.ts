@@ -1297,6 +1297,89 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
         expect(replayed.ok).toBe(false);
       }
 
+      const CONSTRAINT_NOTE = '제약 변경만으로는 재실행 대상을 고르지 않습니다';
+
+      it('제약만 바꿔 대상이 비면 이유를 알리고 AC에도 적으라고 안내한다', async () => {
+        const sessionId = await lowScoreOnce();
+        await call({ action: 'evolve', sessionId });
+        const patched = await patchConstraints(sessionId);
+        expect(patched).toMatchObject({ impactedTaskIds: [], nextAction: 'evaluate' });
+        expect(patched.message).toContain(CONSTRAINT_NOTE);
+        expect(patched.hint).toContain(CONSTRAINT_NOTE);
+      });
+
+      it('AC 목록을 그대로 싣고 제약만 바꿔도 같은 안내를 붙인다', async () => {
+        const sessionId = await lowScoreOnce();
+        await call({ action: 'evolve', sessionId });
+        const patched = await call({
+          action: 'evolve_patch',
+          sessionId,
+          specPatch: {
+            acceptanceCriteria: fx.engine.getSession(sessionId).spec.acceptanceCriteria,
+            ...constraintsOnly,
+          },
+        });
+        expect(patched).toMatchObject({ impactedTaskIds: [], nextAction: 'evaluate' });
+        expect(patched.message).toContain(CONSTRAINT_NOTE);
+        expect(patched.hint).toContain(CONSTRAINT_NOTE);
+      });
+
+      it('AC를 지우기만 하면서 제약을 바꿔도 같은 안내를 붙인다', async () => {
+        const { sessionId, spec } = fx.plannedSession(
+          [makeTask('task-0', [], 0)],
+          makeSpec([commandAc(TRUSTED), '맡은 태스크가 없는 AC']),
+          repo.root,
+        );
+        const started = fx.engine.startExecution(
+          sessionId,
+          await fx.engine.captureBaseline(sessionId, repo.root),
+        );
+        if (!started.ok) throw started.error;
+        await finish(sessionId, await evaluate(sessionId), {}, 0.5);
+        await call({ action: 'evolve', sessionId });
+        const patched = await call({
+          action: 'evolve_patch',
+          sessionId,
+          specPatch: { acceptanceCriteria: [spec.acceptanceCriteria[0]!], ...constraintsOnly },
+        });
+        expect(patched).toMatchObject({ impactedTaskIds: [], nextAction: 'evaluate' });
+        expect(patched.message).toContain(CONSTRAINT_NOTE);
+        expect(patched.hint).toContain(CONSTRAINT_NOTE);
+      });
+
+      it('빈 패치로 대상이 비면 제약 안내를 안 붙인다', async () => {
+        const sessionId = await lowScoreOnce();
+        await call({ action: 'evolve', sessionId });
+        const patched = await call({ action: 'evolve_patch', sessionId, specPatch: {} });
+        expect(patched).toMatchObject({ impactedTaskIds: [], nextAction: 'evaluate' });
+        expect(patched.message).not.toContain(CONSTRAINT_NOTE);
+        expect(patched.hint).not.toContain(CONSTRAINT_NOTE);
+      });
+
+      it('제약만 바꿔도 미충족 AC의 태스크는 다시 돌린다', async () => {
+        const sessionId = await failedOnce();
+        await call({ action: 'evolve', sessionId });
+        const patched = await patchConstraints(sessionId);
+        expect(patched.status).toBe('re_executing');
+        expect(patched.impactedTaskIds).not.toEqual([]);
+        expect(JSON.stringify(patched)).not.toContain(CONSTRAINT_NOTE);
+      });
+
+      it('끝난 세션에서는 성공으로 끝났을 때만 message에 제약 안내를 붙인다', async () => {
+        const { sessionId: succeeded } = await executing([commandAc(TRUSTED)]);
+        await finish(succeeded, await evaluate(succeeded));
+        await call({ action: 'evolve', sessionId: succeeded });
+        const afterSuccess = await patchConstraints(succeeded);
+        expect(afterSuccess.message).toContain(CONSTRAINT_NOTE);
+        expect(afterSuccess).not.toHaveProperty('hint');
+
+        const abandoned = await failedOnce();
+        await call({ action: 'evolve', sessionId: abandoned, terminateReason: 'caller' });
+        const afterAbandon = await patchConstraints(abandoned);
+        expect(afterAbandon.message).not.toContain(CONSTRAINT_NOTE);
+        expect(afterAbandon).not.toHaveProperty('hint');
+      });
+
       it('다시 평가해 검사가 통과하면 성공이다', async () => {
         const sessionId = await patchedWithoutTasks();
         const passed = await finish(sessionId, await evaluate(sessionId));
