@@ -52,6 +52,8 @@ This skill transforms a validated Spec specification into a concrete, dependency
 
 ### Phase 1 — Planning
 
+아래 네 단계를 순서대로 추론하고 결과를 `plan_submit` 한 번으로 낸다.
+
 1. **Figure-Ground** (Step 1): Classify acceptance criteria as essential (figure) or supplementary (ground), assign priority levels
 2. **Closure** (Step 2): Decompose ACs into atomic tasks, including implicit sub-tasks
 3. **Proximity** (Step 3): Group related tasks by domain into logical task groups
@@ -174,7 +176,37 @@ API 키 없이 MCP 서버 실행 시 자동 활성화. LLM 작업을 caller가 �
 
 `cwd`에는 지금 작업 중인 디렉토리를 넘긴다. 서버가 이 자리의 레포 루트와 워크트리, 브랜치를 실행 시작 이벤트에 남긴다. 비우면 `codeGraphRepoRoot`를, 그것도 없으면 서버 프로세스의 cwd를 쓴다.
 
-**`plan_step`** — 각 계획 단계 결과 제출
+**`plan_submit`** — 네 단계 결과를 한 번에 제출 (기본 절차)
+
+`start` 응답의 `executeContext.planSubmitPrompt`로 네 단계를 차례로 추론하고 결과를 `plan`에 모아 한 번 낸다.
+
+```json
+{
+  "action": "plan_submit",
+  "sessionId": "...",
+  "plan": {
+    "classifiedACs": [...],
+    "atomicTasks": [...],
+    "taskGroups": [...],
+    "dagValidation": { ... },
+    "plannedStructure": { ... }
+  }
+}
+```
+
+서버는 `plan_step`과 같은 검사를 네 단계 모두에 돌린다. 응답은 `status`로 갈린다.
+
+| `status` | 뜻 | 다음에 할 일 |
+| --- | --- | --- |
+| `plan_complete` | 계획을 확정했다. 응답 모양은 `plan_complete` 액션과 같다 | `execute_start` |
+| `planning_complete` | 검증은 통과했고 의존 경고(`dependencyWarnings`)가 있어 확정을 미뤘다 | [의존 경고를 받았을 때](#의존-경고를-받았을-때) |
+| `plan_rejected` | 검증에서 떨어졌고 아무것도 저장하지 않았다. `error`가 함께 실린다 | [계획이 거절됐을 때](#계획이-거절됐을-때) |
+
+AC는 프롬프트에 적힌 순번과 id를 그대로 옮겨 가리킨다. `classifiedACs` 항목에는 `acIndex`와 `acId`를, `atomicTasks`에는 `sourceAC`와 `sourceACIds`를 싣는다. 하나만 보내면 서버가 나머지를 채우고 둘이 서로 다른 AC를 가리키면 거절한다.
+
+**`plan_step`** — 한 단계씩 제출
+
+이미 몇 단계를 `plan_step`으로 낸 세션을 이어 갈 때 쓴다. 응답의 `nextAction`이 `plan_step`이면 이 길이다. 새 세션은 `plan_submit`으로 낸다. 중간까지 낸 세션에 `plan_submit`을 부르면 앞서 낸 단계를 버리고 새 계획을 받는다.
 
 ```json
 { "action": "plan_step", "sessionId": "...", "stepResult": { "principle": "figure_ground", "classifiedACs": [...] } }
@@ -182,13 +214,13 @@ API 키 없이 MCP 서버 실행 시 자동 활성화. LLM 작업을 caller가 �
 
 → `{ status, sessionId, stepsCompleted, isLastStep, executeContext?, dependencyWarnings?, message }`
 
-AC는 프롬프트의 AC 목록에 적힌 순번과 id를 그대로 옮겨 가리킨다. `classifiedACs` 항목에는 `acIndex`와 `acId`를, closure 태스크에는 `sourceAC`와 `sourceACIds`를 싣는다. 하나만 보내면 서버가 나머지를 채우고 둘이 서로 다른 AC를 가리키면 거절한다.
-
 closure 단계와 마지막 단계 응답에는 의존 경고(`dependencyWarnings`)가 실릴 수 있다. 경고가 없으면 필드가 아예 없다. [의존 경고를 받았을 때](#의존-경고를-받았을-때)를 본다.
 
 continuity에서 DAG가 무효면 `error`가 함께 실린 `status: "plan_rewound"` 응답이 온다. [DAG가 무효일 때](#dag가-무효일-때--closure로-되감기)를 본다.
 
-**`plan_complete`** — 최종 실행 계획 조립
+**`plan_complete`** — 네 단계를 다 낸 세션의 계획 확정
+
+`plan_step`으로 네 단계를 냈거나 `plan_submit`이 의존 경고로 확정을 미뤘을 때 부른다. `plan_submit`이 바로 확정했으면 부르지 않는다.
 
 ```json
 { "action": "plan_complete", "sessionId": "..." }
@@ -226,7 +258,8 @@ continuity에서 DAG가 무효면 `error`가 함께 실린 `status: "plan_rewoun
 | 필드                | 타입   | 설명                                                                                            |
 | ------------------- | ------ | ----------------------------------------------------------------------------------------------- |
 | `systemPrompt`      | string | 실행 계획 시스템 프롬프트                                                                       |
-| `planningPrompt`    | string | 현재 단계의 계획 프롬프트                                                                       |
+| `planSubmitPrompt`  | string | 네 단계를 한 번에 추론하는 프롬프트. 아직 낸 단계가 없을 때만 실린다                            |
+| `planningPrompt`    | string | 현재 단계의 계획 프롬프트. `plan_step`으로 낼 때 쓴다                                           |
 | `currentStage`      | string | 현재 단계를 풀어 쓴 문구 (예: `빠진 요구사항 채우기`). 서버 내부의 원리 이름 대신 응답에 실린다 |
 | `principleStrategy` | string | 해당 원리의 전략 설명                                                                           |
 | `phase`             | string | 현재 단계 (`planning`)                                                                          |
@@ -244,7 +277,8 @@ continuity에서 DAG가 무효면 `error`가 함께 실린 `status: "plan_rewoun
 
 ### 검증 규칙
 
-- 순서가 강제됨: figure_ground → closure → proximity → continuity. closure만 뒤 단계를 낸 뒤에도 다시 낼 수 있다([의존 경고를 받았을 때](#의존-경고를-받았을-때))
+- 추론 순서: figure_ground → closure → proximity → continuity. 뒤 단계는 앞 단계 결과를 보고 정한다. `plan_submit`으로 한 번에 내도 이 순서로 추론한다
+- `plan_step`은 이 순서를 강제한다. closure만 뒤 단계를 낸 뒤에도 다시 낼 수 있다([의존 경고를 받았을 때](#의존-경고를-받았을-때))
 - 각 단계 결과는 이전 단계 데이터와 교차 검증됨
 - Continuity 단계에서는 서버 측 DAG 검증이 추가로 수행됨
 - 모든 AC가 분류되어야 하고 모든 Task가 그룹에 포함되어야 함
@@ -277,7 +311,7 @@ closure의 `atomicTasks`에는 태스크마다 아래 필드를 단다. 둘 다 
 
 ### 의존 경고를 받았을 때
 
-서버는 closure를 받을 때와 마지막 단계, `plan_complete`에서 의존을 다시 본다. 경고는 계획을 막지 않는다.
+서버는 `plan_submit`과 `plan_complete`, `plan_step`의 closure와 마지막 단계에서 의존을 본다. 경고는 계획을 막지 않는다. `plan_submit`은 고칠 틈을 주려고 확정만 미루고 `plan_complete`를 부르면 경고가 있어도 확정된다.
 
 | `kind` | 뜨는 조건 | 함께 오는 필드 |
 | --- | --- | --- |
@@ -285,15 +319,40 @@ closure의 `atomicTasks`에는 태스크마다 아래 필드를 단다. 둘 다 
 | `unsupported_dependency` | 두 태스크가 다 `files`를 밝혔는데 겹치는 파일이 없고 `uses`도 앞 태스크 파일을 가리키지 않는다. 코드 그래프가 있으면 앞 태스크 파일의 영향 범위에 이 태스크 파일이 드는지도 본다. 앞 태스크 `files`가 `[]`면 `reason`이 적혀 있는지만 본다 | `taskId`, `dependsOn` |
 
 - 경고마다 `message`를 읽고 그 `dependsOn`을 다시 본다. 앞 태스크가 만든 것을 안 쓰면 뺀다. 쓰면 `dependencyEvidence.uses`에 그 파일 경로를 적는다. 앞 태스크 `files`가 `[]`면 `uses`로는 경고가 안 풀리니 `dependencyEvidence.reason`에 무엇을 넘겨받는지 적는다.
-- 고칠 게 있으면 `stepResult.principle`을 `closure`로 두고 `plan_step`을 다시 낸다. proximity나 continuity를 낸 뒤여도 된다. 서버가 세션을 figure_ground와 새 closure만 남기고 되감으므로 proximity와 continuity를 다시 낸다.
+- `plan_submit`으로 냈으면 고친 계획 전체를 `plan_submit`으로 다시 낸다. 태스크를 더하거나 뺐으면 그룹과 `dagValidation`도 맞춘다. 고칠 게 없으면 `plan_complete`를 불러 그대로 확정한다.
+- `plan_step`으로 냈으면 `stepResult.principle`을 `closure`로 두고 `plan_step`을 다시 낸다. proximity나 continuity를 낸 뒤여도 된다. 서버가 세션을 figure_ground와 새 closure만 남기고 되감으므로 proximity와 continuity를 다시 낸다.
 - 새로 낸 closure가 검증에서 떨어지면 되감지 않는다. 앞서 낸 단계는 그대로 남는다.
-- 서브에이전트로 다시 낼 때는 `dependencyWarnings`와 직전에 제출한 `atomicTasks`를 함께 넘긴다. closure 프롬프트에는 경고가 안 실린다.
-- 경고가 맞지 않으면 고치지 않고 다음 단계를 낸다. 정말 순서대로만 할 수 있는 작업도 있다.
-- closure를 한 번 다시 냈는데 같은 경고가 또 오면 더 고치지 않는다. 경고를 사용자에게 보여주고 다음 단계로 넘어간다.
-- `plan_complete` 뒤에는 closure를 다시 낼 수 없다. 남은 경고는 사용자와 진행 패널에 보여주고 `execute_start`로 넘어간다.
+- 서브에이전트로 다시 낼 때는 `dependencyWarnings`와 직전에 낸 계획(`plan_step`이면 `atomicTasks`)을 함께 넘긴다. 프롬프트에는 경고가 안 실린다.
+- 경고가 맞지 않으면 고치지 않고 넘어간다. 정말 순서대로만 할 수 있는 작업도 있다.
+- 한 번 고쳐 냈는데 같은 경고가 또 오면 더 고치지 않는다. 경고를 사용자에게 보여주고 `plan_complete`를 부르거나 남은 단계를 낸다.
+- 계획을 확정한 뒤에는 다시 낼 수 없다. 남은 경고는 사용자와 진행 패널에 보여주고 `execute_start`로 넘어간다.
 - `files`가 없는 옛 계획은 근거 판단을 건너뛰고 일렬 경고만 받는다. 코드 그래프가 없으면 그래프 확인만 건너뛴다.
 
+### 계획이 거절됐을 때
+
+`plan_submit`이 검증에서 떨어지면 서버는 문제를 모두 모아 돌려주고 세션을 부르기 전 그대로 둔다.
+
+```json
+{
+  "error": "Plan rejected with 2 problem(s). Nothing was saved.",
+  "status": "plan_rejected",
+  "sessionId": "...",
+  "problems": [
+    { "field": "atomicTasks", "message": "Task \"task-2\" depends on non-existent task \"task-9\"" },
+    { "field": "taskGroups", "message": "Task \"task-3\" is not assigned to any group" }
+  ],
+  "nextAction": "plan_submit"
+}
+```
+
+- `problems`를 모두 고친 뒤 계획 전체를 다시 낸다. 고친 칸만 보내면 받지 않는다.
+- `field`가 `dagValidation`이어도 순환은 `atomicTasks`의 `dependsOn`에서 생기니 그쪽을 고친다. `isValid: false`로 내도 거절된다.
+- 서브에이전트로 다시 낼 때는 `problems`와 직전에 낸 계획을 함께 넘긴다.
+- 같은 세션에서 연속 두 번 거절되면 더 내지 않는다. `problems`를 사용자에게 보여주고 어떻게 할지 묻는다.
+
 ### DAG가 무효일 때 — closure로 되감기
+
+`plan_step`으로 낸 세션에만 있는 절차다. `plan_submit`은 되감지 않고 [거절한다](#계획이-거절됐을-때).
 
 순환은 closure 단계 `atomicTasks`의 `dependsOn`에서 생긴다. continuity만 다시 내서는 못 고친다. 그래서 `dagValidation.isValid: false`를 보고하거나 서버가 순환이나 충돌을 찾으면 `plan_step`(continuity)과 `plan_complete` 둘 다 계획을 확정하지 않는다. 대신 세션을 figure_ground까지만 남기고 되감은 뒤 이렇게 돌려준다.
 
@@ -320,7 +379,7 @@ closure의 `atomicTasks`에는 태스크마다 아래 필드를 단다. 둘 다 
 
 ### Reasoning Model 서브에이전트로 플래닝 추론
 
-Phase 1 플래닝(`plan_step` 4단계 + `plan_complete`)은 Spec을 태스크 DAG로 분해하는 깊은 one-shot 추론이라, 게슈탈트에서 상위 추론 모델이 진짜 값을 하는 지점이다. 각 `plan_step`의 `stepResult`(classifiedACs / atomicTasks / taskGroups / dagValidation)를 만드는 추론은 현재 세션이 직접 하지 말고 별도 Agent 서브에이전트로 스폰한다.
+Phase 1 플래닝은 Spec을 태스크 DAG로 분해하는 깊은 one-shot 추론이라, 게슈탈트에서 상위 추론 모델이 진짜 값을 하는 지점이다. `plan_submit`에 실을 `plan`을 만드는 추론은 현재 세션이 직접 하지 말고 별도 Agent 서브에이전트 하나에 맡긴다.
 
 **이 지시는 Phase 1 플래닝에만 적용된다. Phase 2 실행(`execute_start`, `execute_task`, 병렬 그룹 Agent 스폰)은 기존 태스크별 `model` 힌트를 그대로 유지하며 여기서 다루는 `reasoningModel`로 바꾸지 않는다.**
 
@@ -330,7 +389,7 @@ Phase 1 플래닝(`plan_step` 4단계 + `plan_complete`)은 Spec을 태스크 DA
 ges_status()  →  { reasoningModel: "fable", reasoningModelFallback: "opus", ... }
 ```
 
-**스폰.** 각 `plan_step`(그리고 `plan_complete` 조립을 위한 추론이 필요하면 그 단계)에서 Agent 도구로 서브에이전트를 띄우되 `model` 파라미터에 `reasoningModel` 값을 넘긴다. 서브에이전트에는 해당 단계의 `executeContext`(`systemPrompt`, `planningPrompt`, `currentStage`, `spec`, `previousSteps`)를 전달하고 그 단계의 `stepResult`를 산출하게 한다. 결과를 `plan_step`으로 제출한다.
+**스폰.** Agent 도구로 서브에이전트를 한 번 띄우고 `model` 파라미터에 `reasoningModel` 값을 넘긴다. `start` 응답 `executeContext`의 `systemPrompt`, `planSubmitPrompt`, `spec`을 전달하고 네 단계를 차례로 추론해 `plan` JSON 하나를 돌려 달라고 한다. 단계마다 새로 띄우지 않는다. 돌려받은 JSON을 고치지 않고 `plan_submit`으로 낸다. 거절되거나 의존 경고를 받아 고칠 때만 같은 서브에이전트에 이어서 시키고 이어 갈 수 없으면 새로 띄운다. `plan_step`으로 이어 가는 세션이면 남은 단계도 서브에이전트 하나에 맡긴다. 이때는 그 단계의 `executeContext`(`systemPrompt`, `planningPrompt`, `spec`, `previousSteps`)를 넘긴다.
 
 **폴백은 스킬 런타임에서 발동한다.** 서버는 폴백 대상(`reasoningModelFallback`)만 알려줄 뿐, 모델 가용성을 감지하거나 재시도하지 않는다. Agent 도구가 `reasoningModel`(예: `fable`)을 지원하지 않아 스폰이 거부/실패하면, 그때 스킬이 직접 `model`을 `reasoningModelFallback`(예: `opus`)로 바꿔 1회 재시도한다. 폴백 판단과 재시도는 전적으로 이 스킬 런타임의 책임이다. Codex의 폴백 선택과 상속은 `host-runtime.md`를 따른다.
 
@@ -340,7 +399,7 @@ ges_status()  →  { reasoningModel: "fable", reasoningModelFallback: "opus", ..
 
 ### `execute_start` — 실행 시작
 
-`plan_complete` 이후 호출. 태스크 목록을 받아 실행 준비.
+계획을 확정한 뒤(응답 `status`가 `plan_complete`) 호출. 태스크 목록을 받아 실행 준비.
 
 **첫 태스크를 실행하기 전에 수정 전 화면을 찍어 둔다.** 계획의 태스크가 건드릴 파일로 [화면 변경 판정](../_shared/screen-change.md)의 첫 확인을 하고 후보가 있으면 [`../_shared/before-screenshot.md`](../_shared/before-screenshot.md)대로 찍는다. 확장자만 보지 않는다. HTML 문자열을 만드는 `.ts`나 화면 문구, 표시 조건도 근거가 있으면 후보다. 코드를 고친 뒤에는 수정 전 화면을 다시 띄우기 어려워서 PR의 전/후 스크린샷을 이 자리에서 미리 마련한다. 후보가 없으면 `manifest.json`에 `none`만 남기고 건너뛴다. 스크롤 동작이나 트랜지션, 제스처 같은 움직임 근거로 잡힌 후보면 정지 이미지 대신 수정 전 영상도 녹화한다. 조작 순서(`steps`)를 계획으로 짜서 움직임 쌍에 남기고 녹화본을 webp로 바꿔 둔다. 절차는 같은 문서의 "움직임 후보는 영상도 찍는다" 절에 있다. 녹화가 안 되면 묻지 않고 `fallback`에 이유만 남기고 실행을 이어간다.
 
@@ -450,7 +509,7 @@ Agent {
 
 ### 병렬 그룹 실행 (parallelGroups 활용)
 
-`plan_complete` 응답에 `parallelGroups: string[][]`가 포함되어 있으면 병렬 실행을 사용한다. 각 내부 배열은 동시에 실행할 수 있는 태스크 ID 묶음이다.
+계획을 확정한 응답(`plan_submit`이나 `plan_complete`)에 `parallelGroups: string[][]`가 포함되어 있으면 병렬 실행을 사용한다. 각 내부 배열은 동시에 실행할 수 있는 태스크 ID 묶음이다.
 
 > 이 경로가 기본값이고 외부 도구 없이 동작한다. 워커별로 다른 에이전트 CLI를 쓰거나, 진행을 터미널로 들여다봐야 하거나, `worker_done` 추적이 필요하면 `dispatch` 스킬이 같은 단계를 외부 런타임으로 돌린다. 셋 다 필요 없으면 여기 그대로 두는 편이 가볍다.
 >
@@ -1010,11 +1069,20 @@ Execute 파이프라인 실행 중 Claude Code Task 패널에 실시간 상태�
 
 ```
 subject: "Gestalt Execute: {spec.goal 앞 40자}"
-description: "Planning 중 | 단계 1/4 | figure_ground"
+description: "Planning 중"
 activeForm: "실행 계획 수립 중"
 ```
 
-### Planning 각 단계 후 (`plan_step` 응답 수신 시마다)
+### 계획 제출 후 (`plan_submit` 응답 수신 후)
+
+`plan_complete`면 아래 Execution 패널로 넘어간다. 나머지는 `TaskUpdate`로 description을 바꾼다.
+
+```
+planning_complete: "Planning 확정 전 | 의존 경고 {dependencyWarnings.length}개"
+plan_rejected:     "Planning 거절됨 | 고칠 문제 {problems.length}개"
+```
+
+### 단계별로 낼 때 (`plan_step` 응답 수신 시마다)
 
 `TaskUpdate`로 현재 Planning 단계를 업데이트한다.
 
@@ -1040,7 +1108,7 @@ description: "0/{totalTasks} 완료 | 실패: 0개 | 그룹 0/{parallelGroupCoun
 activeForm: "실행 중: {taskContext.currentTask.title}"
 ```
 
-`plan_complete` 응답의 `planSummary.totalTasks`와 `planSummary.parallelGroupCount`를 활용한다. 그 응답에 `dependencyWarnings`가 남아 있으면 description 끝에 ` | 의존 경고 {개수}개`를 붙이고 경고 `message`를 사용자에게 한 번 보여준다.
+계획을 확정한 응답의 `planSummary.totalTasks`와 `planSummary.parallelGroupCount`를 활용한다. 그 응답에 `dependencyWarnings`가 남아 있으면 description 끝에 ` | 의존 경고 {개수}개`를 붙이고 경고 `message`를 사용자에게 한 번 보여준다.
 `taskContext.currentTask.title`은 `execute_start` 응답에서 바로 꺼내 쓴다.
 
 ### 병렬 그룹 실행 시작 시 (Agent 툴 동시 호출 직전)
