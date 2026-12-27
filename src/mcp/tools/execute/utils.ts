@@ -44,7 +44,7 @@ function slimTaskContext(ctx: Record<string, unknown>): Record<string, unknown> 
 // When verbose=false, strip large prompt fields to reduce response token usage.
 // Callers that omit verbose (default=true) receive identical responses as before.
 
-const PROMPT_KEYS = ['systemPrompt', 'planningPrompt', 'taskPrompt'] as const;
+const PROMPT_KEYS = ['systemPrompt', 'planningPrompt', 'planSubmitPrompt', 'taskPrompt'] as const;
 
 export function stripContextPrompts(
   ctx: Record<string, unknown> | null | undefined,

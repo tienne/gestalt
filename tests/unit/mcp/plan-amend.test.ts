@@ -458,7 +458,7 @@ describe('plan_amend를 받는 단계', () => {
       const res = await prepare();
 
       expect(res.error).toBeUndefined();
-      expect(res.nextAction).toBe('plan_step');
+      expect(res.nextAction).toBe('plan_submit');
       expect(res.sessionId).not.toBe(sessionId);
     });
   });

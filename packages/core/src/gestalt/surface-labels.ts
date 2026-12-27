@@ -126,6 +126,7 @@ export const DEEP_PROMPT_KEYS: readonly string[] = [
   'scoringPrompt',
   'specPrompt',
   'planningPrompt',
+  'planSubmitPrompt',
   'taskPrompt',
   'compressionPrompt',
 ];
