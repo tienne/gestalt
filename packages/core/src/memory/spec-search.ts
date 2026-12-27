@@ -48,13 +48,19 @@ function isPredicate(eojeol: string): boolean {
 const REQUEST_STEM =
   /^(만들|만드|만든|싶|필요$|필요[하한해할]|하고$|하고싶|하려|[있했됐]으면|좋겠)/;
 const REQUEST_ENDING = /(줘요?|줄래요?|주세요)$/;
+// "로그인 구현해줘"의 "구현". 불용어로 두면 "구현 계획"과 "성능 개선"이 한 단어만 남아 무관한 스펙까지 걸린다
+const REQUESTED_WORK =
+  /(?<=\S\s+)(?:구현(?=해|하고|하려|한다|하기|\s*$)|개선(?=해|하고|하려|한다|하기))[가-힣]*/g;
 
 function koreanWords(text: string, stopwords: ReadonlySet<string>): string[] {
   const nouns = text
     // "예약한다"와 "예약해줘"는 어절째 빼면 "예약"까지 사라진다
-    .replace(/(?<=[가-힣]{2})(한다|된다|했다|해줘요?|해줄래요?|해주세요)(?![가-힣])/g, '')
-    // "붙여 주세요"의 "붙여"
-    .replace(/[가-힣]*[어여아려쳐워춰꿔]\s+(?=줘|줄래|주세요)/g, '');
+    .replace(/(?<=[가-힣]{2})(한다|된다|했다|해\s*(?:줘요?|줄래요?|주세요))(?![가-힣])/g, '')
+    // "붙여 주세요"의 "붙여". "내"와 "애"로 끝나는 말은 "안내" 같은 명사가 많아 낱말로 적는다
+    .replace(
+      /(?:[가-힣]*[어여아려쳐워춰꿔겨켜눠]|(?<![가-힣])(?:보내|없애))\s+(?=줘|줄래|주세요)/g,
+      '',
+    );
   return koreanEojeols(nouns, stopwords)
     .filter(
       ({ stem, surface }) =>
@@ -135,8 +141,10 @@ export function searchSpecs(
   topK: number,
 ): SpecHistoryEntry[] {
   // "기능 정리"처럼 흔한 말로만 된 주제는 다 빼면 찾을 말이 없다
-  const stopwords = searchWords(topic, STOPWORDS).length > 0 ? STOPWORDS : LOOSE_STOPWORDS;
-  const topicWords = searchWords(topic, stopwords);
+  const withoutRequest = topic.replace(REQUESTED_WORK, '');
+  const query = searchWords(withoutRequest, STOPWORDS).length > 0 ? withoutRequest : topic;
+  const stopwords = searchWords(query, STOPWORDS).length > 0 ? STOPWORDS : LOOSE_STOPWORDS;
+  const topicWords = searchWords(query, stopwords);
   if (topicWords.length === 0 || specs.length === 0) return [];
 
   const docs = specs.map((spec) => ({
