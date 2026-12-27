@@ -42,23 +42,61 @@ const ASKED_AGAIN_FROM = 'askedAgainFrom';
 
 export type PostDeployDecision = 'revert' | 'fix' | 'skip';
 
-/**
- * 답에서 찾는 말. `되돌릴지`나 `고칠까`처럼 아직 정하지 않은 말과 `되돌렸어`, `고쳤어`, `reverted`처럼
- * 이미 한 일을 적은 말에는 안 걸리게 활용형을 하나씩 적는다
- */
+/** 답에 든 고르는 말. 둘 이상이면 무엇을 골랐는지 알 수 없어 다시 묻는다 */
 const CHOICE_WORDS: Record<PostDeployDecision, RegExp> = {
   revert: /\(1\)|되돌[리려립]|롤백|리버트|(?<![a-z])revert(?![a-z])/,
   fix: /\(2\)|고[치쳐칩]|수정|픽스|(?<![a-z])(?:hot)?fix(?![a-z])/,
   skip: /\(3\)|넘어(?:가|갈게|갑)|무시|스킵|(?<![a-z])skip(?![a-z])/,
 };
+
+const REQUEST = String.raw`\s*(?:해|하자|합시다|해\s*줘요?|해\s*주세요|부탁해요?|부탁드려요)`;
+const GIVE = String.raw`\s*(?:줘요?|주세요)`;
+
+const wholeAnswer = (words: string) => new RegExp(`^(?:${words})$`);
+const answerEnd = (...phrases: string[]) => new RegExp(`(?:^|\\s)(?:${phrases.join('|')})$`);
+
+/**
+ * 결정으로 받는 답. 고르는 말만 적었거나 고르는 말에 시키는 말을 붙여 끝낸 답이다.
+ * 하지 말라는 말, 이미 했다는 말, 묻는 말은 끝이 달라서 여기 안 걸린다. 그런 말을 하나씩 막으면 빠뜨린
+ * 말마다 원하지 않은 주문이 생긴다
+ */
+const DECISION_FORMS: Record<PostDeployDecision, readonly RegExp[]> = {
+  revert: [
+    wholeAnswer(String.raw`\(1\)|롤백|리버트|revert`),
+    answerEnd(
+      String.raw`되돌리기(?:${REQUEST})?`,
+      '되돌리자',
+      `되돌려${GIVE}`,
+      `(?:롤백|리버트|revert)${REQUEST}`,
+    ),
+  ],
+  fix: [
+    wholeAnswer(String.raw`\(2\)|수정|핫?픽스|(?:hot)?fix`),
+    answerEnd(
+      String.raw`고치기(?:${REQUEST})?`,
+      '고치자',
+      `고쳐${GIVE}`,
+      String.raw`(?:수정|핫?픽스|(?:hot)?fix)(?:${REQUEST}|로\s*가자)`,
+    ),
+  ],
+  // 주문을 안 만드는 답이라 `할게`처럼 직접 하겠다는 말도 받는다
+  skip: [
+    wholeAnswer(String.raw`\(3\)|무시|스킵|skip`),
+    answerEnd(
+      String.raw`넘어가(?:기(?:${REQUEST})?|자|요|도\s*돼요?|${GIVE})?`,
+      String.raw`넘어갈게요?`,
+      String.raw`(?:무시|스킵|skip)(?:${REQUEST}|\s*(?:해도\s*돼요?|할게요?))`,
+    ),
+  ],
+};
 const NUMBER_ONLY = /^([123])번?$/;
 const DECISION_BY_NUMBER: Record<string, PostDeployDecision> = { 1: 'revert', 2: 'fix', 3: 'skip' };
 
-/** 하나라도 있으면 고른 말이 있어도 결정으로 읽지 않는다. 잘못 만든 주문보다 한 번 더 묻는 쪽이 낫다 */
+/** 하나라도 있으면 시키는 말로 끝난 답도 결정으로 읽지 않는다. 답의 앞부분에 든 부정과 고민을 거른다 */
 const UNSURE_PATTERNS: readonly RegExp[] = [
   // `되돌리지 마`, `고치지는 말고`, `되돌리진 않아도`
   /(?:지|진)(?:는|도)?\s*(?:말|않|못|마(?:$|[^가-힣]|[세시라요]))/,
-  /말고|아니|(?<!잘)못|필요\s*없/,
+  /말고|아니|(?<!잘)못|필요\s*없|나중/,
   // `안 고쳐도 돼`, `되돌리면 안 돼`
   /면\s*안/,
   /(?:^|\s)안\s*(?:되|돼|된|됩|고[치쳐]|넘어|무시|롤백|수정)/,
@@ -69,20 +107,29 @@ const UNSURE_PATTERNS: readonly RegExp[] = [
   /(?:롤백|리버트|수정|픽스)[을를은는도]?\s*(?:했|됐|해\s*[뒀놨]|완료|끝)/,
 ];
 
-/** 닫힌 알림 게이트의 답을 읽는다. 둘 이상에 걸리거나 아무 데도 안 걸리거나 부정하는 답이면 undefined다 */
+/**
+ * 닫힌 알림 게이트의 답을 읽는다. 하나를 고른 것이 분명한 짧은 답만 결정으로 읽고 나머지는 undefined로 줘서
+ * 다시 묻게 한다. 잘못 만든 주문보다 한 번 더 묻는 쪽이 낫다
+ */
 export function readPostDeployDecision(
   decision: GateDecision | undefined,
   answer: string | undefined,
 ): PostDeployDecision | undefined {
   if (decision !== 'approved') return 'skip';
-  const text = (answer ?? '').normalize('NFC').toLowerCase().trim();
+  const text = (answer ?? '')
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[\s.!~]+$/, '')
+    .trimStart();
   const number = NUMBER_ONLY.exec(text)?.[1];
   if (number !== undefined) return DECISION_BY_NUMBER[number];
   if (UNSURE_PATTERNS.some((p) => p.test(text))) return undefined;
   const hits = (Object.keys(CHOICE_WORDS) as PostDeployDecision[]).filter((d) =>
     CHOICE_WORDS[d].test(text),
   );
-  return hits.length === 1 ? hits[0] : undefined;
+  const [hit] = hits;
+  if (hit === undefined || hits.length > 1) return undefined;
+  return DECISION_FORMS[hit].some((form) => form.test(text)) ? hit : undefined;
 }
 
 /** 사유에 싣는 바깥 값의 (1) 꼴 번호를 대괄호로 바꾼다. 그대로 두면 선택지로 뽑힌다 */
