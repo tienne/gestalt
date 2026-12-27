@@ -402,6 +402,23 @@ describe('배포 뒤 운영 상태 확인', { timeout: 60_000 }, () => {
     expect(flood).not.toHaveProperty('timedOut');
   });
 
+  it('execRunner는 유예를 받으면 멈추라는 신호를 무시하는 명령도 끝낸다', async () => {
+    const limits = { timeoutMs: 100, killGraceMs: 200 };
+    const started = Date.now();
+    const stubborn = await execRunner('sh', ['-c', 'trap "" TERM; sleep 20; sleep 20'], limits);
+    expect(stubborn).toMatchObject({ code: 1, timedOut: true });
+    expect(Date.now() - started).toBeLessThan(10 * SEC);
+
+    // 신호를 받고 0으로 끝내도 제시간에 못 끝낸 것이다
+    const polite = 'process.on("SIGTERM", () => process.exit(0)); setTimeout(() => {}, 20000)';
+    const graceful = await execRunner(process.execPath, ['-e', polite], {
+      timeoutMs: 2 * SEC,
+      killGraceMs: 5 * SEC,
+    });
+    expect(graceful).toMatchObject({ code: 1, timedOut: true });
+    expect(await execRunner('sh', ['-c', 'exit 3'], limits)).toMatchObject({ code: 3 });
+  });
+
   it('세션이 끊겼다 돌아와도 확인을 이어간다', async () => {
     const t = setup({ shell: fail, config: checksFor(DEV_COMMAND, { failureThreshold: 3 }) });
     t.merged('ord-a');

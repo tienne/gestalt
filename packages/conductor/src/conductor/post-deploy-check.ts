@@ -41,6 +41,8 @@ const REF_MAX = 200;
 /** 승인 대기 목록에서 평가의 수용 기준 id 자리에 적는 접두어 */
 const POST_DEPLOY_PENDING_PREFIX = 'post-deploy:';
 const MS_PER_SEC = 1000;
+/** 멈추라는 신호를 무시하는 명령을 강제로 끝내기까지 기다리는 시간 */
+const KILL_GRACE_SEC = 5;
 /** 저장소에서 읽은 값을 파일 이름과 git 인자로 쓰기 전에 본다 */
 const ORDER_ID_RE = /^[\w-]+$/;
 const COMMIT_RE = /^[0-9a-f]{40,64}$/;
@@ -601,6 +603,7 @@ async function runCommand(deps: EngineDeps, turn: Turn): Promise<CommandOutcome>
     result = await (deps.shellRunner ?? execRunner)('sh', ['-c', turn.command], {
       cwd: turn.repoPath,
       timeoutMs: turn.timeoutSec * MS_PER_SEC,
+      killGraceMs: KILL_GRACE_SEC * MS_PER_SEC,
     });
   } catch {
     // 오류 문구에 명령 문자열이 섞일 수 있어 옮겨 적지 않고 실패 한 번으로만 센다
