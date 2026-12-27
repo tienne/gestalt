@@ -135,7 +135,7 @@ macOS 전체 테스트는 nightly의 matrix-full만 돈다. 예약은 한국 시
 
 ### 임베딩 모델 캐시
 
-예전 드리프트 테스트가 `Xenova/all-MiniLM-L6-v2`(약 23MB)를 실제로 올려서 넣은 캐시다. 텍스트 드리프트 점수를 없앤 뒤로 이 모델을 올려야 통과하는 테스트는 없다. 모델은 메모리 검색과 지식베이스가 계속 쓴다. test와 matrix-full 잡이 `actions/cache`로 모델을 푼다.
+이 캐시는 예전 드리프트 테스트 때문에 넣었다. 그 테스트가 `Xenova/all-MiniLM-L6-v2`(약 23MB)를 실제로 올렸다. 텍스트 드리프트 점수를 없앤 뒤로 이 모델을 올려야 통과하는 테스트는 없다. 모델은 메모리 검색과 지식베이스가 계속 쓴다. test와 matrix-full 잡이 `actions/cache`로 모델을 푼다.
 
 - 자리는 transformers의 기본 캐시 디렉토리인 `node_modules/@xenova/transformers/.cache`다. `node_modules` 안이라 `pnpm install` 뒤에 푼다.
 - 캐시가 없으면 `scripts/ci-embedding-model.ts`가 받는다. 옆 디렉토리에 받아 네트워크 없이 다시 읽히는지 확인하고 이름을 바꾼다. 이 단계가 성공했을 때만 캐시를 저장하므로 받다가 끊긴 파일은 안 들어간다.

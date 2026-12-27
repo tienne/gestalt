@@ -528,7 +528,7 @@ Transform the Spec into a dependency-aware execution plan and run it:
 | 3 | **Proximity** | Groups related tasks by domain |
 | 4 | **Continuity** | Validates the dependency DAG — no cycles, topological order confirmed |
 
-**Execution** runs tasks in topological order. After each completed task, the server compares the files that actually changed with the task report and the plan, and records how many fell outside them in `driftScore.code`. It is a record only and does not trigger warnings or re-execution.
+**Execution** runs tasks in topological order. After each completed task, the server compares the files that actually changed with the task report and the plan, and records the share of changed files that fell outside them in `driftScore.code`. It is a record only and does not trigger warnings or re-execution.
 
 #### Parallel Execution
 
