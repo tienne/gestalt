@@ -1,10 +1,11 @@
-import { trustedCommandsSchema } from '#core/core/config.js';
+import { postDeployChecksSchema, trustedCommandsSchema } from '#core/core/config.js';
 import { isPlainObject } from '#core/core/json-file.js';
 import { entriesFromLine, type TrustedEntry } from './entry.js';
 import { parseJsonObject } from './parse-json.js';
 
 /**
- * `trustedCommands`와 화면 리뷰가 돌리는 `visualReview.local.install`, `visualReview.local.dev`.
+ * `trustedCommands`와 화면 리뷰가 돌리는 `visualReview.local.install`, `visualReview.local.dev`,
+ * 컨덕터가 배포 뒤에 돌리는 `postDeployChecks.environments.*.command`.
  * 못 읽은 칸은 믿지 않고 이유를 errors에 남긴다
  */
 export function entriesFromGestaltJson(
@@ -28,6 +29,14 @@ export function entriesFromGestaltJson(
       if (typeof v === 'string') commands.push(v);
     }
   }
+
+  if ('postDeployChecks' in parsed) {
+    const checks = postDeployChecksSchema.safeParse(parsed['postDeployChecks']);
+    if (checks.success)
+      commands.push(...Object.values(checks.data.environments).map((e) => e.command));
+    else errors.push(`${file}: postDeployChecks가 형식에 안 맞아 이 칸을 믿지 않아요`);
+  }
+
   const out: TrustedEntry[] = [];
   for (const c of commands) entriesFromLine(c, { source: 'gestalt-json', file }, out);
   return out;
