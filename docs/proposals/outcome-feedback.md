@@ -178,8 +178,8 @@ export interface ProjectMemory {
 
 설계 판단을 정리한다.
 
-- **`ArchitectureDecision.outcome` 문자열에 넣지 않고 별도 배열을 둔다.** `outcome`은 결정 하나에 붙는 자리다. 스펙 단위 수치를 거기 넣으면 스펙 하나에 걸린 결정 여러 개(`[Review]`, `[Review:critical]`, `[Escalation:*]`)에 같은 문장이 반복된다. CSV로 뽑으려면 문자열을 다시 파싱해야 하는 문제도 있다.
-- 대신 `outcome`도 채운다. B 단계가 `final`이 되면, 같은 `specId`를 가진 `[Escalation:*]` 결정 중 `outcome`이 빈 것에 요약 한 줄을 쓴다. 예를 들면 `merged 1a2b3c4; review 3 rounds; 1 revert in 14d`다. 게이트 해소는 사람의 판단이라 그 판단이 맞았는지를 붙일 가치가 있다. `[Review]` 계열에는 쓰지 않는다. 기존 머지 규칙 "한쪽에만 outcome이 있으면 그쪽을 남긴다"(`src/memory/memory-merge.ts:41-48`)가 그대로 맞는다.
+- **`ArchitectureDecision.outcome` 문자열에 넣지 않고 별도 배열을 둔다.** `outcome`은 결정 하나에 붙는 자리다. 스펙 단위 수치를 거기 넣으면 스펙 하나에 걸린 결정 여러 개(`[Escalation:*]`)에 같은 문장이 반복된다. CSV로 뽑으려면 문자열을 다시 파싱해야 하는 문제도 있다.
+- 대신 `outcome`도 채운다. B 단계가 `final`이 되면, 같은 `specId`를 가진 `[Escalation:*]` 결정 중 `outcome`이 빈 것에 요약 한 줄을 쓴다. 예를 들면 `merged 1a2b3c4; review 3 rounds; 1 revert in 14d`다. 게이트 해소는 사람의 판단이라 그 판단이 맞았는지를 붙일 가치가 있다. `[Review]` 계열은 이제 저장하지 않으므로 예전에 쌓인 항목에도 쓰지 않는다. 기존 머지 규칙 "한쪽에만 outcome이 있으면 그쪽을 남긴다"(`src/memory/memory-merge.ts:41-48`)가 그대로 맞는다.
 - `hotspots`는 "어디가 모호했나"를 담는 자리다. LLM 없이 기계적으로 뽑는다. 출처는 셋이다. 리뷰 스레드가 몰린 경로(`review_path`), 재작업 창에서 다시 손댄 경로(`rework_path`), 게이트가 열린 이유(`gate_topic`, `HumanGate.context.unresolved`, `src/core/types.ts:378-391`)다. 사람이 쓴 회고 문장은 열린 질문으로 남긴다.
 - 리뷰어 이름과 코멘트 본문은 저장하지 않는다. `memory.json`은 커밋되는 파일이고 GitHub 리뷰어는 팀 밖 사람일 수 있다.
 
