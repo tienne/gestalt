@@ -5,7 +5,7 @@
 Gestalt의 흐름은 execute 세션이 끝나는 자리에서 멈춘다. 그 뒤에 일어나는 일은 Memory에 남지 않는다. 스펙이 실제로 머지됐는지, 리뷰를 몇 바퀴 돌았는지, 머지하고 일주일 만에 되돌렸는지 같은 것들이다. 로드맵은 두 군데서 이 빈자리를 짚는다.
 
 - 1번 효과 증명의 ③ 인과성은 "드리프트와 재작업률 비교"를 요구한다(`docs/roadmap.md` 1절 표). 지금 재작업률을 잴 데이터가 하나도 없다. 벤치마크 러너(`benchmarks/run-resolution-benchmark.ts`)는 고정 golden set을 LLM judge로 채점할 뿐이다. 실제 레포에서 쌓인 결과와는 연결되지 않는다.
-- 4번 Memory의 ② 심화는 `architectureDecisions`를 `{ decision, rationale, outcome?, specId, timestamp }`로 바꾸고 "과거 결정과 그 결과"를 인터뷰에 넣으라고 했다. 스키마는 이미 바뀌었다(`src/core/types.ts:748-754`). 그런데 `outcome`을 채우는 자리는 게이트 해소가 세션을 끝낼 때 하나뿐이다(`src/mcp/tools/execute/evolve.ts:410-416`). 그 값도 `execute session terminated (abort)` 같은 고정 문자열이다. 리뷰 합의 결과는 이제 `architectureDecisions`에 남기지 않는다. 예전에 쌓인 `[Review]` 항목은 파일에 있어도 프롬프트에 안 들어간다.
+- 4번 Memory의 ② 심화는 `architectureDecisions`를 `{ decision, rationale, outcome?, specId, timestamp }`로 바꾸고 "과거 결정과 그 결과"를 인터뷰에 넣으라고 했다. 스키마는 이미 바뀌었다(`src/core/types.ts:748-754`). 그런데 `outcome`을 채우는 자리는 게이트 해소가 세션을 끝낼 때 하나뿐이다(`src/mcp/tools/execute/evolve.ts:410-416`). 그 값도 `execute session terminated (abort)` 같은 고정 문자열이다. 리뷰 합의 결과는 이제 `architectureDecisions`에 남기지 않는다. 예전에 쌓인 `[Review]` 항목은 파일에 남아 있지만 프롬프트에는 안 들어간다.
 
 지금 남는 기록과 그 한계는 다음과 같다.
 
@@ -284,7 +284,7 @@ MCP
 
 5. 길이 상한을 둔다. Lessons 섹션은 최대 3개 스펙, 스펙마다 hotspot 3개까지다. `pending`은 재작업 수치를 빼고 리뷰 수치만 싣는다. `unmerged`는 싣지 않는다.
 
-관련 스펙 검색은 한글 goal도 찾는다. 이 제안을 쓸 때는 임베딩 검색이 한글을 빼서 어휘 기반 폴백을 따로 두려 했는데, 지금은 검색 자체가 단어 비교라(`packages/core/src/memory/spec-search.ts`) 폴백을 만들지 않는다. 최근 5개 스펙(`RECENT_SPEC_WINDOW`) 밖의 `rough` 스펙도 이 검색에 걸리면 결과가 함께 실린다.
+관련 스펙 검색은 한글 goal도 찾는다. 이 제안을 처음 작성할 때는 임베딩 검색이 한글을 빼서 어휘 기반 폴백을 따로 두려 했는데, 지금은 검색 자체가 단어 비교라(`packages/core/src/memory/spec-search.ts`) 폴백을 만들지 않는다. 최근 5개 스펙(`RECENT_SPEC_WINDOW`) 밖의 `rough` 스펙도 이 검색에 걸리면 결과가 함께 실린다.
 
 ### 벤치마크 ③과의 연결
 
