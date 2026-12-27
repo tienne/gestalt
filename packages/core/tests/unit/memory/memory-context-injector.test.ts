@@ -72,6 +72,18 @@ describe('예전 리뷰 기록', () => {
     expect(prompt).not.toContain('[Review');
   });
 
+  it('decision이 빠진 기록이 섞여 있어도 던지지 않는다', () => {
+    const memory = memoryWith(0, {
+      architectureDecisions: [
+        decision(undefined as unknown as string),
+        reviewRecords[0]!,
+        decision('Use SQLite WAL'),
+      ],
+    });
+
+    expect(buildMemoryContext(memory).architectureDecisions).toHaveLength(2);
+  });
+
   it('리뷰 기록만 있으면 맥락이 없는 것으로 본다', () => {
     const context = buildMemoryContext(memoryWith(0, { architectureDecisions: reviewRecords }));
 
