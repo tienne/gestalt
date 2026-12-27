@@ -302,7 +302,7 @@ gestalt conductor bot deploy-request --repo <owner/name> --target <수정-주문
   [--env dev|stage] [--issue-env <하위-버그-환경>] [--parent-qa-stage <상위-QA진행단계>] [--base-branch <브랜치>]
 ```
 
-`status`대로 답한다. `opened`면 `offer`나 안내에 적힌 승인 채널을 그대로 전한다. `duplicate`면 이미 승인한 배포 주문을 알리고 다시 묻지 않는다. 둘 중 어느 쪽이든 `afterDeploy`가 있으면 `guidance`도 전한다. 거기 적힌 게이트 승인이나 `order take-over`는 배포가 성공한 뒤에만 한다. `blocked`면 `guidance`에 적힌 막힌 이유와 할 일을 전한다. `needs-environment`면 `question`을 사용자에게 묻고 답을 `--env`로 다시 부른다. 승인되면 다음 tick이 배포 주문을 만든다. 자세한 규칙은 `docs/conductor.md`의 운영 채팅의 배포 요청 절에 있다.
+`status`대로 답한다. `opened`면 `offer`나 안내에 적힌 승인 채널을 그대로 전한다. `duplicate`면 이미 승인한 배포 주문을 알리고 다시 묻지 않는다. 둘 중 어느 쪽이든 `afterDeploy`가 있으면 `guidance`도 전한다. 거기 적힌 확인 자리 승인이나 `order take-over`는 배포가 성공한 뒤에만 한다. `blocked`면 `guidance`에 적힌 막힌 이유와 할 일을 전한다. `needs-environment`면 `question`을 사용자에게 묻고 답을 `--env`로 다시 부른다. 승인되면 다음 tick이 배포 주문을 만든다. 자세한 규칙은 `docs/conductor.md`의 운영 채팅의 배포 요청 절에 있다.
 
 ## 7. 루프
 
