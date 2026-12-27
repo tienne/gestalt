@@ -200,6 +200,30 @@ describe('첫 배포 뒤에 온 배포의 확인', { timeout: 60_000 }, () => {
       expect(t.dev('ord-a')).toEqual(current);
       expect(existsSync(signalFile(t, 'ord-a', 'dev'))).toBe(false);
     });
+
+    it.each([
+      ['확인이 새 배포에 밀린', ok],
+      ['이상이 이미 알려진', fail],
+    ])('%s 이전 배포를 늦게 보고해도 지금 확인을 덮지 않는다', async (_l, first) => {
+      const t = setup({ config: ALERT_AT_ONCE, shell: first });
+      for (const id of ['ord-a', 'ord-b']) t.merged(id, { status: 'done' });
+      t.deployed('ord-a', RUN1, 'dev');
+      await t.run();
+      t.shell.next(ok);
+      t.advance(MIN);
+      t.deployed('ord-b', RUN2, 'dev');
+      await t.run();
+      const current = t.dev('ord-b');
+      expect(current).toMatchObject({ state: 'watching', ref: RUN2 });
+
+      // deploy report의 at은 보고한 시각이라 먼저 끝난 배포인데도 시각은 더 늦다
+      t.advance(MIN);
+      t.deployed('ord-b', RUN1, 'dev');
+      await t.run();
+
+      expect(t.dev('ord-b')).toEqual(current);
+      expect(existsSync(signalFile(t, 'ord-b', 'dev'))).toBe(false);
+    });
   });
 
   describe('배포를 기다리지 않는 주문은 뒤늦은 배포 경로로도 들어오지 않는다', () => {

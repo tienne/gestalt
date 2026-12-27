@@ -408,10 +408,11 @@ export async function startPostDeployCheck(
     consecutiveFailures: 0,
   };
   const target: DeployTarget = { repo: before.repo, environment };
-  // 이 주문에 더 늦게 끝난 배포의 기록이 있으면 먼저 끝난 배포의 신호로 덮지 않는다
+  const outdated = isOutdated(ctx, target, fresh);
   const isOlder =
     existing !== undefined && Date.parse(existing.signalAt) > Date.parse(fresh.signalAt);
-  if (isOlder && existing.state === 'watching') return true;
+  // 이 주문이 더 새 배포를 확인하고 있으면 먼저 끝난 배포의 늦은 보고로 그 확인을 끊지 않는다
+  if (existing?.state === 'watching' && (isOlder || outdated)) return true;
   const joined = findGroup(store, orderId, environment, fresh.ref);
   let next: PostDeployRecord;
   if (joined) {
@@ -420,7 +421,7 @@ export async function startPostDeployCheck(
       holdsOrder: opts.holdsOrder,
       signalAt: fresh.signalAt,
     };
-  } else if (isOutdated(ctx, target, fresh)) {
+  } else if (outdated) {
     if (isOlder) return true;
     next = finishRecord(fresh, 'superseded', REASONS.superseded);
   } else {
