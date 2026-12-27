@@ -217,6 +217,11 @@ export interface PostDeployRecord {
   followUpOrderId?: string;
 }
 
+/** 확인 중이거나 알림의 답을 기다리는 기록인지. 후속 주문이 이어받은 reverting과 fixing은 뺀다 */
+export function isPostDeployOpen({ state }: Pick<PostDeployRecord, 'state'>): boolean {
+  return state === 'watching' || state === 'alerted';
+}
+
 /** 계획 자식 주문의 sourceRef 접두어. 뒤에 `<planId>:<index>`가 붙는다 */
 export const PLAN_UNIT_SOURCE_PREFIX = 'plan-unit:';
 

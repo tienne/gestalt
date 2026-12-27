@@ -2118,9 +2118,11 @@ async function startFirstDeployChecks(
     const covered = success.some((s) => s.environment === signal.environment);
     const starts =
       covered || (success.length > 0 && !signal.environment) ? success : [...success, signal];
-    for (const s of starts) await startPostDeployCheck(checks, order.id, s, { holdsOrder: true });
-    // 성공이 아닌 신호는 확인할 배포가 없어 지우기만 한다
-    for (const s of found) await source.clearEnvSignal?.(order.id, s);
+    const kept = new Set<DeploySignal>();
+    for (const s of starts)
+      if (!(await startPostDeployCheck(checks, order.id, s, { holdsOrder: true }))) kept.add(s);
+    // 성공이 아닌 신호는 확인할 배포가 없어 지우기만 한다. 남긴 신호는 runPostDeployChecks가 다시 읽는다
+    for (const s of found) if (!kept.has(s)) await source.clearEnvSignal?.(order.id, s);
   } catch (err) {
     report.errors.push(
       `${order.id}: 배포 뒤 운영 상태 확인을 시작하지 못했어요: ${errorMessage(err)}`,

@@ -1,0 +1,396 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { writeDeploySignal } from '#conductor/conductor/adapters.js';
+import type { DeploySignal, DeploySignalEnvironment } from '#conductor/conductor/jira.js';
+import { cleanupStateDirs } from './fixtures.js';
+import {
+  BOTH_ENVIRONMENTS,
+  MIN,
+  RUN1,
+  RUN2,
+  fail,
+  notCheckedLines,
+  ok,
+  setup,
+} from './post-deploy-fixtures.js';
+
+afterEach(cleanupStateDirs);
+
+const RUN3 = 'https://github.com/acme/app/actions/runs/3';
+const BOTH = { postDeployChecks: { environments: BOTH_ENVIRONMENTS } };
+const ALERT_AT_ONCE = {
+  postDeployChecks: { failureThreshold: 1, environments: BOTH_ENVIRONMENTS },
+};
+
+type Setup = ReturnType<typeof setup>;
+
+const signalFile = (t: Setup, id: string, environment: DeploySignalEnvironment) =>
+  join(t.deployDir, `${id}.${environment}.json`);
+const stage = (t: Setup, id: string) => t.store.order(id)!.postDeploy?.stage;
+
+/** 첫 배포의 확인까지 끝난 주문을 만든다 */
+async function finished(t: Setup, id = 'ord-a') {
+  t.merged(id);
+  t.deployed(id, RUN1, 'dev');
+  await t.run();
+  await t.after(30 * MIN);
+  expect(t.store.order(id)!.status).toBe('done');
+}
+
+/** 확인 한 번에 바로 알린 dev 기록이 있는 끝난 주문을 만든다 */
+async function alerted(t: Setup, id = 'ord-a') {
+  t.merged(id, { status: 'done' });
+  t.deployed(id, RUN1, 'dev');
+  await t.run();
+  expect(t.dev(id)).toMatchObject({ state: 'alerted', ref: RUN1 });
+  t.advance(MIN);
+  return t.dev(id)!.gateId!;
+}
+
+const answer = (t: Setup, gateId: string) =>
+  t.store.append({
+    type: 'gate-resolved',
+    at: t.store.timestamp(),
+    gateId,
+    decision: 'approved',
+    answer: '확인했어요',
+  } as Parameters<typeof t.store.append>[0]);
+
+// 묶음마다 git을 여러 번 띄우므로 부하가 걸린 머신에서는 기본 5초를 넘긴다
+describe('첫 배포 뒤에 온 배포의 확인', { timeout: 60_000 }, () => {
+  it('끝난 주문의 뒤늦은 배포를 상태를 되살리지 않고 확인한다', async () => {
+    const t = setup({ config: BOTH });
+    await finished(t);
+    const before = t.store.order('ord-a')!;
+    const transitions = t.store.snapshot.jiraTransitions.length;
+    expect(before.postDeploy!.dev!.state).toBe('passed');
+    const calls = t.shell.calls.length;
+
+    t.deployed('ord-a', RUN2, 'stage');
+    await t.after(MIN);
+
+    expect(stage(t, 'ord-a')).toMatchObject({
+      state: 'watching',
+      holdsOrder: false,
+      ref: RUN2,
+      checks: 1,
+    });
+    expect(t.shell.calls).toHaveLength(calls + 1);
+    expect(t.store.order('ord-a')).toMatchObject({
+      status: 'done',
+      deployedAt: before.deployedAt,
+    });
+    expect(t.dev('ord-a')).toEqual(before.postDeploy!.dev);
+
+    await t.after(30 * MIN);
+    expect(stage(t, 'ord-a')!.state).toBe('passed');
+    expect(t.store.order('ord-a')).toMatchObject({
+      status: 'done',
+      deployedAt: before.deployedAt,
+    });
+    expect(t.store.snapshot.jiraTransitions).toHaveLength(transitions);
+    expect(t.moves).toEqual([{ key: 'APP-ord-a', to: 'In-QA' }]);
+  });
+
+  describe('같은 신호를 두 번 확인하지 않고 환경마다 따로 확인한다', () => {
+    it('같은 신호 파일이 다시 있으면 파일만 지운다', async () => {
+      const t = setup({ config: BOTH });
+      await finished(t);
+      t.deployed('ord-a', RUN2, 'stage');
+      const file = signalFile(t, 'ord-a', 'stage');
+      const raw = readFileSync(file, 'utf-8');
+      await t.after(MIN);
+      expect(existsSync(file)).toBe(false);
+      const started = stage(t, 'ord-a')!;
+      const calls = t.shell.calls.length;
+
+      writeFileSync(file, raw);
+      await t.after(MIN);
+
+      expect(existsSync(file)).toBe(false);
+      expect(stage(t, 'ord-a')).toEqual(started);
+      expect(t.shell.calls).toHaveLength(calls);
+    });
+
+    it('확인 중인 merged 주문에 다른 환경이 배포되면 앞 환경의 확인이 끝날 때 done이 된다', async () => {
+      const t = setup({ config: BOTH });
+      t.merged('ord-a');
+      t.deployed('ord-a', RUN1, 'dev');
+      await t.run();
+      t.deployed('ord-a', RUN2, 'stage');
+      await t.after(20 * MIN);
+
+      expect(t.store.order('ord-a')!.status).toBe('merged');
+      expect(t.dev('ord-a')).toMatchObject({ state: 'watching', holdsOrder: true, checks: 2 });
+      expect(stage(t, 'ord-a')).toMatchObject({ state: 'watching', holdsOrder: false, checks: 1 });
+
+      await t.after(10 * MIN);
+      expect(t.dev('ord-a')!.state).toBe('passed');
+      expect(stage(t, 'ord-a')!.state).toBe('watching');
+      expect(t.store.order('ord-a')!.status).toBe('done');
+
+      await t.after(20 * MIN);
+      expect(stage(t, 'ord-a')!.state).toBe('passed');
+      expect(t.moves).toHaveLength(1);
+    });
+
+    it('같은 환경에 다시 배포되면 그 환경 기록만 바뀌고 붙잡혀 있던 주문은 끝난다', async () => {
+      const t = setup({ config: BOTH });
+      t.merged('ord-a');
+      t.deployed('ord-a', RUN1, 'dev');
+      t.deployed('ord-a', RUN1, 'stage');
+      await t.run();
+      t.store.updateOrder('ord-a', {
+        postDeploy: { ...t.store.order('ord-a')!.postDeploy, stage: undefined },
+      });
+
+      await t.after(MIN);
+      t.deployed('ord-a', RUN2, 'dev');
+      await t.after(MIN);
+
+      expect(t.dev('ord-a')).toMatchObject({
+        state: 'watching',
+        holdsOrder: false,
+        ref: RUN2,
+        checks: 1,
+      });
+      expect(t.store.order('ord-a')!.status).toBe('done');
+    });
+
+    it('성공이 아닌 신호와 깨진 파일, 시각이 없는 신호는 확인 없이 지운다', async () => {
+      const t = setup({ config: BOTH });
+      await finished(t);
+      const before = t.store.order('ord-a')!.postDeploy;
+      writeDeploySignal(t.deployDir, 'ord-a', { status: 'failed', environment: 'stage' });
+      writeFileSync(signalFile(t, 'ord-a', 'prod'), '{깨짐');
+      writeFileSync(signalFile(t, 'ord-a', 'dev'), JSON.stringify({ status: 'success' }));
+
+      const r = await t.after(MIN);
+
+      expect(t.store.order('ord-a')!.postDeploy).toEqual(before);
+      for (const environment of ['dev', 'stage', 'prod'] as const)
+        expect(existsSync(signalFile(t, 'ord-a', environment)), environment).toBe(false);
+      expect(r.warnings).toEqual([expect.stringContaining('ord-a: dev 배포 신호에 시각이 없어')]);
+      expect(r.errors).toEqual([]);
+    });
+
+    it('이미 확인 중인 배포보다 먼저 끝난 배포가 늦게 보고되면 지금 확인을 그대로 둔다', async () => {
+      const t = setup({ config: BOTH });
+      t.merged('ord-a', { status: 'done' });
+      const old: DeploySignal = {
+        status: 'success',
+        ref: RUN1,
+        environment: 'dev',
+        at: t.now().toISOString(),
+      };
+      await t.after(MIN);
+      t.deployed('ord-a', RUN2, 'dev');
+      await t.run();
+      const current = t.dev('ord-a');
+      expect(current).toMatchObject({ state: 'watching', ref: RUN2 });
+
+      writeDeploySignal(t.deployDir, 'ord-a', old);
+      await t.after(MIN);
+
+      expect(t.dev('ord-a')).toEqual(current);
+      expect(existsSync(signalFile(t, 'ord-a', 'dev'))).toBe(false);
+    });
+  });
+
+  describe('배포를 기다리지 않는 주문은 뒤늦은 배포 경로로도 들어오지 않는다', () => {
+    it.each([
+      ['지라가 없는 주문', { issueKey: undefined, issueType: undefined }],
+      ['story', { issueType: 'story' as const }],
+      ['머지 없이 끝난 주문', { status: 'done' as const, mergedAt: undefined }],
+    ])('%s은 파일만 치운다', async (_label, over) => {
+      const t = setup({ config: BOTH });
+      t.merged('ord-a', over);
+      await t.run();
+      expect(t.store.order('ord-a')!.status).toBe('done');
+
+      t.deployed('ord-a', RUN1, 'stage');
+      const r = await t.after(MIN);
+
+      expect(t.store.order('ord-a')!.postDeploy).toBeUndefined();
+      expect(t.shell.calls).toEqual([]);
+      expect(notCheckedLines(r)).toEqual([]);
+      expect([...r.warnings, ...r.errors]).toEqual([]);
+      expect(existsSync(signalFile(t, 'ord-a', 'stage'))).toBe(false);
+    });
+
+    it('배포 신호 기한이 지나 끝난 bug 주문은 확인한다', async () => {
+      const t = setup({ config: BOTH });
+      t.merged('ord-a');
+      await t.after(25 * 60 * MIN);
+      expect(t.store.order('ord-a')!.status).toBe('done');
+
+      t.deployed('ord-a', RUN1, 'stage');
+      await t.after(MIN);
+
+      expect(stage(t, 'ord-a')).toMatchObject({ state: 'watching', checks: 1 });
+      expect(t.store.order('ord-a')!.deployedAt).toBeUndefined();
+      expect(t.moves).toEqual([]);
+    });
+
+    it('첫 배포를 아직 정산하지 않은 merged 주문과 넘겨받은 주문의 파일은 그대로 둔다', async () => {
+      const t = setup({ config: BOTH });
+      t.merged('ord-a');
+      t.merged('ord-b', { status: 'human-owned' });
+      for (const id of ['ord-a', 'ord-b']) t.deployed(id, RUN1, 'stage');
+      // 정산은 이 파일을 읽는다. 아직 배포 결과가 안 온 것으로 만든다
+      writeFileSync(join(t.deployDir, 'ord-a.json'), JSON.stringify({ status: 'pending' }));
+      const read = vi.spyOn(t.deps.deploy!, 'envSignals');
+
+      await t.run();
+
+      expect(read).not.toHaveBeenCalled();
+      for (const id of ['ord-a', 'ord-b']) {
+        expect(existsSync(signalFile(t, id, 'stage')), id).toBe(true);
+        expect(t.store.order(id)!.postDeploy, id).toBeUndefined();
+      }
+    });
+  });
+
+  it('확인하지 못하는 뒤늦은 배포도 이유를 남긴다', async () => {
+    const t = setup();
+    await finished(t);
+    t.deployed('ord-a', RUN2, 'stage');
+    const r = await t.after(MIN);
+    expect(stage(t, 'ord-a')).toMatchObject({ state: 'not-checked', holdsOrder: false });
+    expect(notCheckedLines(r)).toEqual([
+      '운영 상태 확인 안 함: ord-a stage (이 환경의 확인 명령 없음)',
+    ]);
+    expect(t.store.order('ord-a')!.status).toBe('done');
+  });
+
+  it('열린 주문과 끝난 주문이 한 배포에 섞여도 명령은 한 번만 돈다', async () => {
+    const t = setup({ config: BOTH });
+    t.merged('ord-a');
+    t.merged('ord-b', { status: 'done' });
+    for (const id of ['ord-a', 'ord-b']) t.deployed(id, RUN1, 'dev');
+    await t.run();
+    expect(t.shell.calls).toHaveLength(1);
+    expect(t.dev('ord-a')).toMatchObject({ holdsOrder: true, checks: 1 });
+    expect(t.dev('ord-b')).toMatchObject({ holdsOrder: false, checks: 1 });
+  });
+
+  describe('알린 뒤 같은 환경에 새 배포가 오면', () => {
+    it('답이 올 때까지 신호를 남겨 두고 답이 반영된 tick에 마지막 배포를 확인한다', async () => {
+      const t = setup({ config: ALERT_AT_ONCE, shell: fail });
+      const gateId = await alerted(t);
+      const before = t.dev('ord-a');
+      t.shell.next(ok);
+
+      for (const ref of [RUN2, RUN3]) {
+        t.deployed('ord-a', ref, 'dev');
+        await t.after(MIN);
+        expect(t.dev('ord-a')).toEqual(before);
+        expect(existsSync(signalFile(t, 'ord-a', 'dev'))).toBe(true);
+      }
+      expect(t.shell.calls).toHaveLength(1);
+
+      answer(t, gateId);
+      await t.after(MIN);
+
+      expect(t.dev('ord-a')).toMatchObject({ state: 'watching', ref: RUN3, checks: 1 });
+      expect(t.dev('ord-a')!.gateId).toBeUndefined();
+      expect(existsSync(signalFile(t, 'ord-a', 'dev'))).toBe(false);
+      expect(t.shell.calls).toHaveLength(2);
+      expect(t.store.order('ord-a')!.status).toBe('done');
+    });
+
+    it('다른 환경의 신호는 바로 처리하고 실패 신호는 지운다', async () => {
+      const t = setup({ config: ALERT_AT_ONCE, shell: fail });
+      await alerted(t);
+      const before = t.dev('ord-a');
+      t.shell.next(ok);
+      writeDeploySignal(t.deployDir, 'ord-a', { status: 'failed', ref: RUN2, environment: 'dev' });
+      t.deployed('ord-a', RUN2, 'stage');
+
+      await t.after(MIN);
+
+      expect(t.dev('ord-a')).toEqual(before);
+      expect(existsSync(signalFile(t, 'ord-a', 'dev'))).toBe(false);
+      expect(stage(t, 'ord-a')).toMatchObject({ state: 'watching', ref: RUN2, checks: 1 });
+    });
+
+    it('첫 배포 정산이 다시 돌아도 알린 기록을 덮지 않는다', async () => {
+      const t = setup({ config: ALERT_AT_ONCE, shell: fail });
+      const gateId = await alerted(t);
+      const before = t.dev('ord-a');
+      // 주문에 열린 다른 게이트를 승인하면 끝난 주문이 merged로 돌아와 정산을 다시 지난다
+      t.store.updateOrder('ord-a', { status: 'merged' });
+      t.deployed('ord-a', RUN2, 'dev');
+
+      await t.after(MIN);
+
+      expect(t.dev('ord-a')).toEqual(before);
+      expect(existsSync(signalFile(t, 'ord-a', 'dev'))).toBe(true);
+      expect(t.store.order('ord-a')!.status).toBe('done');
+
+      answer(t, gateId);
+      await t.after(MIN);
+      expect(t.dev('ord-a')).toMatchObject({ ref: RUN2, holdsOrder: false });
+    });
+  });
+
+  it('주문 하나의 신호를 처리하지 못해도 다른 주문과 이미 도는 확인은 이어진다', async () => {
+    const t = setup({ config: BOTH });
+    t.merged('ord-run', { status: 'done' });
+    t.deployed('ord-run', RUN1, 'dev');
+    await t.run();
+    for (const id of ['ord-a', 'ord-b']) {
+      t.merged(id, { status: 'done' });
+      t.deployed(id, RUN2, 'stage');
+    }
+    const source = t.deps.deploy!;
+    const read = source.envSignals!;
+    source.envSignals = async (id) => {
+      if (id === 'ord-a') throw new Error('EACCES');
+      return read(id);
+    };
+
+    const r = await t.after(5 * MIN);
+
+    expect(r.errors).toEqual([expect.stringMatching(/^ord-a: .*EACCES$/)]);
+    expect(stage(t, 'ord-b')).toMatchObject({ state: 'watching', checks: 1 });
+    expect(t.dev('ord-run')!.checks).toBe(2);
+    expect(existsSync(signalFile(t, 'ord-a', 'stage'))).toBe(true);
+
+    source.envSignalOrders = async () => {
+      throw new Error('ENOTDIR');
+    };
+    const next = await t.after(5 * MIN);
+    expect(next.errors).toEqual([expect.stringContaining('ENOTDIR')]);
+    expect(t.dev('ord-run')!.checks).toBe(3);
+  });
+
+  it('한 환경의 신호를 처리하지 못해도 같은 주문의 다른 환경은 확인한다', async () => {
+    const t = setup({ config: BOTH });
+    t.merged('ord-a', { status: 'done' });
+    t.deployed('ord-a', RUN1, 'dev');
+    t.deployed('ord-a', RUN1, 'stage');
+    const source = t.deps.deploy!;
+    const clear = source.clearEnvSignal!;
+    source.clearEnvSignal = (id, signal) => {
+      if (signal.environment === 'dev') throw new Error('EACCES');
+      return clear(id, signal);
+    };
+    const r = await t.run();
+    expect(r.errors).toEqual([expect.stringMatching(/^ord-a: dev .*EACCES$/)]);
+    expect(stage(t, 'ord-a')).toMatchObject({ state: 'watching', checks: 1 });
+  });
+
+  it('신호 파일이 없는 끝난 주문은 읽지 않는다', async () => {
+    const t = setup({ config: BOTH });
+    for (let i = 0; i < 20; i += 1) t.merged(`ord-old${i}`, { status: 'done' });
+    t.merged('ord-a', { status: 'done' });
+    t.deployed('ord-a', RUN1, 'stage');
+    const list = vi.spyOn(t.deps.deploy!, 'envSignalOrders');
+    const read = vi.spyOn(t.deps.deploy!, 'envSignals');
+    await t.run();
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(read.mock.calls).toEqual([['ord-a']]);
+  });
+});

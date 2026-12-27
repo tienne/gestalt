@@ -40,6 +40,8 @@ export interface DeploySource {
   record?(orderId: string, signal: DeploySignal): void | Promise<void>;
   /** 이 주문에 환경별로 남은 신호. status와 달리 다른 환경의 보고가 서로 덮지 않는다 */
   envSignals?(orderId: string): Promise<DeploySignal[]>;
+  /** 환경별 신호가 남은 주문 id. 끝난 주문이 쌓여도 신호가 온 주문만 읽게 한다 */
+  envSignalOrders?(): Promise<string[]>;
   /** 처리한 환경별 신호를 지운다. 읽은 뒤에 새 신호가 와서 at이 다르면 남겨 둔다 */
   clearEnvSignal?(
     orderId: string,

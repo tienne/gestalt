@@ -3999,12 +3999,13 @@ describe('배포 주문의 대상 주문 배포 기록', () => {
       expect(r.errors).toEqual([]);
       for (const id of ['ord-a', 'ord-done'])
         expect(await source.status(order({ id })), id).toEqual(signal);
-      expect(await source.envSignals!('ord-done')).toEqual([signal]);
-      // 머지된 대상의 환경별 파일은 같은 tick의 정산이 읽고 지운다. 읽은 신호는 배포 뒤 확인 기록에 남는다
-      expect(await source.envSignals!('ord-a')).toEqual([]);
-      expect(store.order('ord-a')!.postDeploy).toEqual({
-        stage: expect.objectContaining({ ref, signalAt: deployedAt }),
-      });
+      // 환경별 파일은 같은 tick이 읽고 지운다. 읽은 신호는 배포 뒤 확인 기록에 남는다
+      for (const id of ['ord-a', 'ord-done']) {
+        expect(await source.envSignals!(id), id).toEqual([]);
+        expect(store.order(id)!.postDeploy, id).toEqual({
+          stage: expect.objectContaining({ ref, signalAt: deployedAt }),
+        });
+      }
       expect(store.order('ord-deploy')!.deploysRecordedAt).toBe(r.at);
     });
 
@@ -4046,27 +4047,30 @@ describe('배포 주문의 대상 주문 배포 기록', () => {
     }
 
     it('한 대상을 못 남겨 다음 tick에 다시 남겨도 시각이 그대로다', async () => {
-      const { store, source, retry } = await halfRecorded();
+      const { store, retry } = await halfRecorded();
       await retry();
-      expect(store.order('ord-a')!.postDeploy!.stage!.signalAt).toBe(deployedAt);
-      expect((await source.envSignals!('ord-done')).map((s) => s.at)).toEqual([deployedAt]);
+      for (const id of ['ord-a', 'ord-done'])
+        expect(store.order(id)!.postDeploy!.stage!.signalAt, id).toBe(deployedAt);
       expect(store.order('ord-deploy')!.deploysRecordedAt).toBeDefined();
     });
 
-    it.each<[string, DeploySignal]>([
+    const newerAt = '2026-10-31T00:00:30.000Z';
+    it.each<[string, DeploySignal, { ref: string; signalAt: string }]>([
       [
         '--env stage',
-        { status: 'success', ref: 'run2', environment: 'stage', at: '2026-10-31T00:00:30.000Z' },
+        { status: 'success', ref: 'run2', environment: 'stage', at: newerAt },
+        { ref: 'run2', signalAt: newerAt },
       ],
-      ['--env 없는', { status: 'success', ref: 'run2' }],
-    ])('다시 도는 사이에 들어온 %s 새 신호를 옛 신호로 덮지 않는다', async (_label, newer) => {
+      ['--env 없는', { status: 'success', ref: 'run2' }, { ref, signalAt: deployedAt }],
+    ])('다시 도는 사이에 들어온 %s 새 신호를 옛 신호로 덮지 않는다', async (_, newer, checked) => {
       const { store, source, retry } = await halfRecorded();
       await source.record!('ord-a', newer);
-      const envBefore = await source.envSignals!('ord-a');
 
       const r = await retry();
       expect(await source.status(order({ id: 'ord-a' }))).toEqual(newer);
-      expect(await source.envSignals!('ord-a')).toEqual(envBefore);
+      expect(store.order('ord-a')!.postDeploy).toEqual({
+        stage: expect.objectContaining(checked),
+      });
       expect(r.deployTargets).toEqual([
         expect.objectContaining({ orderId: 'ord-a', outcome: 'skipped' }),
         { deployOrderId: 'ord-deploy', orderId: 'ord-done', outcome: 'recorded' },

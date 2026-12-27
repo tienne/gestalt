@@ -125,6 +125,19 @@ describe('호스트로 넘기는 쓰기', () => {
     });
   });
 
+  it('환경별 신호가 남은 주문만 한 번씩 고른다', async () => {
+    const dir = join(tempStateDir(), 'deploy');
+    const src = fileDeploySource(dir);
+    expect(await src.envSignalOrders!()).toEqual([]);
+    writeDeploySignal(dir, 'ord-1', { status: 'success', environment: 'stage' });
+    writeDeploySignal(dir, 'ord-1', { status: 'failed', environment: 'dev' });
+    writeDeploySignal(dir, 'ord-2', { status: 'success' });
+    writeFileSync(join(dir, 'ord-3.prod.json'), '{"status": "succ');
+    for (const name of ['.ord-4.dev.json', 'ord-5.qa.json', 'ord-6.dev.json.bak'])
+      writeFileSync(join(dir, name), '{}');
+    expect((await src.envSignalOrders!()).sort()).toEqual(['ord-1', 'ord-3']);
+  });
+
   it('at 없이 남긴 환경 신호에는 시각을 채우고 모르는 환경은 아무 파일도 안 쓴다', async () => {
     const dir = join(tempStateDir(), 'deploy');
     expect(() =>

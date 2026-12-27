@@ -167,13 +167,24 @@ describe('배포 뒤 운영 상태 확인', { timeout: 60_000 }, () => {
     const t = setup();
     t.merged('ord-a');
     t.deployed('ord-a', RUN1, 'dev');
+    const read = t.deps.deploy!.envSignals!;
     t.deps.deploy!.envSignals = async () => {
       throw new Error('EACCES');
     };
     const r = await t.run();
-    expect(r.errors).toEqual(['ord-a: 배포 뒤 운영 상태 확인을 시작하지 못했어요: EACCES']);
+    // 정산이 못 읽은 신호는 같은 tick의 확인 단계가 한 번 더 읽어 본다
+    expect(r.errors).toEqual([
+      'ord-a: 배포 뒤 운영 상태 확인을 시작하지 못했어요: EACCES',
+      'ord-a: 뒤늦은 배포 신호를 못 읽었어요: EACCES',
+    ]);
     expect(t.moves).toEqual([{ key: 'APP-ord-a', to: 'In-QA' }]);
     expect(t.store.order('ord-a')!.status).toBe('done');
+
+    // 파일이 남아 있어 읽을 수 있게 된 tick에 확인을 시작한다
+    t.deps.deploy!.envSignals = read;
+    await t.after(MIN);
+    expect(t.dev('ord-a')).toMatchObject({ holdsOrder: false, ref: RUN1 });
+    expect(t.moves).toHaveLength(1);
   });
 
   it('성공이 아닌 환경별 신호와 깨진 파일은 확인 없이 지운다', async () => {
