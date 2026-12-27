@@ -809,6 +809,18 @@ describe('배포 뒤 운영 상태 확인', { timeout: 60_000 }, () => {
     },
   );
 
+  it('확인하던 중에 설정을 못 읽게 되면 처음 한 번만 경고한다', async () => {
+    const t = setup();
+    t.merged('ord-a');
+    t.deployed('ord-a', RUN1, 'dev');
+    await t.run();
+    t.deps.gitRunner = async () => ({ code: 128, stdout: '', stderr: 'fatal' });
+    const first = await t.after(5 * MIN);
+    expect(first.warnings).toEqual([expect.stringContaining('ord-a: dev 운영 상태를 확인하지')]);
+    expect(t.dev('ord-a')).toMatchObject({ state: 'watching', checks: 1 });
+    expect((await t.after(5 * MIN)).warnings).toEqual([]);
+  });
+
   it('넘겨받거나 취소한 주문의 확인은 거기서 끝난다', async () => {
     for (const status of ['human-owned', 'cancelled'] as const) {
       const t = setup();

@@ -521,6 +521,9 @@ async function runGroup(ctx: PostDeployContext, group: PostDeployGroup): Promise
 
   const turn = await prepareTurn(ctx, group, lead);
   if ('reason' in turn) {
+    // 막힌 동안 tick마다 같은 경고를 되풀이하지 않게 이유가 바뀐 차례에만 알린다
+    if (turn.failure && turn.reason !== lead.reason)
+      warnConfigProblem(ctx, group.members[0]!.order.id, group.environment, turn.failure);
     endBlockedTurn(ctx, group, lead, turn.reason);
     return;
   }
@@ -537,12 +540,17 @@ interface Turn {
   timeoutSec: number;
 }
 
+interface BlockedTurn {
+  reason: string;
+  failure?: PostDeployConfigFailure;
+}
+
 /** 고정한 커밋에서 명령을 다시 읽고 지금 돌려도 되는지 판정한다. 못 돌리면 이유를 돌려준다 */
 async function prepareTurn(
   ctx: PostDeployContext,
   group: PostDeployGroup,
   lead: PostDeployRecord,
-): Promise<Turn | { reason: string }> {
+): Promise<Turn | BlockedTurn> {
   const { deps } = ctx;
   const { environment } = group;
   const repoPath = deps.config.repoPaths[group.repo];
@@ -556,7 +564,7 @@ async function prepareTurn(
     commit,
     environment,
   );
-  if (!read.ok) return { reason: CONFIG_REASONS[read.reason] };
+  if (!read.ok) return { reason: CONFIG_REASONS[read.reason], failure: read };
   const { command } = read.check;
   const blocked = judgeTurn(ctx, group, { command, repoPath, commit });
   if (blocked) return { reason: blocked };
