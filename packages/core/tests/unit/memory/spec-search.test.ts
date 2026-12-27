@@ -150,11 +150,14 @@ describe('searchSpecs', () => {
     expect(find(topic, [goal, ...others])).toEqual([goal]);
   });
 
-  it('"구현"과 "개선"을 빼고 남은 말이 덜 겹친 스펙은 찾지 않는다', () => {
-    expect(find('쿠폰 화면 구현해줘', ['알림 설정 화면 구현', '쿠폰 목록'])).toEqual([]);
-    expect(find('로그인 화면 개선해줘', ['장바구니 화면 개선', 'GitHub 로그인 화면'])).toEqual([
-      'GitHub 로그인 화면',
-    ]);
+  it.each([
+    ['로그인 화면 구현해줘', '로그인 기능 구현'],
+    ['로그인 화면 개선해줘', '로그인 성능 개선'],
+    ['결제 화면 개선해줘', '결제 UX 개선'],
+    ['알림 설정 구현해줘', '알림 구현'],
+    ['검색 필터 구현해줘', '매장 검색 구현'],
+  ])('주제 명사 하나와 "구현"이나 "개선"이 겹치면 찾는다: %s', (topic, goal) => {
+    expect(find(topic, [goal, '쿠폰 목록'])).toEqual([goal]);
   });
 
   it.each([

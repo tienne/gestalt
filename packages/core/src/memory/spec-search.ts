@@ -131,16 +131,10 @@ function sameWord(a: string, b: string): boolean {
 const sum = (values: number[]) => values.reduce((acc, v) => acc + v, 0);
 const squareSum = (values: number[]) => values.reduce((acc, v) => acc + v ** 2, 0);
 
-function matchSpecs(
-  topic: string,
-  query: string,
-  specs: SpecHistoryEntry[],
-  topK: number,
-): SpecHistoryEntry[] {
+function matchSpecs(topic: string, specs: SpecHistoryEntry[], topK: number): SpecHistoryEntry[] {
   // "기능 정리"처럼 흔한 말로만 된 주제는 다 빼면 찾을 말이 없다
   const stopwords = searchWords(topic, STOPWORDS).length > 0 ? STOPWORDS : LOOSE_STOPWORDS;
   const topicWords = searchWords(topic, stopwords);
-  const queryWords = searchWords(query, stopwords);
   if (topicWords.length === 0 || specs.length === 0) return [];
 
   const docs = specs.map((spec) => ({
@@ -167,7 +161,6 @@ function matchSpecs(
       return {
         spec,
         sharedCount: shared.length,
-        sharedQueryCount: queryWords.filter((q) => words.some((w) => sameWord(q, w))).length,
         coverage: sum(shared) / topicSum,
         similarity: squareSum(shared) / Math.sqrt(topicSquareSum * docSquareSum),
       };
@@ -175,7 +168,6 @@ function matchSpecs(
     .filter(
       (m) =>
         m.sharedCount >= Math.min(MIN_SHARED_WORDS, topicWords.length) &&
-        m.sharedQueryCount >= Math.min(MIN_SHARED_WORDS, queryWords.length) &&
         (m.coverage >= MIN_COVERAGE || m.similarity >= MIN_SIMILARITY),
     )
     .sort((a, b) => b.similarity - a.similarity);
@@ -200,6 +192,6 @@ export function searchSpecs(
   const withoutRequest = topic.replace(REQUESTED_WORK, '');
   const query = searchWords(withoutRequest, STOPWORDS).length > 0 ? withoutRequest : topic;
   // goal도 "~ 구현"으로 끝나는 일이 많아 그 말까지 겹친 스펙을 먼저 찾는다
-  const found = matchSpecs(topic, query, specs, topK);
-  return found.length > 0 || query === topic ? found : matchSpecs(query, query, specs, topK);
+  const found = matchSpecs(topic, specs, topK);
+  return found.length > 0 || query === topic ? found : matchSpecs(query, specs, topK);
 }
