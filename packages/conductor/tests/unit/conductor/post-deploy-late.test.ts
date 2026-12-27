@@ -5,6 +5,7 @@ import { writeDeploySignal } from '#conductor/conductor/adapters.js';
 import { planArchive } from '#conductor/conductor/archive.js';
 import type { DeploySignal, DeploySignalEnvironment } from '#conductor/conductor/jira.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
+import { execRunner } from '#conductor/conductor/launcher.js';
 import type { PostDeployRecord, PostDeployState } from '#conductor/conductor/types.js';
 import { cleanupStateDirs, order } from './fixtures.js';
 import {
@@ -179,12 +180,16 @@ describe('첫 배포 뒤에 온 배포의 확인', { timeout: 60_000 }, () => {
       expect(r.errors).toEqual([]);
     });
 
-    it('이미 확인 중인 배포보다 먼저 끝난 배포가 늦게 보고되면 지금 확인을 그대로 둔다', async () => {
+    it.each([
+      ['다른 배포', RUN1],
+      ['주소를 안 적은 배포', undefined],
+      ['같은 배포', RUN2],
+    ])('확인 중인 배포보다 시각이 이른 %s의 신호는 버린다', async (_l, ref) => {
       const t = setup({ config: BOTH });
       t.merged('ord-a', { status: 'done' });
       const old: DeploySignal = {
         status: 'success',
-        ref: RUN1,
+        ...(ref ? { ref } : {}),
         environment: 'dev',
         at: t.now().toISOString(),
       };
@@ -231,6 +236,86 @@ describe('첫 배포 뒤에 온 배포의 확인', { timeout: 60_000 }, () => {
       ['지라가 없는 주문', { issueKey: undefined, issueType: undefined }],
       ['story', { issueType: 'story' as const }],
       ['머지 없이 끝난 주문', { status: 'done' as const, mergedAt: undefined }],
+
+    it('확인을 마친 뒤 시각이 이른 이전 배포가 와도 통과한 기록을 덮지 않는다', async () => {
+      const t = setup({ config: BOTH });
+      for (const id of ['ord-a', 'ord-b']) t.merged(id, { status: 'done' });
+      const old: DeploySignal = {
+        status: 'success',
+        ref: RUN1,
+        environment: 'dev',
+        at: t.now().toISOString(),
+      };
+      t.advance(MIN);
+      t.deployed('ord-a', RUN2, 'dev');
+      await t.run();
+      await t.after(30 * MIN);
+      const passed = t.dev('ord-a');
+      expect(passed).toMatchObject({ state: 'passed', ref: RUN2 });
+      t.deployed('ord-b', RUN3, 'dev');
+      await t.run();
+
+      writeDeploySignal(t.deployDir, 'ord-a', old);
+      await t.after(MIN);
+
+      expect(t.dev('ord-a')).toEqual(passed);
+      expect(t.dev('ord-b')).toMatchObject({ state: 'watching', ref: RUN3 });
+      expect(existsSync(signalFile(t, 'ord-a', 'dev'))).toBe(false);
+    });
+
+    it.each([
+      ['혼자 확인하던', ['ord-a']],
+      ['다른 주문과 같이 확인하던', ['ord-a', 'ord-b']],
+    ])('%s 배포를 다시 보고해도 확인을 이어 가고 주문을 먼저 끝내지 않는다', async (_l, ids) => {
+      const t = setup({
+        config: { postDeployChecks: { failureThreshold: 2, environments: BOTH_ENVIRONMENTS } },
+        shell: fail,
+      });
+      for (const id of ids) {
+        t.merged(id);
+        t.deployed(id, RUN1, 'dev');
+      }
+      await t.run();
+      const { startedAt } = t.dev('ord-a')!;
+
+      t.advance(5 * MIN);
+      t.deployed('ord-a', RUN1, 'dev');
+      await t.run();
+
+      expect(t.dev('ord-a')).toMatchObject({
+        state: 'alerted',
+        holdsOrder: true,
+        startedAt,
+        consecutiveFailures: 2,
+      });
+      expect(t.store.order('ord-a')!.status).toBe('merged');
+      expect(existsSync(signalFile(t, 'ord-a', 'dev'))).toBe(false);
+    });
+
+    it('그사이 다른 쪽이 기록을 바꿔 저장하지 못했으면 신호를 남겨 다음 tick에 확인한다', async () => {
+      const t = setup({ config: BOTH });
+      await finished(t);
+      t.deployed('ord-a', RUN2, 'stage');
+      const other = ConductorStore.open(t.dir, { now: t.now });
+      const replaced = { ...t.dev('ord-a')!, signalAt: '2026-11-01T00:00:00.000Z' };
+      let isReplaced = false;
+      t.deps.gitRunner = async (...args) => {
+        if (!isReplaced) {
+          isReplaced = true;
+          other.reload();
+          other.updateOrder('ord-a', { postDeploy: { stage: replaced } });
+        }
+        return execRunner(...args);
+      };
+
+      await t.after(MIN);
+      expect(stage(t, 'ord-a')).toEqual(replaced);
+      expect(existsSync(signalFile(t, 'ord-a', 'stage'))).toBe(true);
+
+      await t.after(MIN);
+      expect(stage(t, 'ord-a')).toMatchObject({ state: 'watching', ref: RUN2 });
+      expect(existsSync(signalFile(t, 'ord-a', 'stage'))).toBe(false);
+    });
     ])('%s은 파일만 치운다', async (_label, over) => {
       const t = setup({ config: BOTH });
       t.merged('ord-a', over);
@@ -335,6 +420,39 @@ describe('첫 배포 뒤에 온 배포의 확인', { timeout: 60_000 }, () => {
       t.shell.next(ok);
       writeDeploySignal(t.deployDir, 'ord-a', { status: 'failed', ref: RUN2, environment: 'dev' });
       t.deployed('ord-a', RUN2, 'stage');
+    it.each([
+      ['답하기 전에 tick이 돌았어도', true],
+      ['답과 같은 tick에 읽어도', false],
+    ])('알린 배포를 다시 보고한 신호는 %s 확인을 또 열지 않는다', async (_l, isTickedBefore) => {
+      const t = setup({ config: ALERT_AT_ONCE, shell: fail });
+      const gateId = await alerted(t);
+      t.deployed('ord-a', RUN1, 'dev');
+      if (isTickedBefore) await t.after(MIN);
+
+      t.advance(MIN);
+      answer(t, gateId);
+      await t.after(MIN);
+
+      expect(t.dev('ord-a')).toMatchObject({ state: 'skipped', ref: RUN1 });
+      expect(existsSync(signalFile(t, 'ord-a', 'dev'))).toBe(false);
+      expect(t.shell.calls).toHaveLength(1);
+      expect(Object.keys(t.store.snapshot.gates)).toEqual([gateId]);
+    });
+
+    it('답한 뒤에 다시 보고한 배포는 확인을 새로 시작한다', async () => {
+      const t = setup({ config: ALERT_AT_ONCE, shell: fail });
+      const gateId = await alerted(t);
+      answer(t, gateId);
+      await t.after(MIN);
+      expect(t.dev('ord-a')!.state).toBe('skipped');
+
+      t.shell.next(ok);
+      t.deployed('ord-a', RUN1, 'dev');
+      await t.after(MIN);
+
+      expect(t.dev('ord-a')).toMatchObject({ state: 'watching', ref: RUN1, checks: 1 });
+    });
+
 
       await t.after(MIN);
 
