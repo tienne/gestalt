@@ -67,6 +67,19 @@ const plan = (specId: string): ExecutionPlan => ({
 
 const drift = (taskId: string): DriftScore => ({
   taskId,
+  code: {
+    status: 'measured',
+    score: 0.5,
+    baselineScope: 'task',
+    attribution: 'exclusive',
+    counts: { changed: 2, unreported: 1, unplanned: 0, shared: 0, drifted: 1 },
+    unreportedFiles: ['b.ts'],
+    unplannedFiles: [],
+  },
+});
+
+const legacyDrift = (taskId: string): DriftScore => ({
+  taskId,
   overall: 0.7,
   dimensions: [{ name: 'goal', score: 0.7, detail: 'd' }],
   thresholdExceeded: true,
@@ -227,6 +240,7 @@ describe('ExecuteSessionManager — 같은 DB를 쓰는 두 인스턴스', () =>
     a.startExecution(sessionId);
     a.addTaskResult(sessionId, done('task-0'));
     a.addDriftScore(sessionId, drift('task-0'));
+    a.addDriftScore(sessionId, legacyDrift('task-0'));
     expectSame();
 
     a.startStructuralEvaluation(sessionId);

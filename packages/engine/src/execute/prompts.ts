@@ -8,7 +8,6 @@ import type {
   PlanningStepResult,
   TaskExecutionResult,
   StructuralResult,
-  DriftScore,
   StructuralCommandResult,
   EvaluationResult,
   EvolutionGeneration,
@@ -370,44 +369,6 @@ export const EXECUTE_EVALUATION_SYSTEM_PROMPT = `You are a Gestalt-trained evalu
 5. Respond with ONLY a JSON object matching the specified schema
 
 ${KOREAN_TONE_GUIDE}`;
-
-export function buildDriftRetrospectivePrompt(
-  spec: Spec,
-  task: AtomicTask,
-  taskResult: TaskExecutionResult,
-  driftScore: DriftScore,
-): string {
-  const dimSummary = driftScore.dimensions
-    .map((d) => `  ${d.name}: ${d.score.toFixed(3)} — ${d.detail}`)
-    .join('\n');
-
-  return `## Drift Retrospective
-
-A task has exceeded the drift threshold (${driftScore.overall.toFixed(3)} > threshold).
-
-**Spec Goal**: ${spec.goal}
-
-**Constraints**: ${spec.constraints.join(', ')}
-
-**Task**: ${task.taskId} — ${task.title}
-**Task Description**: ${task.description}
-**Task Output**: ${taskResult.output}
-
-**Drift Dimensions**:
-${dimSummary}
-
-Analyze the drift and respond with ONLY a JSON object:
-{
-  "taskId": "${task.taskId}",
-  "driftScore": ${JSON.stringify(driftScore)},
-  "causeAnalysis": "Explain why this task drifted from the Spec",
-  "correctionSuggestions": ["Concrete suggestion 1", "Concrete suggestion 2"]
-}
-
-Rules:
-- causeAnalysis: specific, evidence-based explanation of the drift
-- correctionSuggestions: actionable items to bring the task back in alignment`;
-}
 
 export function acCheckStatus(run: AcCheckRun): string {
   if (run.result === 'manual') return `MANUAL (${run.downgradeReason})`;

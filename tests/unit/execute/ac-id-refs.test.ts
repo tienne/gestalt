@@ -382,8 +382,6 @@ describe('acChanges와 재실행 대상', () => {
       sessionId,
       tasks.map((t) => t.taskId),
     );
-    // drift로 고른 태스크가 섞이지 않게 비운다
-    session(sessionId).driftHistory = [];
     await toContextual(sessionId);
     await submitVerifications(
       sessionId,
@@ -427,7 +425,6 @@ describe('충족되지 않은 AC의 자동 재실행', () => {
       sessionId,
       tasks.map((t) => t.taskId),
     );
-    session(sessionId).driftHistory = [];
     await toContextual(sessionId);
     const res = await submitVerifications(
       sessionId,
@@ -497,7 +494,6 @@ describe('충족되지 않은 AC의 자동 재실행', () => {
   it('더한 AC가 미충족으로 남으면 연결된 태스크를 전부 고르고 맡은 태스크가 없다고 알린다', async () => {
     const sessionId = await unmet([]);
     await patchAndRerun(sessionId, [KEEP_1, KEEP_2, KEEP_3, { criterion: '새 기준' }]);
-    session(sessionId).driftHistory = [];
     await toContextual(sessionId);
     await submitVerifications(sessionId, [
       ...['AC-1', 'AC-2', 'AC-3'].map((acId) => verified({ acId })),
@@ -525,7 +521,6 @@ describe('충족되지 않은 AC의 자동 재실행', () => {
   it('빈 곳의 비밀 값을 가리고 줄바꿈을 들여 써서 다른 항목처럼 보이지 않게 한다', async () => {
     const { sessionId } = fx.executingSession([makeTask('task-0', [], 0)]);
     await runTasks(sessionId, ['task-0']);
-    session(sessionId).driftHistory = [];
     await toContextual(sessionId);
     const token = `ghp_${'a1B2'.repeat(9)}`;
     await submitVerifications(sessionId, [
@@ -554,7 +549,6 @@ describe('충족되지 않은 AC의 자동 재실행', () => {
     });
     if (!done.ok) throw done.error;
     await runTasks(sessionId, ['task-1']);
-    session(sessionId).driftHistory = [];
     await toContextual(sessionId);
     await submitVerifications(sessionId, [
       verified({ acId: 'AC-1' }),
@@ -611,7 +605,6 @@ describe('충족되지 않은 AC의 자동 재실행', () => {
     it('다시 평가하고 나면 그 전 패치는 더 보지 않는다', async () => {
       const sessionId = await unmet(['AC-1']);
       await patchAndRerun(sessionId, [KEEP_1, KEEP_2, { id: 'AC-3', criterion: 'AC2 고침' }]);
-      session(sessionId).driftHistory = [];
       await toContextual(sessionId);
       await submitVerifications(
         sessionId,
@@ -651,7 +644,6 @@ describe('충족되지 않은 AC의 자동 재실행', () => {
 
   it('성공 점수로 끝난 세션은 미충족 AC가 있어도 다시 열지 않는다', async () => {
     const sessionId = await executed();
-    session(sessionId).driftHistory = [];
     await toContextual(sessionId);
     await call({
       action: 'evaluate',

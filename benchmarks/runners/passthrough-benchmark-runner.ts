@@ -536,7 +536,6 @@ export class PassthroughBenchmarkRunner {
         execute: {
           taskCount: totalTasks,
           completionRate: totalTasks > 0 ? completedTasks / totalTasks : 0,
-          driftAlerts: session.driftHistory.filter((d) => d.thresholdExceeded).length,
         },
         evaluate: {
           overallScore: evalResult?.overallScore ?? 0,

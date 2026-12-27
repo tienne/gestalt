@@ -12,6 +12,7 @@ import type {
   EvaluationResult,
   StructuralResult,
   DriftScore,
+  LegacySpecDrift,
   SpecDelta,
   TerminationReason,
   EvaluateStage,
@@ -48,7 +49,6 @@ import {
   type TaskCheckpointRecord,
 } from './task-checkpoint.js';
 import { normalizeEvidence } from './evidence.js';
-import { classifyDrift } from './drift-detector.js';
 import { originField, readSessionOrigin } from '#core/utils/session-origin.js';
 import type { TaskBaselineMode } from '#core/core/config.js';
 import { DRIFT_THRESHOLD } from '#core/core/constants.js';
@@ -320,6 +320,15 @@ export interface InitialExecuteSessionInput {
   timestamp: string;
   taskBreakerThreshold?: number;
   taskBaseline?: TaskBaselineMode;
+}
+
+/** 점수만 남은 옛 드리프트 이벤트를 지금 기본 임계값으로 나눈다 */
+function classifyLegacyDrift(overall: number): Pick<LegacySpecDrift, 'status' | 'hint'> {
+  if (overall < DRIFT_THRESHOLD * 0.5) return { status: 'OK', hint: '' };
+  return {
+    status: overall < DRIFT_THRESHOLD ? 'WARNING' : 'CRITICAL',
+    hint: '스펙과의 편차가 감지되었습니다. evolve_patch로 스펙을 수정하거나 계속 진행하세요.',
+  };
 }
 
 /** 시작 이벤트 하나만 반영한 세션. 새로 만들 때와 이벤트로 세션을 복원할 때 같은 꼴을 쓴다 */
@@ -603,12 +612,14 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
           break;
         }
         // driftScore를 통째로 싣기 전의 이벤트에는 status, threshold, hint가 없다
-        const legacy = payload as unknown as Omit<DriftScore, 'status' | 'threshold' | 'hint'>;
+        const legacy = payload as unknown as { taskId: string } & Omit<
+          LegacySpecDrift,
+          'status' | 'threshold' | 'hint'
+        >;
         if (legacy?.taskId) {
           // 그때 쓴 임계값은 안 남아 기본값으로 근사한다. 넘었는지는 기록된 값을 따른다
-          const approx = classifyDrift(
+          const approx = classifyLegacyDrift(
             legacy.thresholdExceeded ? DRIFT_THRESHOLD : legacy.overall,
-            DRIFT_THRESHOLD,
           );
           const recorded =
             !legacy.thresholdExceeded && approx.status === 'CRITICAL'

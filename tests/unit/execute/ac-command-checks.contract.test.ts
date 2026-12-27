@@ -328,7 +328,6 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
 
   describe('검사 결과로 고르는 재실행 대상', () => {
     const patch = (sessionId: string, specPatch: object = {}) => {
-      fx.engine.getSession(sessionId).driftHistory = [];
       return call({ action: 'evolve_patch', sessionId, specPatch });
     };
     const unmetVerdict = (count: number, acIndex: number): Partial<EvaluationResult> => ({
@@ -426,7 +425,6 @@ describe('command AC 판정', { timeout: 30_000 }, () => {
     it('승인을 기다리던 AC를 고친 패치는 그 AC를 재실행하고 기다린다고 알리지 않는다', async () => {
       const { sessionId } = await executing([commandAc(TRUSTED), commandAc(UNKNOWN)]);
       await finish(sessionId, await evaluate(sessionId), {}, 0.5, unmetVerdict(2, 1));
-      fx.engine.getSession(sessionId).driftHistory = [];
       const [first, second] = fx.engine.getSession(sessionId).spec.acceptanceCriteria;
       const res = await call({
         action: 'evolve_patch',

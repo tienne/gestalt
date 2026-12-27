@@ -414,7 +414,6 @@ function formatExecuteSession(
     evaluationScore: session.evaluationResult?.overallScore ?? null,
     goalAlignment: session.evaluationResult?.goalAlignment ?? null,
     selfGraded: session.evaluationResult?.selfGraded ?? null,
-    driftAlerts: session.driftHistory.filter((d) => d.thresholdExceeded).length,
     evolution:
       session.evolutionHistory.length > 0
         ? {

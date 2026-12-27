@@ -97,18 +97,12 @@ export interface PassthroughExecutionStartResult {
   allTasksCompleted: boolean;
 }
 
-export interface DriftRetrospectiveContext {
-  systemPrompt: string;
-  retrospectivePrompt: string;
-  driftScore: DriftScore;
-}
-
 export interface PassthroughTaskSubmitResult {
   session: ExecuteSession;
   taskContext: TaskExecutionContext | null;
   allTasksCompleted: boolean;
+  /** 바뀐 파일이 보고와 계획에서 벗어난 정도의 기록. completed를 받았을 때만 붙는다 */
   driftScore?: DriftScore;
-  retrospectiveContext?: DriftRetrospectiveContext;
   /** completed 보고를 작업 트리와 대조한 결과. verified가 false면 결과를 기록하지 않았다 */
   verification?: ArtifactVerification;
 }

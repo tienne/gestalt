@@ -275,7 +275,6 @@ function handleStatus(engine: PassthroughExecuteEngine, sessionId?: string, cwd?
             taskBreakerThreshold: breakerThreshold(session),
             evaluateStage: session.evaluateStage ?? null,
             hasEvaluation: !!session.evaluationResult,
-            driftAlerts: session.driftHistory.filter((d) => d.thresholdExceeded).length,
             evolveStage: session.evolveStage ?? null,
             currentGeneration: session.currentGeneration,
             evolutionCount: session.evolutionHistory.length,

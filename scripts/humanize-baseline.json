@@ -56,7 +56,6 @@
   "scripts/verify-plugin-assets.ts": 1,
   "scripts/verify-rule-refs.ts": 1,
   "tests/unit/agent/role-agent.test.ts": 1,
-  "tests/unit/execute/drift-detection-absolute.test.ts": 1,
   "tests/unit/execute/session-selector-execute.test.ts": 2,
   "tests/unit/mcp/session-selector.test.ts": 2,
   "tests/unit/mcp/surface-leak.test.ts": 1

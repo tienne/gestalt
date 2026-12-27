@@ -14,13 +14,37 @@ export interface BenchmarkScenario {
     gestaltAnalysis: Array<{ principle: string; finding: string; confidence: number }>;
   };
   planningSteps: {
-    figureGround: { classifiedACs: Array<{ acIndex: number; classification: 'essential' | 'supplementary'; reasoning: string }> };
-    closure: { atomicTasks: Array<{ taskId: string; title: string; acIndices: number[]; dependencies: string[] }> };
+    figureGround: {
+      classifiedACs: Array<{
+        acIndex: number;
+        classification: 'essential' | 'supplementary';
+        reasoning: string;
+      }>;
+    };
+    closure: {
+      atomicTasks: Array<{
+        taskId: string;
+        title: string;
+        acIndices: number[];
+        dependencies: string[];
+      }>;
+    };
     proximity: { taskGroups: Array<{ groupId: string; name: string; taskIds: string[] }> };
-    continuity: { dagValidation: { isValid: boolean; hasCycles: boolean; hasConflicts: boolean; topologicalOrder: string[]; criticalPath: string[] } };
+    continuity: {
+      dagValidation: {
+        isValid: boolean;
+        hasCycles: boolean;
+        hasConflicts: boolean;
+        topologicalOrder: string[];
+        criticalPath: string[];
+      };
+    };
   };
   taskOutputs: Array<{ taskId: string; output: string; artifacts: string[] }>;
-  structuralResult: { commands: Array<{ name: string; command: string; exitCode: number; output: string }>; allPassed: boolean };
+  structuralResult: {
+    commands: Array<{ name: string; command: string; exitCode: number; output: string }>;
+    allPassed: boolean;
+  };
   evaluationResult: {
     verifications: Array<{ acIndex: number; satisfied: boolean; evidence: string; gaps: string[] }>;
     overallScore: number;
@@ -71,7 +95,6 @@ export interface PipelineMetrics {
   execute: {
     taskCount: number;
     completionRate: number;
-    driftAlerts: number;
   };
   evaluate: {
     overallScore: number;
