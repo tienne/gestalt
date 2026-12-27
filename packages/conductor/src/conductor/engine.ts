@@ -52,6 +52,7 @@ import {
   createApprovedDeployOrder,
   deployApprovalHold,
   deployApprovalProblem,
+  holdStartGuidance,
 } from './deploy-request.js';
 import {
   approvedFollowUpRef,
@@ -358,10 +359,10 @@ function policyBypass(deps: EngineDeps, store: ConductorStore): BypassHandlers {
       if (step !== DEPLOY_APPROVED_STEP)
         return `ship 단계(${step ?? '-'})의 단순 승인이라 컨덕터가 승인했어요: ${detail}`;
       // 운영 채팅에서 이미 받은 배포 승인이라 다시 묻지 않는다. 승인이 아직 유효한지만 본다
-      const problem =
-        deployApprovalProblem(store, order) ??
-        (await deployApprovalHold(store, deps.deploy, order!.deployApproval!))?.problem;
+      const problem = deployApprovalProblem(store, order);
       if (problem) throw new Error(problem);
+      const hold = await deployApprovalHold(store, deps.deploy, order!.deployApproval!);
+      if (hold) throw new Error(holdStartGuidance(hold));
       const approval = order!.deployApproval!;
       return `배포 요청 ${approval.gateId}에서 승인한 ${approval.app} ${approval.environment} 배포(${approval.prRef}, ${approval.commit.slice(0, 12)})라 다시 묻지 않아요: ${detail}`;
     },

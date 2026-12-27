@@ -155,11 +155,25 @@ function deployTargetProblem(store: ConductorStore, scope: DeployApproval): stri
 export interface DeployHold {
   code: 'target-status' | 'escalated' | 'deploy-failed' | 'deploy-signal-unreadable';
   problem: string;
-  /** 사람이 이어서 할 일 */
+  /** 대상을 배포할 수 있게 하려고 사람이 할 일 */
   next: string;
+  /** next를 끝낸 뒤 배포를 다시 요청하는 방법. 이 대상으로 이어서 배포할 수 없으면 없다 */
+  again?: string;
   /** 어댑터가 던진 오류. 파일 경로가 섞일 수 있어 채팅에는 안 싣는다 */
   detail?: string;
 }
+
+/** 배포를 새로 요청해야 하는 자리에서 보이는 안내 */
+export const holdRequestGuidance = (hold: DeployHold): string =>
+  [hold.problem, hold.next, ...(hold.again ? [hold.again] : [])].join('. ');
+
+/** 승인한 배포 주문이 이미 있어 다시 요청하지 않고 막힌 게이트를 승인해 잇는 자리의 안내 */
+export const holdStartGuidance = (hold: DeployHold): string =>
+  [
+    hold.problem,
+    hold.next,
+    ...(hold.again ? ['정리한 뒤 이 게이트를 승인하면 배포 워커가 이어서 해요'] : []),
+  ].join('. ');
 
 /** 이 상태는 사람이 머지를 표시하면 merged로 돌아온다 */
 const MARK_MERGED_STATUSES: ReadonlySet<OrderStatus> = new Set(['human-owned', 'parked']);
@@ -186,7 +200,9 @@ function deployFailedHold(id: string, environments: string[]): DeployHold {
   return {
     code: 'deploy-failed',
     problem: `배포 대상 ${id}에 ${names.join('와 ')}가 남아 있어요`,
-    next: `${next.join('. ')}. 그 뒤 다시 요청해 주세요. 그때도 사람 확인을 기다린다고 막히면 그 안내대로 merged로 돌린 뒤 요청해 주세요`,
+    next: next.join('. '),
+    again:
+      '그 뒤 다시 요청해 주세요. 그때도 사람 확인을 기다린다고 막히면 그 안내대로 merged로 돌린 뒤 요청해 주세요',
   };
 }
 
@@ -194,6 +210,7 @@ const unreadableHold = (id: string, which: string[], detail?: string): DeployHol
   code: 'deploy-signal-unreadable',
   problem: `배포 대상 ${id}의 배포 신호를 못 읽어 남은 배포 실패를 확인하지 못했어요${which.length > 0 ? ` (${which.join(', ')})` : ''}`,
   next: `배포 결과를 확인해 ${reportCommand(id, '<success|failed>')}로 다시 남겨 주세요`,
+  again: '그 뒤 다시 요청해 주세요',
   ...(detail ? { detail } : {}),
 });
 
@@ -214,9 +231,14 @@ export async function deployTargetHold(
     return {
       code: 'target-status',
       problem: `PR은 머지됐지만 배포 대상 ${id}가 머지된 상태가 아니에요(${status})`,
-      next: MARK_MERGED_STATUSES.has(status)
-        ? `gestalt conductor order mark-merged ${id}로 머지를 표시한 뒤 다시 요청해 주세요`
-        : '이 주문으로는 이어서 배포할 수 없어요. 배포가 필요하면 컨덕터 세션에 배포 주문을 따로 요청해 주세요',
+      ...(MARK_MERGED_STATUSES.has(status)
+        ? {
+            next: `gestalt conductor order mark-merged ${id}로 머지를 표시해 주세요`,
+            again: '그 뒤 다시 요청해 주세요',
+          }
+        : {
+            next: '이 주문으로는 이어서 배포할 수 없어요. 배포가 필요하면 컨덕터 세션에 배포 주문을 따로 요청해 주세요',
+          }),
     };
   if (!deploy) return unreadableHold(id, [], '배포 신호를 읽을 자리가 없어요');
   let found: Awaited<ReturnType<typeof remainingDeployFailure>>;
@@ -236,7 +258,8 @@ export async function deployTargetHold(
   return {
     code: 'escalated',
     problem: `PR은 머지됐고 배포 대상 ${id}에 남은 배포 실패는 없지만 사람 확인을 기다려요(${status})`,
-    next: `${heldOrderNext(store, id)}. 주문이 merged로 돌아온 뒤 다시 요청해 주세요`,
+    next: heldOrderNext(store, id),
+    again: '주문이 merged로 돌아온 뒤 다시 요청해 주세요',
   };
 }
 
@@ -268,7 +291,7 @@ export async function createApprovedDeployOrder(
   const hold = await deployApprovalHold(store, deploy, scope);
   if (hold?.code === 'deploy-signal-unreadable')
     return { retry: `${hold.problem}${hold.detail ? `: ${hold.detail}` : ''}. ${hold.next}.` };
-  if (hold) return { problem: `${hold.problem}. ${hold.next}` };
+  if (hold) return { problem: holdRequestGuidance(hold) };
   const target = store.order(scope.target)!;
   const baseBranch = gate.payload?.['baseBranch'];
   const out = intakeOrder(

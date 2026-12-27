@@ -9,6 +9,7 @@ import {
   approvedDeployOrder,
   deployScopeKey,
   deployTargetHold,
+  holdRequestGuidance,
   resolveDeployEnvironment,
   type DeployEnvironment,
 } from './deploy-request.js';
@@ -138,14 +139,7 @@ async function checkTarget(
     target.status === 'escalated' && !environment
       ? undefined
       : await deployTargetHold(store, storeDeploySource(store.dir), target, environment);
-  if (hold) {
-    const again = hold.code === 'deploy-signal-unreadable' ? '. 그 뒤 다시 요청해 주세요' : '';
-    return {
-      status: 'blocked',
-      reason: hold.code,
-      guidance: `${hold.problem}. ${hold.next}${again}`,
-    };
-  }
+  if (hold) return { status: 'blocked', reason: hold.code, guidance: holdRequestGuidance(hold) };
   const pr = await readPr(prRef);
   if (pr.state !== 'MERGED' || !pr.commit)
     return {
