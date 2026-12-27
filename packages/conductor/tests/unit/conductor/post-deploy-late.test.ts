@@ -2,11 +2,15 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { writeDeploySignal } from '#conductor/conductor/adapters.js';
+import { planArchive } from '#conductor/conductor/archive.js';
 import type { DeploySignal, DeploySignalEnvironment } from '#conductor/conductor/jira.js';
-import { cleanupStateDirs } from './fixtures.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
+import type { PostDeployRecord, PostDeployState } from '#conductor/conductor/types.js';
+import { cleanupStateDirs, order } from './fixtures.js';
 import {
   BOTH_ENVIRONMENTS,
   MIN,
+  REPO,
   RUN1,
   RUN2,
   fail,
@@ -392,5 +396,63 @@ describe('첫 배포 뒤에 온 배포의 확인', { timeout: 60_000 }, () => {
     await t.run();
     expect(list).toHaveBeenCalledTimes(1);
     expect(read.mock.calls).toEqual([['ord-a']]);
+  });
+
+  describe('확인 중인 끝난 주문은 지우거나 보관하지 않는다', () => {
+    const plan = (t: Setup) =>
+      planArchive(t.store.snapshot, new Date(t.now().getTime() + 30 * 24 * 60 * MIN), 14);
+    const putState = (t: Setup, state: PostDeployState) =>
+      t.store.updateOrder('ord-a', { postDeploy: { stage: { ...stage(t, 'ord-a')!, state } } });
+
+    it('watching과 alerted는 막고 끝난 기록은 받아 준다', async () => {
+      const t = setup({ config: BOTH });
+      t.merged('ord-a', { status: 'done' });
+      t.deployed('ord-a', RUN1, 'stage');
+      await t.run();
+
+      for (const state of ['watching', 'alerted'] as const) {
+        putState(t, state);
+        expect(() => t.store.removeOrder('ord-a'), state).toThrow(
+          `배포 뒤 운영 상태 확인이 안 끝나서 못 지워요: ord-a(stage ${state})`,
+        );
+        expect(plan(t)).toMatchObject({
+          orders: [],
+          blocked: [{ id: 'ord-a', reason: expect.stringContaining('못 옮겨요') }],
+        });
+      }
+
+      for (const state of [
+        'passed',
+        'not-checked',
+        'superseded',
+        'skipped',
+        'reverting',
+        'fixing',
+      ] as const) {
+        putState(t, state);
+        expect(plan(t), state).toMatchObject({ orders: [{ id: 'ord-a' }], blocked: [] });
+      }
+      t.store.removeOrder('ord-a');
+      expect(t.store.order('ord-a')).toBeUndefined();
+      expect(ConductorStore.open(t.store.dir).order('ord-a')).toBeUndefined();
+    });
+
+    it('기록이 없는 옛 주문을 지운 이벤트는 다시 읽어도 지운 그대로다', () => {
+      const t = setup();
+      const record: PostDeployRecord = {
+        state: 'passed',
+        holdsOrder: true,
+        signalAt: '2026-11-01T00:00:00.000Z',
+        startedAt: '2026-11-01T00:00:00.000Z',
+        checks: 1,
+        consecutiveFailures: 0,
+      };
+      t.store.addOrder(order({ id: 'ord-old', repo: REPO, status: 'done' }));
+      t.store.addOrder(
+        order({ id: 'ord-done', repo: REPO, status: 'done', postDeploy: { dev: record } }),
+      );
+      for (const id of ['ord-old', 'ord-done']) t.store.removeOrder(id);
+      expect(ConductorStore.open(t.store.dir).orders()).toEqual([]);
+    });
   });
 });
