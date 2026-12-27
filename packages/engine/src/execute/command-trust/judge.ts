@@ -1,3 +1,4 @@
+import type { AcCheckDowngradeReason } from '#core/core/types.js';
 import {
   readCommandRecords,
   type CommandStoreOptions,
@@ -5,7 +6,12 @@ import {
 } from './approvals.js';
 import { detectDangers, type DangerMatch } from './danger.js';
 import { rejectionCovers } from './rejections.js';
-import { splitCommand, trimCommand, type UnsplittableReason } from './shell-split.js';
+import {
+  canHideFailure,
+  splitCommand,
+  trimCommand,
+  type UnsplittableReason,
+} from './shell-split.js';
 import { collectRepoEntries, entriesFromApprovals } from './sources.js';
 import {
   matchesEntry,
@@ -183,4 +189,20 @@ export function judgeCommands(
 /** 명령 하나를 판정한다. 다섯 출처를 부를 때마다 다시 읽는다 */
 export function judgeCommand(command: string, input: JudgeCommandInput): CommandJudgement {
   return judgeWith(command, buildContext(input));
+}
+
+/**
+ * 사람 없이 이 명령을 돌려 종료 코드로 판정하면 안 되는 이유. 돌려도 되면 undefined다.
+ * 평가와 컨덕터의 배포 뒤 확인이 같은 기준을 쓴다
+ */
+export function commandRunBlocker(
+  command: string,
+  judgement: CommandJudgement,
+): Exclude<AcCheckDowngradeReason, 'human-judge-unattended'> | undefined {
+  if (judgement.rejected) return 'rejected-command';
+  if (judgement.verdict === 'dangerous') return 'risky-command';
+  if (judgement.verdict !== 'trusted') return 'unknown-command';
+  // 같은 문자열을 승인한 사람은 그 종료 코드로 판정하는 것까지 받아들였다고 본다
+  if (canHideFailure(command) && !judgement.approvedExactly) return 'masked-exit-code';
+  return undefined;
 }
