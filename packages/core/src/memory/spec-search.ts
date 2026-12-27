@@ -131,20 +131,16 @@ function sameWord(a: string, b: string): boolean {
 const sum = (values: number[]) => values.reduce((acc, v) => acc + v, 0);
 const squareSum = (values: number[]) => values.reduce((acc, v) => acc + v ** 2, 0);
 
-/**
- * 주제와 단어가 겹치는 스펙을 비슷한 순서로 돌려준다. 모델 없이 글자만 비교한다.
- * 드문 단어일수록 무겁게 치고 기준에 못 미치면 빈 배열을 돌려준다.
- */
-export function searchSpecs(
+function matchSpecs(
   topic: string,
+  query: string,
   specs: SpecHistoryEntry[],
   topK: number,
 ): SpecHistoryEntry[] {
   // "기능 정리"처럼 흔한 말로만 된 주제는 다 빼면 찾을 말이 없다
-  const withoutRequest = topic.replace(REQUESTED_WORK, '');
-  const query = searchWords(withoutRequest, STOPWORDS).length > 0 ? withoutRequest : topic;
-  const stopwords = searchWords(query, STOPWORDS).length > 0 ? STOPWORDS : LOOSE_STOPWORDS;
-  const topicWords = searchWords(query, stopwords);
+  const stopwords = searchWords(topic, STOPWORDS).length > 0 ? STOPWORDS : LOOSE_STOPWORDS;
+  const topicWords = searchWords(topic, stopwords);
+  const queryWords = searchWords(query, stopwords);
   if (topicWords.length === 0 || specs.length === 0) return [];
 
   const docs = specs.map((spec) => ({
@@ -171,6 +167,7 @@ export function searchSpecs(
       return {
         spec,
         sharedCount: shared.length,
+        sharedQueryCount: queryWords.filter((q) => words.some((w) => sameWord(q, w))).length,
         coverage: sum(shared) / topicSum,
         similarity: squareSum(shared) / Math.sqrt(topicSquareSum * docSquareSum),
       };
@@ -178,6 +175,7 @@ export function searchSpecs(
     .filter(
       (m) =>
         m.sharedCount >= Math.min(MIN_SHARED_WORDS, topicWords.length) &&
+        m.sharedQueryCount >= Math.min(MIN_SHARED_WORDS, queryWords.length) &&
         (m.coverage >= MIN_COVERAGE || m.similarity >= MIN_SIMILARITY),
     )
     .sort((a, b) => b.similarity - a.similarity);
@@ -187,4 +185,21 @@ export function searchSpecs(
     .filter((m) => m.similarity >= best * MIN_RATIO_TO_BEST)
     .slice(0, topK)
     .map((m) => m.spec);
+}
+
+/**
+ * 주제와 단어가 겹치는 스펙을 비슷한 순서로 돌려준다. 모델 없이 글자만 비교한다.
+ * 드문 단어일수록 무겁게 치고 기준에 못 미치면 빈 배열을 돌려준다.
+ */
+export function searchSpecs(
+  topic: string,
+  specs: SpecHistoryEntry[],
+  topK: number,
+): SpecHistoryEntry[] {
+  // 부탁 낱말을 빼고 남는 말이 없으면 원래 주제로 찾는다
+  const withoutRequest = topic.replace(REQUESTED_WORK, '');
+  const query = searchWords(withoutRequest, STOPWORDS).length > 0 ? withoutRequest : topic;
+  // goal도 "~ 구현"으로 끝나는 일이 많아 그 말까지 겹친 스펙을 먼저 찾는다
+  const found = matchSpecs(topic, query, specs, topK);
+  return found.length > 0 || query === topic ? found : matchSpecs(query, query, specs, topK);
 }
