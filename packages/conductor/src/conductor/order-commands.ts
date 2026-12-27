@@ -320,6 +320,14 @@ export function orderShow(ctx: Pick<Ctx, 'store'>, id: string, opts: JsonOption)
       : '';
     lines.push(`배포 대상: ${order.deploys.join(', ')}${recorded}`);
   }
+  for (const [environment, r] of Object.entries(order.postDeploy ?? {})) {
+    const reason = r.reason ? `, ${r.reason}` : '';
+    lines.push(
+      terminalText(
+        `배포 뒤 확인 ${environment}: ${r.state} (${r.checks}번 확인, 연속 실패 ${r.consecutiveFailures}번${reason})`,
+      ),
+    );
+  }
   if (order.after?.length) {
     const state = (id: string) => {
       const prev = store.order(id);

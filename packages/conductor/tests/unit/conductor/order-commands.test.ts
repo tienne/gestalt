@@ -232,6 +232,32 @@ describe('orderShow', () => {
       ],
     });
   });
+
+  it('텍스트는 배포 뒤 확인을 환경마다 한 줄로 적는다', () => {
+    const ctx = ctxWith();
+    const at = '2026-11-01T00:00:00.000Z';
+    const record = { holdsOrder: true, signalAt: at, startedAt: at };
+    const o = order({
+      status: 'merged',
+      postDeploy: {
+        dev: { ...record, state: 'watching', checks: 3, consecutiveFailures: 1 },
+        prod: {
+          ...record,
+          state: 'not-checked',
+          checks: 0,
+          consecutiveFailures: 0,
+          reason: '명령 승인 대기',
+        },
+      },
+    });
+    ctx.store.addOrder(o);
+
+    const { lines } = orderShow(ctx, o.id, {}) as { lines: string[] };
+    expect(lines.filter((l) => l.startsWith('배포 뒤 확인'))).toEqual([
+      '배포 뒤 확인 dev: watching (3번 확인, 연속 실패 1번)',
+      '배포 뒤 확인 prod: not-checked (0번 확인, 연속 실패 0번, 명령 승인 대기)',
+    ]);
+  });
 });
 
 describe('주문 넘겨받기와 취소', () => {
