@@ -133,16 +133,6 @@ GitHub가 macOS 러너를 제때 못 주면 코드와 상관없이 잡이 실패
 
 macOS 전체 테스트는 nightly의 matrix-full만 돈다. 예약은 한국 시간 새벽 3시인데 GitHub 사정으로 몇 시간 늦게 시작할 때가 많다. main push의 matrix-full은 ubuntu에서 Node 22와 24만 돈다. 그래서 PR에서 안 돈 macOS 문제는 머지 직후가 아니라 다음 nightly에서 드러난다. release.yml도 ubuntu에서만 돌기 때문에 nightly 전에 배포하면 그 문제가 배포판에 들어갈 수 있다.
 
-### 임베딩 모델 캐시
-
-예전 드리프트 테스트가 `Xenova/all-MiniLM-L6-v2`(약 23MB)를 실제로 올려서 넣은 캐시다. 텍스트 드리프트 점수를 없앤 뒤로 이 모델을 올려야 통과하는 테스트는 없다. 모델은 메모리 검색과 지식베이스가 계속 쓴다. test와 matrix-full 잡이 `actions/cache`로 모델을 푼다.
-
-- 자리는 transformers의 기본 캐시 디렉토리인 `node_modules/@xenova/transformers/.cache`다. `node_modules` 안이라 `pnpm install` 뒤에 푼다.
-- 캐시가 없으면 `scripts/ci-embedding-model.ts`가 받는다. 옆 디렉토리에 받아 네트워크 없이 다시 읽히는지 확인하고 이름을 바꾼다. 이 단계가 성공했을 때만 캐시를 저장하므로 받다가 끊긴 파일은 안 들어간다.
-- 키는 모델 이름이 적힌 `local-embedding.ts`와 `packages/core/package.json`, 받는 스크립트의 해시다. 모델이나 transformers 버전 범위를 바꾸면 새로 받는다.
-- PR이 저장한 캐시는 그 PR에서만 보인다. main push가 저장한 캐시는 모든 PR이 쓴다.
-- 캐시도 없고 Hugging Face도 막혔으면 받는 단계가 최대 2분 만에 실패로 남고 잡은 이어서 돈다.
-
 ### Nx가 패키지를 가르는 방식
 
 `nx show projects --affected`는 바뀐 파일이 어느 프로젝트 디렉토리에 있는지와 그 프로젝트의 타깃 입력에 걸리는지를 함께 본다. `default`가 `{workspaceRoot}/**/*`이던 때는 test 타깃 입력이 레포 전체라 문서 한 줄만 고쳐도 패키지 여덟이 다 affected로 잡혔다. 그래서 `default`를 `{projectRoot}/**/*`로 좁혔다. 루트 프로젝트는 프로젝트 디렉토리가 레포 전체라 입력이 그대로다.
