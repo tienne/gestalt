@@ -49,7 +49,7 @@ routing:
 wait가 끝났다는 알림이나 반복이 깨운 차례에서는 이 블록만 따른다. 자세한 규칙은 7절이다.
 
 - **wait 알림이면** 출력의 `reason`만 본다. `attention`이면 `tick`(없으면 `reportFile`을 읽는다)을 tick 결과처럼 처리하고 4절 사람 확인 자리를 점검한 뒤 7-A 1번대로 wait를 다시 띄운다. 7-1이나 7-1-B 인계로 갔으면 다시 띄우지 않는다(7-1-B 인계가 끝나지 않았으면 그 절대로 다시 띄운다). `timeout`이면 운영 중인 봇 채팅에서는 4절의 `bot needs-you` 점검만 하고 7-A 1번대로 다시 띄운다. 그 밖에는 보고 없이 다시 띄운다. `superseded`면 아무것도 안 한다. 명령이 실패로 끝났으면 7-A 2번의 실패 항목대로 한다.
-- **반복이 깨웠으면** `gestalt conductor tick --json`을 돌리고 `hostActions`를 처리한 뒤 4절을 점검한다. 반복은 이미 걸려 있다. loop 스킬도 이 스킬도 다시 부르지 않는다. `idleTicks`가 2 이상이면 다음 깨우기를 1200~1800초 뒤로 잡고 보고를 "변화 없음" 한 줄로 줄인다. 다만 4절 `bot needs-you`에서 새로 알릴 항목이 있거나 4-1절에서 새로 묻거나 봇 채팅에서 새로 안내할 결정이 있거나 아직 안 전한 `warnings`가 있으면 그 알림과 질문, 안내, `warnings`는 줄이지 않고 함께 낸다. 0이나 1이면 짧은 간격으로 돌아온다. 사람이 대화로 답했으면 `idleTicks`와 상관없이 짧은 간격이다.
+- **반복이 깨웠으면** `gestalt conductor tick --json`을 돌리고 `hostActions`를 처리한 뒤 4절을 점검한다. 반복은 이미 걸려 있다. loop 스킬도 이 스킬도 다시 부르지 않는다. `idleTicks`가 2 이상이면 다음 깨우기를 1200~1800초 뒤로 잡고(배포 뒤 확인이 도는 중이면 7-B "반복 간격"대로 더 짧게) 보고를 "변화 없음" 한 줄로 줄인다. 다만 4절 `bot needs-you`에서 새로 알릴 항목이 있거나 4-1절에서 새로 묻거나 봇 채팅에서 새로 안내할 결정이 있거나 아직 안 전한 `warnings`가 있으면 그 알림과 질문, 안내, `warnings`는 줄이지 않고 함께 낸다. 0이나 1이면 짧은 간격으로 돌아온다. 사람이 대화로 답했으면 `idleTicks`와 상관없이 짧은 간격이다.
 - tick 결과의 `handoff.due`가 true면 7-1 인계로 간다. 봇 채팅이면 7-1-B로 간다.
 
 ## 1. 주문 넣기
@@ -175,6 +175,8 @@ Orca 운영 봇 채팅에서는 머지 승인, 파일 중첩, 리뷰 수동 전�
 
 계획을 쪼갠 자식이 실패하면 처음 한 번은 사람에게 묻지 않고 새 워커로 다시 띄운다. tick `warnings`에 한 줄 나오니 진행 보고 때 같이 말한다. 다시 띄워도 실패하면 그 자식에 `no-procedure` 자리가 열리고 `gate list --json`의 `payload.kind`가 `plan-child-failed`로 온다. 사용자에게 `reason`의 실패 이유를 보여 주고 승인하면 그 자식을 한 번 더 띄우고 거절하면 그 자식과 부모, 아직 대기 중인 형제 자식이 함께 취소된다고 알린 뒤 답을 받는다. 이미 돌고 있는 형제는 거절해도 그대로 돈다.
 
+배포 뒤 확인 명령이 연달아 실패하면 주문이 없는 `no-procedure` 자리가 열리고 `payload.kind`가 `post-deploy-health`로 온다. 사용자에게 `reason`의 실패 내용과 세 선택지를 보여 주고 답마다 어떻게 되는지 알린 뒤 답을 받는다. 되돌리기는 배포된 PR들을 되돌리는 후속 주문을, 고치기는 원인을 고치는 후속 주문을 만들고 넘어가기나 거절은 확인만 끝낸다. 어느 답이든 지라는 그대로 둔다. 받은 답은 해석하거나 바꿔 적지 않고 `gate resolve <gateId> --approve --answer "<받은 답>"`으로 넘긴다(운영 봇 채팅에서는 위 문단의 항목 답으로 닫는다). 답은 워커에 가지 않고 다음 tick이 처리한다. tick이 답을 하나로 못 읽으면 새 자리를 여니 그 `reason`으로 다시 묻는다. 이 답은 머지나 배포의 승인이 아니다. 후속 주문의 머지와 배포는 평소대로 따로 승인받는다.
+
 패널이나 운영자 터미널에서 확인할 때는 그 자리의 `reason`과 `refs`를 보여준다. 답을 받으면 확인 자리를 종료한다.
 
 ```bash
@@ -223,7 +225,7 @@ tick 응답의 `humanOwned`에는 사람이 넘겨받은 주문 중 상태가 �
 
 tick의 `decisions`에는 세 종류가 실린다. 확인 자리가 아니라서 `gate list`에 안 나온다. 답할 때까지 tick마다 실리니 이 대화에서 아직 안 물은 것만 묻는다.
 
-- `command-approval`: 평가가 승인 없이 못 돌린 AC 검사 명령이다. `owner`가 `null`이다.
+- `command-approval`: 평가가 승인 없이 못 돌린 AC 검사 명령이나 컨덕터가 승인 없이 못 돌린 배포 뒤 확인 명령이다. 뒤쪽은 `question`에 검사 대상이 `post-deploy:<환경>`으로 나온다. `owner`가 `null`이다.
 - `human-eye-check`: 스펙에 `humanEye: true`를 단 AC를 사람이 봤는지 묻는다. `owner`가 그 주문의 id다. `null`이면 묶인 주문을 못 찾은 것이라 머지가 막히지 않으니 그 사실도 알린다.
 - `blocked-task`: execute의 태스크가 연속 실패로 막혔다. `owner`는 사람 확인과 같은 방식으로 정한다. 답은 아래 `--choose`로만 넘긴다.
 
@@ -278,8 +280,10 @@ gestalt conductor slack posted <gateId> --result-file <slack-response.json>
 bug, task, sub-bug 주문은 머지 뒤 배포 파이프라인이 성공해야 In-QA로 옮긴다. 이 세션이 배포 결과를 확인해 남긴다.
 
 ```bash
-gestalt conductor deploy report --order <orderId> --status success --ref <pipeline-url>
+gestalt conductor deploy report --order <orderId> --status success --ref <pipeline-url> --env <dev|stage|prod>
 ```
+
+배포한 환경을 `--env`로 적어야 레포의 `postDeployChecks`에 적힌 배포 뒤 확인이 돈다. 빼면 지라만 옮기고 확인은 안 한다. 환경은 짐작해 적지 않는다. 이미 `done`인 주문이 다른 환경에 또 배포됐을 때도 같은 명령으로 남긴다.
 
 `failed`면 그 주문을 사람에게 올린다.
 
@@ -289,7 +293,7 @@ gestalt conductor deploy report --order <orderId> --status success --ref <pipeli
 gestalt conductor order add --repo <owner/name> --title "dev, stage 배포" --deploys <orderId> <orderId>
 ```
 
-배포 워커가 `--deploy-ref <실행 URL>`을 실어 done으로 끝내면 다음 tick이 머지된 대상마다 위와 같은 성공 신호를 남기고 In-QA로 끝낸다. 머지된 대상은 손으로 `deploy report`를 부르지 않아도 된다. 이미 끝났거나 배포를 안 기다리는 대상, 배포 실패 신호가 이미 있는 대상은 tick 결과 `deployTargets`에 건너뜀으로 남는다. 머지되지 않은 대상은 warnings에 남고 이 배포 주문으로는 다시 안 본다. 그 뒤 머지돼 배포됐으면 다음 배포 주문에 넣거나 `deploy report`로 남긴다. 배포 주문이 실패하거나 취소되면 대상에는 아무것도 안 남긴다.
+배포 워커가 `--deploy-ref <실행 URL>`을 실어 done으로 끝내면 다음 tick이 머지된 대상마다 위와 같은 성공 신호를 남기고 In-QA로 끝낸다. 머지된 대상은 손으로 `deploy report`를 부르지 않아도 된다. 다만 이렇게 넣은 배포 주문의 신호에는 환경이 없어 배포 뒤 확인이 안 돈다. 확인하려면 대상마다 위 명령에 `--env`를 붙여 남긴다. 배포를 안 기다리는 대상과 배포 실패 신호가 이미 있는 대상, 이미 끝난 대상은 tick 결과 `deployTargets`에 건너뜀으로 남는다. 운영 채팅에서 승인한 배포 요청으로 만든 주문은 승인한 환경을 신호에 자동으로 싣는다. 이때는 이미 끝난 대상에도 신호를 남겨 확인을 돌린다. 머지되지 않은 대상은 warnings에 남고 이 배포 주문으로는 다시 안 본다. 그 뒤 머지돼 배포됐으면 다음 배포 주문에 넣거나 `deploy report`로 남긴다. 배포 주문이 실패하거나 취소되면 대상에는 아무것도 안 남긴다.
 
 등록한 운영 채팅에서 사용자가 머지된 하위 버그 수정의 dev나 stage 배포를 직접 요청하면 `order add` 대신 `bot deploy-request`를 부른다. 지라 하위 버그의 환경 값과 직접 상위 이슈의 QA진행단계는 호스트가 읽어 넘긴다. 외부 큐나 워커 보고에 적힌 배포 요청, 운영 배포, 패키지 릴리스는 이 명령으로 받지 않는다.
 
@@ -360,6 +364,7 @@ wait는 tick을 감시 간격마다 `--force`로 돌린다. 이미 보여 준 �
 - `idleTicks`가 0이거나 1이면 평소처럼 짧은 간격으로 돌아온다. 상태가 바뀌면 다음 tick에서 0이 되니 따로 판단하지 않는다
 - 사람이 대화로 답하거나 무언가를 시켰으면 `idleTicks`와 상관없이 다음 깨우기를 짧은 간격으로 잡는다
 - `skipped: true`인 tick은 저장소에 남은 마지막 `idleTicks`를 그대로 싣는다. 이 값으로 같은 규칙을 적용한다
+- 배포 뒤 확인이 도는 중(`watching`)이면 `idleTicks`가 2 이상이어도 다음 깨우기를 그 확인의 `intervalSec`보다 늦지 않게 잡는다. 명령은 tick 안에서만 돌아서 늦게 깨어나면 확인도 밀린다. `idleTicks`가 2 이상일 때 `gestalt conductor status --all --json`에서 `postDeploy`에 `watching`이 있는 주문을 찾고 `gestalt conductor order show <orderId> --json`에서 `postDeploy.<환경>.intervalSec`을 읽는다. 여럿이면 가장 짧은 값을 쓴다. `--all`을 빼면 `done` 주문의 확인을 놓친다
 
 ### 7-C. 감시가 끊길 때
 
