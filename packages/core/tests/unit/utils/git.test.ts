@@ -162,7 +162,9 @@ describe('runGit의 deadline', () => {
 
   it('이미 지났으면 git을 띄우지 않고 시간 초과로 실패한다', () => {
     const deadline = Date.now() - 1;
-    expect(isGitTimeout(errorOf(() => runGit(repo, ['status'], { deadline, env })))).toBe(true);
+    const error = errorOf(() => runGit(repo, ['status'], { deadline, env }));
+    expect(isGitTimeout(error)).toBe(true);
+    expect((error as Error).message).toBe('git을 부를 시간이 안 남았어요');
     expect(tryGit(repo, ['status'], { deadline, env })).toBeNull();
     expect(existsSync(started)).toBe(false);
   });
