@@ -110,7 +110,10 @@ export interface PostDeployGroup {
   repo: string;
   environment: PostDeployEnvironment;
   ref?: string;
-  /** 비어 있지 않다. 먼저 만든 주문이 앞에 온다 */
+  /**
+   * postDeployGroups가 만든 묶음은 비어 있지 않고 먼저 만든 주문이 앞에 온다.
+   * saveGroup이 돌려주는 묶음은 하나도 못 쓰면 비어 있다
+   */
   members: PostDeployMember[];
 }
 
@@ -177,7 +180,8 @@ function sameTurn(a: PostDeployRecord | undefined, b: PostDeployRecord | undefin
 /**
  * 한 환경의 기록을 바꾼다. 주문을 붙잡던 확인이 이 기록으로 다 끝나면 merged 주문을 done으로 넘긴다.
  * 붙잡힌 적 없는 주문은 두고 간다. 신호가 여럿이면 뒤에 시작할 환경이 붙잡을 수 있어 정산이 마지막에 끝낸다.
- * 명령을 기다리는 사이 CLI가 주문을 바꿨을 수 있어 최신 상태에 합치고 그새 기록이 달라졌으면 쓰지 않는다
+ * 명령을 기다리는 사이 CLI가 주문을 바꿨을 수 있어 최신 상태에 합치고 그새 이 환경의
+ * state, signalAt, startedAt, lastCheckAt 중 하나라도 달라졌으면 쓰지 않는다
  */
 function saveRecord(
   { store }: PostDeployContext,
@@ -410,7 +414,7 @@ export async function startPostDeployCheck(
 }
 
 /**
- * 닫힌 알림 게이트를 읽어 확인을 끝낸다. 지금은 어떤 답이든 넘어가기로 본다.
+ * 닫힌 알림 게이트를 읽어 확인을 끝낸다. 지금은 어떤 답이든 skipped로 끝낸다.
  * 게이트가 저장소에 없으면 보관된 것이라 답한 것으로 본다
  */
 function settleAnsweredAlerts(ctx: PostDeployContext): void {
@@ -580,15 +584,15 @@ function judgeTurn(
   const { deps, report } = ctx;
   const { command, repoPath, commit } = target;
   try {
-    const store = deps.commandStore ?? {};
+    const commandStore = deps.commandStore ?? {};
     const judgement = judgeCommands([command], {
-      ...store,
+      ...commandStore,
       repoRoot: repoPath,
       baseCommit: commit,
     })[0]!;
     const blocker = commandRunBlocker(command, judgement);
     if (!blocker) {
-      syncPendingCommands(repoPath, { add: [], settled: [command] }, store);
+      syncPendingCommands(repoPath, { add: [], settled: [command] }, commandStore);
       return undefined;
     }
     const pending = syncPendingCommands(
@@ -603,7 +607,7 @@ function judgeTurn(
         })),
         settled: [],
       },
-      store,
+      commandStore,
     );
     // 거절한 명령과 이름만 겹쳐 막힌 명령은 대기 목록에 올라가므로 거절로 보지 않는다
     return pending.length === 0 && blocker === 'rejected-command'
