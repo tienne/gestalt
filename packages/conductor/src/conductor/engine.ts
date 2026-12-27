@@ -2017,7 +2017,7 @@ async function recordDeployTargets(
       }
     }
     // 못 남긴 대상이 있으면 다음 tick에 다시 돈다. 이미 신호를 남긴 대상에는 다시 쓰지 않는다.
-    // 승인한 배포 요청의 done 대상은 지라 전환만 앞으로 다시 확인한다
+    // 승인한 배포 요청은 done 대상도 지라 전환을 앞으로만 다시 확인하고 신호를 아직 못 남겼으면 남긴다
     if (!failed) store.updateOrder(d.id, { deploysRecordedAt: report.at });
   }
 }
