@@ -116,19 +116,16 @@ describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
     }).id;
   }
 
-  const noMemory = { search: async () => [] };
-
   async function specFromInterview(): Promise<string> {
     const engine = new PassthroughEngine(store);
     const start = { action: 'start' as const, topic: '주제', cwd: other.root };
-    const { sessionId } = JSON.parse(
-      await handleInterviewPassthrough(engine, start, noMemory),
-    ) as Reply;
-    await handleInterviewPassthrough(
-      engine,
-      { action: 'respond', sessionId, response: '답', generatedQuestion: '질문' },
-      noMemory,
-    );
+    const { sessionId } = JSON.parse(await handleInterviewPassthrough(engine, start)) as Reply;
+    await handleInterviewPassthrough(engine, {
+      action: 'respond',
+      sessionId,
+      response: '답',
+      generatedQuestion: '질문',
+    });
     return handleSpecPassthrough(engine, new PassthroughSpecGenerator(store), {
       sessionId,
       cwd: repo.root,
@@ -138,9 +135,9 @@ describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
   async function specFromInterviewNormal(): Promise<string> {
     const engine = new InterviewEngine(llm, store);
     const start = { action: 'start' as const, topic: '주제', cwd: other.root };
-    const { sessionId } = JSON.parse(await handleInterview(engine, start, noMemory)) as Reply;
-    await handleInterview(engine, { action: 'respond', sessionId, response: '답' }, noMemory);
-    await handleInterview(engine, { action: 'complete', sessionId, force: true }, noMemory);
+    const { sessionId } = JSON.parse(await handleInterview(engine, start)) as Reply;
+    await handleInterview(engine, { action: 'respond', sessionId, response: '답' });
+    await handleInterview(engine, { action: 'complete', sessionId, force: true });
     return handleSpec(engine, new SpecGenerator(llm, store), {
       sessionId,
       force: true,
@@ -170,20 +167,20 @@ describe('시작 응답에 실리는 결정', { timeout: 30_000 }, () => {
     [
       '인터뷰 시작',
       () =>
-        handleInterviewPassthrough(
-          new PassthroughEngine(store),
-          { action: 'start', topic: '주제', cwd: repo.root },
-          { search: async () => [] },
-        ),
+        handleInterviewPassthrough(new PassthroughEngine(store), {
+          action: 'start',
+          topic: '주제',
+          cwd: repo.root,
+        }),
     ],
     [
       '인터뷰 시작(normal)',
       () =>
-        handleInterview(
-          new InterviewEngine(llm, store),
-          { action: 'start', topic: '주제', cwd: repo.root },
-          { search: async () => [] },
-        ),
+        handleInterview(new InterviewEngine(llm, store), {
+          action: 'start',
+          topic: '주제',
+          cwd: repo.root,
+        }),
     ],
     [
       '스펙 생성 시작',
