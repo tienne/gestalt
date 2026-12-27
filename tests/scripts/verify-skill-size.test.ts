@@ -167,6 +167,13 @@ describe('run', () => {
     expect(stderr).toContain('기록이 109000로 origin/main 기준(100000)보다 크다');
   });
 
+  it('기본 상한보다 작은 기록은 형식 오류로 실패한다', () => {
+    const root = makeRepo('x'.repeat(100), { review: 100 }, null);
+    const { code, stderr } = runQuietly(root);
+    expect(code).toBe(1);
+    expect(stderr).toContain('기록은 기본 상한(20480)보다 큰 정수다');
+  });
+
   it('기준 ref를 못 읽으면 넘기지 않고 실패한다', () => {
     const root = makeRepo('x'.repeat(BIG), { review: BIG }, null);
     git('update-ref', '-d', 'refs/remotes/origin/main');
