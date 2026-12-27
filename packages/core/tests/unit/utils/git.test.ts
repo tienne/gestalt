@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { delimiter, join, resolve } from 'node:path';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   gitErrorLine,
   gitErrorText,
@@ -125,21 +125,19 @@ describe('gitErrorLine', () => {
 });
 
 describe('runGit의 deadline', () => {
-  let bin: string;
   let started: string;
+  // vi.stubEnv 대신 env로 넘긴다. 같은 워커의 앞 파일이 process.env를 일반 객체로 바꿔 두면
+  // Node 24.23부터는 거기서 고친 PATH가 자식에게 안 가서 진짜 git이 돈다
+  let env: NodeJS.ProcessEnv;
 
   // SIGTERM을 무시하는 git이라 기본 시그널로는 안 끊긴다
   beforeEach(() => {
-    bin = join(repo, `bin-${randomUUID()}`);
+    const bin = join(repo, `bin-${randomUUID()}`);
     started = join(bin, 'started');
     mkdirSync(bin);
     writeFileSync(join(bin, 'git'), `#!/bin/sh\ntrap '' TERM\n: > "${started}"\nexec sleep 15\n`);
     chmodSync(join(bin, 'git'), 0o755);
-    vi.stubEnv('PATH', `${bin}${delimiter}${process.env['PATH']}`);
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
+    env = { ...process.env, PATH: `${bin}${delimiter}${process.env['PATH']}` };
   });
 
   function errorOf(run: () => unknown): unknown {
@@ -153,9 +151,9 @@ describe('runGit의 deadline', () => {
 
   it('SIGTERM을 무시하는 git도 그 시각에 끊고 timeout이 더 짧으면 그 값으로 끊는다', () => {
     const start = Date.now();
-    const byDeadline = errorOf(() => runGit(repo, ['status'], { deadline: start + 300 }));
+    const byDeadline = errorOf(() => runGit(repo, ['status'], { deadline: start + 300, env }));
     const byTimeout = errorOf(() =>
-      runGit(repo, ['status'], { deadline: start + 60_000, timeout: 300 }),
+      runGit(repo, ['status'], { deadline: start + 60_000, timeout: 300, env }),
     );
     expect(isGitTimeout(byDeadline)).toBe(true);
     expect(isGitTimeout(byTimeout)).toBe(true);
@@ -164,8 +162,8 @@ describe('runGit의 deadline', () => {
 
   it('이미 지났으면 git을 띄우지 않고 시간 초과로 실패한다', () => {
     const deadline = Date.now() - 1;
-    expect(isGitTimeout(errorOf(() => runGit(repo, ['status'], { deadline })))).toBe(true);
-    expect(tryGit(repo, ['status'], { deadline })).toBeNull();
+    expect(isGitTimeout(errorOf(() => runGit(repo, ['status'], { deadline, env })))).toBe(true);
+    expect(tryGit(repo, ['status'], { deadline, env })).toBeNull();
     expect(existsSync(started)).toBe(false);
   });
 });
