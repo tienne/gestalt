@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi, beforeAll } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { EventStore } from '#core/events/store.js';
 import { EventType } from '#core/events/types.js';
@@ -32,13 +32,10 @@ import {
 import { createFakeRepo, cleanupFakeRepos, type FakeRepo } from '../../helpers/fake-repo.js';
 import { codeGraphEngine } from '#code-graph/code-graph/index.js';
 import type { BlastRadiusResult } from '#code-graph/code-graph/types.js';
-import { EMBEDDING_WARMUP_TIMEOUT, warmDriftEmbedding } from '../../helpers/warm-embedding.js';
 import { CODE_EVIDENCE, FIXTURE_EVIDENCE } from '../../helpers/evidence.js';
 import { answerBlockedTask, listBlockedTasks } from '#engine/execute/blocked-task-pending.js';
 import type { EvaluatorPacket } from '#engine/execute/evaluator-packet.js';
 import type { AgentRegistry } from '#engine/agent/registry.js';
-
-beforeAll(warmDriftEmbedding, EMBEDDING_WARMUP_TIMEOUT);
 
 function createTestSpec(): Spec {
   return {
