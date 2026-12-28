@@ -291,6 +291,21 @@ describe('searchSpecs', () => {
     expect(find('쿠폰 할인 계산 저장', goals)).toEqual([goals[0]]);
   });
 
+  it('긴 goal은 앞부분만 비교하고 자르지 않은 스펙을 돌려준다', () => {
+    const longGoal = `쿠폰 할인 ${'가'.repeat(3000)} 매장 지도`;
+
+    expect(find('쿠폰 할인', [longGoal])).toEqual([longGoal]);
+    expect(find('매장 지도', [longGoal])).toEqual([]);
+  });
+
+  it('긴 주제도 앞부분만 비교한다', () => {
+    const filler = '가'.repeat(3000);
+
+    expect(find(`쿠폰 할인 ${filler}`)).toEqual([GOALS[1]]);
+    expect(find(`${filler} 쿠폰 할인`)).toEqual([]);
+    expect(find(`${filler} 쿠폰 할인 구현해줘`)).toEqual([]);
+  });
+
   it('찾을 단어가 없거나 goal이 문자열이 아니어도 던지지 않는다', () => {
     expect(find('')).toEqual([]);
     expect(find('쿠폰 할인', [])).toEqual([]);

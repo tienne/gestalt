@@ -10,6 +10,9 @@ const MIN_SIMILARITY = 0.18;
 const MIN_RATIO_TO_BEST = 0.5;
 // 단어 하나만 겹친 스펙은 대개 다른 이야기다. 주제가 한 단어일 때만 하나로 충분하다
 const MIN_SHARED_WORDS = 2;
+// 띄어쓰기 없는 긴 한글에서는 낱말을 뽑는 정규식 비용이 길이의 제곱으로 는다. 주제와 goal은 앞부분만
+// 비교한다. 실제 goal은 길어야 수백 자다
+const MAX_COMPARED_CHARS = 2000;
 
 // want, add, make, new는 "I want to add ..."처럼 부탁하는 말에 붙는다
 const EN_STOPWORDS = new Set(
@@ -139,7 +142,7 @@ function matchSpecs(topic: string, specs: SpecHistoryEntry[], topK: number): Spe
 
   const docs = specs.map((spec) => ({
     spec,
-    words: searchWords(String(spec.goal ?? ''), stopwords),
+    words: searchWords(String(spec.goal ?? '').slice(0, MAX_COMPARED_CHARS), stopwords),
   }));
   const rarity = (containing: number) => Math.log(1 + (docs.length + 1) / (containing + 1));
   const topicWeights = topicWords.map((t) =>
@@ -188,13 +191,14 @@ export function searchSpecs(
   specs: SpecHistoryEntry[],
   topK: number,
 ): SpecHistoryEntry[] {
+  const comparedTopic = topic.slice(0, MAX_COMPARED_CHARS);
   // goal도 "~ 구현"으로 끝나는 일이 많아 그 말까지 겹친 스펙을 먼저 찾는다
-  const found = matchSpecs(topic, specs, topK);
+  const found = matchSpecs(comparedTopic, specs, topK);
   if (found.length > 0) return found;
 
-  const topicWithoutRequest = topic.replace(REQUESTED_WORK, '');
+  const topicWithoutRequest = comparedTopic.replace(REQUESTED_WORK, '');
   // 부탁 낱말을 빼고 남는 말이 없으면 다시 찾지 않는다
   const canRetry =
-    topicWithoutRequest !== topic && searchWords(topicWithoutRequest, STOPWORDS).length > 0;
+    topicWithoutRequest !== comparedTopic && searchWords(topicWithoutRequest, STOPWORDS).length > 0;
   return canRetry ? matchSpecs(topicWithoutRequest, specs, topK) : found;
 }
