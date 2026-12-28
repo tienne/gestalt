@@ -291,6 +291,14 @@ describe('searchSpecs', () => {
     expect(find('쿠폰 할인 계산 저장', goals)).toEqual([goals[0]]);
   });
 
+  it('실제로 쓰는 길이의 goal과 주제는 뒷부분 낱말까지 비교한다', () => {
+    const filler = '안녕 '.repeat(500);
+    const goal = `${filler}쿠폰 할인`;
+
+    expect(find('쿠폰 할인', [goal])).toEqual([goal]);
+    expect(find(`${filler}쿠폰 할인`)).toEqual([GOALS[1]]);
+  });
+
   it('긴 goal은 앞부분만 비교하고 자르지 않은 스펙을 돌려준다', () => {
     const longGoal = `쿠폰 할인 ${'가'.repeat(3000)} 매장 지도`;
 
