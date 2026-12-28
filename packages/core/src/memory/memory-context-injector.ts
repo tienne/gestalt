@@ -1,15 +1,12 @@
 import type { ProjectMemory, ArchitectureDecision, SpecHistoryEntry } from '../core/types.js';
+import { errorMessage } from '../core/errors.js';
 import { log } from '../core/log.js';
 import { ProjectMemoryStore } from './project-memory-store.js';
-import { errorMessage } from '../core/errors.js';
+import { decisionsForPrompt } from './prompt-decisions.js';
+import { searchSpecs } from './spec-search.js';
 
 const RECENT_SPEC_WINDOW = 5;
 const RELATED_SPEC_TOP_K = 3;
-// all-MiniLM-L6-v2에서 주제가 겹치는 문장은 0.5 위로, 무관한 문장은 0.2 아래로 갈린다
-const RELATED_SPEC_MIN_SCORE = 0.4;
-// 모델을 처음 받는 환경에서는 수십 초가 걸린다. 인터뷰 시작을 그만큼 붙잡지 않고
-// 이번엔 최근 스펙만 넣는다. 로딩은 서버 프로세스 안에서 계속 돌고 끝난 뒤의 start부터 쓰인다
-const RELATED_SPEC_TIMEOUT_MS = 3000;
 
 interface SpecSummary {
   goal: string;
@@ -31,62 +28,25 @@ export interface MemoryContext {
   hasContext: boolean;
 }
 
-export type SpecSearchFn = (
-  query: string,
-  memory: ProjectMemory,
-  topK: number,
-  minScore: number,
-) => Promise<SpecHistoryEntry[]>;
-
-export interface RelatedSpecOptions {
-  search?: SpecSearchFn;
-  timeoutMs?: number;
-}
-
 function toSummary(s: SpecHistoryEntry): SpecSummary {
   return { goal: s.goal, specId: s.specId, createdAt: s.createdAt, sourceType: s.sourceType };
 }
 
-async function defaultSearch(...args: Parameters<SpecSearchFn>): ReturnType<SpecSearchFn> {
-  const { searchSimilarSpecs } = await import('./semantic-search.js');
-  return searchSimilarSpecs(...args);
-}
-
-/**
- * 최근 창 밖으로 밀려난 스펙 중 주제와 비슷한 것을 찾는다.
- * 임베딩 모델을 못 불러오거나 제한 시간을 넘기면 빈 배열을 돌려준다.
- */
-export async function findRelatedSpecs(
-  memory: ProjectMemory,
-  topic: string,
-  options: RelatedSpecOptions = {},
-): Promise<SpecSummary[]> {
+/** 최근 창 밖으로 밀려난 스펙 중 주제와 비슷한 것을 찾는다. 검색에 실패하면 빈 배열을 돌려준다 */
+export function findRelatedSpecs(memory: ProjectMemory, topic: string): SpecSummary[] {
   // 최근 창 안의 스펙은 recentSpecs로 이미 들어가므로 그 앞쪽만 뒤진다
   const older = memory.specHistory.slice(0, -RECENT_SPEC_WINDOW);
-  if (older.length === 0) return [];
-
-  const search = options.search ?? defaultSearch;
-  const timeoutMs = options.timeoutMs ?? RELATED_SPEC_TIMEOUT_MS;
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), timeoutMs);
-  });
+  // 손으로 고친 memory.json에는 null이 섞일 수 있다. 그 항목 때문에 나머지 스펙까지 놓치지 않게 한다
+  const readable = older.filter((s) => s !== null);
+  if (readable.length < older.length) {
+    log(`memory: skipped ${older.length - readable.length} broken spec history entries`);
+  }
 
   try {
-    const found = await Promise.race([
-      search(topic, { ...memory, specHistory: older }, RELATED_SPEC_TOP_K, RELATED_SPEC_MIN_SCORE),
-      timeout,
-    ]);
-    if (found === null) {
-      log(`memory: related spec search timed out after ${timeoutMs}ms, using recent specs only`);
-      return [];
-    }
-    return found.map(toSummary);
+    return searchSpecs(topic, readable, RELATED_SPEC_TOP_K).map(toSummary);
   } catch (e) {
     log(`memory: related spec search unavailable (${errorMessage(e)})`);
     return [];
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -95,6 +55,7 @@ export function buildMemoryContext(
   relatedSpecs: SpecSummary[] = [],
 ): MemoryContext {
   const recentSpecs = memory.specHistory.slice(-RECENT_SPEC_WINDOW).map(toSummary);
+  const architectureDecisions = decisionsForPrompt(memory);
 
   const recentExecutions = memory.executionHistory.slice(-3).map((e) => ({
     specId: e.specId,
@@ -106,13 +67,13 @@ export function buildMemoryContext(
   const hasContext =
     recentSpecs.length > 0 ||
     relatedSpecs.length > 0 ||
-    memory.architectureDecisions.length > 0 ||
+    architectureDecisions.length > 0 ||
     recentExecutions.length > 0;
 
   return {
     recentSpecs,
     relatedSpecs,
-    architectureDecisions: memory.architectureDecisions,
+    architectureDecisions,
     recentExecutions,
     hasContext,
   };
@@ -185,10 +146,9 @@ export class MemoryContextInjector {
     return buildMemoryContext(memory);
   }
 
-  async getContextForTopic(topic: string, options?: RelatedSpecOptions): Promise<MemoryContext> {
+  getContextForTopic(topic: string): MemoryContext {
     const memory = this.store.read();
-    const related = await findRelatedSpecs(memory, topic, options);
-    return buildMemoryContext(memory, related);
+    return buildMemoryContext(memory, findRelatedSpecs(memory, topic));
   }
 
   formatForPrompt(): string {

@@ -763,7 +763,7 @@ main 코드로 빌드한 이 레포의 DB(파일 484개)를 이 버전으로 열
 
 ### 한국어 프롬프트
 
-한글로만 쓴 프롬프트에는 맞출 영문 식별자가 없다. 그래서 주석, 커밋 메시지, 티켓 키를 따로 색인해 한국어 어절로 파일을 찾는다. 색인은 빌드와 refresh 때 만들고 훅은 SQL 조회만 한다. 사전은 쓰지 않는다. 구현은 `packages/code-graph/src/code-graph/ko-text.ts`와 `packages/code-graph/src/code-graph/hooks/pointers.ts`에 있다.
+한글로만 쓴 프롬프트에는 맞출 영문 식별자가 없다. 그래서 주석, 커밋 메시지, 티켓 키를 따로 색인해 한국어 어절로 파일을 찾는다. 색인은 빌드와 refresh 때 만들고 훅은 SQL 조회만 한다. 사전은 쓰지 않는다. 구현은 `packages/core/src/utils/ko-text.ts`와 `packages/code-graph/src/code-graph/hooks/pointers.ts`에 있다.
 
 **어절 쪼개기.** 어절 끝의 흔한 조사와 어미를 긴 것부터 맞춰 뗀다(은, 는, 이, 가, 을, 를, 에서, 으로, 해줘, 했는데, 는데 등). 떼고 남은 줄기가 2음절 이상일 때만 뗀다. 줄기는 음절 bigram으로 쪼갠다. "점수가"는 "점수"가 되고 "스냅숏"은 "스냅"과 "냅숏"이 된다. 1음절 어절은 쪼개지 않고 그대로 둔다.
 

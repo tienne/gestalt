@@ -71,7 +71,7 @@ codeContext?: CodeContextModule[]; // 세션 동안 누적. 최대 8개
 
 1. `${repoRoot}/.gestalt/code-graph.db`가 없으면 `no-graph`로 끝낸다. 훅과 같은 이유로 DB를 새로 만들지 않는다.
 2. 질의 텍스트를 `tokenizePrompt`(`src/code-graph/hooks/rank.ts:141`)로 쪼개고 `rankPointers(store, repoRoot, tokens, 5)`를 부른다. 게이트(`MIN_POINTER_SCORE`, `TEXT_PROMPT_IDF_MULTIPLE`, `hasEnoughEvidence`)는 그대로 둔다. 질의 전 최신화는 하지 않는다. 엔진이 파서를 불러오는 데만 260ms가 걸리고(docs/code-graph.md "그래프 갱신은 백그라운드로"), 인터뷰는 개념 수준이라 커밋 사이 변경까지 반영할 필요가 없다.
-3. KB 요약이 있으면 보조 신호로 쓴다. `.gestalt-kb/code-graph/*.md`에서 `<!-- summary -->` 다음 줄과 제목(상대 경로)을 읽어 프로세스 안에서 `koreanEojeols`(`src/code-graph/ko-text.ts:188`) 기반 bigram 맵을 만든다. 디렉토리 mtime을 키로 캐시한다. 매칭 규칙은 #51 제안과 같다. 어절 bigram의 절반 이상이 맞아야 그 어절을 걸린 것으로 치고 서로 다른 어절 2개 이상이 한 요약에서 맞아야 후보로 올린다. 2번에서 이미 고른 파일이면 `sources`에 `kb-summary`를 더하고 `summary`를 붙인다. 새 파일이면 요약 점수로 후보에 넣는다.
+3. KB 요약이 있으면 보조 신호로 쓴다. `.gestalt-kb/code-graph/*.md`에서 `<!-- summary -->` 다음 줄과 제목(상대 경로)을 읽어 프로세스 안에서 `koreanEojeols`(`packages/core/src/utils/ko-text.ts`) 기반 bigram 맵을 만든다. 디렉토리 mtime을 키로 캐시한다. 매칭 규칙은 #51 제안과 같다. 어절 bigram의 절반 이상이 맞아야 그 어절을 걸린 것으로 치고 서로 다른 어절 2개 이상이 한 요약에서 맞아야 후보로 올린다. 2번에서 이미 고른 파일이면 `sources`에 `kb-summary`를 더하고 `summary`를 붙인다. 새 파일이면 요약 점수로 후보에 넣는다.
 4. 2번에서 고른 파일도 KB 요약이 있으면 `summary`를 붙인다. 이름만 보고는 판단이 안 되는 호스트 LLM에게 "이 파일이 무슨 일을 하는지"를 같이 보여주려는 것이다.
 5. 전체 예산은 200ms다. 넘으면 그때까지 모은 결과만 돌려준다. 예외가 나면 `error`로 돌려주고 `logger.warn`만 남긴다.
 
@@ -190,12 +190,12 @@ contextEvidence: z.array(z.string()).optional()
 
 #### 메모리 주입과의 관계
 
-|      | 메모리(`src/memory/`)                                           | 코드 맥락                         |
-| ---- | --------------------------------------------------------------- | --------------------------------- |
-| 무엇 | 지난 스펙 목표, ADR, 실행 이력                                  | 지금 레포의 파일과 심볼           |
-| 언제 | `start` 한 번                                                   | `start`와 매 `respond`            |
-| 어디 | `systemPrompt` 끝                                               | `questionPrompt`, `scoringPrompt` |
-| 조회 | 임베딩 3초 타임아웃(`src/memory/memory-context-injector.ts:11`) | SQLite 조회와 파일 읽기, 200ms    |
+|      | 메모리(`src/memory/`)                                | 코드 맥락                         |
+| ---- | ---------------------------------------------------- | --------------------------------- |
+| 무엇 | 지난 스펙 목표, ADR, 실행 이력                       | 지금 레포의 파일과 심볼           |
+| 언제 | `start` 한 번                                        | `start`와 매 `respond`            |
+| 어디 | `systemPrompt` 끝                                    | `questionPrompt`, `scoringPrompt` |
+| 조회 | 단어 비교(`packages/core/src/memory/spec-search.ts`) | SQLite 조회와 파일 읽기, 200ms    |
 
 둘은 층이 다르므로 합치거나 중복을 거르지 않는다. ADR에 모듈 이름이 나오고 코드 맥락에도 같은 파일이 나오면 서로를 보강하는 신호로 둔다. 메모리가 1라운드 뒤 `systemPrompt`에서 빠지는 현상은 이번 범위 밖이다. 열린 질문에 남긴다.
 

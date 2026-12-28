@@ -4,7 +4,7 @@ import { logger } from '#core/core/logger.js';
 import { GIT_READ_CONFIG, runGit } from '#core/utils/git.js';
 import type { GitRunner } from '#engine/harness-review/copy-drift.js';
 import { MAX_MATCHED_ROWS, type CodeGraphStore } from './storage.js';
-import { extractTickets, koreanTerms } from './ko-text.js';
+import { extractTickets, koreanTerms } from '#core/utils/ko-text.js';
 import type {
   BuildMode,
   CoChangeBuildSummary,

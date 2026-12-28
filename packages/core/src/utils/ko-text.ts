@@ -5,8 +5,8 @@
  * "인터뷰 점수가" → 인터, 터뷰 / 점수. 형태소 분석기가 없어도 같은 낱말은 같은 bigram을
  * 내서 색인 쪽과 프롬프트 쪽이 만난다.
  *
- * 빌드(주석, 커밋 메시지 색인)와 훅(프롬프트)이 이 모듈 하나를 같이 쓴다. 훅의 기동 경로에
- * 들어가므로 의존성을 두지 않는다.
+ * 코드 그래프의 빌드(주석, 커밋 메시지 색인)와 훅(프롬프트), 관련 스펙 검색이 이 모듈 하나를
+ * 같이 쓴다. 훅의 기동 경로에 들어가므로 의존성을 두지 않는다.
  */
 
 const HANGUL_RUN = /[가-힣]+/g;
@@ -86,7 +86,7 @@ const SUFFIX_SET = new Set(SUFFIXES);
  * 어디에나 끼는 낱말. 대부분은 IDF가 눌러주지만 프롬프트에 너무 자주 나와서
  * 게이트의 "어절 둘 이상" 조건을 혼자 채워버리는 것만 뺀다.
  */
-const KO_STOPWORDS = new Set([
+export const KO_STOPWORDS: ReadonlySet<string> = new Set([
   '코드',
   '파일',
   '수정',
@@ -185,7 +185,10 @@ export interface KoEojeol {
 }
 
 /** 프롬프트용. 어절마다 줄기와 bigram을 따로 들고 간다. 게이트가 어절 수를 세야 해서다 */
-export function koreanEojeols(text: string): KoEojeol[] {
+export function koreanEojeols(
+  text: string,
+  stopwords: ReadonlySet<string> = KO_STOPWORDS,
+): KoEojeol[] {
   const out: KoEojeol[] = [];
   const seen = new Set<string>();
   for (const m of text.matchAll(HANGUL_RUN)) {
@@ -193,7 +196,7 @@ export function koreanEojeols(text: string): KoEojeol[] {
     const prev = text[m.index - 1];
     if (prev && /[A-Za-z0-9_)\]`'"]/.test(prev) && SUFFIX_SET.has(m[0])) continue;
     const stem = stripSuffix(m[0]);
-    if (KO_STOPWORDS.has(stem) || KO_STOPWORDS.has(m[0]) || seen.has(stem)) continue;
+    if (stopwords.has(stem) || stopwords.has(m[0]) || seen.has(stem)) continue;
     seen.add(stem);
     out.push({ stem, surface: m[0], terms: [...new Set(bigrams(stem))] });
   }

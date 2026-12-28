@@ -6,6 +6,7 @@ import {
 import type { AgentRegistry } from '../agent/registry.js';
 import { mergeSystemPrompt } from '../agent/prompt-resolver.js';
 import type { ProjectMemory } from '#core/core/types.js';
+import { decisionsForPrompt } from '#core/memory/prompt-decisions.js';
 import { SpecTemplateRegistry } from './templates.js';
 
 export interface TextSpecContext {
@@ -16,7 +17,8 @@ export interface TextSpecContext {
 }
 
 function buildMemorySection(memory: ProjectMemory): string {
-  if (memory.specHistory.length === 0 && memory.architectureDecisions.length === 0) {
+  const decisions = decisionsForPrompt(memory);
+  if (memory.specHistory.length === 0 && decisions.length === 0) {
     return '';
   }
 
@@ -29,11 +31,11 @@ function buildMemorySection(memory: ProjectMemory): string {
     }
   }
 
-  if (memory.architectureDecisions.length > 0) {
+  if (decisions.length > 0) {
     lines.push('\n### Architecture Decisions');
     // ArchitectureDecision은 객체다. 그대로 문자열에 박으면 [object Object]가 프롬프트에
     // 실려 간다. memory-context-injector가 같은 타입을 찍는 형식과 맞춘다
-    for (const d of memory.architectureDecisions) {
+    for (const d of decisions) {
       const rationale = d.rationale ? ` (${d.rationale})` : '';
       lines.push(`- ${d.decision}${rationale}`);
     }

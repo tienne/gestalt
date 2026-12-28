@@ -72,4 +72,26 @@ describe('텍스트 기반 스펙 생성의 메모리 주입', () => {
     const { specPrompt } = generator.buildSpecContext('무언가 만든다', memoryWith({}));
     expect(specPrompt).toContain(AC_VERIFICATION_RULES);
   });
+
+  it('예전 리뷰 기록은 빼고 사람이 내린 결정만 싣는다', () => {
+    const base = { rationale: '', specId: 's1', timestamp: '2026-01-01T00:00:00.000Z' };
+    const review = [
+      { ...base, decision: '[Review] 전체적으로 괜찮다' },
+      { ...base, decision: '[Review:critical] security: 입력 검증이 없다' },
+    ];
+    const escalation = { ...base, decision: '[Escalation:patch_spec] 저장 방식을 바꾼다' };
+
+    const mixed = generator.buildSpecContext(
+      '무언가 만든다',
+      memoryWith({ architectureDecisions: [...review, escalation] }),
+    );
+    expect(mixed.memoryContext).toContain('- [Escalation:patch_spec] 저장 방식을 바꾼다');
+    expect(mixed.memoryContext).not.toContain('[Review');
+
+    const reviewOnly = generator.buildSpecContext(
+      '무언가 만든다',
+      memoryWith({ architectureDecisions: review }),
+    );
+    expect(reviewOnly.memoryContext).toBeUndefined();
+  });
 });

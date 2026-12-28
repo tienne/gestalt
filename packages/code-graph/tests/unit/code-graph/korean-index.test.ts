@@ -18,7 +18,7 @@ import {
   extractTickets,
   koreanEojeols,
   stripSuffix,
-} from '#code-graph/code-graph/ko-text.js';
+} from '#core/utils/ko-text.js';
 import { tokenizePrompt } from '#code-graph/code-graph/hooks/rank.js';
 import { evidenceLabel, rankPointers } from '#code-graph/code-graph/hooks/pointers.js';
 

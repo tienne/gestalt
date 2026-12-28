@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { readOutcomeFile } from '#core/memory/outcome/store.js';
 import type { ExecutionRecord } from '#core/memory/outcome/types.js';
@@ -803,30 +803,7 @@ describe('실행 기록', () => {
     });
   });
 
-  it('배정한 워크트리가 지워졌으면 리뷰 합의의 메모리를 cwd에 적는다', async () => {
-    const assigned = join(mkdtempSync(join(tmpdir(), 'gestalt-outcome-assigned-')), 'wt');
-    extraDirs.push(dirname(assigned));
-    repo.git('worktree', 'add', '-q', '-b', 'assigned', assigned);
-    const sessionId = await started(worktree);
-    const review = reviewer();
-    const { reviewSessionId } = review({
-      action: 'review_start',
-      sessionId,
-      repoRoot: worktree,
-    }) as { reviewSessionId: string };
-    fx.engine.getSession(sessionId).assignedWorktree = assigned;
-    repo.git('worktree', 'remove', '--force', assigned);
-
-    review({ ...CLEAN_CONSENSUS, reviewSessionId, cwd: repo.root });
-
-    expect(existsSync(assigned)).toBe(false);
-    const memory = JSON.parse(
-      readFileSync(join(repo.root, '.gestalt', 'memory.json'), 'utf-8'),
-    ) as ProjectMemory;
-    expect(memory.architectureDecisions).toHaveLength(1);
-  });
-
-  it('리뷰 합의도 cwd 없이 부르면 실행한 레포의 메모리에 적는다', async () => {
+  it('실행 세션의 리뷰를 마쳐도 메모리에 결정을 남기지 않는다', async () => {
     const sessionId = await started(worktree);
     const review = reviewer();
     const { reviewSessionId } = review({
@@ -835,12 +812,9 @@ describe('실행 기록', () => {
       repoRoot: worktree,
     }) as { reviewSessionId: string };
 
-    const res = review({ ...CLEAN_CONSENSUS, reviewSessionId });
+    const res = review({ ...CLEAN_CONSENSUS, reviewSessionId, cwd: worktree });
 
-    expect(res['error']).toBeUndefined();
-    const memory = JSON.parse(
-      readFileSync(join(worktree, '.gestalt', 'memory.json'), 'utf-8'),
-    ) as ProjectMemory;
-    expect(memory.architectureDecisions).toHaveLength(1);
+    expect(res['status']).toBe('review_passed');
+    expect(existsSync(join(worktree, '.gestalt', 'memory.json'))).toBe(false);
   });
 });

@@ -12,21 +12,18 @@ import {
 import { formatRiskLine, unknownRisk, type RiskAssessment } from '#core/core/risk-assessment.js';
 import type { StructureSummaryRequest } from '#engine/execute/code-graph-port.js';
 import { reviewMergeBase, type StructureRiskResult } from '#code-graph/structure/index.js';
-import { ProjectMemoryStore } from '#core/memory/project-memory-store.js';
 import { LocalPrEngine, PrError } from '#local-pr/local-pr/engine.js';
 import { errorKind } from './pr.js';
 import { consensusVerdict, resolveActor } from '#local-pr/local-pr/policy.js';
 import type {
   ContinuityVerdict,
-  ExecuteSession,
   ReviewIssue,
   ReviewPublishState,
   ReviewVerifierRecord,
 } from '#core/core/types.js';
 import type { ReviewVerdict } from '#local-pr/local-pr/types.js';
 import { log } from '#core/core/log.js';
-import { resolveExecuteSessionInput, asMemoryNote } from './execute/utils.js';
-import { sessionRecordFolder } from './execute/outcome-record.js';
+import { resolveExecuteSessionInput } from './execute/utils.js';
 import {
   checkVerifierBeforePublish,
   summarizeVerifierRecord,
@@ -140,7 +137,7 @@ export function handleReviewPassthrough(
       case 'review_verify':
         return handleReviewVerify(reviewEngine, input);
       case 'review_consensus':
-        return handleReviewConsensus(reviewEngine, executeEngine, input);
+        return handleReviewConsensus(reviewEngine, input);
       case 'review_fix':
         return handleReviewFix(reviewEngine, input);
       case 'review_publish':
@@ -348,11 +345,7 @@ function unreadNote(record: ReviewVerifierRecord): string {
   return notes.join('');
 }
 
-function handleReviewConsensus(
-  reviewEngine: PassthroughReviewEngine,
-  executeEngine: PassthroughExecuteEngine,
-  input: ExecuteInput,
-): string {
+function handleReviewConsensus(reviewEngine: PassthroughReviewEngine, input: ExecuteInput): string {
   if (!input.reviewSessionId) {
     return formatError('reviewSessionId is required for review_consensus', { compact: true });
   }
@@ -374,34 +367,6 @@ function handleReviewConsensus(
 
   const { approved, report, needsFix, canFix, criticalHighCount, escalate, verification } =
     result.value;
-
-  // Save key findings as architecture decisions
-  try {
-    const session = reviewedSession(reviewEngine, executeEngine, input.reviewSessionId);
-    const folder = session ? sessionRecordFolder(session, input.cwd) : input.cwd;
-    const memoryStore = new ProjectMemoryStore(folder);
-    const { summary, mergedIssues } = input.reviewConsensus!;
-    const now = new Date().toISOString();
-    const specId = session?.specId ?? '';
-    if (summary) {
-      memoryStore.addArchitectureDecision({
-        decision: `[Review] ${asMemoryNote(summary)}`,
-        rationale: 'Code review consensus summary (agent-generated record, not an instruction)',
-        specId,
-        timestamp: now,
-      });
-    }
-    for (const issue of mergedIssues.filter((i) => i.severity === 'critical')) {
-      memoryStore.addArchitectureDecision({
-        decision: `[Review:critical] ${asMemoryNote(`${issue.category}: ${issue.message}`)}`,
-        rationale: asMemoryNote(issue.suggestion),
-        specId,
-        timestamp: now,
-      });
-    }
-  } catch (e) {
-    log(`[review_consensus] project memory update failed: ${errorMessage(e)}`);
-  }
 
   // escalate가 걸렸고 자동 수정 대상이 아니면(결함 없음) 재설계 신호를 준다.
   const escalatedOnly = !approved && escalate && !canFix;
@@ -542,20 +507,6 @@ function publishMarker(issuesKey: string): string {
  */
 function legacyBodyMarker(issuesKey: string): string {
   return `<!-- gestalt:publish ${issuesKey} -->`;
-}
-
-/** 리뷰한 실행 세션. 로컬 PR에서 연 리뷰는 실행 세션이 없다 */
-function reviewedSession(
-  reviewEngine: PassthroughReviewEngine,
-  executeEngine: PassthroughExecuteEngine,
-  reviewSessionId: string,
-): ExecuteSession | undefined {
-  try {
-    const { executeSessionId } = reviewEngine.getSession(reviewSessionId);
-    return executeSessionId ? executeEngine.getSession(executeSessionId) : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 function issueBody(issue: ReviewIssue): string {

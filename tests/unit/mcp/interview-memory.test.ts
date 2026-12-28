@@ -48,24 +48,11 @@ describe('interview start의 과거 스펙 주입', () => {
     }
   });
 
-  const start = async (search: () => Promise<ProjectMemory['specHistory']>) =>
-    JSON.parse(
-      await handleInterviewPassthrough(
-        engine,
-        { action: 'start', topic: 'Improve checkout', cwd },
-        { search },
-      ),
-    );
+  const start = async (topic: string) =>
+    JSON.parse(await handleInterviewPassthrough(engine, { action: 'start', topic, cwd }));
 
   it('찾은 과거 스펙을 priorContext와 시스템 프롬프트에 함께 싣는다', async () => {
-    const res = await start(async () => [
-      {
-        specId: 'spec-0',
-        goal: 'Payment checkout flow',
-        createdAt: '2026-01-01T00:00:00.000Z',
-        sourceType: 'interview',
-      },
-    ]);
+    const res = await start('Improve payment checkout');
 
     expect(res.priorContext.relatedSpecs.map((s: { specId: string }) => s.specId)).toEqual([
       'spec-0',
@@ -75,10 +62,8 @@ describe('interview start의 과거 스펙 주입', () => {
     );
   });
 
-  it('검색이 실패하면 최근 스펙만 넣고 나머지 응답은 그대로다', async () => {
-    const res = await start(async () => {
-      throw new Error('model unavailable');
-    });
+  it('맞는 스펙이 없으면 최근 스펙만 넣는다', async () => {
+    const res = await start('항공권 최저가 알림');
 
     expect(res.status).toBe('started');
     expect(res.priorContext.relatedSpecs).toEqual([]);

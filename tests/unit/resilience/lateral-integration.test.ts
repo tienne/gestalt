@@ -645,6 +645,25 @@ describe('Human Gate', () => {
     expect(restored?.humanGates[0]!.resolution?.optionId).toBe('patch_spec');
   });
 
+  it('긴 결정과 여러 줄 근거는 한 줄로 줄여 memory에 남긴다', async () => {
+    const { sessionId } = await openGate();
+
+    await call({
+      action: 'gate_resolve',
+      sessionId,
+      gateResolution: {
+        optionId: 'manual_task',
+        decision: `첫 줄\n${'가'.repeat(400)}`,
+        rationale: '이유\n둘째 줄',
+      },
+    });
+
+    expect(readDecisions()[0]).toMatchObject({
+      decision: `[Escalation:manual_task] 첫 줄 ${'가'.repeat(296)}`,
+      rationale: '이유 둘째 줄',
+    });
+  });
+
   it('manual_task로 해소하면 evaluate를 다시 부를 수 있다', async () => {
     const { sessionId } = await openGate();
 

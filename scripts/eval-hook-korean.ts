@@ -33,7 +33,7 @@ import { CodeGraphEngine } from '#code-graph/code-graph/engine.js';
 import { CodeGraphStore } from '#code-graph/code-graph/storage.js';
 import { rankPointers } from '#code-graph/code-graph/hooks/pointers.js';
 import { tokenizePrompt } from '#code-graph/code-graph/hooks/rank.js';
-import { extractTickets, hasHangul } from '#code-graph/code-graph/ko-text.js';
+import { extractTickets, hasHangul } from '#core/utils/ko-text.js';
 import { isDirectRun } from './lib/cli-entry.js';
 
 const MAX_POINTERS = 3;
