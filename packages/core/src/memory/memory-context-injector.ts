@@ -1,4 +1,6 @@
 import type { ProjectMemory, ArchitectureDecision, SpecHistoryEntry } from '../core/types.js';
+import { errorMessage } from '../core/errors.js';
+import { log } from '../core/log.js';
 import { ProjectMemoryStore } from './project-memory-store.js';
 import { decisionsForPrompt } from './prompt-decisions.js';
 import { searchSpecs } from './spec-search.js';
@@ -30,11 +32,22 @@ function toSummary(s: SpecHistoryEntry): SpecSummary {
   return { goal: s.goal, specId: s.specId, createdAt: s.createdAt, sourceType: s.sourceType };
 }
 
-/** 최근 창 밖으로 밀려난 스펙 중 주제와 비슷한 것을 찾는다 */
+/** 최근 창 밖으로 밀려난 스펙 중 주제와 비슷한 것을 찾는다. 검색에 실패하면 빈 배열을 돌려준다 */
 export function findRelatedSpecs(memory: ProjectMemory, topic: string): SpecSummary[] {
   // 최근 창 안의 스펙은 recentSpecs로 이미 들어가므로 그 앞쪽만 뒤진다
   const older = memory.specHistory.slice(0, -RECENT_SPEC_WINDOW);
-  return searchSpecs(topic, older, RELATED_SPEC_TOP_K).map(toSummary);
+  // 손으로 고친 memory.json에는 null이 섞일 수 있다. 그 항목 때문에 나머지 스펙까지 놓치지 않게 한다
+  const readable = older.filter((s) => s !== null);
+  if (readable.length < older.length) {
+    log(`memory: skipped ${older.length - readable.length} broken spec history entries`);
+  }
+
+  try {
+    return searchSpecs(topic, readable, RELATED_SPEC_TOP_K).map(toSummary);
+  } catch (e) {
+    log(`memory: related spec search unavailable (${errorMessage(e)})`);
+    return [];
+  }
 }
 
 export function buildMemoryContext(

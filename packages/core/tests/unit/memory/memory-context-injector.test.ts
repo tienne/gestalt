@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import type { ArchitectureDecision, ProjectMemory, SpecHistoryEntry } from '#core/core/types.js';
 import {
   buildMemoryContext,
@@ -48,6 +48,43 @@ describe('findRelatedSpecs', () => {
   it('최근 창 안의 스펙은 이미 실리므로 다시 내지 않는다', () => {
     const memory = withGoals(['지도에 매장을 표시한다', ...recent.slice(1), '장바구니 쿠폰 할인']);
     expect(findRelatedSpecs(memory, '장바구니 쿠폰')).toEqual([]);
+  });
+
+  describe('오래된 스펙 기록이 깨져 있을 때', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    const withBrokenOldest = (broken: unknown) => {
+      const memory = withGoals(['', '장바구니 쿠폰 할인을 계산한다', ...recent]);
+      memory.specHistory[0] = broken as SpecHistoryEntry;
+      return memory;
+    };
+    const contextFor = (memory: ProjectMemory) =>
+      buildMemoryContext(memory, findRelatedSpecs(memory, '장바구니 쿠폰'));
+
+    it('null 항목만 건너뛰고 로그를 남긴다', () => {
+      const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const context = contextFor(withBrokenOldest(null));
+
+      expect(context.relatedSpecs.map((s) => s.specId)).toEqual(['spec-2']);
+      expect(context.recentSpecs.map((s) => s.goal)).toEqual(recent);
+      expect(stderr).toHaveBeenCalledWith(
+        '[gestalt]',
+        expect.stringContaining('skipped 1 broken spec history entries'),
+      );
+    });
+
+    it('검색이 던지면 로그를 남기고 최근 스펙만 싣는다', () => {
+      const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+      // JSON으로 적을 수 있으면서 문자열로 바꿀 때 던지는 값이다
+      const context = contextFor(withBrokenOldest({ ...spec(1), goal: { toString: null } }));
+
+      expect(context.relatedSpecs).toEqual([]);
+      expect(context.recentSpecs.map((s) => s.goal)).toEqual(recent);
+      expect(stderr).toHaveBeenCalledWith(
+        '[gestalt]',
+        expect.stringContaining('related spec search unavailable'),
+      );
+    });
   });
 });
 
