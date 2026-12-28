@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.206.0] - 2026-12-28
+
+### Added
+
+- **실행 계획을 한 번에 내는 `plan_submit` 액션을 더했어요.** AC 분류와 태스크, 그룹, DAG를 한 번에 받아 검증하고 계획을 확정해요. execute 스킬도 이제 이 액션을 기본으로 쓰고 플래닝 서브에이전트를 한 번만 띄워요.
+  - 검증에서 떨어지면 아무것도 저장하지 않고 고칠 문제를 한 응답에 모아 돌려줘요.
+  - 의존 경고가 있으면 확정을 미뤄요. 고친 계획을 다시 내거나 `plan_complete`를 불러 그대로 확정하면 돼요.
+  - `plan_step`과 `plan_complete`는 그대로 남아 있어서 계획 중이던 세션도 이어서 쓸 수 있어요.
+  - 계획 단계나 확정을 저장하다 실패해도 세션이 저장된 데까지만 남아요. 다시 내면 이어서 확정할 수 있어요.
+  - 컨덕터에 넘길 계획을 이어받을 때 `plan_complete` 안내에 `conductor: true`가 빠지던 문제를 고쳤어요.
+
+### Changed
+
+- **인터뷰와 스펙 생성에 리뷰 기록이 섞여 들어가지 않아요.** 코드 리뷰를 마칠 때마다 리뷰 요약과 critical 이슈가 프로젝트 기억의 `architectureDecisions`에 쌓이던 동작을 없앴어요. 이미 쌓인 `[Review]`, `[Review:critical]` 항목은 파일에 그대로 두고 프롬프트에 넣을 때만 빼요. 사람이 내린 `[Escalation:...]` 결정은 전처럼 들어가요.
+- **인터뷰를 시작할 때 한글로 쓴 예전 스펙도 찾아요.** 관련 스펙 검색을 임베딩 모델에서 단어를 비교하는 방식으로 바꿨어요. 조사가 붙은 말도 찾고 모델을 받느라 기다리지 않아요. 맞는 스펙이 없으면 빈 목록을 내요.
+
+### Removed
+
+- CI에서 임베딩 모델을 받아 캐시하던 단계와 `scripts/ci-embedding-model.ts`를 없앴어요. 텍스트 드리프트 점수를 없앤 뒤로 이 모델이 있어야 통과하는 테스트가 없어요. 제품의 임베딩 기능은 바뀌지 않아요
+
 ## [0.205.0] - 2026-12-28
 
 ### Changed
