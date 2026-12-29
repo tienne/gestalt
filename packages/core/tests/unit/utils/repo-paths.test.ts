@@ -50,4 +50,10 @@ describe('matchByRepo', () => {
     expect(matchByRepo({}, 'constructor')).toEqual({ kind: 'none' });
     expect(matchByRepo(undefined, 'acme/app')).toEqual({ kind: 'none' });
   });
+
+  it('빈 값을 적은 키는 건너뛰고 대소문자만 다른 키의 값을 쓴다', () => {
+    const found = { kind: 'found', value: 'work' };
+    expect(matchByRepo({ 'acme/app': '', 'Acme/App': 'work' }, 'acme/app')).toEqual(found);
+    expect(matchByRepo({ 'Acme/App': '', 'ACME/app': 'work' }, 'acme/app')).toEqual(found);
+  });
 });

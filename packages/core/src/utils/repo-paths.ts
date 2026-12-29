@@ -6,7 +6,8 @@ export type RepoMatch =
 
 /**
  * 레포(`owner/name`)를 키로 쓰는 설정에서 값을 찾는다. GitHub는 레포 이름의 대소문자를 가리지 않는다.
- * 철자가 같은 키를 먼저 쓰고 없을 때만 대소문자를 무시한다. 빈 값은 적지 않은 것으로 본다
+ * 철자가 같은 키를 먼저 쓰고 없을 때만 대소문자를 무시한다. 값이 빈 키는 적지 않은 것으로 봐서
+ * 철자가 같아도 건너뛴다
  */
 export function matchByRepo(
   byRepo: Readonly<Record<string, string>> | undefined,
@@ -14,15 +15,15 @@ export function matchByRepo(
 ): RepoMatch {
   if (!byRepo) return { kind: 'none' };
   // 레포 이름이 constructor 같으면 일반 인덱싱은 프로토타입 값을 돌려준다
-  if (Object.hasOwn(byRepo, repo)) return foundOrNone(byRepo[repo]);
+  const exact = Object.hasOwn(byRepo, repo) ? byRepo[repo] : undefined;
+  if (exact) return { kind: 'found', value: exact };
   const wanted = repo.toLowerCase();
-  const entries = Object.entries(byRepo).filter(([key]) => key.toLowerCase() === wanted);
+  const entries = Object.entries(byRepo).filter(
+    ([key, value]) => value && key.toLowerCase() === wanted,
+  );
   if (new Set(entries.map(([, value]) => value)).size > 1)
     return { kind: 'ambiguous', keys: entries.map(([key]) => key) };
-  return foundOrNone(entries[0]?.[1]);
-}
-
-function foundOrNone(value: string | undefined): RepoMatch {
+  const value = entries[0]?.[1];
   return value ? { kind: 'found', value } : { kind: 'none' };
 }
 
