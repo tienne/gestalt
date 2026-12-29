@@ -91,3 +91,20 @@ test('레포 요약은 같은 레포 안에서 위계에 걸린 주문 수를 �
   assert.equal(repos.find((s) => s.repo === 'web')?.nested, 1)
   assert.equal(repos.find((s) => s.repo === 'api')?.nested, 0, '다른 레포의 상위 주문은 뿌리로 그린다')
 })
+
+test('결정이 걸린 레포는 진행 주문만 있는 레포보다 앞에 온다', () => {
+  const v: ConductorView = {
+    state: 'ok',
+    stateDir: null,
+    lastTickAt: null,
+    orders: [order('a', { repo: 'api', updatedAt: '2026-11-12T02:00:00.000Z' }), order('b', { repo: 'web' })],
+    gates: [],
+    decisions: [{ id: 'eye-1', kind: 'human-eye-check', question: '화면 확인', orderId: 'b' }],
+    unassignedBypasses: [],
+    refreshedAt: 0
+  }
+  assert.deepEqual(
+    summarize(v).repos.map((s) => [s.repo, s.needsPerson]),
+    [['web', 1], ['api', 0]]
+  )
+})

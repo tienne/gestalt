@@ -541,7 +541,7 @@ test('폰 목록은 게이트가 없어도 결정의 종류와 개수, 이어진
   has(html, '결정 · 막힌 태스크 1')
   has(html, '주문 없는 결정')
   has(html, '&lt;b&gt;끝난&lt;/b&gt; 작업')
-  has(html, '확인 대기 2')
+  assert.equal(html.match(/확인 대기 2/g)?.length, 2, '레포 배지와 주문 줄 두 곳에 나온다')
   for (const hidden of ['/Users/someone', 'TOKEN', 'cmd-1', 'eye-1', 'decision resolve', '<button']) lacks(html, hidden)
 })
 

@@ -467,3 +467,20 @@ test('결정 목록을 못 읽으면 이유를 띄우고 확인 대기를 0으�
   assert.equal(view.find({ text: '확인 대기 0' }), null)
   await view.unmount()
 })
+
+test('주문을 검색하면 안 맞는 주문의 결정도 가리고 가린 수를 알린다', async () => {
+  const { host } = setup({
+    ...base,
+    orders: [...base.orders, { id: 'ord-z', status: 'running', scope: 'pr', repo: 'web', title: '정산 배치 수정', bypasses: [] }],
+    gates: [],
+    decisions: DECISIONS
+  })
+  const view = await mount(panel, { host })
+  await view.press({ testId: 'tile:web' })
+  assert.ok(view.find({ text: '결정 · 막힌 태스크' }))
+  await view.type({ label: '주문 검색' }, '정산')
+  assert.equal(view.find({ text: '결정 · 막힌 태스크' }), null)
+  assert.ok(view.find({ text: /^주문 \d+개 중 1개, 확인 대기 1개는 검색으로 가려졌어요$/ }), view.summary().join(' / '))
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
