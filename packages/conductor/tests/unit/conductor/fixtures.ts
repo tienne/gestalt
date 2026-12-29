@@ -84,3 +84,23 @@ export function worker(orderId: string, over: Partial<Worker> = {}): Worker {
     ...over,
   };
 }
+
+/**
+ * Orca 1.4.324가 `--ask`를 단 봇 댓글에 저장하는 data. 맥락 글은 `ask.context`에 있고 `text`에는 그 뒤로 질문과 선택지가 붙는다.
+ * context가 없으면 Orca처럼 칸을 만들지 않는다
+ */
+export function orcaAskData(
+  context: string | undefined,
+  question: { prompt?: string; options?: string[] } = {},
+) {
+  const prompt = question.prompt ?? '어떻게 할까요?';
+  const options = question.options ?? ['승인', '거절'];
+  const body = context?.trim();
+  return {
+    text: [...(body ? [body] : []), prompt, options.map((o) => `- ${o}`).join('\n')].join('\n\n'),
+    ask: {
+      ...(body ? { context: body } : {}),
+      questions: [{ prompt, options: options.map((label) => ({ label })) }],
+    },
+  };
+}

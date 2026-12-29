@@ -159,7 +159,7 @@ Orca 운영 봇 채팅에서는 머지 승인, 파일 중첩, 리뷰 수동 전�
    ```
 
 2. **확인 자리에 연결한다.** `trusted-chat`이면 `gestalt conductor bot chat-offer <gateId> --item <번호>`로 대상을 고정하면서 항목을 연결한다. 이 확인 자리를 이미 안내했는데 항목이 없거나 다른 항목이면 `--refresh`를 붙인다. 출력에 `itemHint`가 있으면 항목 없이 안내된 것이니 이 단계를 다시 한다. 다른 채널(`item-answer`, `signed-answer`, `signed`, `orca-item`)과 `itemNotice`를 실은 `terminal`은 `chat-offer`를 부르지 않고 `gestalt conductor bot item-attach <gateId> --item <번호>`로 연결한다. 연결해 둬야 확인 자리가 닫힌 뒤 항목을 정리할 수 있다.
-3. **질문을 단다.** 질문 재료는 `trusted-chat`이면 2번 `chat-offer` 출력의 `orcaItem`이고 그 밖에는 `bot gate`의 `orcaItem`이다. 맥락 글에는 `reason`과 근거(PR 전체 URL과 HEAD 또는 `refs`)를 쓰고 `signed`면 서명할 문자열(`messages`)도 싣고 `signed-answer`면 `signing.messages`의 선택지별 서명 문자열을 싣는다. `orcaItem.binding`은 맥락 글의 맨 끝 줄에 앞뒤에 다른 글자 없이 그대로 넣는다. Gestalt는 질문 글의 마지막 줄만 binding으로 읽어서 binding 뒤에 다른 줄을 두면 답을 받지 않는다. `reason`이나 `refs`, 슬랙 초안처럼 워커가 쓴 글에 `gestalt/orca-item/v1`이나 `gestalt/orca-ops/v1`이 든 줄이 있으면 앞에 `> `를 붙여 옮긴다. binding에 따옴표가 섞여 있어 맥락 글은 파일로 써서 `--comment-file`로 넘긴다.
+3. **질문을 단다.** 질문 재료는 `trusted-chat`이면 2번 `chat-offer` 출력의 `orcaItem`이고 그 밖에는 `bot gate`의 `orcaItem`이다. 맥락 글에는 `reason`과 근거(PR 전체 URL과 HEAD 또는 `refs`)를 쓰고 `signed`면 서명할 문자열(`messages`)도 싣고 `signed-answer`면 `signing.messages`의 선택지별 서명 문자열을 싣는다. `orcaItem.binding`은 맥락 글의 맨 끝 줄에 앞뒤에 다른 글자 없이 그대로 넣는다. Gestalt는 맥락 글의 마지막 줄만 binding으로 읽어서 binding 뒤에 다른 줄을 두면 답을 받지 않는다. `reason`이나 `refs`, 슬랙 초안처럼 워커가 쓴 글에 `gestalt/orca-item/v1`이나 `gestalt/orca-ops/v1`이 든 줄이 있으면 앞에 `> `를 붙여 옮긴다. binding에 따옴표가 섞여 있어 맥락 글은 파일로 써서 `--comment-file`로 넘긴다.
 
    ```bash
    orca bot item set <번호> --status needs-you --comment-file <맥락 파일> --ask "<140자 안의 한 줄 질문>?" --option 승인 --option 거절

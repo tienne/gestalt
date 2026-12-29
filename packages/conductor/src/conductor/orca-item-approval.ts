@@ -8,7 +8,7 @@ import type { OrcaItemSource } from './types.js';
 export const ORCA_ITEM_BINDING = 'gestalt/orca-item/v1';
 /** 운영권 작업을 묻는 질문의 binding 머리. 게이트 질문과 같은 항목에 달려도 더 새 질문으로 센다 */
 export const ORCA_OPS_BINDING = 'gestalt/orca-ops/v1';
-/** 질문 재료에 함께 싣는 binding 자리 안내. 답을 읽을 때 마지막 줄만 binding으로 보므로 질문을 다는 쪽이 이걸 지켜야 한다 */
+/** 질문 재료에 함께 싣는 binding 자리 안내. 답을 읽을 때 맥락 글의 마지막 줄만 binding으로 보므로 질문을 다는 쪽이 이걸 지켜야 한다 */
 export const ORCA_BINDING_PLACEMENT =
   'binding 줄은 맥락 글의 맨 끝 줄에 앞뒤 글자 없이 그대로 넣어요. 그 뒤에 줄을 더 달면 질문으로 받지 않아요';
 
@@ -142,28 +142,58 @@ export class OrcaContractError extends Error {
   }
 }
 
+/** `data.ask`는 있는데 아는 모양이 아니다. binding을 읽을 자리를 모르므로 질문으로도, 질문이 아닌 댓글로도 보지 않는다 */
+const ASK_UNREADABLE = Symbol('ask-unreadable');
+
 /**
- * 질문 글의 마지막 비지 않은 줄. binding은 이 줄에서만 읽는다. 맥락 글 중간에는 워커가 쓴 사유와 초안 본문이 실려서
+ * binding을 찾을 맥락 글. Orca 1.4.324는 `data.text` 끝에 질문 문구와 선택지를 덧붙이고 맥락 글은 `data.ask.context`에
+ * 따로 둔다. 맥락 없이 질문만 달면 `context` 칸이 없다. `ask`가 없는 옛 모양은 `data.text`가 맥락 글이다
+ */
+function questionContext(e: OrcaItemEvent): string | undefined | typeof ASK_UNREADABLE {
+  if (!Object.hasOwn(e.data, 'ask')) {
+    const text = e.data['text'];
+    return typeof text === 'string' ? text : undefined;
+  }
+  const ask = e.data['ask'];
+  if (!isPlainObject(ask)) return ASK_UNREADABLE;
+  const questions = ask['questions'];
+  if (
+    !Array.isArray(questions) ||
+    questions.length === 0 ||
+    !questions.every((q) => isPlainObject(q) && typeof q['prompt'] === 'string')
+  )
+    return ASK_UNREADABLE;
+  if (!Object.hasOwn(ask, 'context')) return undefined;
+  return typeof ask['context'] === 'string' ? ask['context'] : ASK_UNREADABLE;
+}
+
+/**
+ * 맥락 글의 마지막 비지 않은 줄. binding은 이 줄에서만 읽는다. 맥락 글 중간에는 워커가 쓴 사유와 초안 본문이 실려서
  * 거기 심은 binding 줄을 질문으로 받으면 다른 게이트나 운영권 작업의 승인으로 쓰일 수 있다
  */
 function bindingLine(e: OrcaItemEvent): string | undefined {
-  const text = e.data['text'];
-  if (typeof text !== 'string') return undefined;
-  return text
+  const context = questionContext(e);
+  if (typeof context !== 'string') return undefined;
+  return context
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean)
     .at(-1);
 }
 
-const mentionsBinding = (e: OrcaItemEvent, line?: string) => {
+/** 답을 받을 질문 뒤에 달린 댓글이 다른 질문인지. 모양을 못 읽는 질문도 더 새 질문으로 세야 옛 질문의 답이 승인으로 쓰이지 않는다 */
+function asksAgain(e: OrcaItemEvent): boolean {
+  if (questionContext(e) === ASK_UNREADABLE) return true;
   const last = bindingLine(e);
-  if (last === undefined) return false;
-  return line ? last === line : last.includes(ORCA_ITEM_BINDING) || last.includes(ORCA_OPS_BINDING);
-};
+  return (
+    last !== undefined && (last.includes(ORCA_ITEM_BINDING) || last.includes(ORCA_OPS_BINDING))
+  );
+}
 
 const QUESTION_TEXT_MISSING =
   '질문 이벤트에 data.text가 없어요. Orca 응답 모양이 바뀌었을 수 있어요. 운영자 터미널에서 닫아 주세요';
+const QUESTION_ASK_UNREADABLE =
+  '질문 이벤트의 data.ask를 읽을 수 없어요. Orca 응답 모양이 바뀌었을 수 있어요. 운영자 터미널에서 닫아 주세요';
 
 const DECISIONS: Record<string, 'approved' | 'rejected'> = {
   승인: 'approved',
@@ -207,28 +237,29 @@ function matchItemAnswer(
   if (qi < 0 || ai < 0) throw new Error('질문이나 답 이벤트를 Orca 항목에서 찾지 못했어요');
   const question = show.events[qi]!;
   const answer = show.events[ai]!;
-  // 지정한 질문이 이 봇의 댓글인데 글이 없으면 binding 불일치가 아니라 Orca 응답 모양이 어긋난 것이라 따로 알린다.
+  // 지정한 질문이 이 봇의 댓글인데 글이나 ask를 못 읽으면 binding 불일치가 아니라 Orca 응답 모양이 어긋난 것이라 따로 알린다.
   // 질문과 답 사이를 훑는 자리는 글 없는 댓글을 그냥 넘겨야 해서 여기서만 본다
   if (
     question.kind === 'commented' &&
     question.actor['kind'] === 'bot' &&
-    question.actor['botId'] === owner.botId &&
-    typeof question.data['text'] !== 'string'
-  )
-    throw new Error(QUESTION_TEXT_MISSING);
+    question.actor['botId'] === owner.botId
+  ) {
+    if (typeof question.data['text'] !== 'string') throw new Error(QUESTION_TEXT_MISSING);
+    if (questionContext(question) === ASK_UNREADABLE) throw new Error(QUESTION_ASK_UNREADABLE);
+  }
   if (
     question.kind !== 'commented' ||
     question.actor['kind'] !== 'bot' ||
     question.actor['botId'] !== owner.botId ||
     question.actor['chatId'] !== owner.chatId ||
-    !mentionsBinding(question, binding)
+    bindingLine(question) !== binding
   )
     throw new Error(notQuestion);
   if (ai <= qi) throw new Error('질문보다 먼저 남은 답이에요');
   if (
     show.events
       .slice(qi + 1, ai)
-      .some((e) => e.kind === 'commented' && e.actor['kind'] !== 'owner' && mentionsBinding(e))
+      .some((e) => e.kind === 'commented' && e.actor['kind'] !== 'owner' && asksAgain(e))
   )
     throw new Error('더 새 질문이 있어요. 마지막 질문에 단 답만 받아요');
   if (answer.kind !== 'commented' || answer.actor['kind'] !== 'owner')

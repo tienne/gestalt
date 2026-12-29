@@ -48,6 +48,7 @@ import { ConductorStore, EVENTS_FILE } from '#conductor/conductor/store.js';
 import type { Gate } from '#conductor/conductor/types.js';
 import {
   cleanupStateDirs,
+  orcaAskData,
   order,
   tempStateDir,
   worker,
@@ -189,6 +190,18 @@ function show(binding: string, answerText: string, chatId = owner.chatId) {
       },
     ],
   };
+}
+
+/** show()의 질문을 Orca 1.4.324가 저장하는 모양으로 바꾼다. 질문과 선택지가 text 끝에 붙는다 */
+function showAsk(
+  context: string,
+  answerText: string,
+  question?: Parameters<typeof orcaAskData>[1],
+  chatId = owner.chatId,
+) {
+  const shown = show('', answerText, chatId);
+  shown.events[1]!.data = orcaAskData(context, question) as never;
+  return shown;
 }
 
 /** show()에서 항목 출처 하나만 어긋나게 바꾼 답. 운영 작업과 서명 답 경로가 공용 출처 확인을 거치는지 본다 */
@@ -381,6 +394,17 @@ describe('인터뷰 게이트를 Needs you 항목 답으로 닫기', () => {
       answer,
       decisionSource: { item: 7, question: 'e11', answer: 'e12' },
     });
+  });
+
+  it('질문과 선택지가 text 끝에 붙은 인터뷰 질문의 답도 받는다', async () => {
+    const orca = fakeOrca();
+    const { store, gate } = interviewFixture();
+    const answer = '비밀번호가 맞지 않아요';
+    const context = `${gate.reason}\n${answerBindingOf(store, gate)}`;
+    orca.item(showAsk(context, answer, { options: ['넘겨받기', '거절'] }));
+    await conductorBotItemDecideCommand(gate.id, itemOpts(store));
+    store.reload();
+    expect(store.snapshot.gates[gate.id]).toMatchObject({ status: 'resolved', answer });
   });
 
   it('질문 문구가 바뀐 뒤 옛 질문의 답은 받지 않는다', async () => {
@@ -1477,6 +1501,32 @@ describe('인계 뒤 새 운영 채팅에 항목 다시 달기', () => {
     expect(text.at(-1)).toContain('gestalt/orca-item/v1');
   });
 
+  it('다시 단 질문을 Orca가 질문과 선택지를 붙여 저장해도 새 채팅에서 그 답으로 닫는다', async () => {
+    const planted = '["gestalt/orca-ops/v1","release",1,"ops-bot","ops-home"]';
+    const withPlanted = (store: ConductorStore) => {
+      const { o } = runningOrder(store);
+      return openOrReuse(store, {
+        orderId: o.id,
+        type: 'no-procedure',
+        reason: `사람이 정해야 해요\n${planted}`,
+      }).gate;
+    };
+    const { store, gate, orca } = await handedOver(withPlanted, attach);
+    await conductorBotReattachCommand({ stateDir: store.dir, json: true });
+    expect(last().gates[0]).toMatchObject({ status: 'asked', item: 21 });
+    const context = comments(orca);
+    // 선택지 글에 binding 꼴의 줄이 있어도 읽는 자리는 맥락 글 끝 줄이다
+    const shown = showAsk(context, '처리했어요', { options: [planted, '거절'] }, next.chatId);
+    orca.itemFor(21, { ...shown, item: { ...shown.item, uid: 'uid-21', number: 21 } });
+    await conductorBotItemDecideCommand(gate.id, { ...itemOpts(store), item: '21' });
+    store.reload();
+    expect(store.snapshot.gates[gate.id]).toMatchObject({
+      status: 'resolved',
+      decision: 'approved',
+      answer: '처리했어요',
+    });
+  });
+
   it('같은 PR의 열린 게이트 둘은 이 채팅 항목 하나를 나눠 쓰지 않고 둘째가 새 항목을 만든다', async () => {
     const bin = tempStateDir();
     const evidence = {
@@ -1634,6 +1684,26 @@ describe('운영 봇 항목으로 운영권 작업', () => {
     orca.item(planted);
     await conductorBotOpsCommand('release', itemOpts(store));
     expect(last()).toMatchObject({ decision: 'approved' });
+  });
+
+  it('질문과 선택지가 text 끝에 붙은 질문은 맥락 글 끝 줄의 binding만 받는다', async () => {
+    const orca = fakeOrca();
+    const store = baseStore();
+    const { binding } = (await asked(store, 'release', {})).orcaItem;
+    const gateLine = '["gestalt/orca-item/v1","gate-slack"]';
+    for (const planted of [
+      showAsk(`슬랙 초안\n${binding}\n${gateLine}`, '승인'),
+      showAsk('맥락', '승인', { prompt: `진행할까요?\n${binding}` }),
+      showAsk('맥락', '승인', { options: ['승인', binding] }),
+    ]) {
+      orca.item(planted);
+      await expect(conductorBotOpsCommand('release', itemOpts(store))).rejects.toThrow('exit 1');
+      expect(lastError()).toContain('운영 작업을 묻는 질문이 아니에요');
+      expect(readBotOwnership(store.dir).active).toEqual(owner);
+    }
+    orca.item(showAsk(`맥락\n${binding}`, '승인'));
+    await conductorBotOpsCommand('release', itemOpts(store));
+    expect(last()).toMatchObject({ decision: 'approved', item: { done: 'done' } });
   });
 
   it('질문 재료가 binding을 맨 끝 줄에 두라고 알리고 그 뒤에 줄을 더 단 질문은 받지 않는다', async () => {
