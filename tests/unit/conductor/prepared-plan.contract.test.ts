@@ -5,7 +5,10 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCli } from '../../../src/cli/index.js';
+import { loadConfig } from '#core/core/config.js';
 import { changeBotOwner } from '#conductor/conductor/bot-owner.js';
+import { tick } from '#conductor/conductor/engine.js';
+import { isAwaitingDeploy } from '#conductor/conductor/jira.js';
 import { buildWorkerPrompt, chooseWorkerKind } from '#conductor/conductor/launcher.js';
 import {
   prepareOrderPlan,
@@ -31,6 +34,7 @@ import {
 } from '../../helpers/execute-fixture.js';
 import {
   cleanupStateDirs,
+  noShip,
   order as fixtureOrder,
   tempStateDir,
   worker,
@@ -54,6 +58,7 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
   let lines: string[];
   let acceptMail: boolean;
   let failDelivery: boolean;
+  let oldBotCli: boolean;
   let orcaWorktree: string;
   const cli = async (...args: string[]) => createCli().parseAsync(args, { from: 'user' });
   const last = () => JSON.parse(lines.at(-1)!) as Record<string, unknown>;
@@ -95,6 +100,7 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
     lines = [];
     acceptMail = true;
     failDelivery = false;
+    oldBotCli = false;
     orcaWorktree = dir;
     vi.spyOn(console, 'log').mockImplementation((value: unknown) => lines.push(String(value)));
     vi.spyOn(console, 'error').mockImplementation((value: unknown) => lines.push(String(value)));
@@ -142,6 +148,7 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
       const body = args[args.indexOf('--body') + 1]!;
       const planId = body.match(/order add --prepared-plan ([\da-f-]+)/)?.[1];
       expect(planId).toBeTruthy();
+      const issueFlags = body.match(/--issue-key \S+ --issue-type \S+/)?.[0].split(' ') ?? [];
       if (acceptMail) {
         vi.stubEnv('ORCA_AGENT_SESSION_ID', owner.chatId);
         try {
@@ -151,6 +158,7 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
             'add',
             '--prepared-plan',
             planId!,
+            ...(oldBotCli ? [] : issueFlags),
             '--state-dir',
             stateDir,
             '--json',
@@ -860,5 +868,169 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
     await cli('conductor', 'order', 'add', '--prepared-plan', planId, '--state-dir', stateDir);
     await delivery;
     expect(last()).toMatchObject({ status: 'accepted', orderId: orders()[0]!.id });
+  });
+
+  describe('지라 키와 유형', () => {
+    const flags = ['--issue-key', 'PROJ-123', '--issue-type', 'task'];
+    const stored = { issueKey: 'PROJ-123', issueType: 'task' };
+    const mailBodies = () =>
+      vi
+        .mocked(execRunner)
+        .mock.calls.map(([, args]) => args)
+        .filter((args) => args[1] === 'send')
+        .map((args) => args[args.indexOf('--body') + 1]!);
+    const planned = (tasks?: Parameters<ExecuteFixture['plannedSession']>[0]) => {
+      changeBotOwner(stateDir, undefined, owner);
+      const { sessionId } = fx.plannedSession(tasks, undefined, dir);
+      return { sessionId, planId: fx.engine.getSession(sessionId).executionPlan!.planId };
+    };
+    const send = (sessionId: string, ...opts: string[]) =>
+      submit(sessionId, '--repo', 'acme/app', ...opts);
+    const accept = (planId: string, ...opts: string[]) =>
+      cli('conductor', 'order', 'add', '--prepared-plan', planId, '--state-dir', stateDir, ...opts);
+
+    it('운영 채팅 밖에서 내면 메일의 접수 명령에 싣고 주문에 저장한다', async () => {
+      const { sessionId, planId } = planned();
+      await send(sessionId, ...flags);
+      expect(mailBodies()).toHaveLength(1);
+      expect(mailBodies()[0]).toContain(
+        `order add --prepared-plan ${planId} --issue-key PROJ-123 --issue-type task --state-dir `,
+      );
+      expect(orders()).toEqual([expect.objectContaining(stored)]);
+      expect(last()).toMatchObject({ status: 'accepted', orderId: orders()[0]!.id, ...stored });
+    });
+
+    it('운영 채팅에서 내면 메일 없이 바로 저장한다', async () => {
+      const { sessionId } = planned();
+      vi.stubEnv('ORCA_AGENT_SESSION_ID', owner.chatId);
+      await send(sessionId, ...flags);
+      expect(mailBodies()).toEqual([]);
+      expect(orders()).toEqual([expect.objectContaining(stored)]);
+      expect(last()).toMatchObject({ status: 'accepted', ...stored });
+    });
+
+    it('안 주면 메일의 명령과 주문, 응답에 아무것도 더하지 않는다', async () => {
+      const { sessionId, planId } = planned();
+      await send(sessionId);
+      expect(mailBodies()[0]).toContain(`order add --prepared-plan ${planId} --state-dir `);
+      expect(mailBodies()[0]).not.toContain('--issue-');
+      const [order] = orders() as [Order];
+      for (const target of [order, last()]) {
+        expect(target).not.toHaveProperty('issueKey');
+        expect(target).not.toHaveProperty('issueType');
+      }
+      expect(last()['status']).toBe('accepted');
+    });
+
+    it.each([
+      ['키만 주면', ['--issue-key', 'PROJ-123'], '함께 주세요'],
+      ['유형만 주면', ['--issue-type', 'task'], '함께 주세요'],
+      ['키가 비었으면', ['--issue-key', '', '--issue-type', 'task'], 'PROJ-123 꼴'],
+      [
+        '키에 셸 문자가 섞이면',
+        ['--issue-key', 'PROJ-1; echo x', '--issue-type', 'task'],
+        'PROJ-123 꼴',
+      ],
+      ['모르는 유형이면', ['--issue-key', 'PROJ-123', '--issue-type', 'epic'], '--issue-type는'],
+    ])('%s 보내거나 접수하기 전에 이유를 적어 거절한다', async (_name, bad, reason) => {
+      const { sessionId, planId } = planned();
+      await expect(send(sessionId, ...bad)).rejects.toThrow('exit 1');
+      expect(lines.at(-1)).toContain(reason);
+      expect(mailBodies()).toEqual([]);
+
+      failDelivery = true;
+      await send(sessionId);
+      vi.stubEnv('ORCA_AGENT_SESSION_ID', owner.chatId);
+      await expect(accept(planId, ...bad)).rejects.toThrow('exit 1');
+      expect(lines.at(-1)).toContain(reason);
+      expect(orders()).toEqual([]);
+    });
+
+    it('운영 채팅의 CLI가 옵션을 버리고 접수했으면 저장된 값이 다르다고 알린다', async () => {
+      oldBotCli = true;
+      const { sessionId } = planned();
+      await send(sessionId, ...flags);
+      const [order] = orders() as [Order];
+      expect(last()).toMatchObject({
+        status: 'issue_mismatch',
+        orderId: order.id,
+        requested: stored,
+        message: expect.stringContaining('지라 키(없음)와 유형(없음)'),
+      });
+      expect(last()).not.toHaveProperty('issueKey');
+
+      await send(sessionId, '--check', ...flags);
+      expect(last()).toMatchObject({ status: 'issue_mismatch', orderId: order.id });
+      await send(sessionId, '--check');
+      expect(last()).toMatchObject({ status: 'accepted', orderId: order.id });
+      expect(orders()).toEqual([order]);
+    });
+
+    it.each([
+      ['키', ['--issue-key', 'PROJ-456', '--issue-type', 'task']],
+      ['유형', ['--issue-key', 'PROJ-123', '--issue-type', 'bug']],
+    ])('저장된 %s가 다르면 다시 내도 주문을 안 바꾸고 알린다', async (_name, other) => {
+      const { sessionId, planId } = planned();
+      await send(sessionId, ...flags);
+      const [order] = orders() as [Order];
+      const expected = {
+        status: 'issue_mismatch',
+        orderId: order.id,
+        ...stored,
+        requested: { issueKey: other[1], issueType: other[3] },
+      };
+      await send(sessionId, ...other);
+      expect(last()).toMatchObject(expected);
+      await send(sessionId, '--check', ...other);
+      expect(last()).toMatchObject(expected);
+      vi.stubEnv('ORCA_AGENT_SESSION_ID', owner.chatId);
+      await accept(planId, ...other);
+      expect(last()).toMatchObject(expected);
+      expect(orders()).toEqual([order]);
+
+      await accept(planId, ...flags);
+      expect(last()).toMatchObject({ status: 'accepted', orderId: order.id, ...stored });
+    });
+
+    it('계획을 쪼개면 부모 주문에만 저장한다', async () => {
+      const { sessionId } = planned([makeTask('task-0', [], 0), makeTask('task-1', [], 1)]);
+      await send(sessionId, ...flags);
+      const parent = orders().find((o) => o.planSplit)!;
+      const children = orders().filter((o) => o.parentOrderId === parent.id);
+      expect(parent).toMatchObject(stored);
+      expect(children).toHaveLength(2);
+      for (const child of children) {
+        expect(child).not.toHaveProperty('issueKey');
+        expect(child).not.toHaveProperty('issueType');
+      }
+      expect(last()).toMatchObject({ status: 'accepted', orderId: parent.id, ...stored });
+    });
+
+    it.each([
+      ['있으면 머지된 뒤 배포를 기다린다', flags, 'merged'],
+      ['없으면 머지된 뒤 바로 끝난다', [], 'done'],
+    ])('%s', async (_name, opts, status) => {
+      const { sessionId } = planned();
+      await send(sessionId, ...opts);
+      const { id } = orders()[0]!;
+      const store = ConductorStore.open(stateDir);
+      store.updateOrder(id, { status: 'merged', mergedAt: new Date().toISOString() });
+      const report = await tick(
+        store,
+        {
+          readShip: noShip,
+          config: loadConfig().conductor,
+          launchers: {},
+          orcaAvailable: false,
+          env: {},
+          deploy: { status: async () => ({ status: 'pending' }) },
+        },
+        { force: true },
+      );
+      expect(report.errors).toEqual([]);
+      const settled = ConductorStore.open(stateDir).order(id)!;
+      expect(settled.status).toBe(status);
+      expect(isAwaitingDeploy(settled)).toBe(status === 'merged');
+    });
   });
 });

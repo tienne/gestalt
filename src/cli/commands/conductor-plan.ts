@@ -16,6 +16,7 @@ import {
 import { ExecuteSessionManager } from '#engine/execute/session.js';
 import { githubRepositoryName } from '#engine/harness-review/related-repos.js';
 import { readBotOwnership, targetBotOwner, type BotOwner } from '#conductor/conductor/bot-owner.js';
+import { issueKey, oneOf } from '#conductor/conductor/command-options.js';
 import { acquireLock } from '#conductor/conductor/engine.js';
 import { intakePreparedPlan, missingPlanUnits } from '#conductor/conductor/plan-intake.js';
 import { detectOrca, execRunner, OrcaLauncher, workerAt } from '#conductor/conductor/launcher.js';
@@ -29,7 +30,12 @@ import { resolveStateDir } from '#conductor/conductor/state-dir.js';
 import { real } from '#core/utils/parent-worktree.js';
 import type { Ctx as RunCtx } from '#conductor/conductor/run-context.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
-import { ACTIVE_WORKER_STATUSES, type Order } from '#conductor/conductor/types.js';
+import {
+  ACTIVE_WORKER_STATUSES,
+  ISSUE_TYPES,
+  type IssueType,
+  type Order,
+} from '#conductor/conductor/types.js';
 import {
   assertConductorSession,
   exitWithError,
@@ -108,11 +114,37 @@ function verifySource({ prepared, dbPath }: StagedPlan, cwd?: string): void {
   }
 }
 
+interface PlanIssueOptions {
+  issueKey?: string;
+  issueType?: string;
+}
+
+interface PlanIssue {
+  issueKey: string;
+  issueType: IssueType;
+}
+
+/** 하나만 있으면 waitsForDeploy가 거짓이라 배포 뒤 확인이 조용히 빠진다. 그래서 둘 다 받거나 둘 다 안 받는다 */
+function planIssue(opts: PlanIssueOptions): PlanIssue | undefined {
+  if (opts.issueKey === undefined && opts.issueType === undefined) return undefined;
+  if (opts.issueKey === undefined || opts.issueType === undefined)
+    throw new Error(
+      '확정 계획에는 --issue-key와 --issue-type을 함께 주세요. 하나만 있으면 머지한 뒤 배포를 확인하지 못해요',
+    );
+  return {
+    issueKey: issueKey(opts.issueKey),
+    issueType: oneOf<IssueType>(opts.issueType, ISSUE_TYPES, '--issue-type'),
+  };
+}
+
 /**
+ * 접수된 주문의 응답. 요청한 지라 키나 유형이 주문에 저장된 값과 다르면 status가 issue_mismatch다.
+ * 운영 채팅의 CLI가 옛 버전이면 두 옵션을 버리고 접수해서 여기서 드러난다.
+ *
  * 쪼갠 계획이면 단위와 공용 브랜치, 기대 자식 수, 자식 주문 id를 단위 순서로 싣는다. 저장소에 자식 주문이 없는
  * 단위는 missing에 단위 번호로 싣는다. 사람이 지우거나 보관한 단위와 접수가 끊겨 아직 안 만든 단위가 여기 든다
  */
-function accepted(store: ConductorStore, order: Order) {
+function accepted(store: ConductorStore, order: Order, requested?: PlanIssue) {
   const split = order.planSplit;
   const children = split
     ? store
@@ -120,10 +152,21 @@ function accepted(store: ConductorStore, order: Order) {
         .filter((c) => c.parentOrderId === order.id && c.planUnit)
         .sort((a, b) => a.planUnit!.index - b.planUnit!.index)
     : [];
+  const mismatch =
+    requested !== undefined &&
+    (order.issueKey !== requested.issueKey || order.issueType !== requested.issueType);
   return {
-    status: 'accepted',
+    status: mismatch ? 'issue_mismatch' : 'accepted',
     orderId: order.id,
     scope: order.scope,
+    ...(order.issueKey ? { issueKey: order.issueKey } : {}),
+    ...(order.issueType ? { issueType: order.issueType } : {}),
+    ...(mismatch
+      ? {
+          requested,
+          message: `주문 ${order.id}는 이미 접수됐는데 저장된 지라 키(${order.issueKey ?? '없음'})와 유형(${order.issueType ?? '없음'})이 요청한 값과 달라요. 이미 있는 주문의 값은 바꾸지 않아요`,
+        }
+      : {}),
     ...(split
       ? {
           split: {
@@ -138,7 +181,7 @@ function accepted(store: ConductorStore, order: Order) {
   };
 }
 
-function receipt(dir: string, prepared: PreparedPlan) {
+function receipt(dir: string, prepared: PreparedPlan, requested?: PlanIssue) {
   const store = ConductorStore.open(dir);
   const ref = preparedPlanSourceRef(prepared.plan.planId);
   const order = store.findOrderBySourceRef(ref);
@@ -148,7 +191,7 @@ function receipt(dir: string, prepared: PreparedPlan) {
       throw new Error('같은 계획 ID가 다른 주문에 이미 연결돼 있어요');
     // 이전 주문의 접수 기록을 되읽을 때도 원본 계획의 실행 목적지를 복구한다.
     confirmOrderDestination(dir, prepared.plan.planId, order.id);
-    return accepted(store, order);
+    return accepted(store, order, requested);
   }
   const retired =
     Object.entries(store.snapshot.removedOrders).find(([, order]) => order.sourceRef === ref) ??
@@ -160,7 +203,12 @@ function receipt(dir: string, prepared: PreparedPlan) {
   return undefined;
 }
 
-async function accept(ctx: Ctx, caller: BotOwner | undefined, { prepared, dbPath }: StagedPlan) {
+async function accept(
+  ctx: Ctx,
+  caller: BotOwner | undefined,
+  { prepared, dbPath }: StagedPlan,
+  issue: PlanIssue | undefined,
+) {
   if (!caller) throw new Error('등록된 Orca 운영 채팅에서 계획을 접수해 주세요');
   let lock = acquireLock(ctx.store.dir);
   for (let retry = 0; !lock.ok && retry < 10; retry++) {
@@ -173,7 +221,7 @@ async function accept(ctx: Ctx, caller: BotOwner | undefined, { prepared, dbPath
     if (caller.botId !== active?.botId || caller.chatId !== active.chatId)
       throw new Error('계획을 접수할 운영권이 이 채팅에 없어요');
     const existing = receipt(ctx.store.dir, prepared);
-    if (existing && existing.status !== 'accepted') return existing;
+    if (existing?.status === 'retired') return existing;
     if (!existing) verifySource({ prepared, dbPath });
     // 이미 받은 계획도 다시 부른다. 쪼갠 부모만 만들고 끊겼으면 빠진 자식을 여기서 채운다
     const store = ConductorStore.open(ctx.store.dir);
@@ -186,11 +234,12 @@ async function accept(ctx: Ctx, caller: BotOwner | undefined, { prepared, dbPath
         description:
           '확정된 Spec과 계획으로 구현하고 수용 기준을 검증한다. PR 리뷰와 CI를 마친 뒤 머지 승인을 받는다.',
         preparedPlan: prepared,
+        ...issue,
       },
       ctx.config,
       { trusted: true },
     );
-    return 'order' in out.parent ? accepted(store, out.parent.order) : { status: 'retired' };
+    return 'order' in out.parent ? accepted(store, out.parent.order, issue) : { status: 'retired' };
   } finally {
     lock.release();
   }
@@ -198,19 +247,20 @@ async function accept(ctx: Ctx, caller: BotOwner | undefined, { prepared, dbPath
 
 export async function conductorAcceptPreparedPlan(
   planId: string,
-  opts: ConductorCommonOptions,
+  opts: ConductorCommonOptions & PlanIssueOptions,
 ): Promise<void> {
   try {
+    const issue = planIssue(opts);
     const ctx = open(opts);
     assertConductorSession(ctx, 'order add --prepared-plan');
     const caller = await tickBotCaller(ctx);
-    print(await accept(ctx, caller, readStagedPlan(planId)));
+    print(await accept(ctx, caller, readStagedPlan(planId), issue));
   } catch (error) {
     exitWithError(error);
   }
 }
 
-interface SubmitOptions extends ConductorCommonOptions {
+interface SubmitOptions extends ConductorCommonOptions, PlanIssueOptions {
   repo?: string;
   check?: boolean;
 }
@@ -249,6 +299,7 @@ async function submitPlan(
   opts: SubmitOptions,
   onPrepared: (prepared: PreparedPlan) => void,
 ): Promise<unknown> {
+  const issue = planIssue(opts);
   const config = loadConfig();
   const requestedStateDir = resolveStateDir(opts.stateDir, config.conductor, scope.env);
   const origin = githubRepositoryName(scope.cwd);
@@ -277,7 +328,7 @@ async function submitPlan(
   if (!existsSync(stateDir)) throw new Error('등록된 Orca 컨덕터 운영 채팅이 없어요');
   const ctx: Ctx = { store: ConductorStore.open(stateDir), config: config.conductor };
   assertConductorSession(ctx, 'plan submit');
-  const existing = receipt(stateDir, prepared);
+  const existing = receipt(stateDir, prepared, issue);
   if (existing) return { ...ids, ...existing };
   if (destination?.kind === 'local') throw new Error('이 계획은 이미 로컬 실행에 사용됐어요');
   verifySource(staged, origin || !opts.repo ? scope.cwd : undefined);
@@ -289,7 +340,7 @@ async function submitPlan(
   if (caller && readBotOwnership(stateDir).retired.includes(caller.chatId))
     throw new Error('이미 운영권을 인계한 봇 채팅이에요');
   if (caller?.botId === owner.botId && caller.chatId === owner.chatId)
-    return { ...ids, ...(await accept(ctx, caller, staged)) };
+    return { ...ids, ...(await accept(ctx, caller, staged, issue)) };
 
   const { env } = scope;
   const orca = detectOrca(env);
@@ -298,7 +349,8 @@ async function submitPlan(
   if (target.botId !== owner.botId) throw new Error('등록된 Orca 봇과 조회한 봇이 달라요');
 
   stage(staged);
-  const command = `gestalt conductor order add --prepared-plan ${ids.planId} --state-dir ${quote(stateDir)} --json`;
+  const issueFlags = issue ? ` --issue-key ${issue.issueKey} --issue-type ${issue.issueType}` : '';
+  const command = `gestalt conductor order add --prepared-plan ${ids.planId}${issueFlags} --state-dir ${quote(stateDir)} --json`;
   const sent = await execRunner(
     orca,
     [
@@ -322,13 +374,13 @@ async function submitPlan(
   );
   const envelope: unknown = sent.stdout ? JSON.parse(sent.stdout) : undefined;
   if (sent.code !== 0 || !isPlainObject(envelope) || envelope['ok'] !== true) {
-    const confirmed = receipt(stateDir, prepared);
+    const confirmed = receipt(stateDir, prepared, issue);
     if (confirmed) return { ...ids, ...confirmed };
     throw new Error('Orca가 운영 채팅으로의 전달을 확인하지 못했어요');
   }
 
   for (let attempt = 0; attempt < 12; attempt++) {
-    const confirmed = receipt(stateDir, prepared);
+    const confirmed = receipt(stateDir, prepared, issue);
     if (confirmed) return { ...ids, ...confirmed };
     await delay(1000);
   }
