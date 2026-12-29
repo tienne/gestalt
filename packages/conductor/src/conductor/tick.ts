@@ -165,7 +165,7 @@ export async function runConductorTick(
   const deferred: HostAction[] = [];
   const watch =
     opts.prWatch !== false
-      ? prWatchTargets(ctx.config.prWatchRepos, ctx.config.repoPaths)
+      ? prWatchTargets(ctx.config.prWatchRepos, ctx.config.repoPaths, ctx.config.accounts)
       : undefined;
   // 토큰과 로그인 계정 캐시를 PR 감시와 계정 맞추기가 tick 하나 동안 함께 쓴다.
   // wait도 tick마다 새로 만든다. 길게 들고 있으면 그사이 gh auth switch로 바뀐 계정을 못 본다

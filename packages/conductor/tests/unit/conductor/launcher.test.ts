@@ -830,6 +830,44 @@ describe('계정 맞추기', () => {
   });
 });
 
+describe('대소문자가 다른 계정 키', () => {
+  function recorder(): { switched: string[]; switcher: Parameters<typeof ensureAccount>[3] } {
+    const switched: string[] = [];
+    return {
+      switched,
+      switcher: {
+        current: async () => 'personal',
+        switchTo: async (repo, a) => void switched.push(`${repo}:${a}`),
+      },
+    };
+  }
+
+  it('accounts 키와 대소문자만 달라도 그 계정으로 맞춘다', async () => {
+    const s = ConductorStore.open(tempStateDir());
+    const o = order({ id: 'ord-1', repo: 'acme/app' });
+    s.addOrder(o);
+    const { switched, switcher } = recorder();
+    expect(await ensureAccount(s, o, { 'Acme/App': 'team' }, switcher)).toEqual({
+      ok: true,
+      account: 'team',
+    });
+    expect(switched).toEqual(['acme/app:team']);
+  });
+
+  it('겹친 키의 계정이 갈리면 전역 계정으로 띄우지 않고 겹친 키를 적은 게이트를 연다', async () => {
+    const s = ConductorStore.open(tempStateDir());
+    const o = order({ id: 'ord-1', repo: 'acme/app' });
+    s.addOrder(o);
+    const { switched, switcher } = recorder();
+    const accounts = { 'Acme/app': 'first', 'ACME/app': 'second' };
+    expect(await ensureAccount(s, o, accounts, switcher)).toEqual({ ok: false });
+    expect(switched).toEqual([]);
+    const gates = s.openGates('ord-1');
+    expect(gates.map((g) => g.type)).toEqual(['no-procedure']);
+    expect(gates[0]!.reason).toContain('Acme/app, ACME/app');
+  });
+});
+
 describe('오르카 에이전트 인자', () => {
   it.each(['claude', 'codex', 'cursor', 'opencode', 'custom-agent:v2'])(
     '%s를 --agent로 전달한다',

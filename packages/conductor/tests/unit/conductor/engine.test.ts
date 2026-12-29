@@ -1654,6 +1654,49 @@ describe('컨덕터 tick', () => {
     expect(store.openGates('ord-etc').map((g) => g.type)).toEqual(['no-procedure']);
   });
 
+  it('계정 키의 대소문자가 달라도 맞추고 겹친 키의 계정이 갈린 주문만 띄우지 않는다', async () => {
+    const { store } = clockedStore();
+    store.addOrder(order({ id: 'ord-split', repo: 'acme/split' }));
+    store.addOrder(order({ id: 'ord-app', repo: 'acme/app' }));
+    const switched: string[] = [];
+    const accounts: Record<string, string> = {
+      'Acme/Split': 'first',
+      'ACME/split': 'second',
+      'Acme/App': 'work',
+    };
+    const { deps: d, git } = deps({
+      config: { ...config, accounts },
+      accounts: {
+        current: async () => 'work',
+        switchTo: async (repo, a) => void switched.push(`${repo}:${a}`),
+      },
+    });
+    const r = await tick(store, d, { force: true });
+    expect(r.errors).toEqual([]);
+    expect(store.order('ord-split')!.workerId).toBeUndefined();
+    expect(store.openGates('ord-split')[0]!.reason).toContain('Acme/Split, ACME/split');
+
+    const workerId = store.order('ord-app')!.workerId!;
+    const ask = async () => {
+      report(store, d, {
+        workerId,
+        status: 'needs',
+        need: { kind: 'account-switch', detail: '부탁해요' },
+      });
+      await tick(store, d, { force: true });
+    };
+    await ask();
+    expect(switched).toEqual(['acme/app:work']);
+    expect(git.sent).toHaveLength(1);
+
+    // 도는 사이 설정이 갈리면 워커의 계정 요청도 사람에게 올린다
+    accounts['ACME/app'] = 'other';
+    await ask();
+    expect(switched).toEqual(['acme/app:work']);
+    expect(store.openGates('ord-app').map((g) => g.type)).toEqual(['no-procedure']);
+    expect(store.openGates('ord-app')[0]!.reason).toContain('Acme/App, ACME/app');
+  });
+
   it('PR 없는 레포 스킬 체인은 태그 푸시 전에 사람을 거치고 done 보고로 끝난다', async () => {
     const { store } = clockedStore();
     store.addOrder(order({ id: 'ord-rel', scope: 'merge-through', skillChain: ['repo:release'] }));

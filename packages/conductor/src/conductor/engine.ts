@@ -16,7 +16,8 @@ import { hostname } from 'node:os';
 import { join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { log } from '#core/core/log.js';
-import { isAccountName } from './account-name.js';
+import { matchByRepo } from '#core/utils/repo-paths.js';
+import { ambiguousAccountReason, isAccountName } from './account-name.js';
 import {
   fileOverlaps,
   GATE_STALL_MESSAGE,
@@ -344,8 +345,11 @@ export const UNRECORDED_REPORTS_DIR = 'unrecorded';
  */
 function policyBypass(deps: EngineDeps, store: ConductorStore): BypassHandlers {
   const switchAccount = async ({ order }: { order?: Order }): Promise<string> => {
-    const wanted = order ? deps.config.accounts[order.repo] : undefined;
-    if (!order || !wanted || !deps.accounts) throw new Error('맞출 계정이 설정에 없어요');
+    if (!order) throw new Error('맞출 계정이 설정에 없어요');
+    const match = matchByRepo(deps.config.accounts, order.repo);
+    if (match.kind === 'ambiguous') throw new Error(ambiguousAccountReason(order.repo, match.keys));
+    if (match.kind === 'none' || !deps.accounts) throw new Error('맞출 계정이 설정에 없어요');
+    const wanted = match.value;
     if (!isAccountName(wanted))
       throw new Error(`${order.repo}에 적힌 계정이 계정 이름 꼴이 아니에요`);
     await deps.accounts.switchTo(order.repo, wanted);

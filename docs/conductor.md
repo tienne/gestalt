@@ -418,7 +418,7 @@ Orca가 답을 알려 주면 봇은 메일에 적힌 항목 번호와 질문, �
 gestalt conductor bot item-decide <게이트-ID> --item <항목-번호> --question <질문-이벤트> --answer <답-이벤트>
 ```
 
-Gestalt는 봇이 옮겨 적은 말 대신 `orca bot item show`로 Orca가 저장한 항목을 직접 읽는다. 먼저 항목이 등록된 운영 봇과 채팅의 것인지 본다. 질문은 그 봇이 쓴 것이어야 하고 맥락 글의 마지막 줄이 지금 게이트의 `binding` 줄이어야 한다. 맥락 글은 질문 이벤트의 `data.ask.context`에서 읽고 `data.ask`가 없는 이벤트면 `data.text`에서 읽는다. Orca 1.4.324는 `data.text` 끝에 질문 문구와 선택지를 덧붙이므로 `data.ask`가 있으면 `data.text`에서 binding을 찾지 않는다. 질문 문구나 선택지에 적힌 binding은 받지 않는다. `data.ask`가 있는데 모양을 읽을 수 없으면 답을 받지 않고 오류로 알린다. 질문과 답 사이에 이런 댓글이 있으면 더 새 질문으로 센다. `binding` 줄에는 게이트 ID, 유형, 연 시각, 레포가 들어가고 머지면 PR과 HEAD, 재리뷰면 PR과 HEAD 및 base 브랜치, 그리고 승인 대상 해시가 들어간다. 답은 질문 뒤에 사람(`owner`)이 단 것이어야 하고 둘 사이에 더 새 게이트 질문이 없어야 한다. 승인 대상 해시는 주문 범위와 PR, 담당 워커(ID, 종류, 핸들), 게이트 payload의 범위 값으로 만든다. 질문을 단 뒤 담당 워커가 바뀌거나 파일 중첩 재보고로 payload가 바뀌면 binding이 달라져 이전 질문의 답은 받지 않는다. 그때는 `bot gate`가 주는 새 binding으로 질문을 다시 단다. 그다음 서명 두 줄 답이면 `bot decide`와 같은 승인자 서명 검사를, 채팅 승인 레포의 한 줄 답이면 아래 신뢰 정책을 거쳐 게이트를 닫고 항목, 질문, 답 이벤트를 `decisionSource`로 남긴다. 같은 답이 다시 오면 `alreadyResolved`와 `sameAnswer: true`로 기존 결정을 돌려준다. 다른 경로로 먼저 닫혔으면 `sameAnswer: false`다.
+Gestalt는 봇이 옮겨 적은 말 대신 `orca bot item show`로 Orca가 저장한 항목을 직접 읽는다. 먼저 항목이 등록된 운영 봇과 채팅의 것인지 본다. 질문은 그 봇이 쓴 것이어야 하고 맥락 글의 마지막 줄이 지금 게이트의 `binding` 줄이어야 한다. 맥락 글은 질문 이벤트의 `data.ask.context`에서 읽고 `data.ask`가 없는 이벤트면 `data.text`에서 읽는다. Orca 1.4.324는 `data.text` 끝에 질문 문구와 선택지를 덧붙이므로 `data.ask`가 있으면 `data.text`에서 binding을 찾지 않는다. 질문 문구나 선택지에 적힌 binding은 받지 않는다. `data.ask`가 있는데 모양을 읽을 수 없으면 답을 받지 않고 오류로 알린다. 질문과 답 사이에 `data.ask`를 읽을 수 없는 댓글이 있으면 더 새 질문으로 센다. `binding` 줄에는 게이트 ID, 유형, 연 시각, 레포가 들어가고 머지면 PR과 HEAD, 재리뷰면 PR과 HEAD 및 base 브랜치, 그리고 승인 대상 해시가 들어간다. 답은 질문 뒤에 사람(`owner`)이 단 것이어야 하고 둘 사이에 더 새 게이트 질문이 없어야 한다. 승인 대상 해시는 주문 범위와 PR, 담당 워커(ID, 종류, 핸들), 게이트 payload의 범위 값으로 만든다. 질문을 단 뒤 담당 워커가 바뀌거나 파일 중첩 재보고로 payload가 바뀌면 binding이 달라져 이전 질문의 답은 받지 않는다. 그때는 `bot gate`가 주는 새 binding으로 질문을 다시 단다. 그다음 서명 두 줄 답이면 `bot decide`와 같은 승인자 서명 검사를, 채팅 승인 레포의 한 줄 답이면 아래 신뢰 정책을 거쳐 게이트를 닫고 항목, 질문, 답 이벤트를 `decisionSource`로 남긴다. 같은 답이 다시 오면 `alreadyResolved`와 `sameAnswer: true`로 기존 결정을 돌려준다. 다른 경로로 먼저 닫혔으면 `sameAnswer: false`다.
 
 Orca 1.4.269의 공식 CLI에서 `bot item show`로 항목과 이벤트를 읽을 수 있다. 답 이벤트에는 `actor.kind: owner`와 질문을 가리키는 `data.answers`가 있다. 이 필드로는 승인자의 신원을 확인할 수 없다. 해당 버전의 항목 CLI와 응답 구현, 플러그인 호스트 API에서 승인 증빙 발행, 조회, 발행 키 확인 기능을 찾지 못했다. 서명 정책 레포에서 `bot gate`는 버튼 승인을 비활성으로 표시하고 그 이유를 `orcaItem.buttonApproval.diagnostic`에 싣는다. 이런 레포는 클릭만 한 답을 받으면 게이트를 열어 둔다. [Orca 1.4.269 항목 CLI](https://github.com/stablyai/orca/blob/v1.4.269/src/cli/specs/bot-items.ts), [Orca 1.4.269 항목 답 기록](https://github.com/stablyai/orca/blob/v1.4.269/src/main/bots/bot-items-owner.ts)
 
@@ -1492,7 +1492,9 @@ gestalt conductor bot deploy-request --repo <owner/name> --target <수정-주문
 
 `repoPaths`는 워크트리를 만들 경로를 알려 주는 칸이라 여기 적었다고 감시하지는 않는다. 레포를 추가하자마자 오래된 draft나 사람이 다른 세션에서 직접 맡은 PR까지 주문이 생기는 걸 막으려고 둘을 나눴다.
 
-- gh는 그 레포의 로컬 체크아웃에서 부르므로 `prWatchRepos`에 적은 레포는 `repoPaths`에도 경로가 있어야 한다. 키의 대소문자는 달라도 된다([조회 규칙](./configuration.md#컨덕터-conductor)). 경로를 못 찾으면 그 레포만 감시에서 빠지고 tick 보고의 `errors`에 이유가 남는다. 대소문자만 다른 `prWatchRepos` 항목은 같은 레포로 보고 먼저 적은 하나만 감시한다.
+- gh는 그 레포의 로컬 체크아웃에서 부르므로 `prWatchRepos`에 적은 레포는 `repoPaths`에도 경로가 있어야 한다. 키의 대소문자는 달라도 된다([조회 규칙](./configuration.md#컨덕터-conductor)). 경로를 못 찾으면 그 레포만 감시에서 빠지고 tick 보고의 `errors`에 이유가 남는다. 대소문자만 다른 `prWatchRepos` 항목은 같은 레포로 보고 하나만 감시한다. `repoPaths`와 철자가 같은 항목을 쓰고 그런 항목이 없으면 먼저 적은 것을 쓴다.
+- 대소문자만 다른 `accounts` 키 여럿에 서로 다른 계정이 적힌 레포도 감시에서 빠지고 `errors`에 겹친 키가 남는다. 어느 계정으로 읽을지 정할 수 없어서다.
+- 이미 도는 주문이나 사람이 넘겨받은 PR인지 볼 때는 레포 이름의 대소문자를 무시한다. 저장된 PR과 감시하는 레포의 철자가 달라도 주문을 또 만들지 않는다.
 - `owner/name` 꼴이 아닌 항목(끝 공백이 붙었거나 `/`가 없는 값)도 감시에서 빠지고 `errors`에 그 값이 따옴표로 감싸여 남는다.
 - 감시 간격 안이라 건너뛴 tick은 감시를 안 돌므로 위 오류도 남기지 않는다.
 - 이번 tick만 감시를 건너뛰려면 `gestalt conductor tick --no-pr-watch`를 쓴다.

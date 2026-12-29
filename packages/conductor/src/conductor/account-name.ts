@@ -8,3 +8,8 @@ const ACCOUNT_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;
 export function isAccountName(v: string): boolean {
   return ACCOUNT_RE.test(v);
 }
+
+/** `accounts`에서 어느 계정을 쓸지 못 정한 이유. 전역 계정으로 넘어가면 엉뚱한 계정으로 GitHub를 부른다 */
+export function ambiguousAccountReason(repo: string, keys: readonly string[]): string {
+  return `${repo}: 대소문자만 다른 accounts 키(${keys.join(', ')})에 서로 다른 계정이 적혀 있어 어느 계정을 쓸지 정하지 못했어요. ~/.gestalt/conductor.json의 accounts에 하나만 남겨 주세요`;
+}

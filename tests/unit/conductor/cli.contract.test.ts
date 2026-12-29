@@ -1411,6 +1411,35 @@ describe('gestalt conductor', () => {
     }
   });
 
+  it('tick은 대소문자만 다른 계정 키가 갈린 레포를 감시에서 빼고 겹친 키를 오류로 알린다', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'gestalt-conductor-home-'));
+    mkdirSync(join(home, '.gestalt'), { recursive: true });
+    writeFileSync(
+      join(home, '.gestalt', 'conductor.json'),
+      JSON.stringify({
+        prWatchRepos: ['acme/app'],
+        repoPaths: { 'acme/app': home },
+        accounts: { 'Acme/app': 'first', 'ACME/app': 'second' },
+      }),
+    );
+    vi.stubEnv('GESTALT_HOME', home);
+    try {
+      await conductorTickCommand({
+        stateDir: tempStateDir(),
+        json: true,
+        force: true,
+        queue: false,
+      });
+      const { errors } = last() as { errors: string[] };
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toContain('Acme/app, ACME/app');
+      expect(errors[0]).toContain('PR 감시에서 빼요');
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it('감시 간격 안이라 건너뛴 tick은 경로 누락 오류를 건너뛴 이유로 보여 주지 않는다', async () => {
     const home = mkdtempSync(join(tmpdir(), 'gestalt-conductor-home-'));
     mkdirSync(join(home, '.gestalt'), { recursive: true });
