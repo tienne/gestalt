@@ -3,11 +3,11 @@
 // 주문 제목이나 게이트 사유는 지라나 PR에서 온 바깥 글이라 전부 esc를 거친다.
 import { esc } from './html'
 import { statusVars } from './palette'
-import { displayStatus, isClosed, ms, OUTDATED_CLI_TEXT, splitRepo, STATUS_LABEL } from './model'
-import type { AgentState, ConductorView, EventView, OrderView, StageResult, WorkerLive, WorkView } from './protocol'
+import { decisionCommand, decisionKindLabel, DECISIONS_ERROR_TITLE, displayStatus, isClosed, ms, OUTDATED_CLI_TEXT, splitRepo, STATUS_LABEL } from './model'
+import type { AgentState, ConductorView, DecisionView, EventView, OrderView, StageResult, WorkerLive, WorkView } from './protocol'
 import { renderStageCanvas } from './stage-canvas'
 import { renderStageLine, STAGE_NARROW_PX } from './stage-line'
-import { canReachWorker, clock, duration, eventText, gateLabel, groupByRepo, lookup, orderWaitText, reviewText, slotText, terminalModel, waitText, workerEnded, type ApprovalEntry, type Card, type GateItem, type TerminalModel } from './terminal-model'
+import { canReachWorker, clock, duration, eventText, gateLabel, groupByRepo, lookup, orderWaitText, reviewText, slotText, terminalModel, waitText, workerEnded, type ApprovalEntry, type Card, type DecisionItem, type GateItem, type TerminalModel } from './terminal-model'
 
 export type TerminalMarkupOptions = {
   now: number
@@ -87,6 +87,9 @@ const copyOrderButton = (orderId: string) => copyButton(orderId, 'copy', '주문
 
 /** 주문 없는 컨덕터 게이트는 gestalt conductor gate resolve에 넘기는 게이트 id를 복사한다 */
 const copyGateButton = (gateId: string) => copyButton(gateId, 'copy-gate', '게이트 id')
+
+/** 주문에 안 이어진 결정은 답할 때 넘기는 결정 id를 복사한다 */
+const copyDecisionButton = (id: string) => copyButton(id, 'copy-decision', '결정 id')
 
 function prUrl(ref: string): string | undefined {
   const match = /^([\w.-]+)\/([\w.-]+)#(\d+)$/.exec(ref) ??
@@ -208,6 +211,9 @@ function detail(c: Card, v: ConductorView, opts: TerminalMarkupOptions): string 
     o.branch && dkv('브랜치', o.branch),
     opts.private && o.worktreePath && dkv('경로', o.worktreePath),
     ...v.gates.filter((g) => g.orderId === o.id).map((g) => dkv(gateLabel(g.type), opts.private ? g.reason : '사람 승인 대기')),
+    ...(v.decisions ?? [])
+      .filter((d) => d.orderId === o.id)
+      .map((d) => dkv(decisionKindLabel(d.kind), opts.private ? d.question : '사람 답 대기')),
     opts.interactive && stageBlock(o.id, opts.stages?.[o.id]),
     events.length > 0 && div('d-ev', div('muted', '최근 이벤트'), ...events.map((e) => detailEvent(e, opts.private))),
     o.work && workBlock(o.id, o.work, opts),
@@ -271,7 +277,7 @@ function repoGroups(cards: readonly Card[], v: ConductorView, opts: TerminalMark
  * 승인 칸 카드 머리의 게이트 줄과 사유. 머지면 PR, 파일 겹침이면 겹친 파일 수, 서버가 주면 봇 채팅으로 닫을 수 있는지를 붙인다.
  * 사유는 워커가 넘긴 detail로 만들어 경로나 토큰이 섞일 수 있어서 데스크톱에서만 싣는다. 파일 겹침의 상대 주문은 사유에만 있다
  */
-function gateLines(gates: readonly GateItem[], showPrivate: boolean): string {
+function gateLines(gates: readonly GateItem[], decisions: readonly DecisionItem[], showPrivate: boolean): string {
   return div(
     'gate-info',
     ...gates.map((g) =>
@@ -286,7 +292,18 @@ function gateLines(gates: readonly GateItem[], showPrivate: boolean): string {
         ),
         showPrivate && `<div class="muted ell" title="${esc(g.gate.reason)}">${esc(g.gate.reason)}</div>`
       )
-    )
+    ),
+    ...decisions.map((d) => decisionLine(d, showPrivate))
+  )
+}
+
+/** 결정은 여기서 답할 수 없어서 답하는 명령을 적는다. 인증 없는 폰 페이지에는 종류만 싣는다 */
+function decisionLine({ decision, label, waited }: DecisionItem, showPrivate: boolean): string {
+  if (!showPrivate) return div('gi', span('g', label), span('muted', '결정'))
+  return join(
+    div('gi', span('g', label), span('muted', '결정'), waited && span('muted', `${waited}째`)),
+    `<div class="muted ell" title="${esc(decision.question)}">${esc(decision.question)}</div>`,
+    div('muted cmdline', esc(decisionCommand(decision.id)))
   )
 }
 
@@ -297,7 +314,7 @@ function openAttrs(o: OrderView, focus: string, canOpen: boolean): string {
   }`
 }
 
-function card(c: Card, v: ConductorView, opts: TerminalMarkupOptions, gates?: readonly GateItem[]): string {
+function card(c: Card, v: ConductorView, opts: TerminalMarkupOptions, waits?: ApprovalEntry): string {
   const o = c.order
   const interactive = opts.interactive
   const canOpen = interactive && canReachWorker(o)
@@ -305,7 +322,7 @@ function card(c: Card, v: ConductorView, opts: TerminalMarkupOptions, gates?: re
   const attrs = interactive ? openAttrs(o, `card:${o.id}`, canOpen) : ''
   const body = join(
     div('t', div('tid-row', span('tid', o.id), c.workLabel && span('wc', c.workLabel), interactive && copyOrderButton(o.id), canOpen && goButton(o.id)), span('ttl', o.title)),
-    gates && gateLines(gates, opts.private),
+    waits && gateLines(waits.gates, waits.decisions, opts.private),
     c.meta.some((r) => r.label !== '레포') &&
       div('meta', ...c.meta.filter((r) => r.label !== '레포').map((r) =>
         div('mrow', span('muted', r.label), interactive ? metaValue(r.label, r.value, o.id, v.jiraSiteUrl) : span('ell', r.value))
@@ -333,25 +350,38 @@ function card(c: Card, v: ConductorView, opts: TerminalMarkupOptions, gates?: re
 }
 
 /**
- * 주문 카드가 없는 게이트. 컨덕터 게이트이거나 화면에 없는 주문(끝난 주문 등)의 게이트다.
+ * 주문 카드가 없는 게이트와 결정. 주문에 안 이어졌거나 화면에 없는 주문(끝난 주문 등)의 것이다.
  * 제목과 상태는 CLI가 실어 줄 때만 띄우고, 실려 있지 않으면 주문 번호만 남는다
  */
 function gateOnly(e: ApprovalEntry, opts: TerminalMarkupOptions): string {
-  return `<div class="w gate-only">${join(gateOnlyHead(e.gates[0]!.gate, opts.interactive), gateLines(e.gates, opts.private))}</div>`
+  const gate = e.gates[0]?.gate
+  const decision = e.decisions[0]?.decision
+  const head = gate ? gateOnlyHead(gate, opts.interactive) : decision ? decisionOnlyHead(decision, opts) : ''
+  return `<div class="w gate-only">${join(head, gateLines(e.gates, e.decisions, opts.private))}</div>`
 }
 
 /** 카드 머리와 같은 모양을 내려고 상태와 라벨에 카드의 wc 칩을 그대로 쓴다 */
 function gateOnlyHead(g: GateItem['gate'], interactive: boolean): string {
   if (!g.orderId) return div('t', div('tid-row', span('tid', g.id), span('wc', '컨덕터 게이트'), interactive && copyGateButton(g.id)))
+  return orderOnlyHead({ ...g, orderId: g.orderId }, interactive)
+}
+
+/** 폰 페이지에는 결정 id를 안 싣는다. 폰에서 답할 수 없고 종류와 이어진 주문만 보이면 된다 */
+function decisionOnlyHead(d: DecisionView, { private: showPrivate, interactive }: TerminalMarkupOptions): string {
+  if (d.orderId) return orderOnlyHead({ ...d, orderId: d.orderId }, interactive)
+  return div('t', div('tid-row', showPrivate && span('tid', d.id), span('wc', '주문 없는 결정'), interactive && copyDecisionButton(d.id)))
+}
+
+function orderOnlyHead(o: { orderId: string; orderStatus?: string; orderTitle?: string }, interactive: boolean): string {
   return div(
     't',
     div(
       'tid-row',
-      span('tid', g.orderId),
-      g.orderStatus && span('wc', lookup(STATUS_LABEL, g.orderStatus) ?? g.orderStatus),
-      interactive && copyOrderButton(g.orderId)
+      span('tid', o.orderId),
+      o.orderStatus && span('wc', lookup(STATUS_LABEL, o.orderStatus) ?? o.orderStatus),
+      interactive && copyOrderButton(o.orderId)
     ),
-    g.orderTitle && span('ttl', g.orderTitle)
+    o.orderTitle && span('ttl', o.orderTitle)
   )
 }
 
@@ -391,8 +421,8 @@ function lanes(m: TerminalModel, v: ConductorView, opts: TerminalMarkupOptions):
     `<section class="lane approval" data-key="lane:approval">${join(
       laneHead('approval', m.approval.length),
       m.approval.length === 0
-        ? div('muted lane-empty', '사람 확인을 기다리는 게이트가 없어요.')
-        : div('workers', ...m.approval.map((e) => (e.card ? card(e.card, v, opts, e.gates) : gateOnly(e, opts))))
+        ? div('muted lane-empty', v.decisionsError ? '읽은 것 중에는 사람 확인을 기다리는 일이 없어요.' : '사람 확인을 기다리는 일이 없어요.')
+        : div('workers', ...m.approval.map((e) => (e.card ? card(e.card, v, opts, e) : gateOnly(e, opts))))
     )}</section>`,
     `<section class="lane running" data-key="lane:running">${join(
       laneHead('running', m.running.length),
@@ -484,6 +514,8 @@ export function terminalMarkup(v: ConductorView | null, opts: TerminalMarkupOpti
     div('legend', ...LEGEND.map(([color, label]) => `<span><i style="background:${color}"></i>${esc(label)}</span>`)),
     v.state === 'error' &&
       div('alert', esc(opts.private ? `gestalt CLI가 실패했어요. ${v.error ?? ''}` : 'gestalt CLI가 실패했어요. 이유는 데스크톱 오르카에서 봐 주세요.')),
+    v.decisionsError &&
+      div('alert', esc(opts.private ? `${DECISIONS_ERROR_TITLE}. ${v.decisionsError}` : `${DECISIONS_ERROR_TITLE}. 이유는 데스크톱 오르카에서 봐 주세요.`)),
     v.outdatedCli && div('alert', esc(OUTDATED_CLI_TEXT)),
     v.terminalFieldsMissing && div('alert', esc(TERMINAL_FIELDS_TEXT)),
     opts.openError && div('alert', esc(`워크트리를 못 열었어요. ${opts.openError}`)),
@@ -501,6 +533,7 @@ export function terminalMarkup(v: ConductorView | null, opts: TerminalMarkupOpti
       `<span>workers <b class="b-run">[${m.activeWorkers}${m.maxWorkers !== undefined ? `/${m.maxWorkers}` : ''}]</b></span>`,
       m.slots && `<span class="slots">${esc(slotText(m.slots))}</span>`,
       `<span>gates <b class="b-gate">[${m.gates.length}]</b></span>`,
+      m.decisions && `<span>결정 <b class="b-gate">[${m.decisions.length}${v.decisionsError ? '+' : ''}]</b></span>`,
       `<span>${BYPASS_LABEL} <b class="b-purple">[${m.bypasses}]</b></span>`
     )
   )
@@ -619,6 +652,7 @@ html, body { margin: 0; min-height: 100%; background: var(--t-bg); color: var(--
 .gate-info { display: grid; gap: 1px; margin: 2px 0 4px; }
 .gi { display: flex; flex-wrap: wrap; gap: 0 10px; }
 .gi .g { color: var(--t-warning); font-weight: 700; }
+.cmdline { overflow-wrap: anywhere; user-select: text; }
 .gi .ready { color: var(--t-success); }
 .stall { color: var(--t-danger); }
 .rows { display: grid; gap: 4px; }

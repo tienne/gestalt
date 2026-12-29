@@ -160,6 +160,19 @@ export type GateView = {
   orderStatus?: string
 }
 
+/** 게이트가 아니면서 사람 답을 기다리는 일. 종류 목록은 `packages/conductor/src/conductor/decisions.ts`의 표를 따른다 */
+export type DecisionView = {
+  id: string
+  kind: string
+  /** 명령 원문이나 작업 폴더 경로가 섞일 수 있어서 데스크톱에서만 그린다 */
+  question: string
+  /** 이어진 주문. 어느 주문에서 나왔는지 모르면 null이다 */
+  orderId: string | null
+  createdAt?: string
+  orderTitle?: string
+  orderStatus?: string
+}
+
 export type ConductorView = {
   /** ok: 읽었다, missing: 저장소에 events.jsonl이 없다, error: CLI가 실패했다 */
   state: 'ok' | 'missing' | 'error'
@@ -169,6 +182,10 @@ export type ConductorView = {
   lastSuccessfulTickAt?: string
   orders: OrderView[]
   gates: GateView[]
+  /** 이 값을 안 싣는 옛 CLI면 없다 */
+  decisions?: DecisionView[]
+  /** 결정 목록을 다 못 읽었을 때 그 이유. 파일 경로가 들어 있을 수 있어서 데스크톱에서만 그린다 */
+  decisionsError?: string
   unassignedBypasses: Bypass[]
   /** 컨덕터 레포(owner/name)마다 찾은 오르카 프로젝트 이름. 못 찾은 레포는 빠진다 */
   projects?: Record<string, string>

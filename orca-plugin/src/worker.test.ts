@@ -1275,3 +1275,18 @@ test('conductor.open은 세션이 없거나 폴더가 워크스페이스 밖이�
     assert.deepEqual(h.callsOf('workspace.open'), [])
   })
 })
+
+test('결정은 화면과 상태 표시줄에 싣고 게이트 알림은 띄우지 않는다', async () => {
+  const s = store({
+    ...STATUS,
+    gates: [],
+    decisions: [{ id: 'eye-1', kind: 'human-eye-check', question: '화면을 봐 주세요', options: [], owner: 'ord-a', onAnswer: '' }]
+  })
+  const h = host(s.dir)
+  await run(s, h, async (worker) => {
+    const view = await worker.request('conductor.refresh')
+    assert.deepEqual(view.decisions, [{ id: 'eye-1', kind: 'human-eye-check', question: '화면을 봐 주세요', orderId: 'ord-a' }])
+    assert.equal(lastBar(h.callsOf('statusBar.update')).text, '주문 1 · 확인 대기 1')
+    assert.equal(h.callsOf('notifications.show').length, 0)
+  })
+})

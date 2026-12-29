@@ -1,8 +1,22 @@
 // 폰에서 보는 보기 전용 페이지. 워커가 들고 있는 상태를 HTML 문자열로 그리기만 하고 버튼은 두지 않는다.
 // 주문 제목과 게이트 사유는 지라나 PR에서 온 바깥 텍스트라 전부 이스케이프한다.
 import { buildHierarchy, pruneHierarchy, type HierarchyNode } from './hierarchy'
-import { ago, isTerminal, ms, splitRepo, statusLabel, statusTone, summarize, type RepoSummary } from './model'
-import type { ConductorView, GateView, OrderView } from './protocol'
+import {
+  ago,
+  decisionKindLabel,
+  DECISIONS_ERROR_TITLE,
+  isTerminal,
+  ms,
+  splitRepo,
+  statusLabel,
+  statusTone,
+  summarize,
+  waitingByOrder,
+  waitingCount,
+  waitingText,
+  type RepoSummary
+} from './model'
+import type { ConductorView, DecisionView, GateView, OrderView } from './protocol'
 import { esc } from './html'
 import { statusVars } from './palette'
 import { TERMINAL_STYLE, terminalMarkup } from './terminal-markup'
@@ -19,9 +33,9 @@ export function shortPr(pr: string): string {
   return m ? `#${m[1]!}` : pr
 }
 
-function orderLine(o: OrderView, gates: number, now: number, depth: number): string {
-  const tone = gates > 0 ? 'warning' : statusTone(o)
-  const status = gates > 0 ? `확인 대기 ${gates}` : statusLabel(o)
+function orderLine(o: OrderView, waiting: number, now: number, depth: number): string {
+  const tone = waiting > 0 ? 'warning' : statusTone(o)
+  const status = waiting > 0 ? `확인 대기 ${waiting}` : statusLabel(o)
   const meta = [
     `<span class="mono">${esc(o.id)}</span>`,
     o.pr ? esc(shortPr(o.pr)) : '',
@@ -50,13 +64,13 @@ export function stripOrderIds(v: ConductorView | null): string[] {
   return v.orders.filter((o) => !isTerminal(o.status)).map((o) => o.id)
 }
 
-function tree(nodes: readonly HierarchyNode[], gateCount: Map<string, number>, now: number, depth = 0): string {
+function tree(nodes: readonly HierarchyNode[], waiting: Map<string, number>, now: number, depth = 0): string {
   const items = nodes.map((n) => {
     const head =
       n.kind === 'order'
-        ? orderLine(n.order, gateCount.get(n.order.id) ?? 0, now, depth)
+        ? orderLine(n.order, waiting.get(n.order.id) ?? 0, now, depth)
         : `<div class="worktree"><span class="wt-tag">워크트리</span><span class="wt-name">${esc(n.label)}</span>${n.branch ? `<span class="mono muted">${esc(n.branch)}</span>` : ''}</div>`
-    return `<li>${head}${n.children.length > 0 ? tree(n.children, gateCount, now, depth + 1) : ''}</li>`
+    return `<li>${head}${n.children.length > 0 ? tree(n.children, waiting, now, depth + 1) : ''}</li>`
   })
   return `<ul class="${depth === 0 ? 'tree' : 'branch'}">${items.join('')}</ul>`
 }
@@ -72,15 +86,45 @@ ${order ? `<div class="gate-title">${esc(order.title || order.id)}</div>` : ''}
 </article>`
 }
 
-function repoCard(s: RepoSummary, gateCount: Map<string, number>, now: number): string {
+/**
+ * 게이트가 아닌 결정. 인증 없는 페이지라 종류와 개수, 이어진 주문만 싣는다.
+ * 질문에는 명령 원문이나 경로가 들어 있고 답하는 명령은 데스크톱에서 쓰는 것이라 뺀다
+ */
+function decisionCards(v: ConductorView, repos: readonly RepoSummary[]): string {
+  const groups = new Map<string, { kind: string; orderId: string | null; count: number; title?: string }>()
+  for (const d of v.decisions ?? []) {
+    const key = JSON.stringify([d.orderId, d.kind])
+    const same = groups.get(key)
+    if (same) same.count++
+    else groups.set(key, { kind: d.kind, orderId: d.orderId, count: 1, ...titleOf(d) })
+  }
+  return [...groups.values()]
+    .map((g) => {
+      const order = v.orders.find((o) => o.id === g.orderId)
+      const repo = order ? [splitRepo(order.repo).name, summarizeProject(repos, order.repo)].filter(Boolean).join(' · ') : ''
+      const title = order?.title || g.title
+      return `<article class="gate decision">
+<div class="gate-top">${pill(`결정 · ${decisionKindLabel(g.kind)} ${g.count}`, 'warning')}</div>
+<div class="gate-repo">${esc(repo || (g.orderId ? '목록에 없는 주문' : '주문 없는 결정'))}</div>
+${title ? `<div class="gate-title">${esc(title)}</div>` : ''}
+${g.orderId ? `<div class="mono muted xs">${esc(g.orderId)}</div>` : ''}
+</article>`
+    })
+    .join('')
+}
+
+const titleOf = (d: DecisionView) => (d.orderTitle ? { title: d.orderTitle } : {})
+
+function repoCard(s: RepoSummary, waiting: Map<string, number>, now: number): string {
   const { name, owner } = splitRepo(s.repo)
   const live = pruneHierarchy(buildHierarchy(s.orders), (o) => !isTerminal(o.status))
   const finished = s.orders
     .filter((o) => isTerminal(o.status))
     .sort((a, b) => (ms(b.updatedAt) ?? 0) - (ms(a.updatedAt) ?? 0))
+  const waitingHere = s.gates.length + s.decisions.length
   const tone = s.needsPerson > 0 ? 'warning' : s.active > 0 ? 'accent' : 'neutral'
   const pills = [
-    s.gates.length > 0 ? pill(`확인 대기 ${s.gates.length}`, 'warning') : '',
+    waitingHere > 0 ? pill(`확인 대기 ${waitingHere}`, 'warning') : '',
     s.active > 0 ? pill(`진행 ${s.active}`, 'accent') : '',
     finished.length > 0 ? pill(`끝남 ${finished.length}`) : ''
   ].join('')
@@ -97,7 +141,7 @@ ${sub.length > 0 ? `<div class="repo-sub">${sub.join('')}</div>` : ''}
 <div class="pills">${pills}</div>
 </summary>
 <div class="repo-body">
-${live.length > 0 ? tree(live, gateCount, now) : '<div class="muted small pad">진행 중인 주문이 없어요</div>'}
+${live.length > 0 ? tree(live, waiting, now) : '<div class="muted small pad">진행 중인 주문이 없어요</div>'}
 ${
   shown.length > 0
     ? `<details class="finished" data-key="${esc(`done:${s.repo}`)}"><summary>끝난 주문 ${finished.length}개</summary><div class="finished-list">${shown.map((o) => orderLine(o, 0, now, 0)).join('')}${rest > 0 ? `<div class="muted xs pad">오래된 ${rest}개는 줄였어요</div>` : ''}</div></details>`
@@ -113,6 +157,8 @@ const section = (title: string, count: number | null, body: string) =>
 const stat = (label: string, value: string, tone: string) =>
   `<div class="stat tone-${tone}"><div class="stat-value">${esc(value)}</div><div class="stat-label">${esc(label)}</div></div>`
 
+const WAITING_HINT = '게이트 승인과 거절은 컨덕터 세션이나 데스크톱 오르카에서 해요. 결정에는 컨덕터 세션이나 터미널에서 답해요.'
+
 /** 폴링이 갈아 끼우는 본문. 페이지 안팎에서 같은 함수로 그린다 */
 export function mobileFragment(v: ConductorView | null, now = Date.now()): string {
   if (!v) return '<div class="empty">불러오는 중이에요</div>'
@@ -122,20 +168,25 @@ export function mobileFragment(v: ConductorView | null, now = Date.now()): strin
 
   const { repos } = summarize(v)
   const active = v.orders.filter((o) => !isTerminal(o.status)).length
-  const gateCount = new Map<string, number>()
-  for (const g of v.gates) if (g.orderId) gateCount.set(g.orderId, (gateCount.get(g.orderId) ?? 0) + 1)
+  const waiting = waitingByOrder(v)
+  const waitingTotal = waitingCount(v)
   const tick = ms(v.lastTickAt)
 
   const parts: string[] = []
   parts.push(
-    `<div class="stats">${stat('확인 대기', String(v.gates.length), v.gates.length > 0 ? 'warning' : 'neutral')}${stat('진행', String(active), active > 0 ? 'accent' : 'neutral')}${stat('마지막 tick', tick !== null ? ago(tick, now) : '없음', 'neutral')}</div>`
+    `<div class="stats">${stat('확인 대기', waitingText(v), waitingTotal > 0 || v.decisionsError ? 'warning' : 'neutral')}${stat('진행', String(active), active > 0 ? 'accent' : 'neutral')}${stat('마지막 tick', tick !== null ? ago(tick, now) : '없음', 'neutral')}</div>`
   )
   if (v.state === 'error')
     parts.push(
       '<div class="notice"><b>gestalt CLI가 실패했어요</b><div class="small">이유는 데스크톱 오르카의 패널이나 상태 표시줄에서 봐 주세요.</div></div>'
     )
 
-  if (v.gates.length > 0) {
+  if (v.decisionsError)
+    parts.push(
+      `<div class="notice"><b>${DECISIONS_ERROR_TITLE}</b><div class="small">더 있을 수 있어요. 이유는 데스크톱 오르카에서 봐 주세요.</div></div>`
+    )
+
+  if (waitingTotal > 0) {
     const projectOf = (o: OrderView | undefined) => (o ? (summarizeProject(repos, o.repo) ?? null) : null)
     const cards = v.gates
       .map((g) => {
@@ -144,7 +195,7 @@ export function mobileFragment(v: ConductorView | null, now = Date.now()): strin
       })
       .join('')
     parts.push(
-      section('확인 대기', v.gates.length, `<p class="hint">승인과 거절은 컨덕터 세션이나 데스크톱 오르카에서 해요.</p>${cards}`)
+      section('확인 대기', waitingTotal, `<p class="hint">${WAITING_HINT}</p>${cards}${decisionCards(v, repos)}`)
     )
   }
 
@@ -152,7 +203,7 @@ export function mobileFragment(v: ConductorView | null, now = Date.now()): strin
     section(
       '레포',
       repos.length,
-      repos.length > 0 ? repos.map((s) => repoCard(s, gateCount, now)).join('') : '<div class="empty">받은 주문이 없어요</div>'
+      repos.length > 0 ? repos.map((s) => repoCard(s, waiting, now)).join('') : '<div class="empty">받은 주문이 없어요</div>'
     )
   )
   parts.push(`<div class="foot">${esc(ago(v.refreshedAt, now))} 읽음 · 보기 전용</div>`)

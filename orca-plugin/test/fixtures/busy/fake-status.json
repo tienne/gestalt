@@ -12,6 +12,10 @@
     { "id": "gate-1a2b3c4d", "type": "merge", "orderId": "ord-b2", "reason": "api#48 머지 승인이 필요해요", "openedAt": "2026-11-12T01:41:00.000Z" },
     { "id": "gate-5e6f7a8b", "type": "interview", "orderId": "ord-c3", "reason": "토글 기본값을 켜짐으로 둘까요?", "openedAt": "2026-11-12T01:21:00.000Z" }
   ],
+  "decisions": [
+    { "id": "block-0a1b2c3d", "kind": "blocked-task", "question": "디자인 토큰 이름이 두 개라 어느 쪽을 쓸지 정해야 해요", "options": ["진행", "중단"], "owner": "ord-a1", "onAnswer": "고른 답을 워커에게 전한다", "createdAt": "2026-11-12T01:45:00.000Z", "orderTitle": "검색 결과 빈 화면 문구 정리", "orderStatus": "running" },
+    { "id": "cmd-4e5f6a7b", "kind": "command-approval", "question": "pnpm run e2e 실행을 승인할까요?", "options": ["승인", "거절"], "owner": null, "onAnswer": "승인하면 다음 실행부터 묻지 않는다", "createdAt": "2026-11-12T01:50:00.000Z" }
+  ],
   "conductor": { "pollIntervalSec": 30, "maxWorkers": 4, "activeWorkers": 3, "queuedOrders": 1, "prWatchRepos": ["acme/web", "acme/api"], "disconnectedWorkers": 0, "compactions": 1 },
   "recentEvents": [
     { "at": "2026-11-12T01:05:00.000Z", "type": "checkpoint", "orderId": "ord-a1", "summary": "interview → round r3" },

@@ -468,3 +468,56 @@ test('화면에 없는 끝난 주문의 게이트는 카드 없이 주문 제목
   assert.equal(m.approval[0]!.gates[0]!.gate.orderStatus, 'done')
   assert.equal(m.approval[2]!.gates[0]!.gate.orderTitle, undefined)
 })
+
+const decision = (id: string, extra: Partial<NonNullable<ConductorView['decisions']>[number]> = {}) => ({
+  id,
+  kind: 'blocked-task',
+  question: 'q',
+  orderId: null,
+  ...extra
+})
+
+test('결정이 걸린 주문도 승인 칸으로 가고 게이트와 섞여 오래 기다린 순으로 나온다', () => {
+  const m = terminalModel(
+    {
+      ...lanesView(
+        [
+          { ...base, id: 'a', ...orcaWorker('running') },
+          { ...base, id: 'b', ...orcaWorker('running') },
+          { ...base, id: 'c', ...orcaWorker('running') }
+        ],
+        [{ id: 'g1', type: 'merge', orderId: 'b', reason: '', openedAt: at(5) }]
+      ),
+      decisions: [
+        decision('block-1', { orderId: 'a', createdAt: at(12) }),
+        decision('cmd-1', { kind: 'command-approval', createdAt: at(3) }),
+        decision('cmd-2', { kind: 'command-approval', createdAt: at(2) }),
+        decision('block-2', { orderId: 'gone', createdAt: at(1) }),
+        decision('eye-1', { kind: 'human-eye-check', orderId: 'gone', createdAt: at(1) })
+      ]
+    },
+    NOW_25
+  )
+  assert.deepEqual(
+    m.approval.map((e) => [e.card?.order.id, ...e.gates.map((g) => g.gate.id), ...e.decisions.map((d) => d.decision.id)]),
+    [['a', 'block-1'], ['b', 'g1'], [undefined, 'cmd-1'], [undefined, 'cmd-2'], [undefined, 'block-2', 'eye-1']]
+  )
+  assert.deepEqual(m.running.map((c) => c.order.id), ['c'])
+  assert.equal(m.approval[0]!.decisions[0]!.label, '막힌 태스크')
+  assert.equal(m.approval[0]!.decisions[0]!.waited, '12분')
+  assert.deepEqual(m.approval[0]!.card!.state, { tone: 'gate', text: '막힌 태스크 대기', aside: '12분' })
+  assert.equal(m.decisions?.length, 5)
+})
+
+test('stateLine은 게이트를 결정보다 먼저 고르고 모르는 종류는 받은 값을 그대로 적는다', () => {
+  const gates = [{ id: 'g', type: 'merge', orderId: 'o1', reason: '' }]
+  const decisions = [decision('x-1', { kind: 'constructor', orderId: 'o1', createdAt: '2026-11-25T05:48:00.000Z' })]
+  assert.equal(stateLine(base, gates, NOW_25, true, decisions).text, '머지 승인 대기')
+  assert.equal(stateLine(base, [], NOW_25, true, decisions).text, 'constructor 대기')
+  assert.equal(stateLine(base, [], NOW_25, true, decisions).aside, '12분')
+  assert.equal(stateLine(base, [], NOW_25, false, decisions).aside, '', '폰 페이지에는 기다린 시간을 안 싣는다')
+})
+
+test('결정을 안 싣는 옛 CLI면 모델에도 칸이 없다', () => {
+  assert.equal('decisions' in terminalModel(lanesView([{ ...base, ...orcaWorker('running') }]), NOW_25), false)
+})

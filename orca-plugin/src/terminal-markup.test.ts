@@ -585,3 +585,31 @@ test('옛 CLI가 주문 제목과 상태를 안 주면 카드 없는 게이트�
   lacks(desk, 'class="wc"')
   lacks(desk, 'class="ttl"')
 })
+
+test('데스크톱은 결정의 종류와 질문, 답하는 명령을 적고 승인과 거절 버튼은 안 만든다', () => {
+  const v = view([order('ord-a')], {
+    decisions: [
+      { id: 'block-1', kind: 'blocked-task', question: '<img src=x> 토큰이 없어요', orderId: 'ord-a', createdAt: '2026-11-12T01:50:00.000Z' },
+      { id: 'cmd-1', kind: 'command-approval', question: '실행할까요?', orderId: null }
+    ]
+  })
+  const html = terminalMarkup(v, { now: NOW, interactive: true, private: true, open: new Set(['ord-a']) })
+  has(html, '<span class="g">막힌 태스크</span><span class="muted">결정</span><span class="muted">10분째</span>')
+  has(html, '&lt;img src=x&gt; 토큰이 없어요')
+  lacks(html, '<img')
+  has(html, 'gestalt conductor decision resolve block-1')
+  has(html, '<span class="tid">cmd-1</span><span class="wc">주문 없는 결정</span><button class="copy" data-copy="cmd-1"')
+  has(html, '결정 <b class="b-gate">[2]</b>')
+  for (const word of ['승인</button>', '거절</button>']) lacks(html, word)
+})
+
+test('결정 목록을 못 읽으면 데스크톱에 이유를 적고 옛 CLI면 결정 자리가 없다', () => {
+  const opts = { now: NOW, interactive: true, private: true }
+  const failed = terminalMarkup(view([order('ord-a')], { decisions: [], decisionsError: '목록이 <깨졌어요>' }), opts)
+  has(failed, '기다리는 결정 목록을 다 읽지 못했어요. 목록이 &lt;깨졌어요&gt;')
+  has(failed, '[0+]')
+  has(failed, '읽은 것 중에는 사람 확인을 기다리는 일이 없어요.')
+  const old = terminalMarkup(view([order('ord-a')]), opts)
+  lacks(old, '결정')
+  has(old, '사람 확인을 기다리는 일이 없어요.')
+})

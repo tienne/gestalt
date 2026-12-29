@@ -362,3 +362,63 @@ test('게이트의 주문 제목과 상태는 문자열일 때만 싣고 옛 CLI
   assert.equal(raw.gates[3]!.orderTitle, '상태만 틀림')
   assert.equal('orderStatus' in raw.gates[3]!, false)
 })
+
+const decisionLine = (extra: Record<string, unknown> = {}) => ({
+  id: 'block-1',
+  kind: 'blocked-task',
+  question: '작업 1이 막혔어요',
+  options: ['진행', '중단'],
+  owner: null,
+  onAnswer: 'x',
+  createdAt: '2026-11-12T00:00:00.000Z',
+  ...extra
+})
+const rawWith = (extra: Record<string, unknown> = {}) =>
+  parseStatus({ lastTickAt: null, orders: [{ id: 'a', status: 'running' }], gates: [], ...extra })
+
+test('parseStatus는 결정의 owner를 이어진 주문으로 읽고 id 없는 줄은 버린다', () => {
+  const raw = rawWith({
+    decisions: [
+      decisionLine({ owner: 'a', orderTitle: 'A', orderStatus: 'running' }),
+      decisionLine({ id: 'cmd-1', kind: 'command-approval', createdAt: 3 }),
+      { kind: 'blocked-task' },
+      'junk'
+    ],
+    decisionsError: '사람 확인 목록을 못 읽었어요'
+  })
+  assert.deepEqual(raw.decisions, [
+    { id: 'block-1', kind: 'blocked-task', question: '작업 1이 막혔어요', orderId: 'a', createdAt: '2026-11-12T00:00:00.000Z', orderTitle: 'A', orderStatus: 'running' },
+    { id: 'cmd-1', kind: 'command-approval', question: '작업 1이 막혔어요', orderId: null }
+  ])
+  const view = toView(raw, '/s', [], 0)
+  assert.deepEqual(view.decisions, raw.decisions)
+  assert.equal(view.decisionsError, '사람 확인 목록을 못 읽었어요')
+})
+
+test('결정을 안 싣는 옛 CLI면 필드를 안 만들고 상태 표시줄 문구도 전과 같다', () => {
+  const view = toView(rawWith(), '/s', [], 0)
+  assert.equal('decisions' in view, false)
+  assert.equal('decisionsError' in view, false)
+  assert.equal(statusBarOf(view).tooltip, '진행 중인 주문 1개, 사람 확인을 기다리는 게이트 0개')
+})
+
+test('statusBarOf는 게이트가 없어도 기다리는 결정이 있으면 수에 넣고 warning으로 바꾼다', () => {
+  const quiet = statusBarOf(toView(rawWith({ decisions: [] }), '/s', [], 0))
+  assert.equal(quiet.text, '주문 1 · 확인 대기 0')
+  assert.equal(quiet.tone, 'neutral')
+  const bar = statusBarOf(
+    toView(rawWith({ decisions: [decisionLine()], gates: [{ id: 'g', type: 'merge', orderId: 'a', reason: '' }] }), '/s', [], 0)
+  )
+  assert.equal(bar.text, '주문 1 · 확인 대기 2')
+  assert.equal(bar.tone, 'warning')
+  assert.equal(bar.tooltip, '진행 중인 주문 1개, 사람 확인을 기다리는 게이트 1개, 게이트가 아닌 결정 1개')
+})
+
+test('결정 목록을 못 읽었으면 상태 표시줄이 0으로 보이지 않는다', () => {
+  const none = statusBarOf(toView(rawWith({ decisions: [], decisionsError: '못 읽었어요' }), '/s', [], 0))
+  assert.equal(none.text, '주문 1 · 확인 대기 모름')
+  assert.equal(none.tone, 'warning')
+  assert.match(none.tooltip ?? '', /못 읽었어요/)
+  const some = statusBarOf(toView(rawWith({ decisions: [decisionLine()], decisionsError: '못 읽었어요' }), '/s', [], 0))
+  assert.equal(some.text, '주문 1 · 확인 대기 1+')
+})
