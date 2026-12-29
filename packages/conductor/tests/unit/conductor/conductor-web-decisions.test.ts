@@ -48,6 +48,9 @@ describe('browse 목록의 기다리는 결정', () => {
     expect(row(list, 'ord-a')).toContain('막힌 태스크 대기');
     expect(row(list, 'ord-b')).toContain('data-bucket="running"');
     expect(list).toContain(`<code>${id}</code>`);
+    // 목록을 갈아 끼울 때 갱신 스크립트가 초점과 세로 위치를 되돌릴 자리를 이 값으로 찾는다
+    expect(list).toContain('<ul tabindex="0" data-keep="decisions"');
+    expect(list).toContain(`data-keep="decision:${id}"`);
     expect(list).toContain('gestalt conductor decision resolve &lt;id&gt;');
   });
 

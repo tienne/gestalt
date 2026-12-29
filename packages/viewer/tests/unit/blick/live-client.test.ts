@@ -183,6 +183,34 @@ describe('실시간 갱신 클라이언트', () => {
     expect(fresh.scrollLeft).toBe(40);
   });
 
+  it('표 위 안내 목록은 갈아 끼워도 세로 위치와 링크 초점을 유지한다', async () => {
+    const notice =
+      '<ul tabindex="0" data-keep="decisions"><li><a href="#s/ex-1" data-keep="decision:eye-1">확인</a></li></ul>';
+    const withNotice = (html: string) =>
+      html.replace('<div class="blick-table-wrap"', (m) => notice + m);
+    const first = view(dataWith([running('ex-1', [])]), 's1');
+    const next = view(dataWith([running('ex-1', ['t1'])]), 's2').parts;
+    const last = view(dataWith([running('ex-1', ['t1', 't2'])]), 's3').parts;
+    const { doc, T } = open(withNotice(first.page), [
+      { status: 200, body: { ...next, list: withNotice(next.list) } },
+      { status: 200, body: { ...last, list: withNotice(last.list) } },
+    ]);
+    const list = () => doc.querySelector<HTMLElement>('[data-keep="decisions"]')!;
+    const link = () => doc.querySelector<HTMLElement>('[data-keep="decision:eye-1"]')!;
+
+    const before = list();
+    before.scrollTop = 30;
+    link().focus();
+    await T.poll();
+    expect(list()).not.toBe(before);
+    expect(list().scrollTop).toBe(30);
+    expect(doc.activeElement).toBe(link());
+
+    list().focus();
+    await T.poll();
+    expect(doc.activeElement).toBe(list());
+  });
+
   it('첫 화면에는 상세가 없고 열 때 그 세션 상세만 받아 온다', async () => {
     const first = view(dataWith([running('ex-1', []), running('ex-2', [])]), 's1');
     const { window, doc, go, asked } = open(first.page, [], first);

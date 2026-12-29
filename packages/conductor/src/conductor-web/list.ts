@@ -159,7 +159,7 @@ export function groupOrders(
 function renderDecisionItem(results: LoadedResults, { decision, createdAt }: OpenDecision): string {
   const order = decision.owner === null ? undefined : results.snapshot.orders[decision.owner];
   const target = order
-    ? `<a href="#order/${encodeURIComponent(order.id)}">${esc(order.title || '(제목 없음)')}</a>`
+    ? `<a href="#order/${encodeURIComponent(order.id)}" data-keep="decision:${esc(decision.id)}">${esc(order.title || '(제목 없음)')}</a>`
     : '<span>이어진 주문 없음</span>';
   return (
     `<li data-decision="${esc(decision.id)}"><span class="vs-badge vs-badge-warning">${esc(DECISION_KIND_LABEL[decision.kind])}</span> ` +
@@ -183,7 +183,7 @@ export function renderDecisionNotice(
   if (decisions.length === 0) return unread;
   return (
     `${unread}<div class="order-decisions"><strong>답을 기다리는 결정 ${decisions.length}</strong>` +
-    `<ul tabindex="0" aria-label="답을 기다리는 결정">${decisions.map((d) => renderDecisionItem(results, d)).join('')}</ul>` +
+    `<ul tabindex="0" data-keep="decisions" aria-label="답을 기다리는 결정">${decisions.map((d) => renderDecisionItem(results, d)).join('')}</ul>` +
     '<p class="blick-notice">질문은 <code>gestalt conductor status</code>로 보고 <code>gestalt conductor decision resolve &lt;id&gt;</code>로 답해요.</p></div>'
   );
 }

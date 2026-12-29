@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-PzWi2RKdQW3KgWFvB+FtulgWIZHInWVuwGD32OzRxGM=' 'sha256-nhyOfKH11geHws5K23CR5QVuLOUwcZdO1dd/9RqL7hM='; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>blick</title><script>function gestaltColorSystem(catalog){
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-PzWi2RKdQW3KgWFvB+FtulgWIZHInWVuwGD32OzRxGM=' 'sha256-vtJtXXf+4/+N+aP4sJCX7hEql9N0UqJ5hV35OdbpCko='; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>blick</title><script>function gestaltColorSystem(catalog){
   function ch(c){return [1,3,5].map(function(o){return parseInt(c.slice(o,o+2),16);});}
   function lin(v){var l=v/255;return l<=0.04045?l/12.92:Math.pow((l+0.055)/1.055,2.4);}
   function lum(c){var w=[0.2126,0.7152,0.0722];return ch(c).map(lin).reduce(function(t,v,i){return t+v*w[i];},0);}
@@ -552,13 +552,17 @@ function focusKey(){
   var a=document.activeElement;if(!a||!a.closest)return null;
   var row=a.closest('#blick-list tr[data-id]');if(row)return {row:row.getAttribute('data-id')};
   var chip=a.closest('#blick-list [data-filter]');if(chip)return {chip:chip.getAttribute('data-filter')};
+  var keep=a.closest('#blick-list [data-keep]');if(keep)return {keep:keep.getAttribute('data-keep')};
   if(a.classList&&a.classList.contains('blick-table-wrap')&&a.closest('#blick-list'))return {wrap:true};
   return null;
 }
+// 표 위 안내처럼 목록 조각에 같이 실리는 요소는 data-keep 값으로 새 요소를 찾아 초점과 세로 위치를 옮긴다
+function kept(box,key){var l=box.querySelectorAll('[data-keep]');for(var i=0;i<l.length;i++)if(l[i].getAttribute('data-keep')===key)return l[i];return null;}
 function restore(k){
   if(!k)return;var el=null,i,list;
   if(k.row){list=document.querySelectorAll('#blick-list tr[data-id]');for(i=0;i<list.length;i++)if(list[i].getAttribute('data-id')===k.row){el=list[i].querySelector('a.blick-link');break;}}
   else if(k.chip){list=document.querySelectorAll('#blick-list [data-filter]');for(i=0;i<list.length;i++)if(list[i].getAttribute('data-filter')===k.chip){el=list[i];break;}}
+  else if(k.keep){list=document.getElementById('blick-list');el=list&&kept(list,k.keep);}
   else if(k.wrap)el=document.querySelector('#blick-list .blick-table-wrap');
   if(el&&el.focus)el.focus({preventScroll:true});
 }
@@ -591,7 +595,8 @@ T.applyView=function(v){
   if(!same){
     var old=document.getElementById('blick-list'),box=document.createElement('div');box.innerHTML=v.list;
     var fresh=box.firstElementChild,ow=old&&old.querySelector('.blick-table-wrap'),sx=ow?ow.scrollLeft:0;
-    if(old&&fresh){fresh.hidden=old.hidden;old.parentNode.replaceChild(fresh,old);var nw=fresh.querySelector('.blick-table-wrap');if(nw&&sx)nw.scrollLeft=sx;}
+    var tops=[],ks=old?old.querySelectorAll('[data-keep]'):[];for(var i=0;i<ks.length;i++)if(ks[i].scrollTop)tops.push([ks[i].getAttribute('data-keep'),ks[i].scrollTop]);
+    if(old&&fresh){fresh.hidden=old.hidden;old.parentNode.replaceChild(fresh,old);tops.forEach(function(t){var n=kept(fresh,t[0]);if(n)n.scrollTop=t[1];});var nw=fresh.querySelector('.blick-table-wrap');if(nw&&sx)nw.scrollLeft=sx;}
     if(typeof T.applyFilter==='function')T.applyFilter(T.filter);
   }
   // 보던 상세가 그대로면 다시 그리지 않는다. 카드를 새로 만들면 드래그나 줌 도중 한 프레임 깜박인다
