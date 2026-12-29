@@ -108,6 +108,14 @@ describe('컨덕터 결과 웹 테마', () => {
     );
   });
 
+  it('주문 목록은 안쪽 숨김 글자의 기준 상자라 페이지에 스크롤바를 더하지 않는다', () => {
+    // .sr-only가 absolute라 스크롤하는 .orders에 position이 없으면 문서 높이가 목록 길이만큼 늘어난다
+    expect(UI_CSS).toMatch(/\.sr-only\{position:absolute;/);
+    const rule = /^\.orders \{([^}]*)\}/m.exec(ownCss)![1]!;
+    expect(rule).toContain('overflow:auto;');
+    expect(rule).toContain('position:relative;');
+  });
+
   it('단계 캔버스 아래 두 칸은 창 폭과 상세 칸 폭 어느 쪽이 좁아도 한 줄씩 쌓는다', () => {
     const stack = '{ .order-stage .blick-d-body { grid-template-columns:minmax(0,1fr); } }';
     expect(ownCss).toContain(`@media (max-width:${BP_STACK_PX}px) ${stack}`);
