@@ -51,6 +51,8 @@ describe('browse 목록의 기다리는 결정', () => {
     // 목록을 갈아 끼울 때 갱신 스크립트가 초점과 세로 위치를 되돌릴 자리를 이 값으로 찾는다
     expect(list).toContain('<ul tabindex="0" data-keep="decisions"');
     expect(list).toContain(`data-keep="decision:${id}"`);
+    expect(list).toContain('data-keep="decisions-fold"');
+    expect(list).toContain('<summary data-keep="decisions-toggle">');
     expect(list).toContain('gestalt conductor decision resolve &lt;id&gt;');
   });
 
@@ -61,6 +63,21 @@ describe('browse 목록의 기다리는 결정', () => {
     expect(list.indexOf(id)).toBeLessThan(list.indexOf('<table'));
     expect(list).toContain('이어진 주문 없음');
     expect(list).toMatch(/data-filter="gate"[^>]*>사람 대기<b[^>]*>0</);
+  });
+
+  it.each([1, 3])('결정이 %i개면 제목과 개수만 두고 접어서 그린다', (count) => {
+    const ids = Array.from({ length: count }, (_, i) => home.addCommand(`pnpm run check-${i}`));
+    const server = open();
+    for (const html of [server.listView().list, server.snapshot()]) {
+      const fold = html.match(/<details class="order-decisions"([^>]*)>(.*?)<\/details>/s)!;
+      expect(fold[1]).not.toMatch(/\bopen\b/);
+      const [summary, body] = fold[2]!.split('</summary>');
+      expect(summary).toContain(`답을 기다리는 결정 ${count}`);
+      for (const id of ids) {
+        expect(summary).not.toContain(id);
+        expect(body).toContain(id);
+      }
+    }
   });
 
   it('주문이 하나도 없어도 결정은 보인다', () => {
@@ -93,6 +110,16 @@ describe('browse 목록의 기다리는 결정', () => {
     const { list } = open().listView();
     expect(list).toContain('기다리는 결정 목록을 다 읽지 못해서');
     expect(list).not.toContain(home.root);
+  });
+
+  it('일부만 읽었으면 못 읽었다는 안내를 접는 자리 밖에 둔다', () => {
+    const id = home.addCommand();
+    home.breakFile();
+    const { list } = open().listView();
+    const fold = list.match(/<details class="order-decisions".*?<\/details>/s)![0];
+    expect(fold).toContain(id);
+    expect(fold).not.toContain('다 읽지 못해서');
+    expect(list.replace(fold, '')).toContain('기다리는 결정 목록을 다 읽지 못해서');
   });
 
   it('세 대기 목록 중 하나만 바뀌어도 스탬프가 바뀌고 새 목록을 내준다', async () => {

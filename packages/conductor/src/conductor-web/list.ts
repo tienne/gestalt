@@ -182,9 +182,9 @@ export function renderDecisionNotice(
     : '';
   if (decisions.length === 0) return unread;
   return (
-    `${unread}<div class="order-decisions"><strong>답을 기다리는 결정 ${decisions.length}</strong>` +
+    `${unread}<details class="order-decisions" data-keep="decisions-fold"><summary data-keep="decisions-toggle"><strong>답을 기다리는 결정 ${decisions.length}</strong></summary>` +
     `<ul tabindex="0" data-keep="decisions" aria-label="답을 기다리는 결정">${decisions.map((d) => renderDecisionItem(results, d)).join('')}</ul>` +
-    '<p class="blick-notice">질문은 <code>gestalt conductor status</code>로 보고 <code>gestalt conductor decision resolve &lt;id&gt;</code>로 답해요.</p></div>'
+    '<p class="blick-notice">질문은 <code>gestalt conductor status</code>로 보고 <code>gestalt conductor decision resolve &lt;id&gt;</code>로 답해요.</p></details>'
   );
 }
 

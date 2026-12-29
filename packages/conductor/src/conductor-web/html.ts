@@ -193,8 +193,9 @@ ${UI_CSS}${SHARED_COMPONENT_CSS}${VISUAL_CSS}${BLICK_LIST_CSS}${BLICK_STAGE_CSS}
 .orders .blick-link { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 .orders .blick-row.sel .blick-c-icon { box-shadow:var(--mark); }
 .order-meta { display:flex; flex-wrap:wrap; gap:0 var(--gestalt-gap-inline); align-items:center; color:var(--muted); font-size:var(--gestalt-type-caption-size); }
-/* 결정이 많이 쌓여도 주문 표가 밀려나지 않게 높이를 묶고 안에서 스크롤한다 */
+/* 결정이 많이 쌓여도 주문 표가 밀려나지 않게 접어 두고 펼친 목록도 높이를 묶어 안에서 스크롤한다 */
 .order-decisions { margin:0 0 var(--gestalt-space-3); padding:var(--gestalt-space-3); border:var(--gestalt-stroke-thin) solid var(--line); border-radius:var(--gestalt-radius-panel); }
+.order-decisions summary { cursor:pointer; }
 .order-decisions ul { list-style:none; margin:var(--gestalt-space-2) 0; padding:0; max-height:25vh; overflow:auto; }
 .order-decisions li { display:flex; flex-wrap:wrap; gap:0 var(--gestalt-gap-inline); align-items:center; padding:var(--gestalt-space-1) 0; font-size:var(--gestalt-type-caption-size); }
 .order-decisions li a { color:inherit; }
