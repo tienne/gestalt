@@ -211,6 +211,50 @@ describe('실시간 갱신 클라이언트', () => {
     expect(doc.activeElement).toBe(list());
   });
 
+  it.each([
+    ['접힌 안내를 펼쳐 두면 펼친 채', false],
+    ['펼친 안내를 접어 두면 접힌 채', true],
+  ])('%s 갈아 끼우고 여닫는 줄의 초점과 안쪽 세로 위치를 유지한다', async (_, served) => {
+    const notice =
+      `<details data-keep="fold"${served ? ' open' : ''}><summary data-keep="toggle">결정 1</summary>` +
+      '<ul tabindex="0" data-keep="decisions"><li>확인</li></ul></details>';
+    const withNotice = (html: string) =>
+      html.replace('<div class="blick-table-wrap"', (m) => notice + m);
+    const first = view(dataWith([running('ex-1', [])]), 's1');
+    const next = view(dataWith([running('ex-1', ['t1'])]), 's2').parts;
+    const { doc, T } = open(withNotice(first.page), [
+      { status: 200, body: { ...next, list: withNotice(next.list) } },
+    ]);
+    const fold = () => doc.querySelector<HTMLDetailsElement>('[data-keep="fold"]')!;
+    const before = fold();
+    expect(before.open).toBe(served);
+    before.open = !served;
+    doc.querySelector<HTMLElement>('[data-keep="decisions"]')!.scrollTop = 30;
+    doc.querySelector<HTMLElement>('[data-keep="toggle"]')!.focus();
+    await T.poll();
+    expect(fold()).not.toBe(before);
+    expect(fold().open).toBe(!served);
+    expect(doc.activeElement).toBe(doc.querySelector('[data-keep="toggle"]'));
+    expect(doc.querySelector<HTMLElement>('[data-keep="decisions"]')!.scrollTop).toBe(30);
+  });
+
+  it('data-keep이 없는 접기는 새로 받은 조각 그대로 그린다', async () => {
+    const withFold = (html: string) =>
+      html.replace(
+        '<div class="blick-table-wrap"',
+        (m) => `<details id="plain"><summary>접기</summary></details>${m}`,
+      );
+    const first = view(dataWith([running('ex-1', [])]), 's1');
+    const next = view(dataWith([running('ex-1', ['t1'])]), 's2').parts;
+    const { doc, T } = open(withFold(first.page), [
+      { status: 200, body: { ...next, list: withFold(next.list) } },
+    ]);
+    const plain = () => doc.querySelector<HTMLDetailsElement>('#plain')!;
+    plain().open = true;
+    await T.poll();
+    expect(plain().open).toBe(false);
+  });
+
   it('첫 화면에는 상세가 없고 열 때 그 세션 상세만 받아 온다', async () => {
     const first = view(dataWith([running('ex-1', []), running('ex-2', [])]), 's1');
     const { window, doc, go, asked } = open(first.page, [], first);
