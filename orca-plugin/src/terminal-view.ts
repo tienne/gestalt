@@ -407,7 +407,7 @@ function render(): void {
 /** 두 번 누른 카드의 주문 id. 워크트리가 없거나 워커가 끝난 카드는 data-open이 없고 상세 안은 제 할 일이 따로 있다 */
 function openTarget(e: Event): string | undefined {
   const target = e.target as Element | null
-  if (target?.closest('.more, button, .link-actions')) return undefined
+  if (target?.closest('.more, button, .link-actions, .cmdline')) return undefined
   return target?.closest<HTMLElement>('.w[data-open]')?.dataset['order']
 }
 
