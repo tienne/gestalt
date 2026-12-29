@@ -42,6 +42,13 @@ export interface PrWatchResult {
   unansweredThreads: number;
 }
 
+/**
+ * 같은 PR인지 비교할 때만 쓴다. 감시하는 철자는 설정을 따르므로 예전 주문이나 게이트에 저장된 철자와 다를 수 있다
+ */
+function prKey(ref: string): string {
+  return ref.toLowerCase();
+}
+
 function reviewReapprovalPrefix(ref: string, head: string): string {
   return `pr-watch:reapproval:${ref}@${head}:`;
 }
@@ -61,7 +68,8 @@ export function openReviewReapproval(
         g.status === 'open' &&
         g.type === 'review-manual-switch' &&
         !g.orderId &&
-        g.payload?.prRef === scope.ref &&
+        g.payload?.prRef &&
+        prKey(g.payload.prRef) === prKey(scope.ref) &&
         g.payload.reapprovalOf,
     );
   const reason = `재리뷰 승인 범위가 달라졌어요: ${scope.ref} (HEAD ${scope.head}, base ${scope.base})`;
@@ -119,22 +127,24 @@ export function recordedReviewReapproval(
 }
 
 function requiresReviewReapproval(store: ConductorStore, pr: WatchedPr): boolean {
-  const prefix = reviewReapprovalPrefix(pr.ref, pr.headSha);
+  const prefix = prKey(reviewReapprovalPrefix(pr.ref, pr.headSha));
+  const asked = (ref: string): boolean => prKey(ref).startsWith(prefix);
   const headChanged = pr.headSha !== pr.reviewedHeadSha;
   return (
     Object.values(store.snapshot.gates).some(
       (g) =>
         g.type === 'review-manual-switch' &&
         !g.orderId &&
-        g.payload?.prRef === pr.ref &&
+        g.payload?.prRef &&
+        prKey(g.payload.prRef) === prKey(pr.ref) &&
         g.payload.reapprovalOf &&
         (g.status === 'open' ||
           g.deliveryPending ||
           (headChanged &&
-            (g.receipt?.head === pr.headSha || g.payload.sourceRef?.startsWith(prefix)))),
+            (g.receipt?.head === pr.headSha ||
+              (g.payload.sourceRef && asked(g.payload.sourceRef))))),
     ) ||
-    (headChanged &&
-      Object.keys(store.snapshot.askedSourceRefs).some((ref) => ref.startsWith(prefix)))
+    (headChanged && Object.keys(store.snapshot.askedSourceRefs).some(asked))
   );
 }
 
@@ -157,7 +167,7 @@ export async function pollPrs(
   config: { defaultScope: OrderScope },
 ): Promise<PrWatchResult> {
   const result: PrWatchResult = { created: [], gated: [], unansweredThreads: 0 };
-  const busy = new Set([
+  const busyRefs = [
     ...store
       .orders()
       .filter(
@@ -166,7 +176,8 @@ export async function pollPrs(
       )
       .map((o) => o.prRef!),
     ...store.archivedHumanPrs(),
-  ]);
+  ];
+  const busy = new Set(busyRefs.map(prKey));
 
   const authored = await source.authored();
   const reviewing = await source.reviewing();
@@ -174,7 +185,7 @@ export async function pollPrs(
     result.unansweredThreads += pr.unansweredThreads ?? 0;
 
   for (const pr of authored) {
-    if (!pr.latestOtherCommentId || busy.has(pr.ref)) continue;
+    if (!pr.latestOtherCommentId || busy.has(prKey(pr.ref))) continue;
     const out = intakeOrder(
       store,
       {
@@ -189,12 +200,13 @@ export async function pollPrs(
     );
     if (out.created) {
       result.created.push(out.order);
-      busy.add(pr.ref);
+      busy.add(prKey(pr.ref));
     }
   }
 
   for (const pr of reviewing) {
-    if (!pr.reviewedHeadSha || busy.has(pr.ref) || requiresReviewReapproval(store, pr)) continue;
+    if (!pr.reviewedHeadSha || busy.has(prKey(pr.ref)) || requiresReviewReapproval(store, pr))
+      continue;
     if (pr.headSha !== pr.reviewedHeadSha) {
       const out = intakeOrder(
         store,

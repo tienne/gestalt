@@ -1,5 +1,6 @@
 import { errorMessage } from '#core/core/errors.js';
 import { writeTextAtomic } from '#core/core/json-file.js';
+import { findRepoPath } from '#core/utils/repo-paths.js';
 import { commandRunBlocker, judgeCommands } from '#engine/execute/command-trust/judge.js';
 import { syncPendingCommands } from '#engine/execute/command-trust/pending.js';
 import { oneLine } from './bot-needs-you.js';
@@ -146,7 +147,7 @@ async function planCheck(
   environment: DeploySignalEnvironment,
 ): Promise<StartPlan> {
   const { deps, commits } = ctx;
-  const repoPath = deps.config.repoPaths[repo];
+  const repoPath = findRepoPath(deps.config.repoPaths, repo);
   if (!repoPath) return { reason: REASONS.noRepoPath };
   const runner = deps.gitRunner ?? execRunner;
   const pending = commits.get(repoPath) ?? resolveDefaultBranchCommit(runner, repoPath);
@@ -528,7 +529,7 @@ async function prepareTurn(
 ): Promise<Turn | BlockedTurn> {
   const { deps } = ctx;
   const { environment } = group;
-  const repoPath = deps.config.repoPaths[group.repo];
+  const repoPath = findRepoPath(deps.config.repoPaths, group.repo);
   if (!repoPath) return { reason: REASONS.noRepoPath };
   const { commit } = lead;
   if (environment === 'unknown') return { reason: REASONS.noEnvironment };

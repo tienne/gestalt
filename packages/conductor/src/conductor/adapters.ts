@@ -13,7 +13,8 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { log } from '#core/core/log.js';
-import { isAccountName } from './account-name.js';
+import { findRepoPath, matchByRepo } from '#core/utils/repo-paths.js';
+import { ambiguousAccountReason, isAccountName } from './account-name.js';
 import { parseQueueBody, type ExternalQueue, type QueueMessage } from './intake.js';
 import {
   DEPLOY_SIGNAL_ENVIRONMENTS,
@@ -331,7 +332,7 @@ export class GhAccounts {
   }
 
   /** 계정이 정해진 레포면 그 토큰을 env로, 아니면 전역 계정을 그대로 쓴다 */
-  async envFor(repo: string, account = this.accounts[repo]): Promise<CommandOptions['env']> {
+  async envFor(repo: string, account = this.accountOf(repo)): Promise<CommandOptions['env']> {
     return account ? { GH_TOKEN: await this.token(account) } : undefined;
   }
 
@@ -353,8 +354,11 @@ export class GhAccounts {
     return l;
   }
 
+  /** 설정에 적힌 계정. 없으면 undefined고 대소문자만 다른 키들의 계정이 갈리면 던진다 */
   accountOf(repo: string): string | undefined {
-    return this.accounts[repo];
+    const match = matchByRepo(this.accounts, repo);
+    if (match.kind === 'ambiguous') throw new Error(ambiguousAccountReason(repo, match.keys));
+    return match.kind === 'found' ? match.value : undefined;
   }
 }
 
@@ -362,27 +366,38 @@ const OWNER_NAME = /^[^/\s]+\/[^/\s]+$/;
 
 /**
  * PR 감시 대상은 `prWatchRepos`에 적은 레포만이다. 그중 `repoPaths`에 경로가 없는 레포는
- * gh를 부를 자리가 없어 빼고 이유를 돌려준다.
+ * gh를 부를 자리가 없어 빼고 이유를 돌려준다. 계정을 못 정한 레포도 여기서 뺀다. 감시는 레포들을
+ * 한꺼번에 읽어서 한 레포가 던지면 나머지도 못 본다.
  */
 export function prWatchTargets(
   prWatchRepos: readonly string[],
   repoPaths: Record<string, string>,
+  accounts: Record<string, string> = {},
 ): { repoPaths: Record<string, string>; errors: string[] } {
   const targets: Record<string, string> = {};
   const errors: string[] = [];
-  for (const repo of new Set(prWatchRepos)) {
+  // 대소문자만 다른 항목은 같은 레포라 한 번만 감시한다. 두 철자가 다 있으면 repoPaths와 같은 철자를 쓴다
+  const picked = new Map<string, string>();
+  for (const repo of prWatchRepos) {
+    const first = picked.get(repo.toLowerCase());
+    if (first === undefined || (!Object.hasOwn(repoPaths, first) && Object.hasOwn(repoPaths, repo)))
+      picked.set(repo.toLowerCase(), repo);
+  }
+  for (const repo of picked.values()) {
     if (!OWNER_NAME.test(repo)) {
       errors.push(
         `${JSON.stringify(repo)}: prWatchRepos 항목이 owner/name 꼴이 아니라 PR 감시에서 뺐어요`,
       );
       continue;
     }
-    // 키가 constructor 같은 이름이면 일반 인덱싱은 프로토타입 값을 돌려준다
-    const path = Object.hasOwn(repoPaths, repo) ? repoPaths[repo] : undefined;
-    if (typeof path === 'string' && path) targets[repo] = path;
+    const path = findRepoPath(repoPaths, repo);
+    const account = matchByRepo(accounts, repo);
+    if (path && account.kind === 'ambiguous')
+      errors.push(`${ambiguousAccountReason(repo, account.keys)}. 그때까지 PR 감시에서 빼요`);
+    else if (path) targets[repo] = path;
     else
       errors.push(
-        `${repo}: prWatchRepos에는 있지만 repoPaths에 경로가 없어 PR 감시에서 뺐어요. ~/.gestalt/conductor.json의 repoPaths에 적어 주세요. repoPaths의 키와 철자가 같은지도 확인해 주세요`,
+        `${repo}: prWatchRepos에는 있지만 repoPaths에 경로가 없어 PR 감시에서 뺐어요. ~/.gestalt/conductor.json의 repoPaths에 적어 주세요. 이미 적었다면 철자를 확인해 주세요. 대소문자만 다른 키 여럿이 서로 다른 경로를 가리켜도 빼요`,
       );
   }
   return { repoPaths: targets, errors };

@@ -274,6 +274,39 @@ describe('PR 감시 대상', () => {
     ]);
   });
 
+  it('repoPaths 키와 대소문자만 달라도 경로를 찾고 적은 철자로 감시한다', () => {
+    const upper = { 'Acme/App': '/tmp/app' };
+    expect(prWatchTargets(['acme/app'], upper)).toEqual({
+      repoPaths: { 'acme/app': '/tmp/app' },
+      errors: [],
+    });
+    // 같은 레포를 두 철자로 적어도 한 번만 감시한다
+    expect(prWatchTargets(['acme/app', 'ACME/app'], upper)).toEqual({
+      repoPaths: { 'acme/app': '/tmp/app' },
+      errors: [],
+    });
+    const split = prWatchTargets(['acme/app'], { 'Acme/app': '/tmp/a', 'ACME/app': '/tmp/b' });
+    expect(split.repoPaths).toEqual({});
+    expect(split.errors[0]).toContain('서로 다른 경로');
+  });
+
+  it('같은 레포를 두 철자로 적었으면 repoPaths와 철자가 같은 항목으로 감시한다', () => {
+    expect(prWatchTargets(['Acme/App', 'acme/app'], { 'acme/app': '/tmp/app' })).toEqual({
+      repoPaths: { 'acme/app': '/tmp/app' },
+      errors: [],
+    });
+  });
+
+  it('대소문자만 다른 키들의 계정이 갈리면 그 레포만 빼고 겹친 키를 알린다', () => {
+    const accounts = { 'Acme/app': 'first', 'ACME/app': 'second', 'Acme/Web': 'team' };
+    const got = prWatchTargets(['acme/app', 'acme/web'], repoPaths, accounts);
+    expect(got.repoPaths).toEqual({ 'acme/web': '/tmp/web' });
+    expect(got.errors).toHaveLength(1);
+    expect(got.errors[0]).toContain('acme/app: ');
+    expect(got.errors[0]).toContain('Acme/app, ACME/app');
+    expect(got.errors[0]).not.toMatch(/first|second/);
+  });
+
   it('프로토타입 이름은 repoPaths 경로로 잡지 않는다', () => {
     const got = prWatchTargets(['constructor', 'toString/x'], repoPaths);
     expect(got.repoPaths).toEqual({});
@@ -392,6 +425,37 @@ describe('gh 읽기', () => {
     expect(await sw.current('acme/web')).toBe('team');
     expect(await sw.current('acme/app')).toBe('me');
     expect(calls.some((c) => c.args[0] === 'auth' && c.args[1] === 'switch')).toBe(false);
+  });
+});
+
+describe('레포별 gh 계정 찾기', () => {
+  const runner: CommandRunner = async (_cmd, args) => ({
+    code: 0,
+    stdout: `tok-${args[3]}\n`,
+    stderr: '',
+  });
+
+  it('accounts 키와 대소문자만 달라도 그 계정을 쓰고 철자가 같은 키를 먼저 쓴다', async () => {
+    const upper = new GhAccounts({ 'Acme/App': 'team' }, { runner });
+    expect(upper.accountOf('acme/app')).toBe('team');
+    expect(await upper.envFor('acme/app')).toEqual({ GH_TOKEN: 'tok-team' });
+
+    const both = new GhAccounts({ 'Acme/App': 'other', 'acme/app': 'team' }, { runner });
+    expect(both.accountOf('acme/app')).toBe('team');
+    expect(await both.envFor('acme/app')).toEqual({ GH_TOKEN: 'tok-team' });
+  });
+
+  it('대소문자만 다른 키들의 계정이 갈리면 전역 계정으로 넘어가지 않고 던진다', async () => {
+    const split = new GhAccounts({ 'Acme/app': 'first', 'ACME/app': 'second' }, { runner });
+    expect(() => split.accountOf('acme/app')).toThrow('Acme/app, ACME/app');
+    await expect(split.envFor('acme/app')).rejects.toThrow('Acme/app, ACME/app');
+  });
+
+  it('accounts에 없는 레포는 전역 계정을 그대로 쓴다', async () => {
+    const accounts = new GhAccounts({ 'acme/web': 'team' }, { runner });
+    expect(accounts.accountOf('acme/app')).toBeUndefined();
+    expect(await accounts.envFor('acme/app')).toBeUndefined();
+    expect(accounts.accountOf('constructor')).toBeUndefined();
   });
 });
 

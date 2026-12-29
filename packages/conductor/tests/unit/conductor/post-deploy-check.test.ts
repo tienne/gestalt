@@ -104,6 +104,16 @@ describe('배포 뒤 운영 상태 확인', { timeout: 60_000 }, () => {
     expect(reasons.size).toBe(cases.length);
   });
 
+  it('repoPaths 키와 대소문자만 다른 레포도 그 경로에서 확인한다', async () => {
+    const t = setup();
+    t.deps.config.repoPaths = { [REPO.toUpperCase()]: t.root };
+    t.merged('ord-a');
+    t.deployed('ord-a', RUN1, 'dev');
+    await t.run();
+    expect(t.dev('ord-a')).toMatchObject({ state: 'watching', checks: 1 });
+    expect(t.shell.calls).toEqual([expect.objectContaining({ cwd: t.root })]);
+  });
+
   it('설정 형식이 틀리거나 커밋을 못 읽으면 경고로도 알린다', async () => {
     const invalid = setup({ config: checksFor(DEV_COMMAND, { timeoutSec: 999 }) });
     const unreadable = setup();

@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseGitRemote } from './git-remote.js';
+import { findRepoPath } from './repo-paths.js';
 
 // 주문의 부모 워크트리를 접수 단계에서 확인한다. 런처까지 가서 실패하면 워커 슬롯만 쓰고 게이트로
 // 올라오므로 레포가 다르거나 없는 경로는 여기서 던져 주문을 받지 않는다.
@@ -63,7 +64,7 @@ export function resolveParentWorktree(
   if (!top) throw new Error(`부모 워크트리가 git 워크트리가 아니에요: ${path}`);
   const root = real(top);
 
-  const expected = opts.repoPaths[repo];
+  const expected = findRepoPath(opts.repoPaths, repo);
   if (expected) {
     const want = git(exec, expected, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
     const got = git(exec, root, ['rev-parse', '--path-format=absolute', '--git-common-dir']);

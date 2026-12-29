@@ -596,6 +596,27 @@ describe('런처', () => {
     expect(r.worktreePath).toBeUndefined();
   });
 
+  it('git 런처는 repoPaths 키와 대소문자만 다른 주문 레포도 그 경로에서 띄운다', async () => {
+    const calls: string[][] = [];
+    const runner: CommandRunner = async (_cmd, args) => {
+      calls.push(args);
+      return { code: args.includes('rev-parse') ? 1 : 0, stdout: '', stderr: '' };
+    };
+    const root = tempStateDir();
+    const start = (repoPaths: Record<string, string>) =>
+      new GitWorktreeLauncher({
+        worktreeRoot: join(root, 'wt'),
+        promptDir: join(root, 'prompts'),
+        repoPaths,
+        runner,
+      }).start({ order: order({ id: 'ord-1' }), worker: worker('ord-1'), prompt: 'p' });
+    await start({ 'Acme/App': '/repos/app' });
+    expect(calls.at(-1)!.slice(0, 4)).toEqual(['-C', '/repos/app', 'worktree', 'add']);
+    await expect(start({ 'Acme/app': '/repos/a', 'ACME/app': '/repos/b' })).rejects.toThrow(
+      'acme/app의 로컬 경로가 없어요',
+    );
+  });
+
   it('git 런처는 워크트리를 만들고 세션 열기를 호스트에 맡긴다', async () => {
     const calls: string[][] = [];
     // 브랜치가 아직 없다: rev-parse만 실패한다
@@ -806,6 +827,44 @@ describe('계정 맞추기', () => {
     expect(r).toEqual({ ok: false });
     expect(switched).toEqual([]);
     expect(s.openGates('ord-1')[0]?.type).toBe('no-procedure');
+  });
+});
+
+describe('대소문자가 다른 계정 키', () => {
+  function recorder(): { switched: string[]; switcher: Parameters<typeof ensureAccount>[3] } {
+    const switched: string[] = [];
+    return {
+      switched,
+      switcher: {
+        current: async () => 'personal',
+        switchTo: async (repo, a) => void switched.push(`${repo}:${a}`),
+      },
+    };
+  }
+
+  it('accounts 키와 대소문자만 달라도 그 계정으로 맞춘다', async () => {
+    const s = ConductorStore.open(tempStateDir());
+    const o = order({ id: 'ord-1', repo: 'acme/app' });
+    s.addOrder(o);
+    const { switched, switcher } = recorder();
+    expect(await ensureAccount(s, o, { 'Acme/App': 'team' }, switcher)).toEqual({
+      ok: true,
+      account: 'team',
+    });
+    expect(switched).toEqual(['acme/app:team']);
+  });
+
+  it('겹친 키의 계정이 갈리면 전역 계정으로 띄우지 않고 겹친 키를 적은 게이트를 연다', async () => {
+    const s = ConductorStore.open(tempStateDir());
+    const o = order({ id: 'ord-1', repo: 'acme/app' });
+    s.addOrder(o);
+    const { switched, switcher } = recorder();
+    const accounts = { 'Acme/app': 'first', 'ACME/app': 'second' };
+    expect(await ensureAccount(s, o, accounts, switcher)).toEqual({ ok: false });
+    expect(switched).toEqual([]);
+    const gates = s.openGates('ord-1');
+    expect(gates.map((g) => g.type)).toEqual(['no-procedure']);
+    expect(gates[0]!.reason).toContain('Acme/app, ACME/app');
   });
 });
 

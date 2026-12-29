@@ -34,6 +34,7 @@ import type { Gate } from '#conductor/conductor/types.js';
 import { loadConfig } from '#core/core/config.js';
 import {
   cleanupStateDirs,
+  orcaAskData,
   order,
   tempStateDir,
   worker,
@@ -462,6 +463,30 @@ describe('trusted-chat 레포의 항목 한 줄 답', () => {
       expect(replayed.decisionVia).toEqual(closed.decisionVia);
       expect(replayed.decisionSource).toEqual(closed.decisionSource);
       expect(replayed.receipt?.id).toBe(closed.receipt?.id);
+    },
+  );
+
+  it.each([
+    ['승인', 'approved'],
+    ['거절', 'rejected'],
+  ] as const)(
+    '질문과 선택지가 text 끝에 붙은 머지 질문도 %s 버튼 답으로 닫는다',
+    async (text, decision) => {
+      const item = fakeOrca(owner);
+      fakePr();
+      const { store, gate } = fixture('merge');
+      setPolicyMode(store, 'trusted-chat', false);
+      const reply = show(store, gate, text);
+      reply.events[1]!.data = orcaAskData(
+        `${gate.reason}\n${bindingOf(store, gate, sha, 'main')}`,
+        { prompt: '머지할까요?' },
+      );
+      reply.events[2]!.data = { text, answers: 'e11', requestId: 'req-1' };
+      item(reply);
+      await conductorBotItemDecideCommand(gate.id, itemOpts(store));
+      expect(last()).toMatchObject({ decision, target: { prRef: pr, head: sha } });
+      store.reload();
+      expect(store.snapshot.gates[gate.id]).toMatchObject({ status: 'resolved', decision });
     },
   );
 

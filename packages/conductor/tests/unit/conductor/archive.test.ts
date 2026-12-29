@@ -611,30 +611,33 @@ describe('보관한 주문의 중복 판정', () => {
     expect(ConductorStore.open(dir).childOrderCount('ord-p')).toBe(1);
   });
 
-  it('parked로 보관한 주문의 PR로는 PR 감시가 주문을 만들지 않는다', async () => {
-    const dir = await archived({ status: 'parked', prRef: 'acme/app#7' });
-    const store = ConductorStore.open(dir);
-    expect(store.snapshot.archivedOrders['ord-a']?.humanPr).toBe('acme/app#7');
+  it.each(['acme/app#7', 'Acme/App#7'])(
+    'parked로 보관한 주문의 PR(%s)로는 PR 감시가 주문을 만들지 않는다',
+    async (prRef) => {
+      const dir = await archived({ status: 'parked', prRef });
+      const store = ConductorStore.open(dir);
+      expect(store.snapshot.archivedOrders['ord-a']?.humanPr).toBe(prRef);
 
-    const result = await pollPrs(
-      store,
-      {
-        authored: async () => [
-          {
-            ref: 'acme/app#7',
-            repo: 'acme/app',
-            title: '사람이 넘겨받은 PR',
-            headSha: 'abc',
-            latestOtherCommentId: 'c1',
-          },
-        ],
-        reviewing: async () => [],
-      },
-      { defaultScope: 'approval' },
-    );
+      const result = await pollPrs(
+        store,
+        {
+          authored: async () => [
+            {
+              ref: 'acme/app#7',
+              repo: 'acme/app',
+              title: '사람이 넘겨받은 PR',
+              headSha: 'abc',
+              latestOtherCommentId: 'c1',
+            },
+          ],
+          reviewing: async () => [],
+        },
+        { defaultScope: 'approval' },
+      );
 
-    expect(result.created).toEqual([]);
-  });
+      expect(result.created).toEqual([]);
+    },
+  );
 
   it('결과 조회가 보관한 주문을 보관소 자리로 안내한다', async () => {
     const dir = await archived({});

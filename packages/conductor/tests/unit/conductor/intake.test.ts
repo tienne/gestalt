@@ -341,6 +341,17 @@ describe('레포 스킬', () => {
     expect(spoken.skillChain).toEqual(['solve', 'repo:release']);
   });
 
+  it('repoPaths 키와 대소문자만 다른 레포도 그 경로에서 스킬을 찾고 주문의 repo는 그대로 둔다', () => {
+    const s = ConductorStore.open(tempStateDir());
+    const { order: made } = intakeOrder(
+      s,
+      { source: 'jira', repo: 'acme/app', title: '릴리즈', skillChain: ['repo:release'] },
+      { ...config, repoPaths: { 'Acme/App': repoWithSkills('release') } },
+      { trusted: true },
+    );
+    expect(made).toMatchObject({ repo: 'acme/app', skillChain: ['repo:release'] });
+  });
+
   const skillDoc = (root: string) => join(root, '.claude', 'skills', 'release', 'SKILL.md');
 
   it.each([

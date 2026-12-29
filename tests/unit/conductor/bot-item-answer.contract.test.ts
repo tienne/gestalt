@@ -18,6 +18,7 @@ import { loadConfig } from '#core/core/config.js';
 import {
   cleanupStateDirs,
   noShip,
+  orcaAskData,
   order,
   tempStateDir,
   worker,
@@ -253,6 +254,28 @@ describe('no-procedure 게이트를 Needs you 항목 답으로 닫기', () => {
     await conductorBotGateCommand(gate.id, { stateDir: store.dir });
     expect(last()).toMatchObject({ decision: 'approved', answer });
     expect(last().orcaItem).toBeUndefined();
+  });
+
+  it('질문과 선택지가 text 끝에 붙은 질문의 항목 답으로도 닫고 더 새 질문이 있으면 열어 둔다', async () => {
+    const item = fakeOrca();
+    const { store, gate } = fixture();
+    await conductorBotGateCommand(gate.id, { stateDir: store.dir });
+    const { binding, options } = last().orcaItem as { binding: string; options: string[] };
+    const ask = orcaAskData(`${gate.reason}\n${binding}`, { options });
+    const shown = show(binding, options[1]!);
+    shown.events[1] = { ...shown.events[1]!, data: ask } as never;
+    const newer = { ...shown.events[1]!, id: 'e115' };
+    item({ ...shown, events: [...shown.events.slice(0, 2), newer, shown.events[2]] });
+    await expect(conductorBotItemDecideCommand(gate.id, itemOpts(store))).rejects.toThrow('exit 1');
+    expect(lines.join('\n')).toContain('더 새 질문이 있어요');
+    store.reload();
+    expect(store.snapshot.gates[gate.id]?.status).toBe('open');
+
+    item(shown);
+    await conductorBotItemDecideCommand(gate.id, itemOpts(store));
+    expect(last()).toMatchObject({ decision: 'approved', answer: options[1] });
+    store.reload();
+    expect(store.snapshot.gates[gate.id]).toMatchObject({ status: 'resolved', answer: options[1] });
   });
 
   it('답 본문이 워커에 전하는 결정 문장에 실리고 기본 지시보다 먼저 따르게 한다', async () => {
