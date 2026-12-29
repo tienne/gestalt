@@ -921,28 +921,34 @@ describe('단계 캔버스', () => {
     expect(linked).toContain('<a class="blick-order-link" href="http://127.0.0.1:7931/#s/ex-a">');
   });
 
-  it('리뷰 라운드는 repoPaths의 레포와 주문 브랜치로 묻고 결과를 ship 카드에 싣는다', async () => {
-    const { dir, abs } = fixture();
-    const asked: [string, string][] = [];
-    const store = ConductorStore.open(dir);
-    store.updateOrder(A, { prRef: 'acme/app#3' });
-    store.updateWorker(store.workers().find((w) => w.orderId === A)!.id, { branch: 'feat/view' });
-    const base = await bootWith(dir, {
-      repoPaths: { 'acme/app': abs },
-      reviewRounds: {
-        stamp: () => 'r1',
-        rounds: (root, branch) => {
-          asked.push([root, branch]);
-          return [{ round: 1, verdict: 'approve', comments: 0 }];
+  it.each([
+    ['철자가 같은', 'acme/app'],
+    ['대소문자만 다른', 'Acme/App'],
+  ])(
+    '리뷰 라운드는 %s repoPaths 키의 레포와 주문 브랜치로 묻고 결과를 ship 카드에 싣는다',
+    async (_name, key) => {
+      const { dir, abs } = fixture();
+      const asked: [string, string][] = [];
+      const store = ConductorStore.open(dir);
+      store.updateOrder(A, { prRef: 'acme/app#3' });
+      store.updateWorker(store.workers().find((w) => w.orderId === A)!.id, { branch: 'feat/view' });
+      const base = await bootWith(dir, {
+        repoPaths: { [key]: abs },
+        reviewRounds: {
+          stamp: () => 'r1',
+          rounds: (root, branch) => {
+            asked.push([root, branch]);
+            return [{ round: 1, verdict: 'approve', comments: 0 }];
+          },
         },
-      },
-    });
-    const body = await (await get(base, `/api/detail/${A}`)).text();
-    expect(asked).toContainEqual([abs, 'feat/view']);
-    expect(asked.every(([root, branch]) => root === abs && branch === 'feat/view')).toBe(true);
-    expect(body).toContain('리뷰 1라운드');
-    expect(body).toContain('acme/app#3');
-  });
+      });
+      const body = await (await get(base, `/api/detail/${A}`)).text();
+      expect(asked).toContainEqual([abs, 'feat/view']);
+      expect(asked.every(([root, branch]) => root === abs && branch === 'feat/view')).toBe(true);
+      expect(body).toContain('리뷰 1라운드');
+      expect(body).toContain('acme/app#3');
+    },
+  );
 
   it('events.db나 reviews.db가 바뀌면 스탬프와 상세 해시가 바뀐다', async () => {
     const { dir, abs } = fixture();
@@ -1000,6 +1006,19 @@ describe('단계 캔버스', () => {
     expect(second.hashes[A]).toBe(first.hashes[A]);
     // 안 받은 상세는 세션을 찾지 않고 events.db 스탬프로 가른다
     expect(second.hashes[B]).not.toBe(first.hashes[B]);
+  });
+
+  it('안 받은 상세도 repoPaths 키와 대소문자만 다른 레포면 그 경로의 reviews.db로 해시를 만든다', async () => {
+    const { dir, abs } = fixture();
+    let reviews = 'r1';
+    const base = await bootWith(dir, {
+      repoPaths: { 'Acme/App': abs },
+      reviewRounds: { stamp: () => reviews, rounds: () => null },
+    });
+    const first = await getJson<View>(base, '/api/view');
+    reviews = 'r2';
+    const second = await getJson<View>(base, '/api/view');
+    expect(second.hashes[A]).not.toBe(first.hashes[A]);
   });
 
   it('안 받은 상세는 repoPaths 밖 레포의 워커 워크트리를 찾지 않는다', async () => {

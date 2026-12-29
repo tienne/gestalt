@@ -81,6 +81,16 @@ describe('부모 워크트리 확인', () => {
     ).toThrow(/워크트리가 아니에요/);
   });
 
+  it('repoPaths 키와 대소문자만 달라도 그 경로의 워크트리인지 본다', () => {
+    const a = repoWithWorktree('git@github.com:acme/app.git');
+    const b = repoWithWorktree('git@github.com:acme/app.git');
+    const repoPaths = { 'Acme/App': a.main };
+    expect(resolveParentWorktree(a.wt, 'acme/app', { repoPaths })).toBe(a.wt);
+    expect(() => resolveParentWorktree(b.wt, 'acme/app', { repoPaths })).toThrow(
+      /워크트리가 아니에요/,
+    );
+  });
+
   it('오르카 선택자는 worktree show로 경로를 받아 같은 확인을 거친다', () => {
     const { wt } = repoWithWorktree('git@github.com:acme/app.git');
     const seen: string[][] = [];

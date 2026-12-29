@@ -16,6 +16,7 @@ import {
 import { RESUME_MARKER } from './metrics.js';
 import { SAFE_HANDLE } from './worker-completion.js';
 import { real, worktreeField } from '#core/utils/parent-worktree.js';
+import { findRepoPath } from '#core/utils/repo-paths.js';
 import { normalizePrRef } from './pr-ref.js';
 import type { WorkerPeek, WorkerProbe } from './resume.js';
 import type { ConductorStore } from './store.js';
@@ -1141,7 +1142,7 @@ export class OrcaLauncher implements Launcher {
   }
 
   private repoSelector(order: Order): string {
-    const path = this.opts.repoPaths?.[order.repo];
+    const path = findRepoPath(this.opts.repoPaths, order.repo);
     return path ? `path:${path}` : `name:${order.repo.split('/')[1]!}`;
   }
 
@@ -1213,7 +1214,7 @@ export class OrcaLauncher implements Launcher {
   /** 브랜치가 겹치는지 볼 로컬 git 디렉토리. 부모 워크트리나 repoPaths, 오르카에 등록된 레포 경로 순으로 본다 */
   private async gitDirOf(order: Order): Promise<string> {
     if (order.parentWorktree) return order.parentWorktree;
-    const path = this.opts.repoPaths?.[order.repo];
+    const path = findRepoPath(this.opts.repoPaths, order.repo);
     if (path) return path;
     const selector = this.repoSelector(order);
     const cached = this.repoDirs.get(selector);
@@ -1998,7 +1999,7 @@ export class GitWorktreeLauncher implements Launcher {
   }
 
   async start(spec: LaunchSpec): Promise<LaunchResult> {
-    const repoPath = this.opts.repoPaths[spec.order.repo];
+    const repoPath = findRepoPath(this.opts.repoPaths, spec.order.repo);
     if (!repoPath)
       throw new Error(
         `${spec.order.repo}의 로컬 경로가 없어요. ~/.gestalt/conductor.json의 repoPaths에 적어 주세요`,

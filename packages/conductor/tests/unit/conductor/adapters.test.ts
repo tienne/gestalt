@@ -274,6 +274,22 @@ describe('PR 감시 대상', () => {
     ]);
   });
 
+  it('repoPaths 키와 대소문자만 달라도 경로를 찾고 적은 철자로 감시한다', () => {
+    const upper = { 'Acme/App': '/tmp/app' };
+    expect(prWatchTargets(['acme/app'], upper)).toEqual({
+      repoPaths: { 'acme/app': '/tmp/app' },
+      errors: [],
+    });
+    // 같은 레포를 두 철자로 적어도 한 번만 감시한다
+    expect(prWatchTargets(['acme/app', 'ACME/app'], upper)).toEqual({
+      repoPaths: { 'acme/app': '/tmp/app' },
+      errors: [],
+    });
+    const split = prWatchTargets(['acme/app'], { 'Acme/app': '/tmp/a', 'ACME/app': '/tmp/b' });
+    expect(split.repoPaths).toEqual({});
+    expect(split.errors[0]).toContain('서로 다른 경로');
+  });
+
   it('프로토타입 이름은 repoPaths 경로로 잡지 않는다', () => {
     const got = prWatchTargets(['constructor', 'toString/x'], repoPaths);
     expect(got.repoPaths).toEqual({});

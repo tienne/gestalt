@@ -1492,7 +1492,7 @@ gestalt conductor bot deploy-request --repo <owner/name> --target <수정-주문
 
 `repoPaths`는 워크트리를 만들 경로를 알려 주는 칸이라 여기 적었다고 감시하지는 않는다. 레포를 추가하자마자 오래된 draft나 사람이 다른 세션에서 직접 맡은 PR까지 주문이 생기는 걸 막으려고 둘을 나눴다.
 
-- gh는 그 레포의 로컬 체크아웃에서 부르므로 `prWatchRepos`에 적은 레포는 `repoPaths`에도 같은 철자의 키로 경로가 있어야 한다. 없으면 그 레포만 감시에서 빠지고 tick 보고의 `errors`에 이유가 남는다.
+- gh는 그 레포의 로컬 체크아웃에서 부르므로 `prWatchRepos`에 적은 레포는 `repoPaths`에도 경로가 있어야 한다. 키의 대소문자는 달라도 된다([조회 규칙](./configuration.md#컨덕터-conductor)). 경로를 못 찾으면 그 레포만 감시에서 빠지고 tick 보고의 `errors`에 이유가 남는다. 대소문자만 다른 `prWatchRepos` 항목은 같은 레포로 보고 먼저 적은 하나만 감시한다.
 - `owner/name` 꼴이 아닌 항목(끝 공백이 붙었거나 `/`가 없는 값)도 감시에서 빠지고 `errors`에 그 값이 따옴표로 감싸여 남는다.
 - 감시 간격 안이라 건너뛴 tick은 감시를 안 돌므로 위 오류도 남기지 않는다.
 - 이번 tick만 감시를 건너뛰려면 `gestalt conductor tick --no-pr-watch`를 쓴다.

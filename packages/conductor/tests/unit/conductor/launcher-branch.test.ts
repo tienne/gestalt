@@ -368,6 +368,18 @@ describe('오르카 런처의 지라 주문', () => {
     expect(f.orcaCalls('repo show')).toHaveLength(0);
   });
 
+  it('repoPaths 키와 대소문자만 다른 주문 레포도 그 경로로 레포를 고르고 브랜치를 본다', async () => {
+    const f = fake();
+    await orcaLauncher(f.runner, { 'Acme/App': '/repos/app' }).start({
+      order: jiraOrder(),
+      worker: worker('ord-1'),
+      prompt: 'p',
+    });
+    expect(flag(f.orcaCalls('worktree create')[0]!.args, '--repo')).toBe('path:/repos/app');
+    expect(f.gitCalls()[0]?.slice(0, 2)).toEqual(['-C', '/repos/app']);
+    expect(f.orcaCalls('repo show')).toHaveLength(0);
+  });
+
   it('처음 띄우는데 같은 브랜치가 있으면 숫자를 붙인 이름을 쓴다', async () => {
     const f = fake({ remote: ['feat/PROJ-1'] });
     const r = await orcaLauncher(f.runner, { 'acme/app': '/repos/app' }).start({

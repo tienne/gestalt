@@ -4,6 +4,7 @@ import { log } from '#core/core/log.js';
 import type { ConductorConfig } from './scheduler.js';
 import { openOrReuse } from './gates.js';
 import { real } from '#core/utils/parent-worktree.js';
+import { findRepoPath } from '#core/utils/repo-paths.js';
 import { preparedPlanSourceRef, type PreparedPlan } from './prepared-plan.js';
 import { newId, type ConductorStore } from './store.js';
 import {
@@ -354,7 +355,7 @@ function checkRepoSkills(
  * 워커와 종류를 안 정한 주문은 오르카가 없으면 git 워크트리로 떨어지므로 두 자리를 다 본다
  */
 function repoSkillRoots(input: IntakeInput, repoPaths: Record<string, string>): string[] {
-  const repoPath = Object.hasOwn(repoPaths, input.repo) ? repoPaths[input.repo] : undefined;
+  const repoPath = findRepoPath(repoPaths, input.repo);
   const roots = input.workerKind === 'git-worktree' ? [repoPath] : [input.parentWorktree, repoPath];
   return roots.filter((r): r is string => r !== undefined);
 }

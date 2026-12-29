@@ -13,6 +13,7 @@ import {
   sendLocal as send,
   sendNoContent,
 } from '#core/utils/local-server.js';
+import { findRepoPath } from '#core/utils/repo-paths.js';
 import { homedir } from 'node:os';
 import { extname } from 'node:path';
 import { renderDetailTemplate } from '#design-system/ui/blick/render-detail.js';
@@ -351,12 +352,12 @@ export class ConductorWebServer {
     fetched: boolean,
   ): string | undefined {
     if (fetched) return this.reviewRootOf(results, order);
-    return this.opts.repoPaths?.[order.repo];
+    return findRepoPath(this.opts.repoPaths, order.repo);
   }
 
   /** reviews.db를 찾을 레포 경로. repoPaths에 없는 레포면 최신 워커의 워크트리로 찾는다. 같은 git 디렉토리를 가리킨다 */
   private reviewRootOf(results: LoadedResults, order: Order): string | undefined {
-    const repoRoot = this.opts.repoPaths?.[order.repo];
+    const repoRoot = findRepoPath(this.opts.repoPaths, order.repo);
     if (repoRoot) return repoRoot;
     const places = this.placesOf(results);
     const latest = places.workers(order)[0];
@@ -371,7 +372,7 @@ export class ConductorWebServer {
     const places = this.placesOf(results);
     const own = places.input(order);
     const latest = own.places[0];
-    const repoRoot = this.opts.repoPaths?.[order.repo];
+    const repoRoot = findRepoPath(this.opts.repoPaths, order.repo);
     const reviewRoot = this.reviewRootOf(results, order);
     const branch = order.planSplit?.sharedBranch ?? latest?.worker.branch;
     const reader = this.opts.reviewRounds;

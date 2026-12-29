@@ -4,6 +4,7 @@ import type { Decision } from '#core/core/decision.js';
 import { errorMessage, GestaltError } from '#core/core/errors.js';
 import { GIT_READ_CONFIG, tryGit } from '#core/utils/git.js';
 import { remoteMatches } from '#core/utils/parent-worktree.js';
+import { findRepoPath } from '#core/utils/repo-paths.js';
 import {
   BLOCKED_TASK_CHOICES,
   blockedTaskDecision,
@@ -62,7 +63,7 @@ export function workerPlaces(
 ): WorkerPlace[] {
   return store.workers().map((w) => {
     const repo = store.snapshot.orders[w.orderId]?.repo;
-    const repoPath = repo === undefined ? undefined : repoPaths[repo];
+    const repoPath = repo === undefined ? undefined : findRepoPath(repoPaths, repo);
     const worktreePath = worktreeOf(w, readWorkerInfo(store.dir, w.id));
     return {
       orderId: w.orderId,

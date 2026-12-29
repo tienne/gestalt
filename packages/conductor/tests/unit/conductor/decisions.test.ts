@@ -9,6 +9,7 @@ import {
   syncPendingCommands,
 } from '#engine/execute/command-trust/pending.js';
 import { writeLastRun } from '#conductor/conductor/archive.js';
+import { workerPlaces } from '#conductor/conductor/decisions.js';
 import type { Ctx } from '#conductor/conductor/run-context.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
 import { waitOutput } from '#conductor/conductor/tick-output.js';
@@ -22,7 +23,7 @@ import {
 } from '#conductor/conductor/wait.js';
 import { conductorWait } from '#conductor/conductor/wait-run.js';
 import { runCtx } from './bot-fixtures.js';
-import { cleanupStateDirs, tempStateDir } from './fixtures.js';
+import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
 
 const QUIET = { prWatch: false, queue: false };
 const MINUTE = 60_000;
@@ -226,5 +227,22 @@ describe('주문에 묶이지 않는 결정', () => {
     };
     expect(file.decisions.map((d) => d.id).sort()).toEqual([kept, ...again].sort());
     expect(file.decisionsWaiting).toEqual([kept]);
+  });
+});
+
+describe('워커 자리의 레포 경로', () => {
+  afterEach(cleanupStateDirs);
+
+  it('repoPaths 키와 대소문자만 달라도 경로를 싣고 주문의 repo 철자는 그대로 둔다', () => {
+    const store = ConductorStore.open(tempStateDir());
+    const o = order();
+    store.addOrder(o);
+    store.startWorker(worker(o.id));
+    expect(workerPlaces(store, { 'Acme/App': '/repos/app' })).toEqual([
+      expect.objectContaining({ orderId: o.id, repo: 'acme/app', repoPath: '/repos/app' }),
+    ]);
+    expect(workerPlaces(store, { 'Acme/app': '/a', 'ACME/app': '/b' })[0]).not.toHaveProperty(
+      'repoPath',
+    );
   });
 });

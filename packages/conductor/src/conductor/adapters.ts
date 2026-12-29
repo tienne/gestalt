@@ -13,6 +13,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { log } from '#core/core/log.js';
+import { findRepoPath } from '#core/utils/repo-paths.js';
 import { isAccountName } from './account-name.js';
 import { parseQueueBody, type ExternalQueue, type QueueMessage } from './intake.js';
 import {
@@ -370,19 +371,22 @@ export function prWatchTargets(
 ): { repoPaths: Record<string, string>; errors: string[] } {
   const targets: Record<string, string> = {};
   const errors: string[] = [];
-  for (const repo of new Set(prWatchRepos)) {
+  // 대소문자만 다른 항목은 같은 레포라 한 번만 감시한다
+  const seen = new Set<string>();
+  for (const repo of prWatchRepos) {
+    if (seen.has(repo.toLowerCase())) continue;
+    seen.add(repo.toLowerCase());
     if (!OWNER_NAME.test(repo)) {
       errors.push(
         `${JSON.stringify(repo)}: prWatchRepos 항목이 owner/name 꼴이 아니라 PR 감시에서 뺐어요`,
       );
       continue;
     }
-    // 키가 constructor 같은 이름이면 일반 인덱싱은 프로토타입 값을 돌려준다
-    const path = Object.hasOwn(repoPaths, repo) ? repoPaths[repo] : undefined;
-    if (typeof path === 'string' && path) targets[repo] = path;
+    const path = findRepoPath(repoPaths, repo);
+    if (path) targets[repo] = path;
     else
       errors.push(
-        `${repo}: prWatchRepos에는 있지만 repoPaths에 경로가 없어 PR 감시에서 뺐어요. ~/.gestalt/conductor.json의 repoPaths에 적어 주세요. repoPaths의 키와 철자가 같은지도 확인해 주세요`,
+        `${repo}: prWatchRepos에는 있지만 repoPaths에 경로가 없어 PR 감시에서 뺐어요. ~/.gestalt/conductor.json의 repoPaths에 적어 주세요. 이미 적었다면 철자를 확인해 주세요. 대소문자만 다른 키 여럿이 서로 다른 경로를 가리켜도 빼요`,
       );
   }
   return { repoPaths: targets, errors };

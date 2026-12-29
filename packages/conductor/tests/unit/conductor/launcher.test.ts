@@ -596,6 +596,27 @@ describe('런처', () => {
     expect(r.worktreePath).toBeUndefined();
   });
 
+  it('git 런처는 repoPaths 키와 대소문자만 다른 주문 레포도 그 경로에서 띄운다', async () => {
+    const calls: string[][] = [];
+    const runner: CommandRunner = async (_cmd, args) => {
+      calls.push(args);
+      return { code: args.includes('rev-parse') ? 1 : 0, stdout: '', stderr: '' };
+    };
+    const root = tempStateDir();
+    const start = (repoPaths: Record<string, string>) =>
+      new GitWorktreeLauncher({
+        worktreeRoot: join(root, 'wt'),
+        promptDir: join(root, 'prompts'),
+        repoPaths,
+        runner,
+      }).start({ order: order({ id: 'ord-1' }), worker: worker('ord-1'), prompt: 'p' });
+    await start({ 'Acme/App': '/repos/app' });
+    expect(calls.at(-1)!.slice(0, 4)).toEqual(['-C', '/repos/app', 'worktree', 'add']);
+    await expect(start({ 'Acme/app': '/repos/a', 'ACME/app': '/repos/b' })).rejects.toThrow(
+      'acme/app의 로컬 경로가 없어요',
+    );
+  });
+
   it('git 런처는 워크트리를 만들고 세션 열기를 호스트에 맡긴다', async () => {
     const calls: string[][] = [];
     // 브랜치가 아직 없다: rev-parse만 실패한다
