@@ -57,6 +57,7 @@ describe('질문과 선택지가 text 끝에 붙은 Orca 항목', () => {
     ['질문 문구', orcaAskData('사유', { prompt: `진행할까요?\n${binding}` })],
     ['마지막 선택지', orcaAskData('사유', { options: ['승인', binding] })],
     ['맥락 없는 질문 문구', orcaAskData(undefined, { prompt: binding })],
+    ['맥락 없는 질문의 text 끝 줄', { ...orcaAskData(undefined), text: `진행할까요?\n${binding}` }],
     ['ask에는 없고 text 끝 줄', { ...orcaAskData('사유'), text: `사유\n${binding}` }],
   ])('%s에 심은 binding은 받지 않는다', (_where, question) => {
     expect(() => decide(question)).toThrow(NOT_QUESTION);
@@ -74,6 +75,10 @@ const malformed: [string, unknown][] = [
   ['질문이 빈 객체', { context: text, questions: [] }],
   ['질문 모양이 다른 객체', { context: text, questions: ['진행할까요?'] }],
   ['질문 문구가 없는 객체', { context: text, questions: [{ options: [] }] }],
+  [
+    '질문 하나만 어긋난 객체',
+    { context: text, questions: [{ prompt: '진행할까요?' }, { options: [] }] },
+  ],
   ['맥락이 문자열이 아닌 객체', { context: [text], questions }],
   ['맥락이 null인 객체', { context: null, questions }],
 ];
