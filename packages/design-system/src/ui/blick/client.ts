@@ -213,7 +213,7 @@ T.applyView=function(v){
     var old=document.getElementById('blick-list'),box=document.createElement('div');box.innerHTML=v.list;
     var fresh=box.firstElementChild,ow=old&&old.querySelector('.blick-table-wrap'),sx=ow?ow.scrollLeft:0;
     var tops=[],ks=old?old.querySelectorAll('[data-keep]'):[];for(var i=0;i<ks.length;i++)if(ks[i].scrollTop)tops.push([ks[i].getAttribute('data-keep'),ks[i].scrollTop]);
-    // 펼침을 먼저 옮긴다. 접힌 채로 끼우면 안쪽 목록의 세로 위치를 되돌릴 수 없다
+    // 펼침을 먼저 옮긴다. 접힌 내용을 안 그리는 브라우저에서는 접힌 채로 세로 위치를 되돌릴 수 없다
     var folds=old&&fresh?old.querySelectorAll('details[data-keep]'):[];for(var j=0;j<folds.length;j++){var fold=kept(fresh,folds[j].getAttribute('data-keep'));if(fold)fold.open=folds[j].open;}
     if(old&&fresh){fresh.hidden=old.hidden;old.parentNode.replaceChild(fresh,old);tops.forEach(function(t){var n=kept(fresh,t[0]);if(n)n.scrollTop=t[1];});var nw=fresh.querySelector('.blick-table-wrap');if(nw&&sx)nw.scrollLeft=sx;}
     if(typeof T.applyFilter==='function')T.applyFilter(T.filter);

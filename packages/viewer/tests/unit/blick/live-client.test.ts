@@ -214,7 +214,7 @@ describe('실시간 갱신 클라이언트', () => {
   it.each([
     ['접힌 안내를 펼쳐 두면 펼친 채', false],
     ['펼친 안내를 접어 두면 접힌 채', true],
-  ])('%s 갈아 끼우고 여닫는 줄의 초점과 안쪽 세로 위치를 유지한다', async (_, served) => {
+  ])('%s 갈아 끼우고 여닫는 줄의 초점을 유지한다', async (_, served) => {
     const notice =
       `<details data-keep="fold"${served ? ' open' : ''}><summary data-keep="toggle">결정 1</summary>` +
       '<ul tabindex="0" data-keep="decisions"><li>확인</li></ul></details>';
@@ -229,13 +229,43 @@ describe('실시간 갱신 클라이언트', () => {
     const before = fold();
     expect(before.open).toBe(served);
     before.open = !served;
-    doc.querySelector<HTMLElement>('[data-keep="decisions"]')!.scrollTop = 30;
     doc.querySelector<HTMLElement>('[data-keep="toggle"]')!.focus();
     await T.poll();
     expect(fold()).not.toBe(before);
     expect(fold().open).toBe(!served);
     expect(doc.activeElement).toBe(doc.querySelector('[data-keep="toggle"]'));
-    expect(doc.querySelector<HTMLElement>('[data-keep="decisions"]')!.scrollTop).toBe(30);
+  });
+
+  it('펼쳐 둔 안내는 안쪽 목록의 세로 위치도 유지한다', async () => {
+    const withNotice = (html: string) =>
+      html.replace(
+        '<div class="blick-table-wrap"',
+        (m) =>
+          '<details data-keep="fold"><summary>결정 1</summary>' +
+          `<ul tabindex="0" data-keep="decisions"><li>확인</li></ul></details>${m}`,
+      );
+    const first = view(dataWith([running('ex-1', [])]), 's1');
+    const next = view(dataWith([running('ex-1', ['t1'])]), 's2').parts;
+    const { window, doc, T } = open(withNotice(first.page), [
+      { status: 200, body: { ...next, list: withNotice(next.list) } },
+    ]);
+    // 접힌 내용을 안 그리는 브라우저처럼 접힌 details 안의 세로 위치 변경을 막는다. 펼침을 나중에 옮기면 실패한다
+    const proto = window.Element.prototype;
+    const native = Object.getOwnPropertyDescriptor(proto, 'scrollTop')!;
+    Object.defineProperty(proto, 'scrollTop', {
+      configurable: true,
+      get: native.get,
+      set(this: HTMLElement, value: number) {
+        if (!this.closest('details:not([open])')) native.set!.call(this, value);
+      },
+    });
+    const list = () => doc.querySelector<HTMLElement>('[data-keep="decisions"]')!;
+    doc.querySelector<HTMLDetailsElement>('[data-keep="fold"]')!.open = true;
+    list().scrollTop = 30;
+    const before = list();
+    await T.poll();
+    expect(list()).not.toBe(before);
+    expect(list().scrollTop).toBe(30);
   });
 
   it('data-keep이 없는 접기는 새로 받은 조각 그대로 그린다', async () => {
