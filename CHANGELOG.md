@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.206.2] - 2026-12-30
+
+### Fixed
+
+- **Orca Needs you 항목에 단 답으로 게이트가 다시 닫혀요.** Orca 1.4.324가 질문 이벤트 글 끝에 질문 문구와 선택지를 덧붙이면서 컨덕터가 binding을 못 찾아 답을 거절했어요. 이제 맥락 글(`data.ask.context`)의 마지막 줄에서 binding을 읽어요.
+  - 처리 절차가 없는 자리와 인터뷰 답, 머지 같은 승인 자리, 운영권 작업에 모두 적용돼요. `data.ask`가 없는 옛 이벤트는 지금처럼 `data.text`에서 읽어요.
+  - 맥락 글 중간이나 질문 문구, 선택지에 적힌 binding은 받지 않아요. `data.ask`의 모양을 읽을 수 없으면 답을 받지 않고 오류로 알려요.
+- **`repoPaths` 키와 레포 이름의 대소문자가 달라도 경로를 찾아요.** 철자를 그대로만 비교해서 `Acme/App`으로 적어 두면 `acme/app` 주문이 경로를 못 찾았어요.
+  - 철자가 같은 키를 먼저 쓰고 없을 때만 대소문자를 무시해요. 대소문자만 다른 키 여럿이 서로 다른 경로를 가리키면 경로가 없는 것으로 봐요.
+  - `prWatchRepos`에 대소문자만 다르게 두 번 적은 레포는 한 번만 감시해요.
+  - `accounts`도 같은 규칙으로 찾아요. 대소문자만 다른 키 여럿에 서로 다른 계정이 적혀 있으면 전역 계정으로 넘어가지 않고 워커를 띄우지 않아요. 겹친 키는 워커를 띄울 때는 게이트에, PR을 감시할 때는 tick 오류에 적어요.
+  - 이미 도는 주문이나 사람이 넘겨받은 PR을 PR 감시가 찾을 때도 레포 이름의 대소문자를 무시해요.
+
 ## [0.206.1] - 2026-12-29
 
 ### Fixed
