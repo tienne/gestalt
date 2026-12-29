@@ -6,6 +6,7 @@ import {
   type WatchedPr,
 } from '#conductor/conductor/pr-watch.js';
 import { ConductorStore } from '#conductor/conductor/store.js';
+import { archiveOrders } from '#conductor/conductor/archive.js';
 import { openOrReuse } from '#conductor/conductor/gates.js';
 import { cleanupStateDirs, order, tempStateDir } from './fixtures.js';
 
@@ -120,12 +121,32 @@ describe('감시 철자가 저장된 PR과 대소문자만 다를 때', () => {
     },
   );
 
-  function reapproval(s: ConductorStore): { previousId: string; id: string } {
+  it('감시 철자에만 대문자가 있어도 새 주문을 만들지 않는다', async () => {
+    const s = ConductorStore.open(tempStateDir());
+    s.addOrder(order({ id: 'ord-1', repo: 'acme/app', status: 'running', prRef: 'acme/app#5' }));
+    const pr = { ...base, ref: 'Acme/App#5' };
+    const mine = source([{ ...pr, latestOtherCommentId: 'c1' }], []);
+    const theirs = source([], [{ ...pr, headSha: 'new', reviewedHeadSha: 'old' }]);
+    expect((await pollPrs(s, mine, config)).created).toEqual([]);
+    expect((await pollPrs(s, theirs, config)).created).toEqual([]);
+  });
+
+  it('같은 PR이 내 PR과 리뷰한 PR 목록에 같이 있으면 주문을 하나만 만든다', async () => {
+    const s = ConductorStore.open(tempStateDir());
+    const pr = { ...base, ref: 'Acme/App#6' };
+    const both = source(
+      [{ ...pr, latestOtherCommentId: 'c1' }],
+      [{ ...pr, headSha: 'new', reviewedHeadSha: 'old' }],
+    );
+    expect((await pollPrs(s, both, config)).created).toHaveLength(1);
+  });
+
+  function reapproval(s: ConductorStore, ref = 'Acme/App#5'): { previousId: string; id: string } {
     const previous = openOrReuse(s, {
       type: 'review-manual-switch',
       reason: '재리뷰',
-      refs: ['Acme/App#5'],
-      payload: { prRef: 'Acme/App#5' },
+      refs: [ref],
+      payload: { prRef: ref },
     }).gate;
     s.append({
       type: 'gate-resolved',
@@ -133,22 +154,44 @@ describe('감시 철자가 저장된 PR과 대소문자만 다를 때', () => {
       gateId: previous.id,
       decision: 'approved',
     });
-    const scope = { ref: 'Acme/App#5', head: 'new', base: 'main' };
+    const scope = { ref, head: 'new', base: 'main' };
     return { previousId: previous.id, id: openReviewReapproval(s, previous, scope, '바뀜')! };
   }
-  const moved = source(
-    [],
-    [{ ...base, ref: 'acme/app#5', headSha: 'new', reviewedHeadSha: 'old' }],
+  const movedAs = (ref: string) =>
+    source([], [{ ...base, ref, headSha: 'new', reviewedHeadSha: 'old' }]);
+
+  it.each([
+    ['Acme/App#5', 'acme/app#5'],
+    ['acme/app#5', 'Acme/App#5'],
+  ])(
+    '재승인 게이트(%s)가 열려 있거나 같은 head에서 닫혔으면 %s의 재리뷰 주문을 만들지 않는다',
+    async (stored, watched) => {
+      const s = ConductorStore.open(tempStateDir());
+      const { id } = reapproval(s, stored);
+      expect((await pollPrs(s, movedAs(watched), config)).created).toEqual([]);
+
+      s.append({ type: 'gate-resolved', at: s.timestamp(), gateId: id, decision: 'rejected' });
+      expect((await pollPrs(s, movedAs(watched), config)).created).toEqual([]);
+    },
   );
 
-  it('열려 있거나 같은 head에서 닫힌 재승인 게이트가 있으면 재리뷰 주문을 만들지 않는다', async () => {
-    const s = ConductorStore.open(tempStateDir());
-    const { id } = reapproval(s);
-    expect((await pollPrs(s, moved, config)).created).toEqual([]);
+  it.each([
+    ['Acme/App#5', 'acme/app#5'],
+    ['acme/app#5', 'Acme/App#5'],
+  ])(
+    '거절하고 보관한 재승인(%s)이 있으면 %s의 재리뷰 주문을 만들지 않는다',
+    async (stored, watched) => {
+      const dir = tempStateDir();
+      const s = ConductorStore.open(dir, { now: () => new Date('2026-11-01T00:00:00.000Z') });
+      const { id } = reapproval(s, stored);
+      s.append({ type: 'gate-resolved', at: s.timestamp(), gateId: id, decision: 'rejected' });
+      await archiveOrders(dir, { settleMs: 5, now: () => new Date('2026-11-20T00:00:00.000Z') });
 
-    s.append({ type: 'gate-resolved', at: s.timestamp(), gateId: id, decision: 'rejected' });
-    expect((await pollPrs(s, moved, config)).created).toEqual([]);
-  });
+      const store = ConductorStore.open(dir);
+      expect(store.snapshot.gates[id]).toBeUndefined();
+      expect((await pollPrs(store, movedAs(watched), config)).created).toEqual([]);
+    },
+  );
 
   it('철자가 다른 재승인 요청은 열린 게이트를 다시 쓴다', () => {
     const s = ConductorStore.open(tempStateDir());
