@@ -121,7 +121,7 @@ function repoCard(s: RepoSummary, waiting: Map<string, number>, now: number): st
   const finished = s.orders
     .filter((o) => isTerminal(o.status))
     .sort((a, b) => (ms(b.updatedAt) ?? 0) - (ms(a.updatedAt) ?? 0))
-  const waitingHere = s.gates.length + s.decisions.length
+  const waitingHere = waitingCount(s)
   const tone = s.needsPerson > 0 ? 'warning' : s.active > 0 ? 'accent' : 'neutral'
   const pills = [
     waitingHere > 0 ? pill(`확인 대기 ${waitingHere}`, 'warning') : '',

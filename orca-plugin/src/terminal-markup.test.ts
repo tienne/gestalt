@@ -607,9 +607,22 @@ test('결정 목록을 못 읽으면 데스크톱에 이유를 적고 옛 CLI면
   const opts = { now: NOW, interactive: true, private: true }
   const failed = terminalMarkup(view([order('ord-a')], { decisions: [], decisionsError: '목록이 <깨졌어요>' }), opts)
   has(failed, '기다리는 결정 목록을 다 읽지 못했어요. 목록이 &lt;깨졌어요&gt;')
-  has(failed, '[0+]')
+  has(failed, '결정 <b class="b-gate">[모름]</b>')
+  has(failed, '<span class="k-gate">승인 모름</span>')
+  has(failed, '<span class="lane-name">승인 필요</span><span class="rg-count">모름</span>')
   has(failed, '읽은 것 중에는 사람 확인을 기다리는 일이 없어요.')
+  const partial = terminalMarkup(
+    view([order('ord-a')], {
+      decisions: [{ id: 'cmd-1', kind: 'command-approval', question: '실행할까요?', orderId: 'ord-a' }],
+      decisionsError: '목록이 깨졌어요'
+    }),
+    opts
+  )
+  has(partial, '<span class="k-gate">승인 1+</span>')
+  has(partial, '<span class="rg-count">1+</span>')
+  has(partial, '결정 <b class="b-gate">[1+]</b>')
   const old = terminalMarkup(view([order('ord-a')]), opts)
   lacks(old, '결정')
+  has(old, '<span class="k-gate">승인 0</span>')
   has(old, '사람 확인을 기다리는 일이 없어요.')
 })

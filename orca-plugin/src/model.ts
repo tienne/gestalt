@@ -124,11 +124,13 @@ export const waitingCount = (v: Pick<ConductorView, 'gates' | 'decisions'>): num
   v.gates.length + (v.decisions?.length ?? 0)
 
 /** 목록을 다 못 읽었으면 실제로는 더 있을 수 있다. 0이라고 적으면 기다리는 일이 없는 것처럼 보여서 모름으로 적는다 */
-export function waitingText(v: Pick<ConductorView, 'gates' | 'decisions' | 'decisionsError'>): string {
-  const n = waitingCount(v)
+export function countText(n: number, v: Pick<ConductorView, 'decisionsError'>): string {
   if (v.decisionsError === undefined) return String(n)
   return n > 0 ? `${n}+` : '모름'
 }
+
+export const waitingText = (v: Pick<ConductorView, 'gates' | 'decisions' | 'decisionsError'>): string =>
+  countText(waitingCount(v), v)
 
 /** 주문마다 기다리는 게이트와 결정 수 */
 export function waitingByOrder(v: Pick<ConductorView, 'gates' | 'decisions'>): Map<string, number> {

@@ -3,7 +3,7 @@
 // 주문 제목이나 게이트 사유는 지라나 PR에서 온 바깥 글이라 전부 esc를 거친다.
 import { esc } from './html'
 import { statusVars } from './palette'
-import { decisionCommand, decisionKindLabel, DECISIONS_ERROR_TITLE, displayStatus, isClosed, ms, OUTDATED_CLI_TEXT, splitRepo, STATUS_LABEL } from './model'
+import { countText, decisionCommand, decisionKindLabel, DECISIONS_ERROR_TITLE, displayStatus, isClosed, ms, OUTDATED_CLI_TEXT, splitRepo, STATUS_LABEL } from './model'
 import type { AgentState, ConductorView, DecisionView, EventView, OrderView, StageResult, WorkerLive, WorkView } from './protocol'
 import { renderStageCanvas } from './stage-canvas'
 import { renderStageLine, STAGE_NARROW_PX } from './stage-line'
@@ -400,7 +400,7 @@ function row(c: Card, v: ConductorView, opts: TerminalMarkupOptions): string {
 
 const LANE_TITLE = { approval: '승인 필요', running: '진행 중', waiting: '대기', ended: '끝남' } as const
 
-function laneHead(name: keyof typeof LANE_TITLE, count: number): string {
+function laneHead(name: keyof typeof LANE_TITLE, count: number | string): string {
   return div(`lane-head ${name}`, span('lane-name', LANE_TITLE[name]), span('rg-count', String(count)))
 }
 
@@ -419,7 +419,7 @@ function lanes(m: TerminalModel, v: ConductorView, opts: TerminalMarkupOptions):
   if (m.cards.length === 0 && m.approval.length === 0) return div('box muted', '진행 중인 주문이 없어요.')
   return join(
     `<section class="lane approval" data-key="lane:approval">${join(
-      laneHead('approval', m.approval.length),
+      laneHead('approval', countText(m.approval.length, v)),
       m.approval.length === 0
         ? div('muted lane-empty', v.decisionsError ? '읽은 것 중에는 사람 확인을 기다리는 일이 없어요.' : '사람 확인을 기다리는 일이 없어요.')
         : div('workers', ...m.approval.map((e) => (e.card ? card(e.card, v, opts, e) : gateOnly(e, opts))))
@@ -507,7 +507,7 @@ export function terminalMarkup(v: ConductorView | null, opts: TerminalMarkupOpti
     div(
       'head',
       span('', 'GESTALT CONDUCTOR'),
-      span('k-gate', `승인 ${m.approval.length}`),
+      span('k-gate', `승인 ${countText(m.approval.length, v)}`),
       span('k-run', `진행 ${m.running.length}`),
       span('k-wait', `대기 ${m.waiting.length}`)
     ),
@@ -533,7 +533,7 @@ export function terminalMarkup(v: ConductorView | null, opts: TerminalMarkupOpti
       `<span>workers <b class="b-run">[${m.activeWorkers}${m.maxWorkers !== undefined ? `/${m.maxWorkers}` : ''}]</b></span>`,
       m.slots && `<span class="slots">${esc(slotText(m.slots))}</span>`,
       `<span>gates <b class="b-gate">[${m.gates.length}]</b></span>`,
-      m.decisions && `<span>결정 <b class="b-gate">[${m.decisions.length}${v.decisionsError ? '+' : ''}]</b></span>`,
+      m.decisions && `<span>결정 <b class="b-gate">[${countText(m.decisions.length, v)}]</b></span>`,
       `<span>${BYPASS_LABEL} <b class="b-purple">[${m.bypasses}]</b></span>`
     )
   )

@@ -303,7 +303,7 @@ function repoCard(s: RepoSummary, waiting: Map<string, number>): HTMLElement {
   const shown = state.showDone ? all : pruneHierarchy(all, (o) => !isTerminal(o.status))
   const hidden = s.orders.length - s.orders.filter((o) => state.showDone || !isTerminal(o.status)).length
   const finished = s.orders.filter((o) => isTerminal(o.status)).map((o) => o.id)
-  const waitingHere = s.gates.length + s.decisions.length
+  const waitingHere = waitingCount(s)
   const tone = s.needsPerson > 0 ? 'warning' : s.active > 0 ? 'accent' : 'neutral'
   return el(
     'section',

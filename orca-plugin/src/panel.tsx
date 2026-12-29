@@ -471,7 +471,7 @@ const TILE_MIN_HEIGHT = 120
 
 function RepoTile({ s }: { s: RepoSummary }) {
   const { name, owner } = splitRepo(s.repo)
-  const waiting = s.gates.length + s.decisions.length
+  const waiting = waitingCount(s)
   const border: boolean | Tone = s.needsPerson > 0 ? 'warning' : s.active > 0 ? 'accent' : true
   return (
     // 격자는 칸을 그 줄에서 가장 긴 타일 높이로 늘리는데 ListItem은 내용 높이만큼만 눌린다.
@@ -644,8 +644,8 @@ function RepoDetail({ s }: { s: RepoSummary }) {
   const shown = (x: { orderId: string | null }) => !searching || (x.orderId !== null && shownIds.has(x.orderId))
   const gates = s.gates.filter(shown)
   const decisions = s.decisions.filter(shown)
-  const waiting = gates.length + decisions.length
-  const hiddenWaiting = s.gates.length + s.decisions.length - waiting
+  const waiting = waitingCount({ gates, decisions })
+  const hiddenWaiting = waitingCount(s) - waiting
   return (
     <Stack gap="md">
       <Stack gap="xs">
