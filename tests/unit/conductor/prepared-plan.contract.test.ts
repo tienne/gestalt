@@ -59,6 +59,7 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
   let acceptMail: boolean;
   let failDelivery: boolean;
   let oldBotCli: boolean;
+  let failAfterAccept: boolean;
   let orcaWorktree: string;
   const cli = async (...args: string[]) => createCli().parseAsync(args, { from: 'user' });
   const last = () => JSON.parse(lines.at(-1)!) as Record<string, unknown>;
@@ -101,6 +102,7 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
     acceptMail = true;
     failDelivery = false;
     oldBotCli = false;
+    failAfterAccept = false;
     orcaWorktree = dir;
     vi.spyOn(console, 'log').mockImplementation((value: unknown) => lines.push(String(value)));
     vi.spyOn(console, 'error').mockImplementation((value: unknown) => lines.push(String(value)));
@@ -167,6 +169,7 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
           vi.stubEnv('ORCA_AGENT_SESSION_ID', undefined);
         }
       }
+      if (failAfterAccept) return { code: 1, stdout: '', stderr: 'transport unavailable' };
       return ok({ delivered: true });
     });
   });
@@ -990,6 +993,34 @@ describe('공식 실행 계획의 컨덕터 접수', () => {
 
       await accept(planId, ...flags);
       expect(last()).toMatchObject({ status: 'accepted', orderId: order.id, ...stored });
+    });
+
+    it('전달이 실패로 끝나도 접수된 주문의 저장된 값이 다르면 알린다', async () => {
+      oldBotCli = true;
+      failAfterAccept = true;
+      const { sessionId } = planned();
+      await send(sessionId, ...flags);
+      expect(last()).toMatchObject({
+        status: 'issue_mismatch',
+        orderId: orders()[0]!.id,
+        requested: stored,
+      });
+    });
+
+    it('옵션 없이 확인하거나 다시 접수하면 저장된 값을 그대로 알린다', async () => {
+      const { sessionId, planId } = planned();
+      await send(sessionId, ...flags);
+      const [order] = orders() as [Order];
+      const expectStored = () => {
+        expect(last()).toMatchObject({ status: 'accepted', orderId: order.id, ...stored });
+        expect(last()).not.toHaveProperty('requested');
+      };
+      await send(sessionId, '--check');
+      expectStored();
+      vi.stubEnv('ORCA_AGENT_SESSION_ID', owner.chatId);
+      await accept(planId);
+      expectStored();
+      expect(orders()).toEqual([order]);
     });
 
     it('계획을 쪼개면 부모 주문에만 저장한다', async () => {
