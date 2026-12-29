@@ -149,6 +149,10 @@ function jiraOrder(over: Partial<Order> = {}): Order {
   return order({ id: 'ord-1', issueKey: 'PROJ-1', issueType: 'story', ...over });
 }
 
+/** 지라 키가 붙은 채 쪼갠 계획의 부모 주문 */
+const splitParent = () =>
+  jiraOrder({ planSplit: { unit: 'stream', sharedBranch: 'conductor-plan/p1', children: 2 } });
+
 const flag = (args: string[], name: string) =>
   args.includes(name) ? args[args.indexOf(name) + 1] : undefined;
 
@@ -171,9 +175,10 @@ describe('지라 주문 브랜치 이름', () => {
     }
   });
 
-  it('지라 키가 없거나 PR 브랜치에서 일하는 주문은 새 브랜치 이름을 안 짓는다', () => {
+  it('지라 키가 없거나 PR이나 공용 브랜치에서 일하는 주문은 새 브랜치 이름을 안 짓는다', () => {
     expect(issueBranchName({})).toBeUndefined();
     expect(issueBranchName({ issueKey: 'PROJ-1', prRef: 'acme/app#3' })).toBeUndefined();
+    expect(issueBranchName(splitParent())).toBeUndefined();
   });
 
   it('참조는 지라 키가 있을 때만 붙이고 PR이 있으면 PR 주소를 같이 붙인다', () => {
@@ -387,6 +392,24 @@ describe('오르카 런처의 지라 주문', () => {
       'PROJ-1',
       'https://github.com/acme/app/pull/7',
     ]);
+  });
+
+  it.each([
+    ['처음 띄울 때', {}, 1],
+    ['재개할 때', { previousBranch: 'tienne/ord-1-1' }, 2],
+  ])('계획을 쪼갠 부모는 %s 지라 브랜치 없이 참조만 붙인다', async (_name, resume, attempt) => {
+    const f = fake({ local: ['tienne/ord-1-1'] });
+    const r = await orcaLauncher(f.runner, { 'acme/app': '/repos/app' }).start({
+      order: splitParent(),
+      worker: worker('ord-1', { attempt }),
+      prompt: 'p',
+      ...resume,
+    });
+    const create = f.orcaCalls('worktree create')[0]!.args;
+    expect(create).not.toContain('--branch');
+    expect(create).not.toContain('--base-branch');
+    expect(f.orcaCalls('reference add').map((c) => c.args[2])).toEqual(['PROJ-1']);
+    expect(r.warnings).toBeUndefined();
   });
 
   it('참조를 못 붙여도 워커는 띄우고 경고 한 줄만 남긴다', async () => {
@@ -1063,11 +1086,14 @@ describe('git 런처의 지라 주문', () => {
     expect(r.warnings?.join()).toContain('기본 이름 feat/PROJ-1를 이어받았어요');
   });
 
-  it('지라 키가 없으면 지금처럼 conductor/<주문 id>를 쓴다', async () => {
+  it.each([
+    ['지라 키가 없으면', order({ id: 'ord-1' })],
+    ['계획을 쪼갠 부모면 지라 키가 있어도', splitParent()],
+  ])('%s conductor/<주문 id>를 쓴다', async (_name, target) => {
     const f = fake();
     const { launcher } = gitLauncher(f.runner);
     const r = await launcher.start({
-      order: order({ id: 'ord-1' }),
+      order: target,
       worker: worker('ord-1'),
       prompt: 'p',
     });
