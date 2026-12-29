@@ -631,12 +631,14 @@ export function branchPrefixFor(issueType: IssueType | undefined): 'fix' | 'feat
 
 /**
  * 지라 주문이 새로 만들 브랜치 이름. 지라 키가 없으면 undefined라 런처 기본 이름을 쓴다.
- * PR이 붙은 주문은 그 PR 브랜치에서 일하므로 새 브랜치를 만들지 않는다
+ * PR이 붙은 주문은 그 PR 브랜치에서, 계획을 쪼갠 부모는 지시서가 정한 공용 브랜치에서 일하므로
+ * 새 브랜치를 만들지 않는다
  */
 export function issueBranchName(
-  order: Pick<Order, 'issueKey' | 'issueType' | 'prRef'>,
+  order: Pick<Order, 'issueKey' | 'issueType' | 'prRef' | 'planSplit'>,
 ): string | undefined {
-  if (!order.issueKey || order.prRef || !ISSUE_KEY_RE.test(order.issueKey)) return undefined;
+  if (!order.issueKey || order.prRef || order.planSplit || !ISSUE_KEY_RE.test(order.issueKey))
+    return undefined;
   return `${branchPrefixFor(order.issueType)}/${order.issueKey}`;
 }
 
@@ -1004,13 +1006,13 @@ export class OrcaLauncher implements Launcher {
     const planned = issueBranchName(spec.order);
     const refs = worktreeReferences(spec.order);
     const warnings: string[] = [];
-    // PR이 붙은 주문은 PR 브랜치에서 일하므로 앞 브랜치를 이어받을 일이 없어 경고하지 않는다
-    if (!planned && spec.previousBranch !== undefined && !spec.order.prRef)
+    // PR이 붙은 주문은 PR 브랜치에서, 계획 부모는 공용 브랜치에서 일하므로 앞 브랜치를 이어받을 일이 없어 경고하지 않는다
+    if (!planned && spec.previousBranch !== undefined && !spec.order.prRef && !spec.order.planSplit)
       warnings.push(
         `${spec.order.id}: 지라 키가 없는 주문이라 앞 워커가 쓰던 브랜치 ${oneLine(spec.previousBranch, 120)}를 이어받지 않고 새 워크트리로 띄웠어요`,
       );
     // 부모 워크트리도 없고 브랜치 이름이나 참조를 붙일 일도 없으면 한 번에 띄우던 길을 그대로 둔다.
-    // 지라 키가 없는 PR 감시 주문과 계획 부모, 자식이 여기로 온다
+    // 지라 키가 없는 PR 감시 주문과 계획 부모, 그리고 계획 자식이 여기로 온다
     if (!spec.order.parentWorktree && !planned && refs.length === 0) {
       const { handle, worktreePath } = await this.startTopLevel(
         spec.order,
@@ -2048,7 +2050,7 @@ export class GitWorktreeLauncher implements Launcher {
    * 지라 주문은 재개면 앞 워커가 기록한 브랜치를, 처음이면 비어 있는 `fix/`나 `feat/` 이름을 쓴다.
    * 기록한 브랜치가 로컬에 없으면 새로 갈라 띄우지 않고 멈춘다. 브랜치 기록이 없는 옛 워커는 예전 이름
    * `conductor/<주문 id>`가 남아 있으면 그걸, 없고 기본 이름이 로컬에 있으면 경고와 함께 그걸 이어받는다.
-   * 그 밖의 주문은 지금처럼 `conductor/<주문 id>`를 쓰고 남아 있으면 이어 붙인다
+   * 계획을 쪼갠 부모와 지라 키가 없는 주문은 `conductor/<주문 id>`를 쓰고 남아 있으면 이어 붙인다
    */
   private async branchFor(spec: LaunchSpec, repoPath: string, warnings: string[]): Promise<string> {
     const planned = issueBranchName(spec.order);

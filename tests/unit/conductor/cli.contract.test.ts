@@ -53,6 +53,7 @@ import {
   worker,
 } from '../../../packages/conductor/tests/unit/conductor/fixtures.js';
 import { runCliProcess } from '../../helpers/cli.js';
+import { createCli } from '../../../src/cli/index.js';
 
 // 새 stateDir의 첫 tick은 끝에서 일일 보관을 돌며 settle 1초를 기다린다. 이 파일은 보관 결과를 보지 않으니 대기만 줄인다
 const FAST_ARCHIVE = { archiveSettleMs: 5 };
@@ -915,6 +916,18 @@ describe('gestalt conductor', () => {
       skills: 'review',
     });
     expect(last()['order']).toMatchObject({ prRef: 'acme/app#12', skillChain: ['review'] });
+  });
+
+  it('확정 계획이 아닌 주문은 --issue-key만 줘도 받는다', async () => {
+    const stateDir = tempStateDir();
+    const args = ['--state-dir', stateDir, '--repo', 'acme/app', '--title', 'x', '--json'];
+    await createCli().parseAsync(
+      ['conductor', 'order', 'add', ...args, '--issue-key', 'PROJ-123'],
+      { from: 'user' },
+    );
+    const [saved] = ConductorStore.open(stateDir).orders();
+    expect(saved).toMatchObject({ issueKey: 'PROJ-123' });
+    expect(saved).not.toHaveProperty('issueType');
   });
 
   it('--skills는 repoPaths의 레포에 있는 repo:<이름> 스킬만 받는다', () => {

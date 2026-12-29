@@ -1670,6 +1670,14 @@ export function createCli(): Command {
     .description('등록된 운영 채팅에 실행 계획을 보내고 주문 ID를 확인한다')
     .option('--repo <owner/name>', '대상 레포. 없으면 현재 체크아웃의 origin')
     .option('--check', '다시 보내지 않고 접수 여부만 확인한다')
+    .option(
+      '--issue-key <key>',
+      '주문에 연결할 지라 이슈 키 (PROJ-123 꼴). --issue-type과 함께 준다',
+    )
+    .option(
+      '--issue-type <type>',
+      'sub-task, task, bug, sub-bug, story, other. --issue-key와 함께 준다',
+    )
     .addOption(stateDir())
     .option('--json', '에이전트가 파싱할 JSON으로')
     .action(conductorPlanSubmitCommand);
