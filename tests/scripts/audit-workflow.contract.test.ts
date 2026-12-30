@@ -8,11 +8,12 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 interface Workflow {
   on: Record<string, unknown>;
+  permissions?: unknown;
   jobs: Record<string, { steps: { run?: string }[] }>;
 }
 
 interface Dependabot {
-  updates: { 'package-ecosystem': string; schedule: { interval: string } }[];
+  updates: { 'package-ecosystem': string; schedule: { interval: string }; ignore?: unknown }[];
 }
 
 const load = <T>(file: string) => parse(readFileSync(join(ROOT, file), 'utf8')) as T;
@@ -24,7 +25,15 @@ it('audit 잡은 schedule에서만 돌고 Dependabot 설정이 npm과 github-act
   const audit = load<Workflow>('.github/workflows/audit.yml');
   // workflow_dispatch는 사람이 직접 누를 때만 돈다
   expect(Object.keys(audit.on).sort()).toEqual(['schedule', 'workflow_dispatch']);
-  expect(commandsOf(audit)).toContain('pnpm verify:audit');
+  expect(audit.on['schedule']).toEqual([{ cron: '0 19 * * *' }]);
+  expect(audit.permissions).toEqual({ contents: 'read' });
+  expect(Object.keys(audit.jobs)).toEqual(['audit']);
+
+  // 실패를 덮거나 건너뛰는 키와 권한을 넓히는 키는 잡과 스텝 어디에도 없어야 한다
+  const job = audit.jobs['audit']!;
+  const step = job.steps.find((s) => s.run === 'pnpm verify:audit');
+  expect(Object.keys(job).sort()).toEqual(['runs-on', 'steps']);
+  expect(Object.keys(step ?? {}).sort()).toEqual(['name', 'run']);
 
   const ci = load<Workflow>('.github/workflows/ci.yml');
   const ciCommands = commandsOf(ci);
@@ -35,5 +44,14 @@ it('audit 잡은 schedule에서만 돌고 Dependabot 설정이 npm과 github-act
   expect(dependabot.updates.map((u) => [u['package-ecosystem'], u.schedule.interval])).toEqual([
     ['npm', 'weekly'],
     ['github-actions', 'weekly'],
+  ]);
+  expect(dependabot.updates.map((u) => u.ignore)).toEqual([
+    [
+      {
+        'dependency-name': '@anthropic-ai/sdk',
+        'update-types': ['version-update:semver-major'],
+      },
+    ],
+    undefined,
   ]);
 });
