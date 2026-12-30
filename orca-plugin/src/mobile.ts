@@ -6,6 +6,7 @@ import {
   decisionKindLabel,
   DECISIONS_ERROR_TITLE,
   isTerminal,
+  modelRequestText,
   ms,
   splitRepo,
   statusLabel,
@@ -40,6 +41,7 @@ function orderLine(o: OrderView, waiting: number, now: number, depth: number): s
     `<span class="mono">${esc(o.id)}</span>`,
     o.pr ? esc(shortPr(o.pr)) : '',
     o.issue ? esc(o.issue) : '',
+    o.modelRequest ? esc(`요청한 모델 ${modelRequestText(o.modelRequest)}`) : '',
     esc(ago(ms(o.updatedAt), now))
   ].filter(Boolean)
   const kind = isTerminal(o.status) ? ' done' : depth > 0 ? ' child' : ''

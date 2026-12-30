@@ -38,6 +38,7 @@ import {
   groupOrders,
   isTerminal,
   matchRepo,
+  modelRequestText,
   ms,
   OUTDATED_CLI_TEXT,
   OUTDATED_CLI_TITLE,
@@ -384,6 +385,11 @@ function OrderRow({ order }: { order: OrderView }) {
         {order.issue ? (
           <Text size="xs" muted>
             이슈 {order.issue}
+          </Text>
+        ) : null}
+        {order.modelRequest ? (
+          <Text size="xs" muted>
+            요청한 모델 {modelRequestText(order.modelRequest)}
           </Text>
         ) : null}
         {at !== null ? <RelativeTime at={at} muted /> : null}

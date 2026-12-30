@@ -626,3 +626,16 @@ test('결정 목록을 못 읽으면 데스크톱에 이유를 적고 옛 CLI면
   has(old, '<span class="k-gate">승인 0</span>')
   has(old, '사람 확인을 기다리는 일이 없어요.')
 })
+
+test('요청한 모델은 어디서나 보이고 고른 이유는 데스크톱에서만 보인다', () => {
+  const modelRequest = { model: 'opus', effort: 'high', source: 'recommended', reason: '<b>비공개 이유</b>' } as const
+  const v = view([order('ord-a', { modelRequest })])
+  const desktop = terminalMarkup(v, { now: NOW, interactive: true, private: true })
+  has(desktop, '요청한 모델')
+  has(desktop, 'opus · effort high · 컨덕터 추천')
+  has(desktop, '&lt;b&gt;비공개 이유&lt;/b&gt;')
+  const phone = terminalMarkup(v, { now: NOW, interactive: false, private: false })
+  has(phone, 'opus · effort high · 컨덕터 추천')
+  lacks(phone, '비공개 이유')
+  lacks(terminalMarkup(view([order('ord-a')]), { now: NOW, interactive: true, private: true }), '요청한 모델')
+})

@@ -5,6 +5,7 @@ import {
   type ConductorView,
   type DecisionView,
   type GateView,
+  type ModelRequestView,
   type OrderView
 } from './protocol'
 import { parentOf } from './hierarchy'
@@ -131,6 +132,12 @@ export function countText(n: number, v: Pick<ConductorView, 'decisionsError'>): 
 
 export const waitingText = (v: Pick<ConductorView, 'gates' | 'decisions' | 'decisionsError'>): string =>
   countText(waitingCount(v), v)
+
+const MODEL_SOURCE_LABEL = { user: '사용자 지정', recommended: '컨덕터 추천' } as const
+
+/** 요청한 모델 한 줄. 이유는 폰 페이지에 나가면 안 되므로 여기 섞지 않고 데스크톱 화면이 따로 그린다 */
+export const modelRequestText = (m: ModelRequestView): string =>
+  [m.model, m.effort && `effort ${m.effort}`, m.source && MODEL_SOURCE_LABEL[m.source]].filter(Boolean).join(' · ')
 
 /** 주문마다 기다리는 게이트와 결정 수 */
 export function waitingByOrder(v: Pick<ConductorView, 'gates' | 'decisions'>): Map<string, number> {
