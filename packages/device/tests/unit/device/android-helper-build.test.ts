@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -110,6 +111,30 @@ describe('Android 보조 앱 빌드', () => {
     const ran = commands.length;
     expect(await buildAndroidHelper({ companion: target, env, run })).toBe(apk);
     expect(commands).toHaveLength(ran);
+  });
+
+  it('빌드가 겹쳐도 먼저 만든 apk를 덮지 않는다', async () => {
+    const target = companion();
+    let signed = 0;
+    const waiting: (() => void)[] = [];
+    // 둘 다 서명 단계에 들어온 뒤에 하나씩 끝낸다
+    const gated: CommandRunner = async (file, args, options) => {
+      const result = await run(file, args, options);
+      if (args.includes('sign')) {
+        writeFileSync(args[args.indexOf('--out') + 1]!, `빌드 ${++signed}`);
+        await new Promise<void>((resolve) => waiting.push(resolve));
+      }
+      return result;
+    };
+    const build = () => buildAndroidHelper({ companion: target, env, run: gated });
+    const builds = [build(), build()];
+    await vi.waitFor(() => expect(waiting).toHaveLength(2));
+    waiting[0]!();
+    const apk = await Promise.race(builds);
+    const first = readFileSync(apk, 'utf8');
+    waiting[1]!();
+    expect(await Promise.all(builds)).toEqual([apk, apk]);
+    expect(readFileSync(apk, 'utf8')).toBe(first);
   });
 
   it('도구가 실패하면 어느 단계인지 알리고 반쪽 산출물을 남기지 않는다', async () => {

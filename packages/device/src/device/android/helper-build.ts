@@ -6,7 +6,6 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
@@ -209,10 +208,22 @@ export async function buildAndroidHelper(options: HelperBuildOptions = {}): Prom
       ...['--ks-key-alias', KEY_ALIAS, '--ks-pass', `pass:${KEY_PASSWORD}`],
       ...['--out', signed, aligned],
     ]);
-    renameSync(signed, apk);
+    placeOnce(signed, apk);
     return apk;
   } finally {
     rmSync(work, { recursive: true, force: true });
+  }
+}
+
+/**
+ * 동시에 돌던 다른 빌드가 먼저 만들었으면 그것을 쓴다.
+ * 같은 소스라도 빌드할 때마다 내용이 달라서 덮어쓰면 먼저 깐 기기의 보조 앱과 어긋난다.
+ */
+function placeOnce(draft: string, target: string): void {
+  try {
+    linkSync(draft, target);
+  } catch (e) {
+    if (!existsSync(target)) throw e;
   }
 }
 
@@ -234,17 +245,17 @@ async function ensureSigningKey(
       ...['-dname', 'CN=Gestalt Device Helper'],
     ]);
     chmodSync(draft, PRIVATE_FILE_MODE);
-    try {
-      // 동시에 돌던 다른 빌드가 먼저 만들었으면 그 키를 쓴다
-      linkSync(draft, keystore);
-    } catch (e) {
-      if (!existsSync(keystore)) throw e;
-    }
+    placeOnce(draft, keystore);
     return keystore;
   } finally {
     rmSync(draft, { force: true });
   }
 }
+
+export const HELPER_STATE_MESSAGE: Record<Exclude<InstalledState, 'current'>, string> = {
+  missing: '보조 앱이 안 깔려 있어요',
+  outdated: '깔린 보조 앱이 이 컴퓨터에서 빌드한 것과 달라요',
+};
 
 /**
  * 깔린 보조 앱이 이 컴퓨터에서 빌드한 파일과 같은지 본다.

@@ -1,7 +1,6 @@
 import { createAdbRunner } from './android/adb.js';
-import { builtHelperApk, readHelperState } from './android/helper-build.js';
+import { builtHelperApk, HELPER_STATE_MESSAGE, readHelperState } from './android/helper-build.js';
 import { androidConnectionSteps, type AndroidStepOptions } from './android/steps.js';
-import type { InstalledState } from './native-companion.js';
 import {
   pickedDevice,
   runSteps,
@@ -11,11 +10,6 @@ import {
   type StepTarget,
 } from './steps.js';
 import { DeviceError } from './types.js';
-
-const HELPER_PROBLEM: Record<Exclude<InstalledState, 'current'>, string> = {
-  missing: '안 깔려 있어요',
-  outdated: '깔린 것이 이 컴퓨터에서 빌드한 것과 달라요',
-};
 
 export interface AndroidDoctorOptions extends AndroidStepOptions {
   /** 깔려 있어야 하는 보조 앱 파일. 안 주면 이 컴퓨터에서 빌드해 둔 것을 쓴다 */
@@ -34,7 +28,7 @@ export function androidDoctorSteps(options: AndroidDoctorOptions = {}): DeviceSt
         if (state === 'current') return '깔려 있어요';
         throw new DeviceError(
           'helper_required',
-          `${HELPER_PROBLEM[state]}. 한글 입력이 안 되고 화면을 느리게 읽어요. device setup을 해 주세요`,
+          `${HELPER_STATE_MESSAGE[state]}. 한글 입력이 안 되고 화면을 느리게 읽어요. device setup을 해 주세요`,
         );
       },
     },

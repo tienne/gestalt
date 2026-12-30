@@ -8,7 +8,12 @@ import { createSessionToken } from '../session-token.js';
 import { DeviceError } from '../types.js';
 import { readOutput, shellCommand, type AdbRunner } from './adb.js';
 import type { AndroidHelper, AndroidHelperPort } from './android-driver.js';
-import { builtHelperApk, HELPER_PACKAGE, readHelperState } from './helper-build.js';
+import {
+  builtHelperApk,
+  HELPER_PACKAGE,
+  HELPER_STATE_MESSAGE,
+  readHelperState,
+} from './helper-build.js';
 import type { HelperNode, HelperTree } from './tree-normalize.js';
 
 /** 보조 앱의 Protocol.java, HelperInstrumentation.java와 같은 값이다 */
@@ -20,8 +25,8 @@ export const HELPER_METHODS = {
 } as const;
 export const HELPER_READY_KEY = 'gestalt_ready';
 
-const START_TIMEOUT_MS = 15_000;
-const HELLO_TIMEOUT_MS = 3_000;
+export const START_TIMEOUT_MS = 15_000;
+export const HELLO_TIMEOUT_MS = 3_000;
 const SETUP_HINT = 'device setup을 하면 쓸 수 있어요';
 
 /** 기기의 보조 앱에 토큰을 실어 요청한다 */
@@ -91,14 +96,8 @@ export function createAndroidHelperPort(options: AndroidHelperPortOptions): Andr
   return {
     async connect(deviceId) {
       const state = await readHelperState(adb, deviceId, apk());
-      if (state === 'missing') {
-        return { connected: false, reason: `보조 앱이 안 깔려 있어요. ${SETUP_HINT}` };
-      }
-      if (state === 'outdated') {
-        return {
-          connected: false,
-          reason: `깔린 보조 앱이 이 컴퓨터에서 빌드한 것과 달라요. ${SETUP_HINT}`,
-        };
+      if (state !== 'current') {
+        return { connected: false, reason: `${HELPER_STATE_MESSAGE[state]}. ${SETUP_HINT}` };
       }
       return { connected: true, helper: await openSession(adb, deviceId) };
     },

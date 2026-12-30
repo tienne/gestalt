@@ -14,7 +14,7 @@ export interface NativeCompanion {
   version: string;
   /** 빌드 산출물을 두는 자리. 버전마다 다르고 패키지 폴더 밖이다 */
   buildCacheDir: string;
-  /** 서명 키를 두는 자리. 키가 바뀌면 다시 깔 수 없어서 버전이 바뀌어도 같은 자리를 쓴다 */
+  /** 서명 키를 두는 자리. 키가 바뀌면 덮어 깔지 못해 지우고 다시 깔아야 해서 버전이 바뀌어도 같은 자리를 쓴다 */
   signingDir: string;
 }
 
