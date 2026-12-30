@@ -1,0 +1,117 @@
+{
+  "package": "com.example.shop",
+  "width": 1080,
+  "height": 2400,
+  "root": {
+    "class": "android.widget.FrameLayout",
+    "bounds": [0, 0, 1080, 2400],
+    "children": [
+      {
+        "class": "android.widget.ImageButton",
+        "desc": "뒤로",
+        "bounds": [0, 100, 140, 240],
+        "clickable": true
+      },
+      {
+        "class": "android.widget.TextView",
+        "text": "배송지 & 연락처",
+        "bounds": [160, 120, 600, 220]
+      },
+      {
+        "class": "android.widget.EditText",
+        "text": "이름을 적어 주세요",
+        "hint": "이름을 적어 주세요",
+        "bounds": [40, 300, 1040, 440],
+        "clickable": true,
+        "editable": true,
+        "showingHint": true
+      },
+      {
+        "class": "android.widget.EditText",
+        "text": "101호 \"앞\"",
+        "desc": "상세 주소",
+        "bounds": [40, 460, 1040, 600],
+        "clickable": true,
+        "editable": true
+      },
+      {
+        "class": "android.widget.EditText",
+        "text": "••••",
+        "desc": "비밀번호",
+        "bounds": [40, 620, 1040, 760],
+        "clickable": true,
+        "password": true,
+        "editable": true
+      },
+      {
+        "class": "android.widget.LinearLayout",
+        "bounds": [40, 800, 1040, 940],
+        "clickable": true,
+        "children": [
+          {
+            "class": "android.widget.ImageView",
+            "bounds": [60, 840, 120, 900]
+          },
+          {
+            "class": "android.widget.TextView",
+            "text": "주소 찾기",
+            "bounds": [140, 830, 900, 910]
+          }
+        ]
+      },
+      {
+        "class": "android.widget.CheckBox",
+        "text": "기본 배송지로 저장",
+        "bounds": [40, 960, 1040, 1060],
+        "clickable": true,
+        "checkable": true,
+        "checked": true
+      },
+      {
+        "class": "android.widget.Switch",
+        "desc": "문 앞에 두기",
+        "bounds": [840, 1080, 1040, 1160],
+        "clickable": true,
+        "checkable": true
+      },
+      {
+        "class": "android.widget.LinearLayout",
+        "bounds": [40, 1200, 1040, 1400],
+        "clickable": true,
+        "children": [
+          {
+            "class": "android.widget.TextView",
+            "text": "요청 사항",
+            "bounds": [60, 1220, 900, 1290]
+          },
+          {
+            "class": "android.widget.TextView",
+            "text": "없음",
+            "bounds": [60, 1300, 900, 1380]
+          }
+        ]
+      },
+      {
+        "class": "android.widget.ImageView",
+        "bounds": [0, 1420, 1080, 1500]
+      },
+      {
+        "class": "android.widget.Button",
+        "text": "저장",
+        "bounds": [40, 2200, 1040, 2600],
+        "clickable": true,
+        "enabled": false
+      },
+      {
+        "class": "android.widget.TextView",
+        "text": "화면 아래에 있는 글",
+        "bounds": [0, 2500, 1080, 2600]
+      },
+      {
+        "class": "android.widget.TextView",
+        "text": "면적이 없는 글",
+        "bounds": [0, 0, 0, 0]
+      }
+    ]
+  }
+}
