@@ -1,8 +1,6 @@
 import { errorMessage } from '#core/core/errors.js';
 import { writeTextAtomic } from '#core/core/json-file.js';
 import { findRepoPath } from '#core/utils/repo-paths.js';
-import { commandRunBlocker, judgeCommands } from '#engine/execute/command-trust/judge.js';
-import { syncPendingCommands } from '#engine/execute/command-trust/pending.js';
 import { oneLine } from './bot-needs-you.js';
 import type { EngineDeps, TickReport } from './engine.js';
 import {
@@ -13,8 +11,12 @@ import {
 } from './jira.js';
 import { execRunner, type CommandResult } from './launcher.js';
 import {
+  defaultBranchCommit,
+  isCommitSha,
+  registerPostDeployCommands,
+} from './post-deploy-commands.js';
+import {
   readPostDeployChecks,
-  resolveDefaultBranchCommit,
   type PostDeployCheck,
   type PostDeployConfigFailure,
   type PostDeployConfigProblem,
@@ -59,13 +61,11 @@ const LOG_MODE = 0o600;
 const LOG_DIR_MODE = 0o700;
 /** 신호 파일의 배포 주소가 이보다 길면 주소로 보지 않는다. 자르면 다른 배포끼리 한 묶음이 될 수 있다 */
 const REF_STORE_MAX = 2 * 1024;
-/** 승인 대기 목록에서 평가의 수용 기준 id 자리에 적는 접두어 */
-const POST_DEPLOY_PENDING_PREFIX = 'post-deploy:';
 const MS_PER_SEC = 1000;
+/** 명령을 한 번도 안 돌린 확인이 승인을 기다리는 상한 */
+const APPROVAL_WAIT_MAX_SEC = 24 * 60 * 60;
 /** 멈추라는 신호를 무시하는 명령을 강제로 끝내기까지 기다리는 시간 */
 const KILL_GRACE_SEC = 5;
-/** 저장소에서 읽은 값을 git 인자로 쓰기 전에 본다 */
-const COMMIT_RE = /^[0-9a-f]{40,64}$/;
 
 /** 사람이 가져갔거나 머지 뒤 정산으로 돌아오지 않는 주문. 이 주문의 확인은 더 돌리지 않는다 */
 const RELEASED_STATUSES: ReadonlySet<OrderStatus> = new Set([
@@ -146,17 +146,13 @@ async function planCheck(
   repo: string,
   environment: DeploySignalEnvironment,
 ): Promise<StartPlan> {
-  const { deps, commits } = ctx;
+  const { deps } = ctx;
   const repoPath = findRepoPath(deps.config.repoPaths, repo);
   if (!repoPath) return { reason: REASONS.noRepoPath };
-  const runner = deps.gitRunner ?? execRunner;
-  const pending = commits.get(repoPath) ?? resolveDefaultBranchCommit(runner, repoPath);
-  commits.set(repoPath, pending);
-  const commit = await pending;
-  const read: { ok: true; check: PostDeployCheck } | PostDeployConfigFailure =
-    commit && COMMIT_RE.test(commit)
-      ? await readPostDeployChecks(runner, repoPath, commit, environment)
-      : { ok: false, reason: 'commit-unreadable' };
+  const commit = await defaultBranchCommit(ctx, repoPath);
+  const read: { ok: true; check: PostDeployCheck } | PostDeployConfigFailure = commit
+    ? await readPostDeployChecks(deps.gitRunner ?? execRunner, repoPath, commit, environment)
+    : { ok: false, reason: 'commit-unreadable' };
   if (!read.ok) return { reason: CONFIG_REASONS[read.reason], failure: read };
   return { check: read.check, commit: commit! };
 }
@@ -444,28 +440,31 @@ function endReleasedChecks(ctx: PostDeployContext): void {
 /**
  * 확인 차례를 한 번 돈다. 같은 배포를 늦게 보고한 주문도 후속 주문에 들어가게 답보다 신호를 먼저 읽는다.
  * 알린 주문에 온 새 배포의 신호는 답을 반영해야 확인을 시작할 수 있어서 답 뒤에 한 번 더 읽는다.
- * 간격이 찬 묶음마다 명령을 한 번 돌리고 묶음끼리는 동시에 돌린다
+ * 간격이 찬 묶음마다 명령을 한 번 돌리고 묶음끼리는 동시에 돌린다.
+ * 승인을 기다리는 상태가 그대로여서 시각만 바꾼 기록 수를 준다
  */
 export async function runPostDeployChecks(
   store: ConductorStore,
   deps: EngineDeps,
   report: TickReport,
-): Promise<void> {
+): Promise<number> {
   const ctx = postDeployContext(store, deps, report);
   attachUnalertedOrders(ctx);
   endReleasedChecks(ctx);
   const left = await startLatePostDeployChecks(ctx);
   applyPostDeployDecisions(ctx);
   await startLeftChecks(ctx, left);
-  await Promise.all(
+  const unchanged = await Promise.all(
     postDeployGroups(store.orders()).map(async (group) => {
       try {
-        await runGroup(ctx, group);
+        return await runGroup(ctx, group);
       } catch (err) {
         report.errors.push(`${groupLabel(group)} 운영 상태 확인 실패: ${errorMessage(err)}`);
+        return 0;
       }
     }),
   );
+  return unchanged.reduce((sum, n) => sum + n, 0);
 }
 
 function isDue(record: PostDeployRecord, now: string): boolean {
@@ -473,9 +472,30 @@ function isDue(record: PostDeployRecord, now: string): boolean {
   return Date.parse(now) - Date.parse(record.lastCheckAt) >= record.intervalSec * MS_PER_SEC;
 }
 
+function hasElapsed(from: string, now: string, sec: number): boolean {
+  return Date.parse(now) - Date.parse(from) >= sec * MS_PER_SEC;
+}
+
 function isDurationOver(record: PostDeployRecord, now: string): boolean {
-  const durationMs = (record.durationSec ?? 0) * MS_PER_SEC;
-  return Date.parse(now) - Date.parse(record.startedAt) >= durationMs;
+  return hasElapsed(record.durationFrom ?? record.startedAt, now, record.durationSec ?? 0);
+}
+
+/**
+ * 명령을 한 번도 안 돌린 채 승인을 기다리던 확인인지. 이때까지 지난 시간은 확인 시간에서 뺀다.
+ * durationFrom이 생기기 전에 저장한 기록도 있어서 reason을 함께 본다
+ */
+function isAwaitingFirstApproval({ checks, durationFrom, reason }: PostDeployRecord): boolean {
+  return checks === 0 && (durationFrom !== undefined || reason === REASONS.waitingApproval);
+}
+
+/** 막힌 확인을 끝낼 때가 됐는지. blocked는 이번 차례에 막힌 이유까지 적은 기록이다 */
+function isBlockedOver(blocked: PostDeployRecord, now: string): boolean {
+  const { checks, reason, startedAt, durationSec = 0 } = blocked;
+  if (checks > 0) return isDurationOver(blocked, now);
+  if (reason === REASONS.waitingApproval) return hasElapsed(startedAt, now, APPROVAL_WAIT_MAX_SEC);
+  // 거절은 사람이 이미 답한 것이라 승인을 기다린 시간을 빼 주지 않는다
+  if (reason === REASONS.rejected) return hasElapsed(startedAt, now, durationSec);
+  return isDurationOver(blocked, now);
 }
 
 function reachedThreshold(record: PostDeployRecord): boolean {
@@ -484,30 +504,31 @@ function reachedThreshold(record: PostDeployRecord): boolean {
   );
 }
 
-async function runGroup(ctx: PostDeployContext, group: PostDeployGroup): Promise<void> {
+/** 승인을 기다리는 상태가 그대로여서 시각만 바꾼 기록 수를 준다 */
+async function runGroup(ctx: PostDeployContext, group: PostDeployGroup): Promise<number> {
   const { report } = ctx;
   const lead = groupLead(group).record;
-  if (lead.state === 'alerted') return;
+  if (lead.state === 'alerted') return 0;
   // 실패를 적고 게이트를 열기 전에 끊겼으면 명령을 다시 안 돌리고 알리기만 한다
   if (reachedThreshold(lead)) {
     openAlert(ctx, group, lead);
-    return;
+    return 0;
   }
-  if (!isDue(lead, report.at)) return;
+  if (!isDue(lead, report.at)) return 0;
 
   const turn = await prepareTurn(ctx, group, lead);
   if ('reason' in turn) {
     // 막힌 동안 tick마다 같은 경고를 되풀이하지 않게 이유가 바뀐 차례에만 알린다
     if (turn.failure && turn.reason !== lead.reason)
       warnConfigProblem(ctx, group.members[0]!.order.id, group.environment, turn.failure);
-    endBlockedTurn(ctx, group, lead, turn.reason);
-    return;
+    return endBlockedTurn(ctx, group, lead, turn.reason);
   }
   const outcome = await runCommand(ctx.deps, turn);
   if (outcome.failed) writeFailureLogs(ctx, group, outcome.output);
   const next = afterRun(lead, outcome, report.at);
   const saved = saveGroup(ctx, group, next);
   if (saved.members.length > 0 && reachedThreshold(next)) openAlert(ctx, saved, next);
+  return 0;
 }
 
 interface Turn {
@@ -533,7 +554,7 @@ async function prepareTurn(
   if (!repoPath) return { reason: REASONS.noRepoPath };
   const { commit } = lead;
   if (environment === 'unknown') return { reason: REASONS.noEnvironment };
-  if (!commit || !COMMIT_RE.test(commit)) return { reason: CONFIG_REASONS['commit-unreadable'] };
+  if (!isCommitSha(commit)) return { reason: CONFIG_REASONS['commit-unreadable'] };
   const read = await readPostDeployChecks(
     deps.gitRunner ?? execRunner,
     repoPath,
@@ -553,61 +574,52 @@ function judgeTurn(
   group: PostDeployGroup,
   target: { command: string; repoPath: string; commit: string },
 ): string | undefined {
-  const { deps, report } = ctx;
   const { command, repoPath, commit } = target;
   try {
-    const commandStore = deps.commandStore ?? {};
-    const judgement = judgeCommands([command], {
-      ...commandStore,
-      repoRoot: repoPath,
-      baseCommit: commit,
-    })[0]!;
-    const blocker = commandRunBlocker(command, judgement);
-    if (!blocker) {
-      syncPendingCommands(repoPath, { add: [], settled: [command] }, commandStore);
-      return undefined;
-    }
-    const pending = syncPendingCommands(
-      repoPath,
+    const [state] = registerPostDeployCommands(ctx, { repoPath, commit }, [
       {
-        add: group.members.map(({ order }) => ({
-          command,
-          acId: `${POST_DEPLOY_PENDING_PREFIX}${group.environment}`,
-          sessionId: order.id,
-          segments: judgement.unknownFragments,
-          riskPatterns: [...new Set(judgement.dangers.map((d) => d.pattern))],
-        })),
-        settled: [],
+        command,
+        environment: group.environment,
+        orderIds: group.members.map(({ order }) => order.id),
       },
-      commandStore,
-    );
-    // 거절한 명령과 이름만 겹쳐 막힌 명령은 대기 목록에 올라가므로 거절로 보지 않는다
-    return pending.length === 0 && blocker === 'rejected-command'
-      ? REASONS.rejected
-      : REASONS.waitingApproval;
+    ]);
+    if (state === 'ready') return undefined;
+    return state === 'rejected' ? REASONS.rejected : REASONS.waitingApproval;
   } catch (err) {
-    report.warnings.push(
+    ctx.report.warnings.push(
       `${groupLabel(group)} 확인 명령을 판정하거나 승인 대기 목록에 올리지 못했어요: ${errorMessage(err)}`,
     );
     return REASONS.judgeFailed;
   }
 }
 
-/** 못 돌린 차례는 실패로 세지 않는다. 확인 시간이 끝날 때까지 못 돌리면 확인하지 않은 것으로 끝낸다 */
+/**
+ * 못 돌린 차례는 실패로 세지 않는다. 확인 시간이 끝날 때까지 못 돌리면 확인하지 않은 것으로 끝낸다.
+ * 명령을 한 번도 안 돌린 채 승인을 기다리면 확인 시간 대신 승인을 기다리는 상한까지 watching으로 둔다.
+ * 승인받은 뒤 첫 차례가 다른 이유로 막히면 명령을 처음 돌리기 전까지는 그 차례부터 확인 시간을 센다.
+ * 승인을 기다리는 상태가 그대로여서 시각만 바꾼 기록 수를 준다
+ */
 function endBlockedTurn(
   ctx: PostDeployContext,
   group: PostDeployGroup,
   lead: PostDeployRecord,
   reason: string,
-): void {
+): number {
   const { report } = ctx;
-  const over = isDurationOver(lead, report.at);
-  const saved = saveGroup(ctx, group, {
-    ...finishRecord(lead, over ? 'not-checked' : 'watching', reason),
+  const { waitingApproval, rejected } = REASONS;
+  const waited = lead.checks === 0 && lead.reason === waitingApproval;
+  const waits =
+    lead.checks === 0 && (reason === waitingApproval || (waited && reason !== rejected));
+  const blocked: PostDeployRecord = {
+    ...finishRecord(lead, 'watching', reason),
     lastCheckAt: report.at,
-  });
-  if (!over) return;
+    ...(waits ? { durationFrom: report.at } : {}),
+  };
+  const over = isBlockedOver(blocked, report.at);
+  const saved = saveGroup(ctx, group, over ? { ...blocked, state: 'not-checked' } : blocked);
+  if (!over) return waited && reason === waitingApproval ? saved.members.length : 0;
   for (const { order } of saved.members) noteNotChecked(ctx, order.id, group.environment, reason);
+  return 0;
 }
 
 interface CommandOutcome {
@@ -641,7 +653,12 @@ async function runCommand(deps: EngineDeps, turn: Turn): Promise<CommandOutcome>
   };
 }
 
-function afterRun(lead: PostDeployRecord, outcome: CommandOutcome, now: string): PostDeployRecord {
+function afterRun(
+  before: PostDeployRecord,
+  outcome: CommandOutcome,
+  now: string,
+): PostDeployRecord {
+  const lead = isAwaitingFirstApproval(before) ? { ...before, durationFrom: now } : before;
   const next: PostDeployRecord = {
     ...lead,
     state: !outcome.failed && isDurationOver(lead, now) ? 'passed' : 'watching',

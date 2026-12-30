@@ -118,13 +118,11 @@ function parseChecks(
   return { ok: false, reason: 'invalid', detail };
 }
 
-/** 커밋에 든 gestalt.json에서 한 환경의 확인 명령과 값을 읽는다. 못 읽으면 이유를 돌려준다 */
-export async function readPostDeployChecks(
+async function readChecksAt(
   runner: CommandRunner,
   repoPath: string,
   commit: string,
-  environment: DeploySignalEnvironment,
-): Promise<PostDeployConfigResult> {
+): Promise<{ ok: true; checks: PostDeployChecks } | PostDeployConfigFailure> {
   const git = (args: string[]) =>
     runSoft(runner, 'git', ['-C', repoPath, ...args], { timeoutMs: LOCAL_GIT_TIMEOUT_MS });
 
@@ -134,11 +132,44 @@ export async function readPostDeployChecks(
   if (!listed.stdout.trim()) return { ok: false, reason: 'no-config-file' };
   const shown = await git(['show', `${commit}:${CONFIG_FILE}`]);
   if (shown.code !== 0) return { ok: false, reason: 'commit-unreadable' };
+  return parseChecks(shown.stdout);
+}
 
-  const parsed = parseChecks(shown.stdout);
-  if (!parsed.ok) return parsed;
-  const { environments, ...defaults } = parsed.checks;
+/** 커밋에 든 gestalt.json에서 한 환경의 확인 명령과 값을 읽는다. 못 읽으면 이유를 돌려준다 */
+export async function readPostDeployChecks(
+  runner: CommandRunner,
+  repoPath: string,
+  commit: string,
+  environment: DeploySignalEnvironment,
+): Promise<PostDeployConfigResult> {
+  const read = await readChecksAt(runner, repoPath, commit);
+  if (!read.ok) return read;
+  const { environments, ...defaults } = read.checks;
   const own = environments[environment];
   if (!own) return { ok: false, reason: 'no-environment' };
   return { ok: true, check: { ...defaults, ...own } };
+}
+
+export interface PostDeployCommand {
+  environment: DeploySignalEnvironment;
+  command: string;
+}
+
+/** 커밋에 든 gestalt.json에서 환경마다 적힌 확인 명령을 모두 읽는다. 못 읽으면 이유를 돌려준다 */
+export async function readPostDeployCommands(
+  runner: CommandRunner,
+  repoPath: string,
+  commit: string,
+): Promise<{ ok: true; commands: PostDeployCommand[] } | PostDeployConfigFailure> {
+  const read = await readChecksAt(runner, repoPath, commit);
+  if (!read.ok) return read;
+  const { environments } = read.checks;
+  const names = Object.keys(environments) as DeploySignalEnvironment[];
+  return {
+    ok: true,
+    commands: names.flatMap((environment) => {
+      const own = environments[environment];
+      return own ? [{ environment, command: own.command }] : [];
+    }),
+  };
 }

@@ -192,6 +192,11 @@ export interface Order {
   deployApproval?: DeployApproval;
   /** 환경별 배포 뒤 확인 기록. 환경을 안 적은 배포 신호는 unknown에 남는다. 명령 문자열과 출력은 담지 않는다 */
   postDeploy?: Partial<Record<PostDeployEnvironment, PostDeployRecord>>;
+  /**
+   * 머지 뒤 배포 전에 배포 뒤 확인 명령을 판정하고 승인 대기 목록에 올린 시각. 한 번만 한다.
+   * 확인 명령이 없거나 형식이 틀린 레포여도 적고 커밋을 못 읽었으면 적지 않는다. 옛 주문에는 없다
+   */
+  postDeployPreparedAt?: string;
 }
 
 export type PostDeployEnvironment = 'dev' | 'stage' | 'prod' | 'unknown';
@@ -226,6 +231,12 @@ export interface PostDeployRecord {
   failureThreshold?: number;
   timeoutSec?: number;
   startedAt: string;
+  /**
+   * durationSec을 세기 시작하는 시각. 명령을 한 번도 안 돌린 채 승인을 기다린 확인에만 있다. 기다리는 차례마다
+   * 옮기고 명령을 처음 돌린 시각에서 멈춘다. 승인된 뒤에도 다른 이유로 막혀 있는 동안은 처음 막힌 시각이다.
+   * 없으면 startedAt부터 센다
+   */
+  durationFrom?: string;
   /** 마지막 차례의 시각. 명령이 막혀 못 돌린 차례도 센다 */
   lastCheckAt?: string;
   /** 명령을 실제로 돌린 횟수 */
