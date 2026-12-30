@@ -99,9 +99,9 @@ gestalt에 든 도구다. MCP의 `ges_device`와 CLI `gestalt device`가 같은 
 | 점검 | `gestalt device doctor --platform android` | `doctor`, `platform: "android"` |
 
 - 기기가 둘 이상이면 `--device <id>`(`deviceId`)로 고른다. 하나뿐이어도 사용자가 말한 기기인지 목록에서 먼저 확인한다.
-- `ges_device`에는 `repoRoot`로 작업 중인 레포의 절대 경로를 넘긴다. 가린 사본이 그 레포의 `.gestalt/research/<slug>/captures/`에 저장된다.
+- `ges_device`에는 `repoRoot`로 작업 중인 레포의 절대 경로를 넘긴다. 가린 사본이 그 레포의 `.gestalt/research/<slug>/captures/`에 저장된다. 같은 `captureId`의 캡처가 이미 있으면 덮어쓰지 않고 거절하므로 새 id로 다시 찍는다.
 - 라벨은 화면의 라벨과 똑같아야 한다. 같은 라벨이 여러 곳에 있으면 누르지 않고 좌표를 알려준다.
-- `setup`은 승인받은 뒤에만 부른다. 보조 앱을 빌드하려면 Android SDK build-tools 30 이상, platforms `android-26` 이상, JDK 11 이상이 있어야 한다. 보조 앱이 없어도 읽기와 누르기는 된다. 한글 입력은 `helper_required`로 실패한다.
+- `setup`은 승인받은 뒤에만 부른다. 보조 앱을 빌드하려면 Android SDK build-tools 30 이상, platforms `android-26` 이상, JDK 11 이상이 있어야 한다. 보조 앱이 없어도 읽기와 누르기는 된다. 한글 입력은 `helper_required`로 실패한다. `doctor`는 보조 앱이 없으면 `보조 앱` 단계만 실패로 적고 종료값 1로 끝난다. `adb`와 `기기 연결`이 통과했으면 그대로 진행해도 된다.
 - research 캡처는 macOS의 Vision으로 글자를 찾는다. macOS가 아니거나 `swift`가 없으면 이미지 없이 실패한다. 트리로만 진행하거나 다음 화면 출처로 넘어간다.
 
 ## iph (research와 check, iOS 27 이상 실기기)

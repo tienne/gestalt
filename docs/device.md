@@ -37,7 +37,7 @@ gestalt device doctor --platform android
 gestalt device setup --platform android
 ```
 
-보조 앱이 없어도 읽고 누르고 캡처할 수 있다. 화면을 느리게 읽고 한글 입력이 `helper_required`로 실패할 뿐이다. 컴퓨터를 바꾸면 셋업을 다시 한다. 빌드 순서와 통신 방식은 [네이티브 소스 안내](../packages/device/native/README.md)에 있다.
+보조 앱이 없어도 읽고 누르고 캡처할 수 있다. 화면을 느리게 읽고 한글 입력이 `helper_required`로 실패할 뿐이다. 이때 `doctor`는 `보조 앱` 단계만 실패로 적고 종료값 1로 끝난다. `adb`와 `기기 연결` 단계가 통과했으면 그대로 써도 된다. 컴퓨터를 바꾸면 셋업을 다시 한다. 빌드 순서와 통신 방식은 [네이티브 소스 안내](../packages/device/native/README.md)에 있다.
 
 ## 명령
 
@@ -94,7 +94,7 @@ com.google.android.settings.intelligence  1080x2400 portrait  요소 23개
 
 도구는 어떤 경우에도 같은 조작을 스스로 다시 보내지 않는다. 라벨로 누른 뒤 화면이 그대로면 몇 번 더 읽는다. 그래도 같으면 경고를 붙인다. 좌표로 누르거나 밀 때는 한 번만 다시 읽는다.
 
-Ctrl+C를 누르면 원본 캡처와 띄운 세션을 치운 뒤 130으로 끝난다. 그 전에 보낸 조작은 취소되지 않는다. `setup`과 `doctor`는 바로 끝난다.
+Ctrl+C를 누르거나 터미널을 닫으면 원본 캡처와 띄운 세션을 치운 뒤 130으로 끝난다. 그 전에 보낸 조작은 취소되지 않는다. `setup`과 `doctor`는 바로 끝난다.
 
 ### 자주 나오는 실패
 
@@ -116,6 +116,7 @@ gestalt device capture --research --slug coupon-box --capture-id home
 ```
 
 - 사본은 `.gestalt/research/<slug>/captures/<captureId>.png`에 저장된다. `slug`와 `captureId`는 소문자와 숫자, `-`로 64자까지다. 다른 레포에 두려면 `--repo-root`를 준다.
+- 같은 `captureId`의 사본이 이미 있으면 덮어쓰지 않고 거절한다. 다시 찍을 때는 새 id를 준다.
 - 원본은 성공하든 실패하든 지우고 결과에도 원본 경로를 싣지 않는다.
 - 가리지 못하면 이미지를 남기지 않고 이유만 알린다. macOS가 아니거나 `swift`가 없을 때도 그렇다.
 - 가짜 값은 프로세스마다 새로 정한다. 같은 사람을 여러 캡처에서 같은 이름으로 보려면 서버가 계속 떠 있는 `ges_device`를 쓴다.

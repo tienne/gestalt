@@ -2011,7 +2011,7 @@ index.html        render가 쓴 HTML
 | `appId` | `string` | — | `launch_app`: 패키지 이름 |
 | `purpose` | `"default" \| "research"` | `default` | `capture`: `default`는 가리지 않은 원본이다 |
 | `outputPath` | `string` | 임시 폴더 | `capture` `default`: 저장할 `.png` 경로. `research`와 함께 쓰면 실패한다 |
-| `slug`, `captureId` | `string` | — | `capture` `research`: 소문자, 숫자, `-`로 64자까지 |
+| `slug`, `captureId` | `string` | — | `capture` `research`: 소문자, 숫자, `-`로 64자까지. `purpose`가 `research`가 아닌데 주면 실패한다. 같은 `captureId`의 캡처가 이미 있어도 실패한다 |
 | `mode` | `"on" \| "off" \| "status"` | — | `dnd`: 할 일 |
 | `repoRoot` | `string` | 서버 cwd | 가린 사본을 저장할 레포. 상대 경로 `outputPath`도 여기서 푼다 |
 
@@ -2020,7 +2020,7 @@ index.html        render가 쓴 HTML
 ```javascript
 // 화면 읽기와 조작, 캡처, 방해 금지
 { ok, action, status, warnings: [...], device?, driverUsed?, failReason?: { code, message },
-  devices?, screen?, screenAfter?, pressedTarget?: { label?, coordinates }, capturePath?, dnd? }
+  devices?, screen?, screenAfter?, pressedTarget?: { label?, coordinates }, capturePath?, pii?: "replaced" | "none", dnd? }
 
 // setup, doctor
 { ok, action, target, device, steps: [{ id, title, status, detail, code? }] }
@@ -2031,7 +2031,7 @@ index.html        render가 쓴 HTML
 
 `ok`는 `status`가 `done`일 때만 `true`다. `status`가 `unknown`이면 명령을 보냈지만 기기가 받았는지 모르는 상태다. 도구는 다시 보내지 않으므로 화면을 확인하고 다음 동작을 정한다. `not_sent`면 기기가 바뀌지 않았으니 이유를 고쳐 다시 불러도 된다.
 
-`purpose`가 `research`인 캡처는 가린 사본을 `.gestalt/research/<slug>/captures/<captureId>.png`에 두고 그 경로만 `capturePath`로 준다. 가리지 못하면 `capturePath` 없이 `failReason`만 준다. 어느 쪽이든 원본은 지운다.
+`purpose`가 `research`인 캡처는 가린 사본을 `.gestalt/research/<slug>/captures/<captureId>.png`에 두고 그 경로만 `capturePath`로 준다. `pii`는 가짜 값으로 바꾼 것이 있으면 `replaced`, 바꿀 것을 못 찾았으면 `none`이다. 가리지 못하면 `capturePath` 없이 `failReason`만 준다. 어느 쪽이든 원본은 지운다.
 
 도구는 결제, 예약 확정, 삭제, 게시 버튼을 막거나 확인을 요구하지 않는다. `read_screen`과 `screenAfter`의 글자도 가리지 않는다.
 

@@ -30,6 +30,7 @@ inputs:
 outputs:
   - tool
   - screenshots
+  - pii
   - navPath
   - flowPaths
   - stoppedAt
@@ -92,13 +93,14 @@ phone-harness처럼 화면을 OCR로 읽는 도구는 다른 도구가 다 안 �
 고른 도구가 없으면 여기서 채운다. 순서를 지킨다.
 
 1. **있는지 본다.** `command -v`와 버전 확인 명령으로 본다. 다 있으면 4번으로 간다. 다만 이 세션에서 `iph doctor --no-touch-test` 실행을 승인받은 적이 없으면 2번에서 그 실행만 승인받고 4번으로 간다. 4번의 `iph doctor`도 디스크 이미지를 받아 깔 수 있어서다.
-2. **설치 명령을 보여주고 승인받는다.** 설치(설치 스크립트, `brew`, `pip`, `npm -g`)와 `sudo`, MCP 등록은 전부 사용자가 승인한 뒤에만 실행한다. 이 세션에서 처음 돌리는 `iph setup`과 `iph doctor`, `gestalt device setup`도 승인 대상이다. `iph doctor`는 개발자 디스크 이미지가 없으면 GitHub에서 받아 깐다. `gestalt device setup`은 보조 앱을 이 컴퓨터에서 빌드해 기기에 깐다. 거절하면 보조 앱 없이 쓴다. 이때는 한글 입력이 안 되고 화면을 느리게 읽는다. 한 번에 모아서 보여준다. 도구마다 고정한 버전과 받는 곳(공식 레포인지 개인 레포인지), 텔레메트리를 보내는지와 끄는 방법을 같이 보여준다. 모르는 칸은 확인 못함으로 보여준다. 설치 스크립트는 `curl | sh`로 바로 돌리지 않는다. 파일로 받아 내용을 보여준 뒤 실행한다.
+2. **설치 명령을 보여주고 승인받는다.** 설치(설치 스크립트, `brew`, `pip`, `npm -g`)와 `sudo`, MCP 등록은 전부 사용자가 승인한 뒤에만 실행한다. 이 세션에서 처음 돌리는 `iph setup`과 `iph doctor`, `gestalt device setup`도 승인 대상이다. `iph doctor`는 개발자 디스크 이미지가 없으면 GitHub에서 받아 깐다. `gestalt device setup`은 보조 앱을 이 컴퓨터에서 빌드해 기기에 깐다. 거절하면 도구를 바꾸지 않고 보조 앱 없이 쓴다. 이때는 한글 입력이 안 되고 화면을 느리게 읽는다. 설치 명령은 한 번에 모아서 보여준다. 도구마다 고정한 버전과 받는 곳(공식 레포인지 개인 레포인지), 텔레메트리를 보내는지와 끄는 방법을 같이 보여준다. 모르는 칸은 확인 못함으로 보여준다. 설치 스크립트는 `curl | sh`로 바로 돌리지 않는다. 파일로 받아 내용을 보여준 뒤 실행한다.
    고정 버전과 명령은 [`references/tools.md`](./references/tools.md)에 있다. MCP 등록 명령은 호스트마다 달라서 [MCP 등록](./references/tools.md#mcp-등록) 절에 호스트별로 적어 두었다.
    사용자가 거절하면 표의 다음 도구로 내려간다. 표 한 칸 안의 대체 도구도 다음 도구로 본다. "mobile-mcp. 서명이 안 되면 iPhone 미러링과 화면 조작"이면 mobile-mcp를 거절했을 때 iPhone 미러링으로 간다. 다 안 되면 셋업 실패로 끝내고 부른 쪽에 알린다. research는 그때 다음 화면 출처로 넘어간다.
 3. **사람만 할 수 있는 단계를 안내하고 기다린다.** USB 연결, "이 컴퓨터를 신뢰" 누르기, 개발자 모드 켜기, 잠금 해제, 앱스토어 로그인, 에이전트 앱 서명이 여기에 든다. 끝났다고 답하면 다음으로 간다.
 4. **붙었는지 확인한다.** `gestalt device doctor --platform android`, `iph doctor --no-touch-test`, `idb list-targets`, `maestro --version`처럼 도구마다 정한 명령으로 확인한다. 실패하면 출력을 그대로 보여주고 1번이나 3번으로 돌아간다.
+   `gestalt device doctor`는 `adb`와 `기기 연결` 단계가 되면 통과다. `보조 앱` 단계만 실패하면 2번에서 셋업을 승인받는다. 거절했거나 못 깔면 보조 앱 없이 Step 4로 간다.
 
-셋업 결과(도구, 버전, 기기 이름과 OS)는 `warnings`가 아니라 `tool`에 적는다. 확인에서 실패한 채로 Step 4로 넘어가지 않는다.
+셋업 결과(도구, 버전, 기기 이름과 OS)는 `warnings`가 아니라 `tool`에 적는다. 4번의 통과 기준을 못 채운 채로 Step 4로 넘어가지 않는다.
 
 ## Step 4 — 제어 루프
 
@@ -146,10 +148,10 @@ qa flow에는 로그인 값을 쓰지 않는다. Maestro flow에는 `${MAESTRO_T
 research는 이미지를 저장하거나 LLM에 넘기기 전에 개인정보를 가짜 값으로 바꾼다. 바꾸는 것은 이미지뿐이다. 접근성 트리의 글자는 어떤 도구를 쓰든 바꾸지 않은 채 LLM에 넘어간다.
 
 - **이동에는 접근성 트리를 쓴다.** 트리 텍스트는 다음 동작을 고르는 데 쓰고 결과물이나 보고에 옮겨 적지 않는다. 예외는 개인정보가 아닌 메뉴 라벨과 화면 경로다. 이건 `navPath`로 돌려주고 research가 화면 지도의 `entryPath`에 적는다. 사람 이름, 전화번호, 주소, 주문 번호가 든 라벨은 넣지 않는다. 개인정보가 많은 화면(마이페이지, 주문 내역)에서는 `iph read` 전체 대신 `iph find`로 필요한 요소만 읽는다. `gestalt device`는 화면 전체를 읽는 방법뿐이라 이런 화면에 오래 머물지 않는다.
-- **`gestalt device`는 가린 사본만 돌려준다.** `capture`에 `purpose: research`와 `slug`, `captureId`(화면 이름을 소문자와 숫자, `-`로 지은 것)를 넘긴다. 돌아온 `capturePath`를 `screenshots`에 넣는다. 원본은 성공하든 실패하든 도구가 지우므로 `rawDir`는 돌려주지 않는다. 경고는 앞에 `captureId`를 붙여 `warnings`에 옮긴다. 못 가리면 이미지 없이 이유만 온다. 이때 `purpose` 없이 다시 찍지 않는다. 그러면 가리지 않은 원본이 나온다.
+- **`gestalt device`는 가린 사본만 돌려준다.** `capture`에 `purpose: research`와 `slug`, `captureId`를 넘긴다. `captureId`는 제품, 화면, 상태를 이어 이번 slug 안에서 겹치지 않게 짓는다. 소문자와 숫자, `-`로 64자까지다(예: `app-a-coupon-box-empty`). 같은 id의 캡처가 이미 있으면 거절하므로 다시 찍을 때도 새 id를 쓴다. 돌아온 `capturePath`를 `screenshots`에, `pii`를 `captureId`와 함께 `pii`에 넣는다. 원본은 성공하든 실패하든 도구가 지우므로 `rawDir`는 돌려주지 않는다. 경고는 앞에 `captureId`를 붙여 `warnings`에 옮긴다. 못 가리면 이미지 없이 이유만 온다. 이때 `purpose` 없이 다시 찍지 않는다. 그러면 가리지 않은 원본이 나온다.
 - **다른 도구의 스크린샷은 파일로만 찍는다.** 레포 밖 임시 폴더(`mktemp -d "${T%/}/gestalt-device.XXXXXX"`로 만든 폴더)에 저장하는 명령만 쓴다. `iph screenshot -o`, mobile-mcp `mobile_save_screenshot`이 여기에 든다. 이미지를 바로 돌려주는 `mobile_take_screenshot`은 쓰지 않는다. 명령은 [캡처 저장 위치](./references/tools.md#캡처-저장-위치)에 있다.
 - **다른 도구의 원본은 열지 않는다.** 찍은 파일 경로를 `screenshots`로, 임시 폴더를 `rawDir`로 돌려주면 research가 `redact_image`에 넘기고 끝나면 폴더째 지운다. 치환이 실패하거나 중간에 멈춰도 지우는 쪽은 research다. 치환본만 본다. 트리가 비어서 화면을 봐야 할 때도 같다.
-- **iPhone 미러링은 파일 경로가 없다.** 원본 화면이 그대로 LLM에 넘어간다. 이 경로로 가야 하면 개인정보가 드러날 수 있다고 먼저 알리고 승인받는다.
+- **iPhone 미러링은 파일 경로가 없다.** 원본 화면이 그대로 LLM에 넘어간다. 이 경로로 가야 하면 개인정보가 드러날 수 있다고 먼저 알리고 승인받는다. `screenshots`와 `rawDir`는 비워서 돌려주고 가리지 않은 화면을 봤다고 `warnings`에 적는다.
 
 ### check와 qa (우리 앱, 테스트 계정)
 
@@ -165,6 +167,7 @@ research는 이미지를 저장하거나 LLM에 넘기기 전에 개인정보를
 
 - `tool`: 고른 도구와 버전, 기기 이름과 OS
 - `screenshots`: 찍은 파일 경로. purpose가 research면 `gestalt device`는 가린 사본 경로다. 다른 도구는 원본 경로이고 부른 쪽이 `redact_image`를 거친 뒤에만 연다
+- `pii`: `gestalt device`로 찍은 research 캡처마다 `captureId`와 `replaced`나 `none`. (바꿀 것을 못 찾음)
 - `navPath`: 지나간 화면과 누른 메뉴 라벨. 개인정보가 든 라벨은 넣지 않고 트리 원문은 돌려주지 않는다
 - `flowPaths`: qa에서 남긴 flow와 스크립트 경로
 - `stoppedAt`: 멈춘 화면과 이유
