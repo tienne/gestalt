@@ -171,7 +171,7 @@ function checkpointId(): string {
   return `cp-${randomUUID().slice(0, CHECKPOINT_ID_LENGTH)}`;
 }
 
-/** 실행을 시작할 때의 기준점. 세션 기준점을 가리키기만 해서 git을 다시 안 부른다 */
+/** 실행을 시작할 때의 기준점. 견줄 때 워크트리마다 있는 시작 기준을 쓰므로 git을 다시 안 부른다 */
 export function executionStartCheckpoint(session: ExecuteSession): TaskCheckpointRecord | null {
   if (!usesTaskBaseline(session) || !session.workingTreeBaseline) return null;
   const active = activeTaskIds(session);

@@ -78,6 +78,11 @@ export async function handleExecuteStart(
         ...(capture.error ? { error: capture.error } : {}),
       };
 
+  const notCompared = joinedWorktree && startBaselineOf(session, joinedWorktree.repoRoot).skipped;
+  const joinedMessage = notCompared
+    ? 'Worktree is already registered without a usable baseline, so its results are recorded without comparison.'
+    : 'Worktree baseline is ready.';
+
   let { taskContext } = result.value;
   // 평가를 안 받고 머지되는 실행도 남도록 시작할 때 먼저 적는다. 워크트리를 더하는 호출은 이미 적은 실행이다
   if (!joinedWorktree) await recordStartOutcome(session, input.cwd);
@@ -90,7 +95,7 @@ export async function handleExecuteStart(
         taskContext: null,
         artifactCheck,
         ...commitTrailerField(session),
-        message: 'Worktree baseline is ready, but no task can start right now.',
+        message: `${joinedMessage} No task can start right now.`,
         nextAction: 'evaluate',
         nextActionParams: { sessionId: session.sessionId },
         hint: `지금 착수할 수 있는 태스크가 없습니다. evaluate를 호출하세요.${blockedTaskNote(session)}`,
@@ -142,7 +147,7 @@ export async function handleExecuteStart(
     nextAction: 'execute_task',
     nextActionParams: { sessionId: session.sessionId, ...cwdParam(input) },
     hint: joinedWorktree
-      ? '이 워크트리에서 구현한 태스크의 결과는 execute_task에 같은 cwd를 넘겨 제출하세요. 맡은 태스크가 따로 있으면 그 태스크를 구현하세요.'
+      ? `이 워크트리에서 구현한 태스크의 결과는 execute_task에 같은 cwd를 넘겨 제출하세요. ${notCompared ? '쓸 수 있는 기준이 없어 결과를 대조하지 않고 받습니다. ' : ''}맡은 태스크가 따로 있으면 그 태스크를 구현하세요.`
       : `첫 번째 태스크: ${taskContext?.currentTask.title ?? ''}. taskContext.taskPrompt를 사용해 구현하세요.`,
   };
   return JSON.stringify(
@@ -156,7 +161,7 @@ export async function handleExecuteStart(
       ...(joinedWorktree ? { nextTaskIds: sessionReadyTaskIds(session) } : {}),
       artifactCheck,
       ...commitTrailerField(session),
-      message: `${joinedWorktree ? 'Worktree baseline is ready.' : 'Execution started.'} Use taskContext.taskPrompt to implement the task, then submit with execute_task.`,
+      message: `${joinedWorktree ? joinedMessage : 'Execution started.'} Use taskContext.taskPrompt to implement the task, then submit with execute_task.`,
       ...execStartGuide,
     },
     null,
@@ -303,7 +308,7 @@ function formatUnmatchedWorktree(
     reason === 'not_started'
       ? {
           status: 'worktree_not_started',
-          message: `${cwd}가 있는 워크트리는 시작 기준이 없어 완료 보고를 대조할 수 없습니다. ${notRecorded} 이 cwd로 execute_start를 부른 뒤 다시 제출하세요. 기준은 execute_start를 부른 때의 작업 트리라 이미 고친 파일은 바뀌지 않은 것으로 나옵니다. 이미 고쳤다면 WIP 커밋으로 옮겨 두고 고치기 전 커밋으로 돌아가 execute_start를 부르세요. 그다음 그 커밋을 되살려 제출하세요. git stash는 워크트리끼리 함께 쓰니 쓰지 마세요.`,
+          message: `${cwd}가 있는 워크트리는 시작 기준이 없어 완료 보고를 대조할 수 없습니다. ${notRecorded} 이 cwd로 execute_start를 부른 뒤 다시 제출하세요. 기준은 execute_start를 부른 때의 작업 트리라 이미 고친 파일은 바뀌지 않은 것으로 나옵니다. 이미 고쳤다면 WIP 커밋으로 옮겨 두고 고치기 전 커밋으로 돌아가 execute_start를 부르세요. 그다음 WIP 커밋을 다시 가져온 뒤 제출하세요. stash 목록은 워크트리끼리 공유하니 git stash는 쓰지 마세요.`,
           nextAction: 'execute_start' as const,
           hint: `이 워크트리에서 execute_start를 먼저 부르고 태스크 ${taskId} 결과를 같은 cwd로 다시 제출하세요.`,
         }

@@ -67,17 +67,22 @@ function unmatchedWorktree(
     // 기준을 기록하지 않던 때의 세션과 git 밖에서 시작한 세션. 앞의 것은 cwd를 줘도 대조하지 않는다
     return root && session.workingTreeBaselineSkipped ? 'not_started' : undefined;
   }
-  if (!root) return 'not_worktree';
+  // 시작한 폴더가 git 밖이면 뒤에 워크트리를 더했어도 그 폴더의 보고는 대조 없이 받는다
+  if (!root) return startedOutsideGit(session) ? undefined : 'not_worktree';
   return session.worktreeBaselines[root] ? undefined : 'not_started';
 }
 
-/** 실행 중에 더하려는 워크트리가 이 세션의 레포가 아니면 그 이유 */
+function startedOutsideGit(session: ExecuteSession): boolean {
+  return session.workingTreeBaselineSkipped === 'no_baseline';
+}
+
+/** 실행 중에 더하려는 워크트리가 이 세션의 레포가 아니면 그 이유. git 밖에서 시작했으면 견줄 레포가 없다 */
 async function foreignWorktreeError(
   session: ExecuteSession,
   root: string,
 ): Promise<string | undefined> {
   const started = Object.keys(session.worktreeBaselines ?? {});
-  if (started.length === 0) return undefined;
+  if (started.length === 0 || startedOutsideGit(session)) return undefined;
   const same = await Promise.all(started.map((dir) => sharesRepository(dir, root)));
   return same.some(Boolean)
     ? undefined
@@ -177,14 +182,18 @@ export class ExecutionOrchestrator {
 
   private joinWorktree(
     sessionId: string,
-    { repoRoot, baseline, error }: BaselineCapture,
+    { repoRoot, baseline, worktree, error }: BaselineCapture,
   ): Result<PassthroughExecutionStartResult, ExecuteError> {
     this.sessionManager.assertPlanRepository(sessionId, repoRoot);
     if (!baseline) {
+      // 이유만 등록하면 git이 한 번 늦은 것만으로 그 워크트리를 끝까지 대조하지 않게 된다
+      const retry = worktree
+        ? '. Call execute_start again; if it keeps failing, report it to the user.'
+        : '';
       return err(
         new TaskExecutionError(
           error
-            ? `Cannot add a worktree baseline at ${repoRoot}: ${error}`
+            ? `Cannot add a worktree baseline at ${repoRoot}: ${error}${retry}`
             : `Cannot add a worktree baseline: ${repoRoot} is not a git work tree`,
         ),
       );
@@ -202,7 +211,8 @@ export class ExecutionOrchestrator {
 
   /**
    * @param cwd 결과를 만든 워크트리의 폴더. 없으면 처음 기준으로 대조하고 있으면 그 워크트리의 기준으로만 대조한다.
-   * 그 워크트리에 기준이 없거나 git 작업 트리로 확인되지 않으면 completed를 기록하지 않는다
+   * 등록되지 않은 워크트리이거나 git 작업 트리로 확인되지 않으면 completed를 기록하지 않는다. 다만 이유만 등록된
+   * 워크트리와 git 밖에서 시작한 세션의 git 밖 폴더, 기준을 기록하지 않던 때의 세션은 대조 없이 기록한다
    */
   async submitTaskResult(
     sessionId: string,
