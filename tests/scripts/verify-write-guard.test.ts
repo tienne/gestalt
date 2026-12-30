@@ -43,22 +43,22 @@ describe('findVersionProblems', () => {
     ['두 자리 수로 올랐다', changed, '1.0.10', '1.0.9'],
     ['앞자리가 오르고 뒷자리가 내려갔다', changed, '2.0.0', '1.9.9'],
   ])('%s: 통과', (_name, files, next, prev) => {
-    expect(findVersionProblems(files, v(next), v(prev))).toEqual([]);
+    expect(findVersionProblems(files, v(next), [undefined, v(prev)])).toEqual([]);
   });
 
   it.each([
     ['버전이 그대로다', '1.0.0', '1.0.0'],
     ['버전이 내려갔다', '1.0.9', '1.1.0'],
   ])('내용이 바뀌었는데 %s: 실패', (_name, next, prev) => {
-    const problems = findVersionProblems(changed, v(next), v(prev));
+    const problems = findVersionProblems(changed, v(next), [undefined, v(prev)]);
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain('write-guard.sh');
   });
 
   it('기준에 폴더가 없으면 통과하고 버전 꼴이 틀리면 실패한다', () => {
-    expect(findVersionProblems(changed, v('1.0.0'), undefined)).toEqual([]);
+    expect(findVersionProblems(changed, v('1.0.0'), [undefined, undefined])).toEqual([]);
     for (const manifest of [v('1.0'), v('v1.0.0'), {}, null])
-      expect(findVersionProblems([], manifest, v('1.0.0'))).toHaveLength(1);
+      expect(findVersionProblems([], manifest, [v('1.0.0')])).toHaveLength(1);
   });
 });
 
@@ -125,6 +125,27 @@ describe('run', () => {
     git('update-ref', 'refs/remotes/origin/main', 'HEAD');
     git('checkout', '-q', 'work');
     expect(run(dir, 'origin/main')).toBe(0);
+
+    // 이 브랜치도 고치면 main이 먼저 올린 버전보다 높아야 한다
+    vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    write(`${GUARD_DIR}/write-guard.sh`, 'echo 3\n');
+    write(GUARD_MANIFEST, JSON.stringify(v('1.0.1')));
+    expect(run(dir, 'origin/main')).toBe(1);
+    write(GUARD_MANIFEST, JSON.stringify(v('1.0.2')));
+    expect(run(dir, 'origin/main')).toBe(0);
+  });
+
+  it('갈라진 자리를 못 찾으면 기준 ref와 비교하고 매니페스트를 못 읽으면 실패한다', () => {
+    makeRepo();
+    vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    git('checkout', '-q', '--orphan', 'other');
+    write(`${GUARD_DIR}/write-guard.sh`, 'echo 2\n');
+    commit('unrelated');
+    expect(run(dir, 'origin/main')).toBe(1);
+    write(GUARD_MANIFEST, JSON.stringify(v('1.0.1')));
+    expect(run(dir, 'origin/main')).toBe(0);
+    write(GUARD_MANIFEST, '{');
+    expect(run(dir, 'origin/main')).toBe(1);
   });
 });
 

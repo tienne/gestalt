@@ -30,15 +30,22 @@ function isNewer(next: number[], prev: number[]): boolean {
   return i !== -1 && next[i]! > prev[i]!;
 }
 
-/** changed는 기준 ref와 다른 파일, base는 기준 ref의 매니페스트다. 기준에 폴더가 없으면 base가 undefined다 */
-export function findVersionProblems(changed: string[], manifest: unknown, base: unknown): string[] {
+/** changed는 갈라진 자리와 다른 파일, bases는 이 버전보다 높아야 하는 매니페스트다. 폴더가 없던 기준은 undefined다 */
+export function findVersionProblems(
+  changed: string[],
+  manifest: unknown,
+  bases: unknown[],
+): string[] {
   const next = parseVersion(manifest);
   if (!next) return [`${GUARD_MANIFEST}: version은 1.2.3 꼴이다`];
-  if (base === undefined || changed.length === 0) return [];
-  const prev = parseVersion(base);
-  if (prev && isNewer(next, prev)) return [];
+  if (changed.length === 0) return [];
+  const blocking = bases
+    .filter((base) => base !== undefined)
+    .map((base) => ({ base, version: parseVersion(base) }))
+    .find(({ version }) => !version || !isNewer(next, version));
+  if (!blocking) return [];
   return [
-    `${GUARD_DIR}의 내용이 바뀌었는데 버전이 ${next.join('.')} 그대로거나 내려갔다. ${GUARD_MANIFEST}의 version을 올린다(바뀐 파일: ${changed.join(', ')})`,
+    `${GUARD_DIR}의 내용이 바뀌었는데 버전 ${next.join('.')}이 기준 버전 ${blocking.version?.join('.') ?? '(못 읽음)'}보다 높지 않다. ${GUARD_MANIFEST}의 version을 올린다(바뀐 파일: ${changed.join(', ')})`,
   ];
 }
 
@@ -49,7 +56,7 @@ function git(root: string, args: string[]): string {
   }).trim();
 }
 
-/** main이 앞서 나가 이 폴더를 고쳤을 때 안 고친 브랜치가 걸리지 않게 갈라진 자리와 비교한다 */
+/** main이 앞서 나가 이 폴더를 고쳤을 때 안 고친 브랜치가 걸리지 않게 바뀐 파일은 갈라진 자리와 비교해 고른다 */
 function comparePoint(root: string, ref: string): string {
   try {
     return git(root, ['merge-base', ref, 'HEAD']);
@@ -62,8 +69,8 @@ function comparePoint(root: string, ref: string): string {
 export function run(root: string = ROOT, ref: string = baselineRef()): number {
   const problems: string[] = [];
   try {
-    // 기준 ref가 없으면 여기서 받아 온다
-    readBaselineList(root, ref, GUARD_MANIFEST, '차단 훅 플러그인의 기준 버전');
+    // 기준 ref가 없으면 여기서 받아 온다. main이 먼저 올린 버전과 같으면 합친 뒤 내용만 바뀌므로 이 버전보다도 높아야 한다
+    const latest = readBaselineList(root, ref, GUARD_MANIFEST, '차단 훅 플러그인의 기준 버전');
     const base = comparePoint(root, ref);
     const changed = [
       git(root, ['diff', '--name-only', base, '--', GUARD_DIR]),
@@ -75,7 +82,7 @@ export function run(root: string = ROOT, ref: string = baselineRef()): number {
       ...findVersionProblems(
         changed,
         JSON.parse(readFileSync(join(root, GUARD_MANIFEST), 'utf8')),
-        readBaselineList(root, base, GUARD_MANIFEST, '차단 훅 플러그인의 기준 버전'),
+        [readBaselineList(root, base, GUARD_MANIFEST, '차단 훅 플러그인의 기준 버전'), latest],
       ),
     );
   } catch (error) {
