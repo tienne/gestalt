@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest';
+import { runSendAction } from '#device/device/action-loop.js';
+import type { Element, ScreenTree } from '#device/device/types.js';
+import { FakeDriver } from './fake-driver.js';
+
+const FAST = { settleMs: 0 };
+
+function element(label: string, frame: Partial<Element['frame']> = {}): Element {
+  return {
+    label,
+    value: null,
+    role: 'button',
+    frame: { x: 100, y: 200, width: 200, height: 100, ...frame },
+    enabled: true,
+  };
+}
+
+function screenOf(...elements: Element[]): ScreenTree {
+  return {
+    elements,
+    screenSize: { width: 1080, height: 2400 },
+    orientation: 'portrait',
+    foregroundApp: 'com.example.app',
+    source: 'adb',
+  };
+}
+
+function tapLabel(driver: FakeDriver, targetLabel: string) {
+  return runSendAction(driver, 'device-1', { type: 'tap', targetLabel }, FAST);
+}
+
+describe('조작 루프', () => {
+  it('라벨 탭 결과에 다시 읽은 화면을 싣는다', async () => {
+    const driver = new FakeDriver({ screen: screenOf(element('다음')) });
+    const after = screenOf(element('완료'));
+    const tap = driver.tap.bind(driver);
+    driver.tap = async (...args) => {
+      const sent = await tap(...args);
+      driver.screen = after;
+      return sent;
+    };
+    const result = await tapLabel(driver, '다음');
+    expect(result).toEqual({
+      status: 'done',
+      pressedTarget: { label: '다음', coordinates: { x: 200, y: 250 } },
+      warnings: [],
+      screenAfter: after,
+    });
+    expect(driver.calls.map(({ method }) => method)).toEqual(['readScreen', 'tap', 'readScreen']);
+  });
+
+  it('unknown이면 다시 보내지 않는다', async () => {
+    const failReason = { code: 'timeout' as const, message: '답이 없어요' };
+    const driver = new FakeDriver({
+      screen: screenOf(element('다음')),
+      sendResult: { status: 'unknown', failReason },
+    });
+    const result = await tapLabel(driver, '다음');
+    expect(result).toMatchObject({ status: 'unknown', failReason });
+    expect(result.pressedTarget).toBeDefined();
+    expect(driver.callCount('tap')).toBe(1);
+  });
+
+  it('결제와 삭제 라벨도 바로 누르고 누른 요소를 남긴다', async () => {
+    for (const label of ['결제하기', '삭제', '예약 확정', '게시']) {
+      const driver = new FakeDriver({ screen: screenOf(element(label)) });
+      const result = await tapLabel(driver, label);
+      expect(result).toMatchObject({
+        status: 'done',
+        pressedTarget: { label, coordinates: { x: 200, y: 250 } },
+        warnings: [],
+      });
+      expect(driver.callCount('tap')).toBe(1);
+    }
+
+    const driver = new FakeDriver();
+    const coordinates = { x: 10, y: 20 };
+    const result = await runSendAction(driver, 'device-1', { type: 'tap', coordinates }, FAST);
+    expect(result.pressedTarget).toEqual({ coordinates });
+    expect(driver.callCount('tap')).toBe(1);
+  });
+
+  it('라벨이 없으면 누르지 않고 비슷한 라벨을 알린다', async () => {
+    const driver = new FakeDriver({ screen: screenOf(element('로그인하기')) });
+    const result = await tapLabel(driver, '로그인');
+    expect(result.status).toBe('not_sent');
+    expect(result.failReason?.message).toContain('로그인하기');
+    expect(driver.callCount('tap')).toBe(0);
+  });
+
+  it('같은 라벨이 떨어져 있으면 누르지 않고 좌표를 알린다', async () => {
+    const driver = new FakeDriver({
+      screen: screenOf(element('담기'), element('담기', { y: 900 })),
+    });
+    const result = await tapLabel(driver, '담기');
+    expect(result.status).toBe('not_sent');
+    expect(result.failReason?.message).toContain('200,250 / 200,950');
+    expect(driver.callCount('tap')).toBe(0);
+  });
+
+  it('버튼 안의 글자가 같은 라벨이면 한 자리로 본다', async () => {
+    const inner = { x: 150, y: 220, width: 40, height: 20 };
+    const driver = new FakeDriver({ screen: screenOf(element('확인'), element('확인', inner)) });
+    const result = await tapLabel(driver, '확인');
+    expect(result.pressedTarget?.coordinates).toEqual({ x: 170, y: 230 });
+  });
+
+  it('조작 뒤 화면을 못 읽어도 조작 결과는 그대로 둔다', async () => {
+    const driver = new FakeDriver();
+    driver.readScreen = async () => {
+      throw new Error('화면이 움직여요');
+    };
+    const result = await runSendAction(driver, 'device-1', { type: 'back' }, FAST);
+    expect(result.status).toBe('done');
+    expect(result.screenAfter).toBeUndefined();
+    expect(result.warnings[0]).toContain('화면이 움직여요');
+  });
+
+  it('화면을 읽는 사이에 중단하면 누르지 않는다', async () => {
+    const stop = new AbortController();
+    const driver = new FakeDriver({ screen: screenOf(element('결제하기')) });
+    const read = driver.readScreen.bind(driver);
+    driver.readScreen = async (id) => {
+      stop.abort();
+      return read(id);
+    };
+    const result = await runSendAction(
+      driver,
+      'device-1',
+      { type: 'tap', targetLabel: '결제하기' },
+      { ...FAST, signal: stop.signal },
+    );
+    expect(result.status).toBe('not_sent');
+    expect(driver.callCount('tap')).toBe(0);
+  });
+});

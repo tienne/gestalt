@@ -1,0 +1,178 @@
+import { randomUUID } from 'node:crypto';
+import { rmSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { selectDriver } from '#device/device/driver-select.js';
+import { DeviceService, type RunActionOptions } from '#device/device/service.js';
+import type { Action, Device, ScreenTree } from '#device/device/types.js';
+import { FakeDriver, type FakeDriverOptions } from './fake-driver.js';
+
+const DEVICE: Device = {
+  // 방해 금지 기록 파일이 다른 테스트와 겹치지 않게 한다
+  id: `contract-${randomUUID()}`,
+  platform: 'android',
+  kind: 'emulator',
+  osVersion: '15',
+  name: 'Test Phone',
+  state: 'ready',
+};
+const SCREEN: ScreenTree = {
+  elements: [
+    {
+      label: '다음',
+      value: null,
+      role: 'button',
+      frame: { x: 0, y: 0, width: 100, height: 100 },
+      enabled: true,
+    },
+  ],
+  screenSize: { width: 1080, height: 2400 },
+  orientation: 'portrait',
+  foregroundApp: 'com.example.app',
+  source: 'adb',
+};
+
+function fake(options: FakeDriverOptions = {}): FakeDriver {
+  return new FakeDriver({ devices: [DEVICE], screen: SCREEN, ...options });
+}
+
+function run(driver: FakeDriver, action: Action, options?: RunActionOptions) {
+  return new DeviceService({ createDrivers: () => [driver], settleMs: 0 }).run(action, options);
+}
+
+const temps: string[] = [];
+afterEach(() => {
+  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+describe('공통 실행기', () => {
+  it('가짜 드라이버로 아홉 가지 동작을 실행한다', async () => {
+    const driver = fake();
+    const base = { status: 'done', warnings: [], device: DEVICE, driverUsed: 'fake' };
+
+    expect(await run(driver, { type: 'list_devices' })).toEqual({
+      action: 'list_devices',
+      status: 'done',
+      devices: [DEVICE],
+      warnings: [],
+    });
+    expect(await run(driver, { type: 'read_screen' })).toEqual({
+      ...base,
+      action: 'read_screen',
+      screen: SCREEN,
+    });
+    expect(await run(driver, { type: 'tap', targetLabel: '다음' })).toEqual({
+      ...base,
+      action: 'tap',
+      pressedTarget: { label: '다음', coordinates: { x: 50, y: 50 } },
+      screenAfter: SCREEN,
+    });
+
+    const sends = [
+      [{ type: 'input_text', text: '안녕' }, 'inputText', ['안녕']],
+      [
+        { type: 'swipe', from: { x: 1, y: 2 }, to: { x: 3, y: 4 }, durationMs: 100 },
+        'swipe',
+        [{ x: 1, y: 2 }, { x: 3, y: 4 }, 100],
+      ],
+      [{ type: 'back' }, 'back', []],
+      [{ type: 'launch_app', appId: 'com.example.app' }, 'launchApp', ['com.example.app']],
+    ] as const;
+    for (const [action, method, args] of sends) {
+      expect(await run(driver, action)).toEqual({
+        ...base,
+        action: action.type,
+        screenAfter: SCREEN,
+      });
+      const call = driver.calls.find((c) => c.method === method);
+      expect(call?.args).toEqual([DEVICE.id, ...args]);
+    }
+
+    const captured = await run(driver, { type: 'capture', purpose: 'default' });
+    expect(captured).toMatchObject({ ...base, action: 'capture' });
+    temps.push(dirname(captured.capturePath!));
+
+    expect(await run(driver, { type: 'dnd', mode: 'on' })).toMatchObject({
+      status: 'done',
+      dnd: { on: true },
+    });
+    // 켜는 호출이 끝났다고 되돌리면 켜 둔 채로 조작할 수 없다
+    expect(driver.dnd.on).toBe(true);
+    expect(await run(driver, { type: 'dnd', mode: 'status' })).toMatchObject({ dnd: { on: true } });
+    expect(await run(driver, { type: 'dnd', mode: 'off' })).toMatchObject({ dnd: { on: false } });
+    expect(driver.dnd.on).toBe(false);
+  });
+
+  it('방해 금지를 못 바꾸는 드라이버면 직접 켜 달라고 안내한다', async () => {
+    const result = await run(fake({ dndUnsupportedReason: '못 바꿔요' }), {
+      type: 'dnd',
+      mode: 'on',
+    });
+    expect(result).toMatchObject({
+      status: 'not_sent',
+      warnings: [],
+      failReason: { code: 'unsupported' },
+    });
+    expect(result.failReason?.message).toContain('직접 켜 주세요');
+  });
+
+  it('기기가 여럿이면 아무 데나 보내지 않고 고르라고 한다', async () => {
+    const driver = fake({ devices: [DEVICE, { ...DEVICE, id: 'other' }] });
+    const result = await run(driver, { type: 'back' });
+    expect(result).toMatchObject({ status: 'not_sent', failReason: { code: 'invalid_input' } });
+    expect(driver.callCount('back')).toBe(0);
+
+    await run(driver, { type: 'back' }, { target: { deviceId: 'other' } });
+    expect(driver.calls.find(({ method }) => method === 'back')?.args).toEqual(['other']);
+  });
+
+  it('가리는 구현이 없으면 research 캡처는 이유만 돌려준다', async () => {
+    const result = await run(fake(), {
+      type: 'capture',
+      purpose: 'research',
+      slug: 'sample',
+      captureId: 'home',
+    });
+    expect(result.status).toBe('not_sent');
+    expect(result.capturePath).toBeUndefined();
+    expect(result.failReason?.code).toBe('unsupported');
+  });
+
+  it('보내는 도중에 중단하면 unknown이고 누른 자리를 남긴다', async () => {
+    const stop = new AbortController();
+    const driver = fake();
+    driver.tap = () => {
+      stop.abort();
+      return new Promise(() => {});
+    };
+    const result = await run(driver, { type: 'tap', targetLabel: '다음' }, { signal: stop.signal });
+    expect(result).toMatchObject({ status: 'unknown', pressedTarget: { label: '다음' } });
+  });
+
+  it('방해 금지를 켜는 도중에 중단하면 끝나기를 기다리고 끄는 방법을 알린다', async () => {
+    const stop = new AbortController();
+    const driver = fake();
+    driver.beforeSetDnd = async () => stop.abort();
+    const result = await run(driver, { type: 'dnd', mode: 'on' }, { signal: stop.signal });
+    expect(result.status).toBe('done');
+    expect(result.warnings.join()).toContain('dnd off');
+    await run(driver, { type: 'dnd', mode: 'off' });
+    expect(driver.dnd.on).toBe(false);
+  });
+});
+
+describe('드라이버 고르기', () => {
+  it('맡을 수 있는 드라이버 중에 우선순위가 높은 쪽을 고른다', () => {
+    const low = fake();
+    const high = Object.assign(fake(), { priority: 10 });
+    const refusing = Object.assign(fake(), { priority: 20, supports: () => false });
+    expect(selectDriver([low, refusing, high], DEVICE, 'tap')).toBe(high);
+  });
+
+  it('높은 쪽이 못 하는 동작이면 할 수 있는 쪽을 고른다', () => {
+    const low = fake();
+    const high = Object.assign(fake(), { priority: 10, capabilities: new Set(['tap'] as const) });
+    expect(selectDriver([low, high], DEVICE, 'capture')).toBe(low);
+    expect(() => selectDriver([high], DEVICE, 'capture')).toThrow('할 수 없어요');
+  });
+});
