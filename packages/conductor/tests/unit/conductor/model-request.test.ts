@@ -289,7 +289,7 @@ describe('browse 화면', () => {
     const results = loadResults({ stateDir: store.dir });
     const list = renderOrderList(results);
     expect(list.match(/data-meta="model"/g)).toHaveLength(1);
-    expect(list).toContain('요청 모델 opus');
+    expect(list).toContain('요청한 모델 opus');
     const detail = renderOrderDetail(getOrderDetail(results, 'ord-a')!);
     expect(detail).toContain('data-model-request');
     expect(detail).toContain('컨덕터 추천');

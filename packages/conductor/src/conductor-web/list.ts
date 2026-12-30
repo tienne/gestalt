@@ -117,7 +117,7 @@ export function renderOrderRow({ summary: o, place: p, waitingKinds }: OrderRow)
     ? ` <span data-meta="after">${esc(o.waitingForOrders.map((id) => `${id} 머지 대기`).join(', '))}</span>`
     : '';
   const model = o.modelRequest
-    ? ` <span data-meta="model">요청 모델 ${esc(modelText(o.modelRequest))}</span>`
+    ? ` <span data-meta="model">요청한 모델 ${esc(modelText(o.modelRequest))}</span>`
     : '';
   const waiting = waitingKinds?.size
     ? ` <span data-meta="decision">${[...waitingKinds].map((k) => `${esc(DECISION_KIND_LABEL[k])} 대기`).join(', ')}</span>`
