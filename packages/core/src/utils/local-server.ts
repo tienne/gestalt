@@ -152,6 +152,9 @@ export function listenLocal(server: Server, port: number): Promise<number> {
   });
 }
 
+/** 기본 포트가 차 있을 때 이어서 붙여 보는 칸 수 */
+export const PORT_ATTEMPTS = 20;
+
 /**
  * start부터 attempts칸 안에서 처음 붙는 포트에 127.0.0.1로 묶고 그 포트를 돌려준다.
  * 빈 포트를 먼저 찾고 나중에 붙이면 그사이 남이 가져갈 수 있어서 직접 붙여 보고 차 있으면(EADDRINUSE) 다음 칸으로 넘어간다.

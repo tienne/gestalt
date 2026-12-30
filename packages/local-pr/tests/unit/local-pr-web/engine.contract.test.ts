@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { createServer, type AddressInfo } from 'node:net';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -128,5 +129,32 @@ describe('PrWebEngine', () => {
     expect(second.url).not.toBe(first.url);
     await expect(fetch(`${first.url}/api/repos`)).rejects.toThrow();
     expect(process.listenerCount('SIGINT')).toBe(listenersBefore);
+  });
+
+  it('지정한 포트를 이미 쓰고 있으면 다음 포트로 띄우고 그 포트를 url에 담는다', async () => {
+    const repo = makeRepo('taken');
+    repos.push(repo);
+    const blocker = createServer();
+    await new Promise<void>((resolve) => blocker.listen(0, '127.0.0.1', resolve));
+    const taken = (blocker.address() as AddressInfo).port;
+
+    try {
+      const result = await engine.start({ repoRoot: repo, port: taken, openBrowser: false });
+      expect(result.port).toBeGreaterThan(taken);
+      expect((await fetch(`http://127.0.0.1:${result.port}/api/repos`)).status).toBe(200);
+      expect(result.url).toBe(`http://127.0.0.1:${result.port}`);
+    } finally {
+      await new Promise((resolve) => blocker.close(resolve));
+    }
+  });
+
+  it('서버를 못 띄우면 원래 에러를 던지고 그 뒤 stop()은 에러가 없다', async () => {
+    const repo = makeRepo('badport');
+    repos.push(repo);
+
+    await expect(
+      engine.start({ repoRoot: repo, port: 70000, openBrowser: false }),
+    ).rejects.toMatchObject({ code: 'ERR_SOCKET_BAD_PORT' });
+    await expect(engine.stop()).resolves.toBeUndefined();
   });
 });
