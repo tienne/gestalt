@@ -42,7 +42,7 @@ export function allowEdits(ctx: Ctx, opts: JsonOption): CommandOutput {
     lines: [
       wasGuarded
         ? '이 세션의 파일 편집 차단을 풀었어요. tick이나 wait를 새로 부르면 다시 막혀요'
-        : `이 세션은 ${dir}에 등록되지 않았거나 이미 다른 세션에 넘긴 컨덕터라서 원래 막혀 있지 않아요`,
+        : `이 세션은 ${dir}에 컨덕터로 등록돼 있지 않거나, 인계했거나, 다른 세션이 넘겨받아서 원래 막혀 있지 않아요`,
     ],
   };
 }
