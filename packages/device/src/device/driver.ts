@@ -1,0 +1,56 @@
+import type {
+  ActionStatus,
+  ActionType,
+  Device,
+  FailReason,
+  Platform,
+  Point,
+  ScreenTree,
+} from './types.js';
+
+export type Capability = ActionType | 'unicode_text';
+
+/** 조작을 보낸 결과. 화면을 다시 읽어 싣는 일은 공통 실행기가 한다 */
+export interface SendResult {
+  status: ActionStatus;
+  failReason?: FailReason;
+  warnings?: string[];
+}
+
+export interface DndState {
+  on: boolean;
+  /** 드라이버만 아는 세부 모드. 되돌릴 때 받은 값을 그대로 넘긴다 */
+  mode?: string;
+}
+
+export type DndReading =
+  | { supported: true; state: DndState }
+  | { supported: false; reason: string };
+
+/**
+ * 기기와 실제로 통신하는 쪽. 갈아끼울 수 있게 공통 코드는 이 계약만 본다.
+ *
+ * 읽기(listDevices, readScreen, capture, readDnd)는 실패하면 DeviceError를 던진다.
+ * 조작은 던지지 않고 SendResult로 알린다. 보냈는지 모르는 상태를 호출하는 쪽이 놓치지 않게 하려는 것이다.
+ * 드라이버는 스스로 조작을 다시 보내지 않는다.
+ */
+export interface Driver {
+  readonly kind: string;
+  readonly platform: Platform;
+  /** 같은 플랫폼에 여럿이면 큰 쪽을 먼저 쓴다 */
+  readonly priority: number;
+  readonly capabilities: ReadonlySet<Capability>;
+
+  listDevices(): Promise<Device[]>;
+  readScreen(deviceId: string): Promise<ScreenTree>;
+  tap(deviceId: string, point: Point): Promise<SendResult>;
+  inputText(deviceId: string, text: string): Promise<SendResult>;
+  swipe(deviceId: string, from: Point, to: Point, durationMs?: number): Promise<SendResult>;
+  back(deviceId: string): Promise<SendResult>;
+  launchApp(deviceId: string, appId: string): Promise<SendResult>;
+  /** 가리지 않은 PNG를 outputPath에 쓴다. 파일을 밖에 돌려줄지는 호출하는 쪽이 정한다 */
+  capture(deviceId: string, outputPath: string): Promise<void>;
+  readDnd(deviceId: string): Promise<DndReading>;
+  /** mode 없이 on만 주면 드라이버가 정한 기본 방해 금지로 켠다 */
+  setDnd(deviceId: string, state: DndState): Promise<SendResult>;
+}
