@@ -1,10 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   chmodSync,
   existsSync,
   linkSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   renameSync,
   rmSync,
 } from 'node:fs';
@@ -12,9 +13,10 @@ import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { isExecutableFile, runCommand, type CommandRunner } from '../command.js';
 import {
+  compareInstalled,
   listCompanionSources,
-  nativeCacheDir,
   resolveCompanion,
+  type InstalledState,
   type NativeCompanion,
 } from '../native-companion.js';
 import { DeviceError } from '../types.js';
@@ -68,18 +70,18 @@ function findBuildTools(sdkRoot: string): string | null {
   return version ? join(root, version) : null;
 }
 
+/** 정식 플랫폼(android-35, android-36.1)을 먼저 쓰고 없을 때만 확장판(android-35-ext15)을 쓴다 */
 function findAndroidJar(sdkRoot: string): string | null {
   const root = join(sdkRoot, 'platforms');
-  return (
-    subdirectories(root)
-      .filter(
-        (name) => /^android-\d+$/.test(name) && Number(name.slice('android-'.length)) >= MIN_SDK,
-      )
-      .sort(compareVersions)
-      .reverse()
-      .map((name) => join(root, name, 'android.jar'))
-      .find((path) => existsSync(path)) ?? null
-  );
+  const usable = subdirectories(root)
+    .filter((name) => Number(/^android-(\d+)/.exec(name)?.[1]) >= MIN_SDK)
+    .filter((name) => existsSync(join(root, name, 'android.jar')))
+    .sort(compareVersions)
+    .reverse();
+  const platform =
+    usable.find((name) => /^android-\d+(\.\d+)?$/.test(name)) ??
+    usable.find((name) => /^android-\d+(\.\d+)?-ext\d+$/.test(name));
+  return platform ? join(root, platform, 'android.jar') : null;
 }
 
 async function javaHomeCandidates(env: NodeJS.ProcessEnv, run: CommandRunner): Promise<string[]> {
@@ -141,6 +143,11 @@ export interface HelperBuildOptions {
 
 export function helperApkPath(companion: NativeCompanion): string {
   return join(companion.buildCacheDir, `${companion.name}.apk`);
+}
+
+/** 지금 소스를 이 컴퓨터에서 빌드하면 놓이는 자리. 아직 빌드하지 않았으면 파일이 없다 */
+export function builtHelperApk(): string {
+  return helperApkPath(resolveCompanion(HELPER_NAME));
 }
 
 /** 소스가 그대로면 전에 빌드한 것을 다시 쓴다. 산출물과 키는 사용자 캐시에만 생긴다 */
@@ -209,18 +216,16 @@ export async function buildAndroidHelper(options: HelperBuildOptions = {}): Prom
   }
 }
 
-/** 키가 바뀌면 깔린 보조 앱을 지워야 새로 깔 수 있어서 소스 버전과 상관없이 하나를 계속 쓴다 */
 async function ensureSigningKey(
-  companion: NativeCompanion,
+  { signingDir }: NativeCompanion,
   javaHome: string,
   step: (name: string, file: string, args: readonly string[]) => Promise<void>,
 ): Promise<string> {
-  const dir = join(nativeCacheDir(companion.name), 'signing');
-  const keystore = join(dir, 'debug.keystore');
+  const keystore = join(signingDir, 'debug.keystore');
   if (existsSync(keystore)) return keystore;
 
-  mkdirSync(dir, { recursive: true, mode: PRIVATE_DIR_MODE });
-  const draft = join(dir, `${randomUUID()}.keystore`);
+  mkdirSync(signingDir, { recursive: true, mode: PRIVATE_DIR_MODE });
+  const draft = join(signingDir, `${randomUUID()}.keystore`);
   try {
     await step('keytool', join(javaHome, 'bin', `keytool${EXE}`), [
       ...['-genkeypair', '-noprompt', '-keystore', draft, '-storetype', 'PKCS12'],
@@ -241,14 +246,22 @@ async function ensureSigningKey(
   }
 }
 
-/** 깔려 있지 않으면 null. 보조 앱의 versionName은 빌드한 소스의 버전이다 */
-export async function readInstalledHelper(
+/**
+ * 깔린 보조 앱이 이 컴퓨터에서 빌드한 파일과 같은지 본다.
+ * 패키지 이름과 버전은 다른 앱도 똑같이 적을 수 있어서 파일의 해시로 견준다.
+ */
+export async function readHelperState(
   adb: AdbRunner,
   deviceId: string,
-): Promise<string | null> {
-  const result = await adb.run(['-s', deviceId, 'shell', `dumpsys package ${HELPER_PACKAGE}`]);
-  const output = readOutput(result, '보조 앱이 깔렸는지 보다가');
-  return /^\s*versionName=(\S+)/m.exec(output)?.[1] ?? null;
+  apk: string = builtHelperApk(),
+): Promise<InstalledState> {
+  const script = `for apk in $(pm path ${HELPER_PACKAGE} | cut -d: -f2-); do sha256sum "$apk" || exit 1; done`;
+  const result = await adb.run(['-s', deviceId, 'shell', script]);
+  const hashes = readOutput(result, '보조 앱이 깔렸는지 보다가').match(/^[0-9a-f]{64}(?= )/gm);
+  const expected = existsSync(apk)
+    ? createHash('sha256').update(readFileSync(apk)).digest('hex')
+    : null;
+  return compareInstalled(hashes?.join(' ') ?? null, expected);
 }
 
 export async function installAndroidHelper(

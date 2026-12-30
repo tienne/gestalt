@@ -46,9 +46,10 @@ describe('네이티브 보조 프로그램', () => {
     );
   });
 
-  it('깔린 버전을 없음, 옛 버전, 같은 버전으로 가른다', () => {
+  it('깔린 것을 없음, 다른 것, 같은 것으로 가른다', () => {
     expect(compareInstalled(null, 'a')).toBe('missing');
     expect(compareInstalled('b', 'a')).toBe('outdated');
     expect(compareInstalled('a', 'a')).toBe('current');
+    expect(compareInstalled('a', null)).toBe('outdated');
   });
 });

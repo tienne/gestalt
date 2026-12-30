@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { errorMessage } from '#core/core/errors.js';
 import { isPlainObject } from '#core/core/json-file.js';
+import { log } from '#core/core/log.js';
 import type { RunningCommand } from '../command.js';
 import { callLocal, LocalTransportError, type LocalEndpoint } from '../local-transport.js';
-import { compareInstalled, resolveCompanion } from '../native-companion.js';
 import { createSessionToken } from '../session-token.js';
 import { DeviceError } from '../types.js';
 import { readOutput, shellCommand, type AdbRunner } from './adb.js';
 import type { AndroidHelper, AndroidHelperPort } from './android-driver.js';
-import { HELPER_NAME, HELPER_PACKAGE, readInstalledHelper } from './helper-build.js';
+import { builtHelperApk, HELPER_PACKAGE, readHelperState } from './helper-build.js';
 import type { HelperNode, HelperTree } from './tree-normalize.js';
 
 /** 보조 앱의 Protocol.java, HelperInstrumentation.java와 같은 값이다 */
@@ -81,22 +81,24 @@ function isHelperTree(value: unknown): value is HelperTree {
 
 export interface AndroidHelperPortOptions {
   adb: AdbRunner;
-  /** 깔려 있어야 하는 보조 앱 버전. 안 주면 배포된 소스로 정한다 */
-  expectedVersion?: () => string;
+  /** 깔려 있어야 하는 보조 앱 파일. 안 주면 이 컴퓨터에서 빌드해 둔 것을 쓴다 */
+  apk?: () => string;
 }
 
-/** 깔린 보조 앱을 띄우고 연결한다. 설치는 하지 않는다. 설치는 사용자가 setup을 부를 때만 한다 */
+/** 깔린 보조 앱을 띄우고 연결한다. 설치는 기기를 바꾸는 일이라 사용자가 부르는 setup에만 둔다 */
 export function createAndroidHelperPort(options: AndroidHelperPortOptions): AndroidHelperPort {
-  const { adb, expectedVersion = () => resolveCompanion(HELPER_NAME).version } = options;
+  const { adb, apk = builtHelperApk } = options;
   return {
     async connect(deviceId) {
-      const installed = await readInstalledHelper(adb, deviceId);
-      const state = compareInstalled(installed, expectedVersion());
+      const state = await readHelperState(adb, deviceId, apk());
       if (state === 'missing') {
         return { connected: false, reason: `보조 앱이 안 깔려 있어요. ${SETUP_HINT}` };
       }
       if (state === 'outdated') {
-        return { connected: false, reason: `깔린 보조 앱 버전이 달라요. 다시 ${SETUP_HINT}` };
+        return {
+          connected: false,
+          reason: `깔린 보조 앱이 이 컴퓨터에서 빌드한 것과 달라요. ${SETUP_HINT}`,
+        };
       }
       return { connected: true, helper: await openSession(adb, deviceId) };
     },
@@ -111,72 +113,75 @@ async function openSession(adb: AdbRunner, deviceId: string): Promise<AndroidHel
     `${HELPER_PACKAGE}/.HelperInstrumentation`,
   ]);
   // 토큰이 이 컴퓨터의 프로세스 목록에 남지 않게 표준 입력으로 넘긴다
-  const process = adb.start(['-s', deviceId, 'shell', 'sh'], {
+  const instrumentation = adb.start(['-s', deviceId, 'shell', 'sh'], {
     stdin: `exec ${start} </dev/null\n`,
   });
 
   let port: number | null = null;
   try {
-    await process.waitForOutput(`${HELPER_READY_KEY}=${socketName}`, START_TIMEOUT_MS);
+    await instrumentation.waitForOutput(`${HELPER_READY_KEY}=${socketName}`, START_TIMEOUT_MS);
     const forwarded = await adb.run([
       ...['-s', deviceId, 'forward', 'tcp:0', `localabstract:${socketName}`],
     ]);
     port = Number(readOutput(forwarded, '보조 앱에 포트를 잇다가').trim());
     const client = new HelperClient({ host: '127.0.0.1', port }, token);
     await client.ping();
-    const openPort = port;
+    const close = sessionCloser(adb, deviceId, { client, instrumentation, port });
     return {
       ping: () => client.ping(),
       readTree: () => client.readTree(),
       inputText: (text) => client.inputText(text),
-      close: () => closeSession(adb, deviceId, { client, process, port: openPort }),
+      close,
     };
   } catch (e) {
-    await closeSession(adb, deviceId, { client: null, process, port }).catch(() => {});
+    const close = sessionCloser(adb, deviceId, { client: null, instrumentation, port });
+    await close().catch((failure: unknown) => {
+      log(`연결하지 못한 보조 앱을 다 정리하지 못했어요 (${errorMessage(failure)})`);
+    });
     throw e;
   }
 }
 
 interface OpenSession {
   client: HelperClient | null;
-  process: RunningCommand;
+  instrumentation: RunningCommand;
   port: number | null;
 }
 
-async function closeSession(
+/** 돌려준 함수를 다시 부르면 전에 실패한 것만 다시 정리한다 */
+function sessionCloser(
   adb: AdbRunner,
   deviceId: string,
-  { client, process, port }: OpenSession,
-): Promise<void> {
-  const failures: string[] = [];
-  const attempt = async (work: () => Promise<unknown>): Promise<boolean> => {
+  { client, instrumentation, port }: OpenSession,
+): () => Promise<void> {
+  const stopHelper = async (): Promise<void> => {
     try {
-      await work();
-      return true;
+      if (client) return await client.requestClose();
     } catch (e) {
-      failures.push(errorMessage(e));
-      return false;
+      log(`보조 앱이 스스로 끝내지 못해 강제로 꺼요 (${errorMessage(e)})`);
     }
+    const stop = await adb.run(['-s', deviceId, 'shell', `am force-stop ${HELPER_PACKAGE}`]);
+    readOutput(stop, '보조 앱을 끄다가');
+  };
+  const removeForward = async (): Promise<void> => {
+    if (port === null) return;
+    const removed = await adb.run(['-s', deviceId, 'forward', '--remove', `tcp:${port}`]);
+    readOutput(removed, '이어 둔 포트를 풀다가');
   };
 
-  const closed =
-    client !== null &&
-    (await client.requestClose().then(
-      () => true,
-      () => false,
-    ));
-  if (!closed) {
-    await attempt(async () => {
-      const stop = await adb.run(['-s', deviceId, 'shell', `am force-stop ${HELPER_PACKAGE}`]);
-      readOutput(stop, '보조 앱을 끄다가');
-    });
-  }
-  await attempt(() => process.stop());
-  if (port !== null) {
-    await attempt(async () => {
-      const removed = await adb.run(['-s', deviceId, 'forward', '--remove', `tcp:${port}`]);
-      readOutput(removed, '이어 둔 포트를 풀다가');
-    });
-  }
-  if (failures.length > 0) throw new DeviceError('failed', failures.join(', '));
+  let remaining = [stopHelper, () => instrumentation.stop(), removeForward];
+  return async () => {
+    const failed: typeof remaining = [];
+    const reasons: string[] = [];
+    for (const step of remaining) {
+      try {
+        await step();
+      } catch (e) {
+        failed.push(step);
+        reasons.push(errorMessage(e));
+      }
+    }
+    remaining = failed;
+    if (reasons.length > 0) throw new DeviceError('failed', reasons.join(', '));
+  };
 }

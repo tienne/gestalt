@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { packagePath } from '#core/core/package-root.js';
 import { AndroidDriver } from '#device/device/android/android-driver.js';
 import { HELPER_NAME, HELPER_PACKAGE } from '#device/device/android/helper-build.js';
@@ -15,11 +16,19 @@ import { PROTOCOL_VERSION, REMOTE_ERROR_CODES } from '#device/device/local-trans
 import { listCompanionSources } from '#device/device/native-companion.js';
 import { createSessionToken } from '#device/device/session-token.js';
 import { ADDRESS_FORM_DUMP, ADDRESS_FORM_HELPER } from './android-fixtures.js';
-import { FakeAdb } from './fake-adb.js';
+import { FakeAdb, HELPER_QUERY, installedApk } from './fake-adb.js';
 import { FakeCompanion, type CompanionHandler } from './fake-companion.js';
 
 const ID = 'emulator-5554';
-const VERSION = 'abc123';
+const BUILT = '이 컴퓨터에서 빌드한 보조 앱';
+
+let dir = '';
+const apk = () => join(dir, 'helper.apk');
+beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), 'gestalt-helper-client-'));
+  writeFileSync(apk(), BUILT);
+});
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const answerAll: CompanionHandler = (method) => ({
   ok: true,
@@ -34,13 +43,19 @@ afterEach(async () => {
 
 /** adb가 보조 앱을 띄울 때 받은 토큰으로 가짜 보조 앱을 켜고 그 포트를 이어 준 것처럼 답한다 */
 class HelperAdb extends FakeAdb {
+  removeFailure: string | null = null;
+
   constructor(
     private readonly handler: CompanionHandler,
-    installed: string | null = VERSION,
+    installed: string | null = BUILT,
   ) {
     super([
-      [/dumpsys package/, { stdout: installed ? `    versionName=${installed}\n` : 'none\n' }],
+      [HELPER_QUERY, installedApk(installed)],
       [/uiautomator dump/, { stdout: `Physical size: 1080x2400\n${ADDRESS_FORM_DUMP}` }],
+      [
+        /forward --remove/,
+        () => (this.removeFailure ? { code: 1, stderr: this.removeFailure } : {}),
+      ],
       [/forward tcp:0/, () => ({ stdout: `${companion!.endpoint.port}\n` })],
     ]);
   }
@@ -58,7 +73,7 @@ describe('Android 보조 앱 연결', () => {
   it('깔려 있으면 띄워서 토큰으로 부르고 끝나면 남기지 않는다', async () => {
     const adb = new HelperAdb(answerAll);
     const scope = new CleanupScope();
-    const helper = createAndroidHelperPort({ adb, expectedVersion: () => VERSION });
+    const helper = createAndroidHelperPort({ adb, apk });
     const driver = new AndroidDriver({ adb, helper, cleanup: scope });
 
     expect((await driver.readScreen(ID)).source).toBe('android-helper');
@@ -68,8 +83,12 @@ describe('Android 보조 앱 연결', () => {
       params: { text: '서울시' },
     });
 
-    const token = /'token' '([0-9a-f]+)'/.exec(adb.stdins.find(Boolean)!)![1]!;
-    expect(adb.commands.join('\n')).not.toContain(token);
+    const [, token, socket] = /'token' '([0-9a-f]+)'.*'socket' '(gestalt-[\w-]+)'/.exec(
+      adb.stdins.find(Boolean)!,
+    )!;
+    expect(adb.commands.join('\n')).not.toContain(token!);
+    expect(adb.markers).toEqual([`${HELPER_READY_KEY}=${socket}`]);
+    expect(adb.commands).toContain(`-s ${ID} forward tcp:0 localabstract:${socket}`);
 
     const { port } = companion!.endpoint;
     expect(await scope.close()).toEqual([]);
@@ -80,10 +99,10 @@ describe('Android 보조 앱 연결', () => {
 
   it.each([
     ['안 깔려 있으면', null, '안 깔려'],
-    ['버전이 다르면', 'old', '버전이 달라요'],
+    ['이름이 같은 다른 앱이면', '다른 컴퓨터에서 빌드한 앱', '빌드한 것과 달라요'],
   ])('%s 띄우지 않고 이유를 알린다', async (_when, installed, reason) => {
     const adb = new HelperAdb(answerAll, installed);
-    const helper = createAndroidHelperPort({ adb, expectedVersion: () => VERSION });
+    const helper = createAndroidHelperPort({ adb, apk });
     const driver = new AndroidDriver({ adb, helper, cleanup: new CleanupScope() });
 
     expect((await driver.readScreen(ID)).source).toBe('adb');
@@ -98,13 +117,56 @@ describe('Android 보조 앱 연결', () => {
       ok: false,
       error: { code: 'internal', message: '못 해요' },
     }));
-    const helper = createAndroidHelperPort({ adb, expectedVersion: () => VERSION });
+    const helper = createAndroidHelperPort({ adb, apk });
 
     const driver = new AndroidDriver({ adb, helper, cleanup: new CleanupScope() });
     expect((await driver.readScreen(ID)).source).toBe('adb');
     expect(adb.stopped).toBe(1);
     expect(adb.matching(/force-stop/)).toHaveLength(1);
     expect(adb.matching(/forward --remove/)).toHaveLength(1);
+  });
+
+  it('보조 앱이 안 뜨면 끄고 adb로 읽는다', async () => {
+    const adb = new HelperAdb(answerAll);
+    adb.startFailure = new Error('안 떠요');
+    const helper = createAndroidHelperPort({ adb, apk });
+    const driver = new AndroidDriver({ adb, helper, cleanup: new CleanupScope() });
+    expect((await driver.readScreen(ID)).source).toBe('adb');
+    expect(adb.matching(/force-stop/)).toHaveLength(1);
+    expect(adb.matching(/forward/)).toEqual([]);
+  });
+
+  it('닫아 달라는 요청이 안 통하면 강제로 끈다', async () => {
+    const adb = new HelperAdb((method) =>
+      method === HELPER_METHODS.close
+        ? { ok: false, error: { code: 'internal', message: '못 닫아요' } }
+        : answerAll(method, {}),
+    );
+    const scope = new CleanupScope();
+    const helper = createAndroidHelperPort({ adb, apk });
+    await new AndroidDriver({ adb, helper, cleanup: scope }).readScreen(ID);
+    expect(await scope.close()).toEqual([]);
+    expect(adb.matching(/force-stop/)).toHaveLength(1);
+  });
+
+  it('정리하다 실패한 것은 알리고 다시 부르면 그것만 다시 정리한다', async () => {
+    const adb = new HelperAdb(answerAll);
+    const scope = new CleanupScope();
+    const connection = await createAndroidHelperPort({ adb, apk }).connect(ID);
+    if (!connection.connected) throw new Error(connection.reason);
+    const session = scope.track('보조 앱 세션', () => connection.helper.close());
+
+    adb.removeFailure = 'adb: error: 못 풀어요';
+    await expect(session.release()).rejects.toThrow('이어 둔 포트를 풀다가');
+    expect(adb.stopped).toBe(1);
+
+    adb.removeFailure = null;
+    expect(await scope.close()).toEqual([]);
+    expect(adb.stopped).toBe(1);
+    expect(adb.matching(/forward --remove/)).toHaveLength(2);
+    expect(companion!.handled.filter(({ method }) => method === HELPER_METHODS.close)).toHaveLength(
+      1,
+    );
   });
 
   it('같은 자리에 다른 프로그램이 있으면 입력할 글을 보내지 않는다', async () => {
@@ -152,6 +214,8 @@ describe('보조 앱 소스', () => {
   it('호스트와 같은 형식 버전, 요청 이름, 실패 코드를 쓴다', () => {
     expect(constants.get('VERSION')).toBe(String(PROTOCOL_VERSION));
     expect(constants.get('STATUS_READY')).toBe(HELPER_READY_KEY);
+    expect(constants.get('ARG_TOKEN')).toBe('token');
+    expect(constants.get('ARG_SOCKET')).toBe('socket');
     const methods = [...constants].filter(([name]) => name.startsWith('METHOD_'));
     expect(methods.map(([, value]) => value).sort()).toEqual(Object.values(HELPER_METHODS).sort());
     expect(protocolStrings.filter(([name]) => !name.startsWith('METHOD_')).sort()).toEqual(

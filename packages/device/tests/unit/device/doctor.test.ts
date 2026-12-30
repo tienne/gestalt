@@ -1,13 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
-import {
-  androidDoctorSteps,
-  pickDevice,
-  runDoctor,
-  runSteps,
-  type DeviceStep,
-} from '#device/device/doctor.js';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { androidDoctorSteps, runDoctor } from '#device/device/doctor.js';
+import { pickDevice, runSteps, type DeviceStep } from '#device/device/steps.js';
 import { DeviceError, type Device } from '#device/device/types.js';
-import { FakeAdb } from './fake-adb.js';
+import { FakeAdb, HELPER_QUERY, installedApk } from './fake-adb.js';
 
 const PHONE: Device = {
   id: 'PHONE1',
@@ -19,25 +17,33 @@ const PHONE: Device = {
 };
 const EMULATOR: Device = { ...PHONE, id: 'emulator-5554', kind: 'emulator', name: 'Pixel' };
 
-function connectedAdb(helperVersion: string | null): FakeAdb {
+const BUILT = '이 컴퓨터에서 빌드한 보조 앱';
+let dir = '';
+beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), 'gestalt-doctor-'));
+  writeFileSync(join(dir, 'helper.apk'), BUILT);
+});
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+function connectedAdb(installed: string | null): FakeAdb {
   return new FakeAdb([
     [/^version$/, { stdout: 'Android Debug Bridge version 1.0.41\nVersion 36.0.0\n' }],
     [/^devices -l$/, { stdout: 'List of devices attached\nPHONE1 device model:Phone_X\n' }],
     [/shell getprop/, { stdout: '15\nPhone X\n\n\n\n\n' }],
-    [/dumpsys package/, { stdout: helperVersion ? `  versionName=${helperVersion}\n` : '' }],
+    [HELPER_QUERY, installedApk(installed)],
   ]);
 }
 
-function doctor(adb: FakeAdb) {
+function doctor(adb: FakeAdb, apk = 'helper.apk') {
   return runDoctor(
     { platform: 'android' },
-    { android: () => androidDoctorSteps({ adb, expectedVersion: () => 'v2' }) },
+    { android: () => androidDoctorSteps({ adb, apk: () => join(dir, apk) }) },
   );
 }
 
 describe('점검', () => {
   it('다 갖춰졌으면 0으로 끝난다', async () => {
-    const report = await doctor(connectedAdb('v2'));
+    const report = await doctor(connectedAdb(BUILT));
     expect(report.steps.map(({ id, status }) => [id, status])).toEqual([
       ['adb', 'ok'],
       ['device', 'ok'],
@@ -48,11 +54,12 @@ describe('점검', () => {
   });
 
   it.each([
-    [null, '안 깔려 있어요'],
-    ['v1', '지금 소스와 달라요'],
-  ])('보조 앱 버전이 %s이면 알리기만 하고 깔지 않는다', async (version, detail) => {
-    const adb = connectedAdb(version);
-    const report = await doctor(adb);
+    ['안 깔려 있으면', null, 'helper.apk', '안 깔려 있어요'],
+    ['다른 앱이면', '다른 앱', 'helper.apk', '빌드한 것과 달라요'],
+    ['이 컴퓨터에서 빌드한 적이 없으면', BUILT, 'none.apk', '빌드한 것과 달라요'],
+  ])('보조 앱이 %s 알리기만 하고 깔지 않는다', async (_when, installed, apk, detail) => {
+    const adb = connectedAdb(installed);
+    const report = await doctor(adb, apk);
     expect(report.exitCode).toBe(1);
     expect(report.steps.at(-1)).toMatchObject({ status: 'failed', code: 'helper_required' });
     expect(report.steps.at(-1)!.detail).toContain(detail);

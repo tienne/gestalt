@@ -12,8 +12,10 @@ export interface NativeCompanion {
   sourceDir: string;
   /** 소스 내용으로 만든 값. 소스가 바뀌면 다시 빌드하고 다시 깐다 */
   version: string;
-  /** 빌드 산출물과 서명 키를 두는 자리. 패키지 폴더 밖이다 */
+  /** 빌드 산출물을 두는 자리. 버전마다 다르고 패키지 폴더 밖이다 */
   buildCacheDir: string;
+  /** 서명 키를 두는 자리. 키가 바뀌면 다시 깔 수 없어서 버전이 바뀌어도 같은 자리를 쓴다 */
+  signingDir: string;
 }
 
 export type InstalledState = 'missing' | 'outdated' | 'current';
@@ -49,10 +51,21 @@ export function resolveCompanion(
   sourceDir: string = packagePath('packages', 'device', 'native', name),
 ): NativeCompanion {
   const version = sourceVersion(sourceDir);
-  return { name, sourceDir, version, buildCacheDir: join(nativeCacheDir(name), version) };
+  const cacheDir = nativeCacheDir(name);
+  return {
+    name,
+    sourceDir,
+    version,
+    buildCacheDir: join(cacheDir, version),
+    signingDir: join(cacheDir, 'signing'),
+  };
 }
 
-export function compareInstalled(installed: string | null, expected: string): InstalledState {
+/** expected가 null이면 견줄 것이 없는 것이라 깔려 있어도 믿지 않는다 */
+export function compareInstalled(
+  installed: string | null,
+  expected: string | null,
+): InstalledState {
   if (installed === null) return 'missing';
   return installed === expected ? 'current' : 'outdated';
 }

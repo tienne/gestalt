@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -66,6 +74,28 @@ describe('Android 보조 앱 빌드', () => {
     expect(tools.androidJar).toBe(join(dir, 'sdk', 'platforms', 'android-35', 'android.jar'));
   });
 
+  it.each([
+    [['android-35', 'android-36.1', 'android-37-ext20'], 'android-36.1'],
+    [['android-25', 'android-35-ext15'], 'android-35-ext15'],
+  ])('플랫폼이 %j이면 %s을 쓴다', async (platforms, expected) => {
+    const root = join(dir, 'sdk', 'platforms');
+    rmSync(root, { recursive: true });
+    for (const platform of platforms) executable(join(root, platform, 'android.jar'));
+    expect((await findAndroidBuildTools(env, run)).androidJar).toBe(
+      join(root, expected, 'android.jar'),
+    );
+  });
+
+  it('쓸 수 있는 플랫폼이 없으면 무엇이 필요한지 알린다', async () => {
+    const root = join(dir, 'sdk', 'platforms');
+    rmSync(root, { recursive: true });
+    executable(join(root, 'android-25', 'android.jar'));
+    await expect(findAndroidBuildTools(env, run)).rejects.toMatchObject({
+      code: 'tool_missing',
+      message: expect.stringContaining('platforms;android-26'),
+    });
+  });
+
   it('산출물과 키를 사용자 캐시에만 두고 같은 소스면 다시 빌드하지 않는다', async () => {
     const target = companion();
     const apk = await buildAndroidHelper({ companion: target, env, run });
@@ -91,7 +121,19 @@ describe('Android 보조 앱 빌드', () => {
     await expect(buildAndroidHelper({ companion: target, env, run: failing })).rejects.toThrow(
       /javac에서 실패했어요\nMain\.java:1: error/,
     );
-    expect(existsSync(join(target.buildCacheDir, 'android-helper.apk'))).toBe(false);
+    expect(readdirSync(target.buildCacheDir)).toEqual([]);
+  });
+
+  it('서명하다 실패해도 서명 안 된 apk를 남기지 않는다', async () => {
+    const target = companion();
+    const failing: CommandRunner = async (file, args, options) => {
+      const result = await run(file, args, options);
+      return args.includes('sign') ? { ...result, stderr: 'keystore error', code: 1 } : result;
+    };
+    await expect(buildAndroidHelper({ companion: target, env, run: failing })).rejects.toThrow(
+      'apksigner에서 실패했어요',
+    );
+    expect(readdirSync(target.buildCacheDir)).toEqual([]);
   });
 });
 
