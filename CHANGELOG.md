@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.209.0] - 2026-12-30
+
+### Changed
+
+- **배포 뒤 확인 명령을 배포 전에 미리 승인할 수 있어요.** 전에는 배포가 끝나고 첫 확인을 돌릴 때에야 승인 대기 목록에 올라와서 승인이 늦으면 확인을 못 한 채 끝났어요. 이제 배포를 기다리는 주문이 머지되면 `postDeployChecks`에 적힌 모든 환경의 명령을 판정해 승인이 필요한 것을 바로 올려요. 이때 명령은 돌리지 않아요.
+  - 배포 신호가 오면 그때의 커밋에서 다시 읽고 판정해요. 미리 승인한 명령은 바로 돌고 그사이 바뀐 명령은 다시 승인받아야 해요.
+  - 명령을 한 번도 안 돌린 채 승인을 기다린 시간은 `durationSec`에서 빼요. 배포 신호를 처리한 때부터 24시간이 지나도 답이 없으면 `not-checked`로 끝나요.
+  - 승인만 기다리는 확인은 `idleTicks`를 0으로 돌리지 않아요. 밤새 승인이 없어도 반복 간격이 짧게 고정되지 않아요.
+  - 거절한 명령은 전처럼 `durationSec`이 지나면 `not-checked`로 끝나요.
+
 ## [0.208.0] - 2026-12-30
 
 ### Added
