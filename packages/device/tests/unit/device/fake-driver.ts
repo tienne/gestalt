@@ -42,6 +42,8 @@ export class FakeDriver implements Driver {
   sendResult: SendResult;
   /** 방해 금지를 바꾸는 명령이 도는 사이에 일어나는 일 */
   beforeSetDnd: (() => Promise<void>) | undefined;
+  /** 방해 금지를 읽은 뒤 답이 돌아오기 전에 일어나는 일 */
+  afterReadDnd: (() => Promise<void>) | undefined;
 
   constructor(private readonly options: FakeDriverOptions = {}) {
     this.screen = options.screen ?? EMPTY_SCREEN;
@@ -104,7 +106,9 @@ export class FakeDriver implements Driver {
     this.record('readDnd', deviceId);
     const reason = this.options.dndUnsupportedReason;
     if (reason !== undefined) return { supported: false, reason };
-    return { supported: true, state: { ...this.dnd } };
+    const state = { ...this.dnd };
+    await this.afterReadDnd?.();
+    return { supported: true, state };
   }
 
   async setDnd(deviceId: string, state: DndState): Promise<SendResult> {

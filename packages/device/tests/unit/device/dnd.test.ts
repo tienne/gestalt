@@ -1,13 +1,40 @@
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { gestaltPath } from '#core/core/home.js';
 import { CleanupScope, runWithCleanup } from '#device/device/cleanup.js';
-import { readDndStatus, turnOffDnd, turnOnDnd } from '#device/device/dnd.js';
+import { readDndStatus, turnOffDnd, turnOnDnd, type DndResult } from '#device/device/dnd.js';
+import type { SendResult } from '#device/device/driver.js';
 import { FakeDriver } from './fake-driver.js';
 
 const newId = (): string => `test-${randomUUID()}`;
+const deadPid = (): number => spawnSync(process.execPath, ['-e', '']).pid;
+const recordPathOf = (id: string): string =>
+  gestaltPath('cache', 'device', 'dnd', `${encodeURIComponent(`android:${id}`)}.json`);
+const NOT_SENT: SendResult = {
+  status: 'not_sent',
+  failReason: { code: 'device_unavailable', message: '기기가 끊겼어요.' },
+};
+
+/** 드라이버가 명령을 처리하는 사이에 다른 호출을 시작한다. 그 호출의 결과를 기다리는 함수를 돌려준다 */
+function during(
+  driver: FakeDriver,
+  moment: 'beforeSetDnd' | 'afterReadDnd',
+  call: () => Promise<DndResult>,
+): () => Promise<DndResult> {
+  let started: Promise<DndResult> | undefined;
+  driver[moment] = async () => {
+    driver[moment] = undefined;
+    started = call();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  };
+  return () => {
+    if (!started) throw new Error('끼어들 호출이 시작되지 않았다');
+    return started;
+  };
+}
 
 describe('방해 금지', () => {
   it('방해 금지를 켜기 전 상태로 되돌린다', async () => {
@@ -107,10 +134,7 @@ describe('방해 금지', () => {
     const driver = new FakeDriver();
     const id = newId();
     await turnOnDnd(driver, id);
-    driver.sendResult = {
-      status: 'not_sent',
-      failReason: { code: 'device_unavailable', message: '기기가 끊겼어요.' },
-    };
+    driver.sendResult = NOT_SENT;
     expect((await turnOffDnd(driver, id)).status).toBe('not_sent');
     driver.sendResult = { status: 'done' };
     expect((await turnOffDnd(driver, id)).status).toBe('done');
@@ -179,36 +203,92 @@ describe('방해 금지', () => {
       const driver = new FakeDriver();
       const id = newId();
       await turnOnDnd(driver, id, { cleanup: new CleanupScope() });
-      const path = gestaltPath(
-        ...['cache', 'device', 'dnd', `${encodeURIComponent(`android:${id}`)}.json`],
-      );
+      const path = recordPathOf(id);
       const record = JSON.parse(readFileSync(path, 'utf8')) as { owners: { pid: number }[] };
       expect(record.owners).toHaveLength(1);
-      record.owners[0]!.pid = spawnSync(process.execPath, ['-e', '']).pid;
+      record.owners[0]!.pid = deadPid();
       writeFileSync(path, JSON.stringify(record));
 
       await runWithCleanup((cleanup) => turnOnDnd(driver, id, { cleanup }));
       expect(driver.dnd.on).toBe(false);
     });
 
-    it('한 작업이 켜는 사이에 다른 작업이 실패해도 켠 작업이 되돌린다', async () => {
+    it('바꾸다 죽은 프로세스의 차례는 기다리지 않는다', async () => {
+      const id = newId();
+      const turn = { id: 'dead', pid: deadPid(), startedAt: Date.now() };
+      mkdirSync(dirname(recordPathOf(id)), { recursive: true });
+      writeFileSync(`${recordPathOf(id)}.turn`, JSON.stringify(turn));
+      expect((await turnOnDnd(new FakeDriver(), id)).status).toBe('done');
+    });
+
+    it('켜는 사이에 들어온 다른 작업은 앞 작업이 실패해도 켜고 되돌린다', async () => {
+      const driver = new FakeDriver({ sendResult: NOT_SENT });
+      const id = newId();
+      const [a, b] = [new CleanupScope(), new CleanupScope()];
+      const second = during(driver, 'beforeSetDnd', () => turnOnDnd(driver, id, { cleanup: b }));
+      const first = await turnOnDnd(driver, id, { cleanup: a });
+      driver.sendResult = { status: 'done' };
+      expect(first.status).toBe('not_sent');
+      expect((await second()).status).toBe('done');
+      expect(await a.close()).toEqual([]);
+      expect(driver.dnd.on).toBe(true);
+      expect(await b.close()).toEqual([]);
+      expect(driver.dnd.on).toBe(false);
+    });
+
+    it('뒤에 온 작업이 켜지 못해도 앞 작업이 켠 것을 되돌린다', async () => {
       const driver = new FakeDriver();
       const id = newId();
       const [a, b] = [new CleanupScope(), new CleanupScope()];
-      driver.beforeSetDnd = async () => {
-        driver.beforeSetDnd = undefined;
-        driver.sendResult = {
-          status: 'not_sent',
-          failReason: { code: 'device_unavailable', message: '기기가 끊겼어요.' },
-        };
-        expect((await turnOnDnd(driver, id, { cleanup: b })).status).toBe('not_sent');
-        driver.sendResult = { status: 'done' };
-      };
-      expect((await turnOnDnd(driver, id, { cleanup: a })).status).toBe('done');
+      await turnOnDnd(driver, id, { cleanup: a });
+      driver.dnd = { on: false };
+      driver.sendResult = NOT_SENT;
+      expect((await turnOnDnd(driver, id, { cleanup: b })).status).toBe('not_sent');
+      driver.sendResult = { status: 'done' };
+      driver.dnd = { on: true };
       expect(await b.close()).toEqual([]);
       expect(driver.dnd.on).toBe(true);
       expect(await a.close()).toEqual([]);
       expect(driver.dnd.on).toBe(false);
     });
+
+    it.each(['afterReadDnd', 'beforeSetDnd'] as const)(
+      '앞 작업이 되돌리는 사이(%s)에 켠 작업은 끝날 때까지 켜져 있다',
+      async (moment) => {
+        const driver = new FakeDriver();
+        const id = newId();
+        const [a, b] = [new CleanupScope(), new CleanupScope()];
+        await turnOnDnd(driver, id, { cleanup: a });
+        const second = during(driver, moment, () => turnOnDnd(driver, id, { cleanup: b }));
+        expect(await a.close()).toEqual([]);
+        expect(await second()).toMatchObject({ status: 'done', state: { on: true } });
+        expect(driver.dnd.on).toBe(true);
+        expect(await b.close()).toEqual([]);
+        expect(driver.dnd.on).toBe(false);
+      },
+    );
+
+    it('계속 켜 두라고 켜는 사이에 들어온 작업이 끝나도 켜 둔다', async () => {
+      const driver = new FakeDriver();
+      const id = newId();
+      const b = new CleanupScope();
+      const second = during(driver, 'beforeSetDnd', () => turnOnDnd(driver, id, { cleanup: b }));
+      await turnOnDnd(driver, id);
+      expect((await second()).status).toBe('done');
+      expect(await b.close()).toEqual([]);
+      expect(driver.dnd.on).toBe(true);
+      await turnOffDnd(driver, id);
+      expect(driver.dnd.on).toBe(false);
+    });
+  });
+
+  it('켜지 못했으면 기록을 남기지 않아 나중에 사람이 켠 것을 끄지 않는다', async () => {
+    const driver = new FakeDriver({ sendResult: NOT_SENT });
+    const id = newId();
+    await turnOnDnd(driver, id);
+    driver.dnd = { on: true };
+    driver.sendResult = { status: 'done' };
+    expect((await turnOffDnd(driver, id)).status).toBe('not_sent');
+    expect(driver.dnd.on).toBe(true);
   });
 });

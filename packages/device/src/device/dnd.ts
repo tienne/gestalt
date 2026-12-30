@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { withFileLock } from '#core/core/file-lock.js';
 import { gestaltPath } from '#core/core/home.js';
 import { isPlainObject, readJsonOrQuarantine, writeJsonAtomic } from '#core/core/json-file.js';
@@ -8,6 +9,12 @@ import { isProcessAlive } from '#core/core/process.js';
 import type { CleanupRegistrar } from './cleanup.js';
 import type { DndReading, DndState, Driver, SendResult } from './driver.js';
 import { DeviceError, type ActionStatus, type FailReason } from './types.js';
+
+const TURN_POLL_MS = 50;
+/** 정리에 주어진 시간(cleanup.ts의 RELEASE_TIMEOUT_MS) 안에 이유를 알릴 수 있게 그보다 짧다 */
+const TURN_WAIT_MS = 8_000;
+/** 한 차례에 부르는 adb 명령이 모두 시간을 다 쓴 경우보다 길다. 죽은 프로세스의 pid를 남이 물려받았을 때만 쓰인다 */
+const TURN_STALE_MS = 150_000;
 
 export interface DndResult {
   status: ActionStatus;
@@ -54,11 +61,28 @@ function isDndRecord(value: unknown): value is DndRecord {
   );
 }
 
+interface DndTurn {
+  id: string;
+  pid: number;
+  startedAt: number;
+}
+
+function isDndTurn(value: unknown): value is DndTurn {
+  return (
+    isPlainObject(value) &&
+    typeof value['id'] === 'string' &&
+    typeof value['pid'] === 'number' &&
+    typeof value['startedAt'] === 'number'
+  );
+}
+
 /** CLI는 명령마다 프로세스가 끝나서 켜기 전 상태를 파일로 남긴다 */
 function recordPath(driver: Driver, deviceId: string): string {
   const name = encodeURIComponent(`${driver.platform}:${deviceId}`);
   return gestaltPath('cache', 'device', 'dnd', `${name}.json`);
 }
+
+const TURN_SUFFIX = '.turn';
 
 function readRecord(path: string): DndRecord | undefined {
   return readJsonOrQuarantine(path, isDndRecord) as DndRecord | undefined;
@@ -88,7 +112,7 @@ function joinRecord(
   return lockRecord(path, () => {
     const existing = readRecord(path);
     const owners = existing ? liveOwners(existing) : [];
-    // 꺼져 있는데 켜는 중인 작업도 없으면 사람이 끈 것이라 지금 상태가 새 기준이다
+    // 꺼져 있는데 도는 작업도 없으면 사람이 끈 것이라 지금 상태가 새 기준이다
     const joined = current.on || owners.length > 0 ? existing : undefined;
     writeRecord(path, {
       before: joined?.before ?? current,
@@ -99,16 +123,59 @@ function joinRecord(
   });
 }
 
-/** 기록에서 빠진다. 켜 둘 이유가 더 없어서 되돌려야 하면 true다 */
-function leaveRecord(path: string, owner: DndOwner | null, { unpin = false } = {}): boolean {
-  return lockRecord(path, () => {
+function leaveRecord(path: string, owner: DndOwner | null, { unpin = false } = {}): void {
+  lockRecord(path, () => {
     const record = readRecord(path);
-    if (record === undefined) return false;
+    if (record === undefined) return;
     const owners = liveOwners(record).filter(({ id }) => id !== owner?.id);
-    const pinned = record.pinned && !unpin;
-    writeRecord(path, { ...record, owners, pinned });
-    return owners.length === 0 && !pinned;
+    writeRecord(path, { ...record, owners, pinned: record.pinned && !unpin });
   });
+}
+
+function removeRecord(path: string): void {
+  lockRecord(path, () => rmSync(path, { force: true }));
+}
+
+function takeTurn(path: string, id: string): boolean {
+  return lockRecord(path, () => {
+    const holder = readJsonOrQuarantine(path + TURN_SUFFIX, isDndTurn) as DndTurn | undefined;
+    const busy =
+      holder && isProcessAlive(holder.pid) && Date.now() - holder.startedAt < TURN_STALE_MS;
+    if (busy) return false;
+    const turn: DndTurn = { id, pid: process.pid, startedAt: Date.now() };
+    writeJsonAtomic(path + TURN_SUFFIX, turn, { mode: 0o600, dirMode: 0o700 });
+    return true;
+  });
+}
+
+function endTurn(path: string, id: string): void {
+  lockRecord(path, () => {
+    const holder = readJsonOrQuarantine(path + TURN_SUFFIX, isDndTurn) as DndTurn | undefined;
+    if (holder?.id === id) rmSync(path + TURN_SUFFIX, { force: true });
+  });
+}
+
+/**
+ * 상태를 읽고 바꾸고 확인하는 일을 한 기기에서 한 번에 하나씩만 한다.
+ * 섞이면 한쪽이 켰다고 답한 뒤에 다른 쪽이 끄거나, 남의 기록을 지워 되돌리지 못한다.
+ */
+async function inTurn(path: string, work: () => Promise<DndResult>): Promise<DndResult> {
+  const id = randomUUID();
+  const deadline = Date.now() + TURN_WAIT_MS;
+  while (!takeTurn(path, id)) {
+    if (Date.now() > deadline) {
+      return failed('not_sent', {
+        code: 'failed',
+        message: '다른 작업이 이 기기의 방해 금지를 바꾸고 있어요. 잠시 뒤에 다시 해 주세요.',
+      });
+    }
+    await sleep(TURN_POLL_MS);
+  }
+  try {
+    return await work();
+  } finally {
+    endTurn(path, id);
+  }
 }
 
 function sameState(a: DndState, b: DndState): boolean {
@@ -175,18 +242,41 @@ export async function readDndStatus(driver: Driver, deviceId: string): Promise<D
 export async function turnOnDnd(
   driver: Driver,
   deviceId: string,
-  options: TurnOnDndOptions = {},
+  { cleanup }: TurnOnDndOptions = {},
+): Promise<DndResult> {
+  const path = recordPath(driver, deviceId);
+  const turnOn = (): Promise<DndResult> =>
+    inTurn(path, () => recordAndTurnOn(driver, deviceId, path, cleanup));
+  return cleanup ? cleanup.open('방해 금지 켜기', turnOn) : turnOn();
+}
+
+async function recordAndTurnOn(
+  driver: Driver,
+  deviceId: string,
+  path: string,
+  cleanup: CleanupRegistrar | undefined,
 ): Promise<DndResult> {
   const read = await readState(driver, deviceId);
   if ('error' in read) return read.error;
   if (!read.reading.supported) return unsupported('on', read.reading.reason);
   const current = read.reading.state;
 
-  const { cleanup } = options;
-  const turnOn = (): Promise<SendResult> => recordAndTurnOn(driver, deviceId, current, cleanup);
-  const sent = await (cleanup ? cleanup.open('방해 금지 켜기', turnOn) : turnOn());
+  const owner: DndOwner | null = cleanup ? { id: randomUUID(), pid: process.pid } : null;
+  const joined = joinRecord(path, current, owner);
+  if (current.on) {
+    trackRestore(driver, deviceId, path, owner, cleanup);
+    return { status: 'done', state: current, warnings: [] };
+  }
+
+  const sent = await driver.setDnd(deviceId, { on: true });
+  if (sent.status === 'not_sent') {
+    if (joined) leaveRecord(path, owner, { unpin: owner === null && !joined.pinned });
+    else removeRecord(path);
+    return sendFailure('on', sent);
+  }
+  // 켜졌는지 모를 때도 되돌려야 해서 unknown도 등록한다
+  trackRestore(driver, deviceId, path, owner, cleanup);
   if (sent.status !== 'done') return sendFailure('on', sent);
-  if (current.on) return { status: 'done', state: current, warnings: [] };
 
   const after = await readDndStatus(driver, deviceId);
   if (after.status !== 'done') {
@@ -201,45 +291,21 @@ export async function turnOnDnd(
   return { status: 'done', state: after.state, warnings: sent.warnings ?? [] };
 }
 
-async function recordAndTurnOn(
-  driver: Driver,
-  deviceId: string,
-  current: DndState,
-  cleanup: CleanupRegistrar | undefined,
-): Promise<SendResult> {
-  const path = recordPath(driver, deviceId);
-  const owner: DndOwner | null = cleanup ? { id: randomUUID(), pid: process.pid } : null;
-  const joined = joinRecord(path, current, owner);
-
-  if (!current.on) {
-    const sent = await driver.setDnd(deviceId, { on: true });
-    if (sent.status === 'not_sent') {
-      const unpin = owner === null && !joined?.pinned;
-      if (leaveRecord(path, owner, { unpin })) {
-        // 켜는 명령을 보내는 사이에 다른 작업이 켜 두고 먼저 끝났으면 이쪽이 되돌린다
-        const now = await readDndStatus(driver, deviceId);
-        if (now.state?.on) await turnOffDnd(driver, deviceId);
-        else if (now.state || !joined) rmSync(path, { force: true });
-      }
-      return sent;
-    }
-    // 켜졌는지 모를 때도 되돌려야 해서 unknown도 등록한다
-    trackRestore(driver, deviceId, owner, cleanup);
-    return sent;
-  }
-  trackRestore(driver, deviceId, owner, cleanup);
-  return { status: 'done' };
-}
-
 function trackRestore(
   driver: Driver,
   deviceId: string,
+  path: string,
   owner: DndOwner | null,
   cleanup: CleanupRegistrar | undefined,
 ): void {
   cleanup?.track('방해 금지 상태', async () => {
-    if (!leaveRecord(recordPath(driver, deviceId), owner)) return;
-    const restored = await turnOffDnd(driver, deviceId);
+    // 차례를 못 얻어도 빠졌다는 기록은 남아야 다음에 끝나는 작업이 되돌린다
+    leaveRecord(path, owner);
+    const restored = await inTurn(path, async () => {
+      const record = readRecord(path);
+      const kept = !record || record.pinned || liveOwners(record).length > 0;
+      return kept ? { status: 'done', warnings: [] } : restore(driver, deviceId, path);
+    });
     if (restored.status !== 'done') {
       throw new Error(restored.failReason?.message ?? '방해 금지를 되돌리지 못했어요.');
     }
@@ -248,12 +314,16 @@ function trackRestore(
 
 /** 켜기 전 상태로 되돌린다. 원래 켜져 있었으면 켜진 채로 둔다 */
 export async function turnOffDnd(driver: Driver, deviceId: string): Promise<DndResult> {
+  const path = recordPath(driver, deviceId);
+  return inTurn(path, () => restore(driver, deviceId, path));
+}
+
+async function restore(driver: Driver, deviceId: string, path: string): Promise<DndResult> {
   const read = await readState(driver, deviceId);
   if ('error' in read) return read.error;
   if (!read.reading.supported) return unsupported('off', read.reading.reason);
   const current = read.reading.state;
 
-  const path = recordPath(driver, deviceId);
   const record = readRecord(path);
   if (record === undefined) {
     if (!current.on) return { status: 'done', state: current, warnings: [] };
@@ -268,7 +338,7 @@ export async function turnOffDnd(driver: Driver, deviceId: string): Promise<DndR
 
   const keptOn = record.before.on ? ['원래 켜져 있어서 켜진 채로 뒀어요.'] : [];
   if (sameState(current, record.before)) {
-    rmSync(path, { force: true });
+    removeRecord(path);
     return { status: 'done', state: current, warnings: keptOn };
   }
 
@@ -285,6 +355,6 @@ export async function turnOffDnd(driver: Driver, deviceId: string): Promise<DndR
       },
     );
   }
-  rmSync(path, { force: true });
+  removeRecord(path);
   return { status: 'done', state: after.state, warnings: [...(sent.warnings ?? []), ...keptOn] };
 }
