@@ -82,7 +82,7 @@ add_root() {
     ROOTS+=("$REAL")
   fi
 }
-# 허용 폴더 자체가 심링크면 가리키는 자리를 더한다. 레포 안을 가리키면 레포 파일이 열리므로 안 더한다
+# 메모리 폴더나 계획 폴더 자체가 심링크면 가리키는 자리를 더한다. 레포 안을 가리키면 레포 파일이 열리므로 안 더한다
 add_link_target() {
   local dir
   real_dir "$1" || return 0
@@ -109,7 +109,8 @@ for D in ${CLAUDE_DIRS[@]+"${CLAUDE_DIRS[@]}"}; do
   [[ "$(cat "$D/settings.json" 2>/dev/null)" =~ $MEMORY_RE ]] || continue
   MEMORY="${BASH_REMATCH[1]}"
   [[ "$MEMORY" == "~"* ]] && MEMORY="${HOME:-}${MEMORY#\~}"
-  add_root "$MEMORY"
+  MEMORY="${MEMORY%/}"
+  if [[ -L "$MEMORY" ]]; then add_link_target "$MEMORY"; else add_root "$MEMORY"; fi
 done
 
 # Claude 자동 메모리 <설정 디렉토리>/projects/<프로젝트>/memory. 워크트리 세션은 메인 레포 이름의

@@ -213,6 +213,11 @@ describe('conductor-write-guard-hook.sh', () => {
     rmSync(join(claude, 'plans'), { recursive: true });
     symlinkSync(join(homeClaude, 'plans'), join(claude, 'plans'));
     expect(edit(join(claude, 'plans', 'a.md'), env)).toEqual(PASS);
+    // 다른 규칙으로는 안 열리는 폴더를 가리켜야 링크를 따라간 결과인지 알 수 있다
+    rmSync(join(claude, 'plans'));
+    mkdirSync(join(base, 'shared-plans'));
+    symlinkSync(join(base, 'shared-plans'), join(claude, 'plans'));
+    expect(edit(join(claude, 'plans', 'a.md'), env)).toEqual(PASS);
     for (const target of [repo, join(repo, 'src')]) {
       rmSync(join(claude, 'plans'));
       symlinkSync(target, join(claude, 'plans'));
@@ -255,6 +260,29 @@ describe('conductor-write-guard-hook.sh', () => {
     const pad = { ORCA_CHAT_SCRATCH_DIR: join(base, 'pad') };
     expect(edit(join(base, 'pad', 'a.md'), pad)).toEqual(PASS);
     expectDenied(edit(join(base, 'pad', 'lk', 'a.ts'), pad));
+  });
+
+  it('autoMemoryDirectory가 심링크면 레포 밖을 가리킬 때만 쓸 수 있다', () => {
+    register();
+    const link = join(base, 'my-memory');
+    mkdirSync(join(home, '.claude'), { recursive: true });
+    mkdirSync(join(base, 'shared'));
+    symlinkSync(join(base, 'shared'), link);
+    for (const setting of [link, `${link}/`]) {
+      writeFileSync(
+        join(home, '.claude', 'settings.json'),
+        JSON.stringify({ autoMemoryDirectory: setting }),
+      );
+      rmSync(link);
+      symlinkSync(join(base, 'shared'), link);
+      expect(edit(join(link, 'a.md')), setting).toEqual(PASS);
+      for (const target of [repo, join(repo, 'src')]) {
+        rmSync(link);
+        symlinkSync(target, link);
+        expectDenied(edit(join(link, 'a.ts')));
+        expectDenied(edit(join(repo, 'src', 'a.ts')));
+      }
+    }
   });
 
   it('GESTALT_HOME 아래 상태 저장소에 등록한 세션도 막는다', () => {
