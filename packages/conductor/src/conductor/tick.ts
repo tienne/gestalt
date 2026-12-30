@@ -23,7 +23,7 @@ import {
   workerPlaces,
 } from './decisions.js';
 import { readDeploymentEvidence } from './deployment-evidence.js';
-import { restoreEditGuard } from './edit-guard.js';
+import { restoreBotEditGuard, restoreEditGuard } from './edit-guard.js';
 import { tick, type EngineDeps } from './engine.js';
 import {
   currentSessionId,
@@ -111,7 +111,10 @@ export async function enterTickSession(
   caller?: BotOwner,
 ): Promise<string | undefined> {
   assertBotOwner(ctx.store.dir, caller);
-  if (caller) return undefined;
+  if (caller) {
+    restoreBotEditGuard(ctx.store.dir);
+    return undefined;
+  }
   const sessionId = currentSessionId(ctx.env);
   if (!sessionId) return undefined;
   const dir = ctx.store.dir;

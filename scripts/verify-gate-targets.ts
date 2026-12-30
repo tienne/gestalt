@@ -41,6 +41,7 @@ export const POSTBUILD_VERIFY = [
   'verify:lint-hygiene',
   'verify:changelog',
   'verify:skill-size',
+  'verify:write-guard',
   'verify:device-artifacts',
 ];
 
