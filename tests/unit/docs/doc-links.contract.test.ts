@@ -9,11 +9,15 @@ const ROOT_DOCS = ['CLAUDE.md', 'README.md'];
 const FENCE = /^\s*(?:>\s*)*(?:[-*+]\s+|\d+\.\s+)?(`{3,}(?=[^`]*$)|~{3,})(.*)$/;
 // 빈 줄, 목록 항목, 표 행, 제목을 넘지 않는 범위에서 여는 백틱과 같은 개수로 닫힌 것만 인라인 코드다
 const INLINE_CODE =
-  /(?<![`\\])(`+)(?!`)(?:(?!\n[ \t]*(?:\n|[-*+][ \t]|\d+\.[ \t]|\||#))[\s\S])*?(?<!`)\1(?!`)/g;
+  /(?<![`\\])(`+)(?!`)(?:(?!\n(?:[ \t]*>)*[ \t]*(?:\n|$|[-*+][ \t]|\d+[.)][ \t]|\||#))[\s\S])*?(?<!`)\1(?!`)/g;
+const HEADING_LINE = /^ {0,3}(?:>[ \t]*)*#{1,6}[ \t].*$/gm;
+// 줄 처음의 주석만 비운다. 위치를 안 가리면 코드에 적은 주석 여는 표시부터 뒤쪽 링크가 다 빠진다
+const HTML_COMMENT = /^ {0,3}<!--[\s\S]*?-->/gm;
 const INLINE_LINK =
   /\]\(\s*(<[^<>\n]*>|(?:[^()\s]|\([^()\s]*\))+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/g;
 const REFERENCE_LINK = /^ {0,3}\[[^\]^\n]+\]:\s*(<[^<>\n]*>|\S+)/gm;
-const HTML_LINK = /<(?:a|img|source)\b[^<>]*?\s(?:href|src)=(?:"([^"\n]*)"|'([^'\n]*)')/gi;
+const HTML_LINK =
+  /<(?:a|img|source)\b(?:[^<>"']|"[^"]*"|'[^']*')*?\s(?:href|src)=(?:"([^"\n]*)"|'([^'\n]*)')/gi;
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 
 function collectDocs(): string[] {
@@ -93,7 +97,7 @@ function anchorsOf(markdown: string): Set<string> {
   // frontmatter와 HTML 주석 안의 # 줄은 GitHub에서 제목이 아니다
   const body = blankFences(markdown)
     .replace(/^---\n[\s\S]*?\n---(?=\n|$)/, blankOut)
-    .replace(/^ {0,3}<!--[\s\S]*?-->/gm, blankOut);
+    .replace(HTML_COMMENT, blankOut);
   for (const line of body.split('\n')) {
     const heading = /^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
     if (!heading) continue;
@@ -110,7 +114,11 @@ function anchorsOf(markdown: string): Set<string> {
 }
 
 function linksOf(markdown: string): { line: number; target: string }[] {
-  const text = blankFences(markdown).replace(INLINE_CODE, blankOut);
+  const text = blankFences(markdown)
+    .replace(HTML_COMMENT, blankOut)
+    // 제목에 남은 짝 없는 백틱은 다음 줄의 백틱과 짝지어지지 않게 지운다
+    .replace(HEADING_LINE, (line) => line.replace(INLINE_CODE, blankOut).replaceAll('`', ' '))
+    .replace(INLINE_CODE, blankOut);
   return [INLINE_LINK, REFERENCE_LINK, HTML_LINK]
     .flatMap((pattern) => [...text.matchAll(pattern)])
     .map((match) => ({
@@ -207,10 +215,41 @@ it('일부러 깨뜨린 링크는 파일과 줄 번호를 대며 잡는다', () 
       '## 제목',
       '## 제목',
     ].join('\n'),
+    'docs/c.md': [
+      '백틱 ` 하나',
+      '',
+      '[a](blank.md) `',
+      '',
+      '1) 짝 없는 `',
+      '2) [b](numbered.md) `',
+      '',
+      '| ` |',
+      '| [c](table.md) ` |',
+      '',
+      '## 제목 `',
+      '[d](heading.md) `',
+      '',
+      '> - 짝 없는 `',
+      '> - [e](quote-list.md) `',
+      '',
+      '> 짝 없는 `',
+      '>',
+      '> [f](quote-blank.md) `',
+      '',
+      '\\` 이스케이프 [g](escaped.md) `',
+      '',
+      '<source src="gone.webm">',
+      '<img alt="a > b" src="quoted.svg">',
+      '`여러',
+      '줄 [h](skip.md)` 코드',
+      '<!--',
+      '[i](skip.md)',
+      '-->',
+    ].join('\n'),
   };
   const paths = new Set(['.', 'docs', ...Object.keys(files)]);
 
-  expect(findBroken(['docs/a.md'], (path) => files[path]!, paths).broken).toEqual([
+  expect(findBroken(['docs/a.md', 'docs/c.md'], (path) => files[path]!, paths).broken).toEqual([
     'docs/a.md:1 파일 없음: nope.md',
     `docs/a.md:2 앵커 없음: ${NONE}`,
     'docs/a.md:3 파일 없음: B.md',
@@ -222,6 +261,15 @@ it('일부러 깨뜨린 링크는 파일과 줄 번호를 대며 잡는다', () 
     `docs/a.md:11 앵커 없음: ${B}#comment`,
     `docs/a.md:11 앵커 없음: ${B}#hidden`,
     'docs/a.md:12 파일 없음: ref.md',
+    'docs/c.md:3 파일 없음: blank.md',
+    'docs/c.md:6 파일 없음: numbered.md',
+    'docs/c.md:9 파일 없음: table.md',
+    'docs/c.md:12 파일 없음: heading.md',
+    'docs/c.md:15 파일 없음: quote-list.md',
+    'docs/c.md:19 파일 없음: quote-blank.md',
+    'docs/c.md:21 파일 없음: escaped.md',
+    'docs/c.md:23 파일 없음: gone.webm',
+    'docs/c.md:24 파일 없음: quoted.svg',
   ]);
 });
 
