@@ -5,14 +5,14 @@ import {
   DEFAULT_VIEWER_PORT,
   HTML_TYPE,
   LOCAL_HOST,
+  PORT_ATTEMPTS,
   TEXT_TYPE,
   createLocalServer,
-  listenLocal,
+  listenLocalInRange,
   logLocalServerErrors,
   rejectLocalRequest,
   sendLocal,
 } from '#core/utils/local-server.js';
-import { findAvailablePort } from '#core/utils/port-finder.js';
 import { ConductorWebServer, type WebServerOptions } from '#conductor/conductor-web/server.js';
 import { SessionOrderIndex } from '#conductor/conductor-web/session-orders.js';
 import { OrderStoreUnavailableError } from '#conductor/conductor/results.js';
@@ -245,9 +245,8 @@ export async function startViewerServer(opts: ViewerServerOptions): Promise<View
   };
 
   const wanted = opts.port ?? DEFAULT_VIEWER_PORT;
-  const port = wanted === 0 ? 0 : await findAvailablePort(wanted);
   const server: Server = createLocalServer('viewer', handle);
-  const bound = await listenLocal(server, port);
+  const bound = await listenLocalInRange(server, wanted, PORT_ATTEMPTS);
   if (opts.unref) server.unref();
   // 단계 캔버스 JSON의 세션 링크는 오르카 터미널이 열어서 이 서버의 절대 주소여야 한다.
   // listen 콜백 뒤로 이어지는 이 자리는 첫 요청보다 먼저 돈다
