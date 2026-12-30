@@ -1938,6 +1938,22 @@ function errorCode(stdout: string): string | undefined {
   }
 }
 
+/**
+ * 실패 응답이 알려 온 남은 자원. 어느 칸에 실릴지 정해져 있지 않아 다 모은다.
+ * 어디에도 없으면 undefined다. 남은 게 없다는 뜻의 빈 배열과 다르다
+ */
+function residualResources(stdout: string): unknown[] | undefined {
+  type Part = { residualResources?: unknown } | null | undefined;
+  const d = JSON.parse(stdout) as Part & {
+    error?: (Part & { data?: Part }) | null;
+    result?: Part;
+  };
+  const found = [d, d.error, d.error?.data, d.result]
+    .map((part) => part?.residualResources)
+    .filter((v) => v !== undefined && v !== null);
+  return found.length > 0 ? found.flat() : undefined;
+}
+
 // 오르카가 아무것도 바꾸기 전에 거절하는 에러 코드. 실제 응답에서 본 것만 둔다
 const REJECTED_BEFORE_CHANGE = new Set(['selector_not_found']);
 
@@ -1948,14 +1964,10 @@ const REJECTED_BEFORE_CHANGE = new Set(['selector_not_found']);
  */
 function modelRejection(stdout: string, model: string[]): string | undefined {
   if (model.length === 0 || errorCode(stdout) !== 'invalid_argument') return undefined;
-  const { error, result } = JSON.parse(stdout) as {
-    error: { message?: unknown; residualResources?: unknown; data?: object | null };
-    result?: object | null;
-  };
-  const { residualResources } = { ...error, ...error.data, ...result };
-  if (Array.isArray(residualResources) && residualResources.length > 0) return undefined;
+  if (residualResources(stdout)?.length) return undefined;
+  const { error } = JSON.parse(stdout) as { error: { message?: unknown } };
   const message = typeof error.message === 'string' ? oneLine(error.message, 200) : '사유 없음';
-  return `오르카가 worker-start 인자를 거절했어요(invalid_argument: ${message}). 이 주문은 ${model.join(' ')}로 띄우려 했어요. 모델이나 effort 때문이면 다시 띄워도 똑같이 거절되니 주문을 취소하고 값을 바꿔 다시 넣어 주세요`;
+  return `오르카가 worker-start 인자를 거절했어요(invalid_argument: ${message}). 이 주문은 ${model.join(' ')}로 띄우려 했어요. 모델이나 effort 때문이면 다시 띄워도 똑같이 거절되니 주문을 취소하고 값을 바꿔 다시 넣어 주세요. \`--source-ref\`를 준 주문이면 그 값도 새로 바꿔야 받아요`;
 }
 
 // 워커가 확실히 안 떴을 때만 참이다. `ok: false`에 변경 전 거절 코드가 왔거나 명시적인 failed에
@@ -1978,8 +1990,7 @@ function surelyNotStarted(stdout: string): boolean {
   const body = { ...d, ...error, ...result };
   if (typeof error['code'] === 'string' && REJECTED_BEFORE_CHANGE.has(error['code'])) return true;
   const status = body['outcome'] ?? body['status'] ?? body['state'];
-  const residual = body['residualResources'];
-  return status === 'failed' && Array.isArray(residual) && residual.length === 0;
+  return status === 'failed' && residualResources(stdout)?.length === 0;
 }
 
 /**

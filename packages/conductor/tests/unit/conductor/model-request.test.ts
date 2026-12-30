@@ -123,6 +123,31 @@ describe('주문 접수', () => {
     expect(byConfig.store.orders()).toHaveLength(1);
   });
 
+  it('서브에이전트로 뜰 주문은 설정의 기본 에이전트가 codex여도 받는다', () => {
+    const ctx = ctxWith({ repoAgents: { 'acme/app': 'codex' } });
+    orderAdd(ctx, { ...base, model: 'opus', workerKind: 'subagent' });
+    expect(ctx.store.orders()[0]!.modelRequest).toEqual({ model: 'opus', source: 'user' });
+  });
+
+  it('취소한 지라 주문은 source-ref에 새 값을 줘야 다른 모델로 다시 받는다', () => {
+    const ctx = ctxWith();
+    const jira = { ...base, source: 'jira', issueKey: 'ABC-1', issueType: 'task' };
+    orderAdd(ctx, { ...jira, sourceRef: 'jira:ABC-1', model: 'opus', effort: 'high' });
+    const first = ctx.store.orders()[0]!;
+    ctx.store.updateOrder(first.id, { status: 'cancelled' });
+    orderAdd(ctx, { ...jira, sourceRef: 'jira:ABC-1', model: 'sonnet' });
+    expect(ctx.store.orders()).toHaveLength(1);
+    orderAdd(ctx, { ...jira, sourceRef: 'jira:ABC-1:retry1', model: 'sonnet' });
+    const retried = ctx.store.orders().find((o) => o.id !== first.id)!;
+    expect(retried).toMatchObject({
+      issueKey: 'ABC-1',
+      status: 'queued',
+      modelRequest: { model: 'sonnet' },
+    });
+    // 지라 수집은 이 값으로 이미 받은 티켓을 거른다
+    expect(ctx.store.hasSourceRef('jira:ABC-1')).toBe(true);
+  });
+
   it('이미 받은 주문이면 이번 값이 반영되지 않았다고 알린다', () => {
     const ctx = ctxWith();
     orderAdd(ctx, { ...base, sourceRef: 'spoken:same' });
@@ -208,8 +233,14 @@ describe('워커 띄우기', () => {
     }
   });
 
-  it('오르카가 인자를 거절하면 사유를 올리고 방금 만든 워크트리를 지운다', async () => {
-    const o = orcaRunner({ code: 1, stdout: REJECTED, stderr: '' });
+  it.each([
+    ['남은 자원을 안 밝히면', REJECTED],
+    [
+      '남은 자원이 없다고 하면',
+      JSON.stringify({ ...(JSON.parse(REJECTED) as object), result: { residualResources: [] } }),
+    ],
+  ])('오르카가 인자를 거절하고 %s 사유를 올리고 만든 워크트리를 지운다', async (_n, stdout) => {
+    const o = orcaRunner({ code: 1, stdout, stderr: '' });
     const child = order({ id: 'ord-1', parentWorktree: '/w/feat', modelRequest: picked });
     await expect(orca(o.runner).start(spec(child))).rejects.toThrow(
       /invalid_argument: unsupported model\/effort pair.*--model opus --effort high/,
@@ -226,6 +257,30 @@ describe('워커 띄우기', () => {
         error: { code: 'invalid_argument', message: 'x', data: { residualResources: ['t1'] } },
       }),
     ],
+    [
+      '남은 자원이 최상위에 실려 오면',
+      picked,
+      JSON.stringify({
+        ok: false,
+        error: { code: 'invalid_argument', message: 'x' },
+        residualResources: ['t1'],
+      }),
+    ],
+    [
+      'result는 비었는데 error.data에 남은 자원이 있으면',
+      picked,
+      JSON.stringify({
+        ok: false,
+        error: { code: 'invalid_argument', message: 'x', data: { residualResources: ['t1'] } },
+        result: { status: 'failed', residualResources: [] },
+      }),
+    ],
+    [
+      '다른 에러 코드면',
+      picked,
+      JSON.stringify({ ok: false, error: { code: 'timeout', message: 'x' } }),
+    ],
+    ['응답을 못 읽으면', picked, 'not json'],
     ['모델을 안 실었으면', undefined, REJECTED],
   ])('%s 모델 거절로 보지 않고 워크트리를 그대로 둔다', async (_n, modelRequest, stdout) => {
     const o = orcaRunner({ code: 1, stdout, stderr: '' });
@@ -262,7 +317,9 @@ describe('tick', () => {
     expect(o.starts()).toHaveLength(1);
     const gates = ConductorStore.open(store.dir).openGates('ord-1');
     expect(gates).toHaveLength(1);
-    expect(gates[0]!.reason).toContain('unsupported model/effort pair');
+    expect(gates[0]!.reason).toMatch(
+      /invalid_argument: unsupported model\/effort pair.*--model opus --effort high/,
+    );
     // 게이트 사유는 인증 없는 폰 페이지에도 나간다
     expect(gates[0]!.reason).not.toContain(picked.reason);
   });
