@@ -26,7 +26,7 @@ pnpm gate          # 커밋 전 게이트 — 검사 목록은 CI가 도는 것�
                    # verify:skill-size는 plugin/skills의 SKILL.md 바이트 수를 scripts/skill-size-ratchet.json과 대조한다. 기록보다 4096바이트 넘게 늘거나 줄면 실패한다. 기록에 없는 스킬은 20480바이트까지다
                    # 넘으면 기록을 올리지 말고 조건이 맞을 때만 읽는 절을 그 스킬의 references/로 옮긴다. 넘게 줄었으면 기록을 내린다
                    # 기록을 origin/main(PR이면 base)보다 올려도 실패한다. 기준에 없던 스킬의 기록은 기록 합계가 안 늘었을 때만 받는다
-                   # verify:write-guard는 plugin/write-guard의 내용이 origin/main과 갈라진 자리에서 바뀌었는데 그 플러그인 version이 안 올랐으면 실패한다
+                   # verify:write-guard는 plugin/write-guard의 내용이 origin/main과 갈라진 자리에서 바뀌었는데 그 플러그인 version이 갈라진 자리와 지금 origin/main 둘 다보다 높지 않으면 실패한다
                    # 강제하는 훅은 없다. 커밋 전에 사람이 부른다
                    # PR CI는 scripts/ci-plan.ts가 바뀐 파일과 nx affected로 검사와 테스트 범위를 좁힌다. 애매하면 전체를 돈다(docs/nx.md의 "PR CI의 affected")
                    # gate는 늘 전체를 돈다. main push와 nightly, 릴리스도 전체다

@@ -1,6 +1,6 @@
 # Codex 훅 지원 범위
 
-Codex 자체의 훅 지원과 Gestalt가 제공하는 훅 통합은 구분한다. Gestalt의 현재 코드 그래프 자동 주입, WebFetch 캐시, peer 보는 중 표시는 Claude Code 전용이다. Codex에는 컨덕터를 맡은 Orca 봇의 파일 편집을 막는 훅 하나만 별도 플러그인으로 싣는다.
+Codex 자체의 훅 지원과 Gestalt가 제공하는 훅 통합은 구분한다. Gestalt의 현재 코드 그래프 자동 주입, WebFetch 캐시, peer 보는 중 표시는 Claude Code 전용이다. Codex에도 훅이 하나 있다. 컨덕터를 맡은 Orca 봇의 파일 편집을 막는 훅이고 별도 플러그인으로 싣는다.
 
 ## 공식 지원 환경
 
@@ -22,7 +22,7 @@ Codex 자체의 훅 지원과 Gestalt가 제공하는 훅 통합은 구분한다
 | peer 보는 중 표시와 승인 대기 알림 | Claude Code 훅 | `gestalt peer shares`로 확인 |
 | 컨덕터의 파일 편집 차단 | Claude Code 훅(컨덕터 세션과 봇 채팅) | 별도 플러그인 `gestalt-write-guard`(봇 채팅만). 설치와 승인이 필요하다 |
 
-구현 근거는 루트 [`hooks/hooks.json`](../hooks/hooks.json)과 그 파일이 호출하는 `scripts/` 런처다. Codex 마켓플레이스의 [`path: "./plugin"`](../.agents/plugins/marketplace.json)은 `plugin/`만 복사한다. 루트의 훅과 런처는 그 범위 밖이고 [`plugin/.codex-plugin/plugin.json`](../plugin/.codex-plugin/plugin.json)에도 훅 선언은 없다. 본 플러그인 `gestalt`만 설치하면 Codex에는 훅이 하나도 안 걸린다. 파일 이름이 `hooks/hooks.json`으로 같아도 현재 Gestalt의 Claude 훅이 Codex 패키지에 포함되어 실행되는 것은 아니다.
+구현 근거는 루트 [`hooks/hooks.json`](../hooks/hooks.json)과 그 파일이 호출하는 `scripts/` 런처, [`plugin/write-guard/write-guard.sh`](../plugin/write-guard/write-guard.sh)다. Codex 마켓플레이스의 [`path: "./plugin"`](../.agents/plugins/marketplace.json)은 `plugin/`만 복사한다. 루트의 훅과 `scripts/` 런처는 그 범위 밖이다. `write-guard.sh`는 함께 복사되지만 [`plugin/.codex-plugin/plugin.json`](../plugin/.codex-plugin/plugin.json)에 훅 선언이 없어 실행되지 않는다. 본 플러그인 `gestalt`만 설치하면 Codex에는 훅이 하나도 안 걸린다. 파일 이름이 `hooks/hooks.json`으로 같아도 현재 Gestalt의 Claude 훅이 Codex 패키지에 포함되어 실행되는 것은 아니다.
 
 기존 Claude 이벤트와 matcher, stdin payload, `hookSpecificOutput.additionalContext`, 종료 코드의 의미, 환경변수가 Codex에서도 그대로 동작한다고 보장하지 않는다. Codex용 통합에는 해당 호스트의 계약 검증이 필요하다. Gestalt는 훅을 자동으로 설치하거나 trust하지 않는다.
 

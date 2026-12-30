@@ -117,7 +117,7 @@ interface GestaltConfig {
     contextWindowTokens?: number; // 사용량을 낼 컨텍스트 창 크기, 비우면 Claude settings의 autoCompactWindow, 그것도 없으면 200k나 1M을 고른다
     handoffEffort: 'low' | 'medium' | 'high' | 'xhigh' | 'max'; // 인계로 띄우는 새 지휘자 세션의 추론 수준, 기본 high
     handoffModel?: string; // 새 지휘자 세션의 모델, 비우면 이전 세션 모델을 잇는다
-    writeGuard: boolean; // 컨덕터 세션의 파일 편집을 Claude Code 훅으로 막는다, 기본 true
+    writeGuard: boolean; // 컨덕터 세션과 봇 채팅의 파일 편집을 PreToolUse 훅으로 막는다, 기본 true
     handoffCloseAfterSec: number; // 인계 뒤 이만큼(초) 지나면 새 세션의 tick이 이전 지휘자 탭을 닫는다, 0이면 안 닫음, 기본 600
   };
   dbPath: string;

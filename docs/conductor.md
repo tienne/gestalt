@@ -656,7 +656,7 @@ gestalt conductor allow-edits
 - Bash로 고치는 것. `sed -i`, 리다이렉트, `git commit`은 훅이 보지 않는다
 - 첫 tick 전의 편집. 세션은 첫 `tick`이나 `wait`에서 등록되므로 스킬을 부르고 tick을 돌리기 전에는 막지 않는다
 - `--state-dir`로 다른 저장소를 쓰는 세션. 훅이 그 자리를 모른다
-- Claude Code와 Codex 밖의 호스트. Codex는 봇 채팅만 막고 따로 설치해서 승인해야 한다
+- Claude Code와 Codex 밖의 호스트. Codex에서는 봇 채팅만 막는다. 플러그인을 따로 설치하고 승인해야 한다
 
 #### 봇 채팅의 파일 편집 차단
 
@@ -664,10 +664,11 @@ gestalt conductor allow-edits
 
 Claude Code로 도는 봇은 gestalt 플러그인만 있으면 막힌다. Codex로 도는 봇은 `apply_patch`를 막는 `gestalt-write-guard` 플러그인을 따로 설치하고 `/hooks`에서 승인해야 한다. **승인하기 전에는 막지 않는다.** 설치와 승인, 업데이트하는 법은 [Codex 훅 지원 범위](./codex-hooks.md#컨덕터-봇의-파일-편집-차단)에 있다.
 
-- 쓸 수 있는 자리는 위와 같다. 패치 하나가 여러 파일을 고치면 모두 허용 자리일 때만 통과시킨다. 이름을 바꾸면 도착 경로도 본다. 상대 경로는 훅 입력의 `cwd`에서 푼다. 다른 기기의 파일을 고치는 패치는 거절한다
+- 쓸 수 있는 자리는 위와 같고 봇 채팅은 자기 봇 폴더에도 쓸 수 있다. 봇 폴더는 `~/.orca/bots/<폴더>` 가운데 `bot.json`의 최상위 `id`가 운영 봇의 id와 같은 폴더다. 폴더 이름은 id와 다를 수 있어 보지 않는다. 맞는 폴더가 없거나 둘 이상이면 이 자리를 열지 않는다. 다른 봇의 폴더, 봇 폴더 안에 받아 둔 레포, 봇 폴더 밖을 가리키는 심링크는 막는다
+- 패치 하나가 여러 파일을 고치면 모두 허용 자리일 때만 통과시킨다. 이름을 바꾸면 도착 경로도 본다. 상대 경로는 훅 입력의 `cwd`에서 푼다. 다른 기기의 파일을 고치는 패치는 거절한다
 - 봇이 띄운 서브에이전트와 워커는 안 막는다. 워커는 자기 채팅 id를 받아서 봇 채팅과 구분된다
 - 봇이 셸에서 직접 돌린 `codex exec`와 `claude -p`는 봇의 채팅 id를 물려받는다. 그래서 훅 환경에 부모 셸이 넣은 변수(`CODEX_THREAD_ID`, `CLAUDECODE`, `CLAUDE_CODE_EXECPATH`)가 남아 있는지로 가려 통과시킨다. Codex 0.180.0과 Claude Code 2.1.358에서 확인했다. `CLAUDE_CODE_EXECPATH`는 공식 문서에 없는 변수라 Claude Code 버전이 바뀌면 다르게 동작할 수 있다
-- `gestalt conductor allow-edits`는 봇 채팅에서도 듣는다. 상태 저장소의 `bot-edits-allowed`에 채팅 id를 적어 그 채팅만 푼다. 그 채팅이 `tick`이나 `wait`를 새로 부르면 지워서 다시 막는다. 운영권이 다른 채팅으로 넘어가면 옛 표시는 듣지 않는다
+- `gestalt conductor allow-edits`는 봇 채팅에서도 동작한다. 상태 저장소의 `bot-edits-allowed`에 채팅 id를 적어 그 채팅만 푼다. 그 채팅이 `tick`이나 `wait`를 새로 부르면 지워서 다시 막는다. 운영권이 다른 채팅으로 넘어가면 옛 표시는 적용되지 않는다. 운영권 파일을 못 읽으면 봇 채팅이 막혀 있는지 확인하지 못했다고 파일 경로와 함께 알린다
 - 끄는 설정(`GESTALT_CONDUCTOR_WRITE_GUARD`, `writeGuard`)도 같다. Orca 밖의 셸에만 둔 환경변수는 봇의 훅에 안 닿는다
 - 운영권 파일이 없거나 깨졌으면 통과시킨다. 패치에서 경로를 못 읽었으면 거절한다
 
@@ -945,6 +946,8 @@ gh로 읽을 수 있는 PR 목록과 계정 전환은 tick이 직접 한다. 오
 | `context/<owner>/<name>.md`    | 컨덕터 세션     | 레포 공통 맥락. 워커 지시에 경로가 실린다                                                                                                                                                                                                                                                                |
 | `sessions/<세션 id>/`          | tick, 컴팩트 훅 | 등록한 컨덕터 세션. `session.json`은 tick이, `compactions`(횟수와 트랜스크립트 경로)는 훅이, `handoff.json`(인계 기록)은 `handoff` 명령이 쓰고 이전 탭을 닫은 결과(`close`)와 `close-claim`은 새 세션의 tick이 쓴다. `edits-allowed`는 `allow-edits`가 쓰고 그 세션이 tick이나 wait를 새로 부르면 지운다 |
 | `handoffs/`                    | `handoff` 명령  | 새 컨덕터 세션에 넘긴 인계 파일. 보관 기간(14일)이 지나면 보관할 때 지운다                                                                                                                                                                                                                               |
+| `bot-owner.json`               | `bot`, 인계     | 지금 운영권을 가진 Orca 봇 채팅과 인계 이력. 파일 편집 차단 훅도 읽는다                                                                                                                                                                                                                                  |
+| `bot-edits-allowed`            | `allow-edits`   | 파일 편집 차단을 푼 봇 채팅의 id. 그 채팅이 운영권을 가진 채 tick이나 wait를 새로 부르면 지운다                                                                                                                                                                                                          |
 | `tick.lock`                    | tick            | 겹쳐 도는 tick을 막는 잠금. 낡은 잠금을 걷을 때와 풀 때는 `tick.lock.steal`을 잡아 한 프로세스씩 지운다                                                                                                                                                                                                  |
 
 ### refs 사본
