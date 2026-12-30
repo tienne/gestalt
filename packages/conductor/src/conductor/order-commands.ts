@@ -14,10 +14,11 @@ import {
   skillList,
 } from './command-options.js';
 import { assertConductorSession, assertOwnWorkerId } from './conductor-session.js';
-import { acquireLock, afterHumanMerge } from './engine.js';
-import { intakeOrder, oneLine } from './intake.js';
-import { detectOrca, type HostAction } from './launcher.js';
+import { acquireLock, afterHumanMerge, resolveWorkerAgent } from './engine.js';
+import { intakeOrder, oneLine, skillChainOrDefault } from './intake.js';
+import { chooseWorkerKind, detectOrca, type HostAction } from './launcher.js';
 import { launchersFor } from './launcher-set.js';
+import { assertModelAgent, modelRequestLine, toModelRequest } from './model-request.js';
 import { cancelOrder, confirmHumanMerge, takeOver } from './ownership.js';
 import { removeOrderRefCopies } from './ref-copy.js';
 import { saveSkillCheckpoint, type ShipReader } from './resume.js';
@@ -35,6 +36,7 @@ import {
   type IntakeKind,
   type IssueType,
   type JiraStatus,
+  type ModelRequest,
   type OrderScope,
   type WorkerKind,
 } from './types.js';
@@ -57,6 +59,11 @@ export interface OrderAddOptions extends JsonOption {
   workerKind?: string;
   workClass?: string;
   agent?: string;
+  model?: string;
+  effort?: string;
+  /** user면 사용자가 정한 값, recommended면 컨덕터 세션이 추천한 값 */
+  modelSource?: string;
+  modelReason?: string;
   parentWorktree?: string;
   baseBranch?: string;
   source?: string;
@@ -95,6 +102,25 @@ function resolveParent(
   });
 }
 
+/** 오르카 워커로 뜰 주문이면 설정의 기본 에이전트까지 보고 모델을 넘길 수 있는지 확인한다 */
+function orderModelRequest(
+  ctx: Ctx,
+  opts: OrderAddOptions,
+  route: { skillChain: string[]; workerKind?: WorkerKind },
+): ModelRequest | undefined {
+  const req = toModelRequest({
+    model: opts.model,
+    effort: opts.effort,
+    source: opts.modelSource,
+    reason: opts.modelReason,
+  });
+  if (!req) return undefined;
+  if (opts.agent !== undefined) assertModelAgent(opts.agent);
+  else if (chooseWorkerKind(route, { orcaAvailable: true }) === 'orca-worktree')
+    assertModelAgent(resolveWorkerAgent({ repo: opts.repo }, [], ctx.config));
+  return req;
+}
+
 /** `order add` — 신뢰 경로(컨덕터 세션)로 주문을 받는다 */
 export function orderAdd(ctx: Ctx, opts: OrderAddOptions): CommandOutput {
   assertConductorSession(ctx, 'order add');
@@ -109,11 +135,19 @@ export function orderAdd(ctx: Ctx, opts: OrderAddOptions): CommandOutput {
       ? readDescriptionFile(opts.descriptionFile, ctx.cwd)
       : opts.description;
   const parentWorktree = resolveParent(opts.parentWorktree, opts.repo, ctx.config.repoPaths, ctx);
+  const workerKind = opts.workerKind
+    ? oneOf<WorkerKind>(opts.workerKind, WORKER_KINDS, '--worker-kind')
+    : undefined;
+  const modelRequest = orderModelRequest(ctx, opts, {
+    skillChain: skillChainOrDefault(skills),
+    ...(workerKind ? { workerKind } : {}),
+  });
   const out = intakeOrder(
     ctx.store,
     {
       source,
       ...(opts.agent !== undefined ? { agent: opts.agent } : {}),
+      ...(modelRequest ? { modelRequest } : {}),
       repo: opts.repo,
       title: opts.title,
       ...(opts.sourceRef ? { sourceRef: opts.sourceRef } : {}),
@@ -121,9 +155,7 @@ export function orderAdd(ctx: Ctx, opts: OrderAddOptions): CommandOutput {
       ...(opts.scope ? { scope: oneOf<OrderScope>(opts.scope, ORDER_SCOPES, '--scope') } : {}),
       ...(skills ? { skillChain: skills } : {}),
       ...(opts.commentOnly ? { reviewCommentOnly: true } : {}),
-      ...(opts.workerKind
-        ? { workerKind: oneOf<WorkerKind>(opts.workerKind, WORKER_KINDS, '--worker-kind') }
-        : {}),
+      ...(workerKind ? { workerKind } : {}),
       ...(opts.workClass
         ? { workClass: oneOf<WorkClass>(opts.workClass, WORK_CLASSES, '--work-class') }
         : {}),
@@ -157,6 +189,10 @@ export function orderAdd(ctx: Ctx, opts: OrderAddOptions): CommandOutput {
   return {
     lines: [
       `${out.created ? '주문을 받았어요' : '이미 받은 주문이에요'}: ${out.order.id} (${out.order.scope}, ${WORK_CLASS_LABEL[orderWorkClass(out.order)]})`,
+      ...(out.order.modelRequest ? [modelRequestLine(out.order.modelRequest)] : []),
+      ...(!out.created && modelRequest
+        ? ['이미 받은 주문이라 이번에 준 모델과 effort는 반영하지 않았어요']
+        : []),
     ],
   };
 }
@@ -339,6 +375,7 @@ export function orderShow(ctx: Pick<Ctx, 'store'>, id: string, opts: JsonOption)
   if (order.humanOwnedAt) lines.push(`사람이 넘겨받은 시각: ${order.humanOwnedAt}`);
   if (order.cancelReason) lines.push(`취소 이유: ${terminalText(order.cancelReason)}`);
   if (order.agent) lines.push(`주문 에이전트: ${order.agent}`);
+  if (order.modelRequest) lines.push(modelRequestLine(order.modelRequest));
   lines.push('워커:');
   for (const w of workers)
     lines.push(

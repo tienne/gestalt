@@ -14,6 +14,7 @@ import {
   type GateView,
   type MonitorRun,
   type MonitorView,
+  type ModelRequestView,
   type OrderView,
   type WaitingView,
   type WorkClass,
@@ -45,6 +46,7 @@ export type RawOrder = {
   parentOrderId?: string
   parentWorktree?: string
   baseBranch?: string
+  modelRequest?: ModelRequestView
   account?: string
   rateLimitedAt?: string
   rateLimitResetsAt?: string
@@ -323,6 +325,21 @@ function decisionViews(v: unknown): DecisionView[] | undefined {
   return out
 }
 
+function modelRequest(value: unknown): ModelRequestView | undefined {
+  if (!isRecord(value)) return undefined
+  const model = str(value['model'])
+  if (!model) return undefined
+  const effort = str(value['effort'])
+  const source = value['source']
+  const reason = str(value['reason'])
+  return {
+    model,
+    ...(effort ? { effort } : {}),
+    ...(source === 'user' || source === 'recommended' ? { source } : {}),
+    ...(reason ? { reason } : {})
+  }
+}
+
 /** 꼴이 틀린 필드는 버리고 읽는다. 주문 id나 게이트 id가 없는 줄만 뺀다 */
 export function parseStatus(value: unknown): RawStatus {
   if (!isRecord(value) || !Array.isArray(value['orders']) || !Array.isArray(value['gates']))
@@ -358,6 +375,8 @@ export function parseStatus(value: unknown): RawStatus {
       if (v !== undefined) order[key] = v
     }
     if (isWorkClass(o['workClass'])) order.workClass = o['workClass']
+    const model = modelRequest(o['modelRequest'])
+    if (model) order.modelRequest = model
     if (o['awaitingDeploy'] === true) order.awaitingDeploy = true
     const chain = strings(o['skillChain'])
     if (chain) order.skillChain = chain
@@ -488,6 +507,7 @@ export function toView(
         ...(o.workerKind ? { workerKind: o.workerKind } : {}),
         ...(o.workerStatus ? { workerStatus: o.workerStatus } : {}),
         ...(o.workClass ? { workClass: o.workClass } : {}),
+        ...(o.modelRequest ? { modelRequest: o.modelRequest } : {}),
         ...(o.pr ? { pr: o.pr } : {}),
         ...(o.issue ? { issue: o.issue } : {}),
         ...(o.awaitingDeploy ? { awaitingDeploy: true } : {}),

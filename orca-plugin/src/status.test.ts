@@ -422,3 +422,21 @@ test('결정 목록을 못 읽었으면 상태 표시줄이 0으로 보이지 �
   const some = statusBarOf(toView(rawWith({ decisions: [decisionLine()], decisionsError: '못 읽었어요' }), '/s', [], 0))
   assert.equal(some.text, '주문 1 · 확인 대기 1+')
 })
+
+test('요청한 모델은 꼴이 맞을 때만 싣고 옛 CLI 응답에는 칸을 만들지 않는다', () => {
+  const full = { model: 'opus', effort: 'high', source: 'recommended', reason: '여러 레포를 고쳐요' }
+  const raw = parseStatus({
+    lastTickAt: null,
+    orders: [
+      { id: 'full', status: 'queued', modelRequest: full },
+      { id: 'odd', status: 'queued', modelRequest: { model: 'opus', effort: 3, source: 'auto', reason: null } },
+      { id: 'broken', status: 'queued', modelRequest: { effort: 'high' } },
+      { id: 'text', status: 'queued', modelRequest: 'opus' },
+      { id: 'old', status: 'queued' }
+    ],
+    gates: []
+  })
+  const orders = toView(raw, '/s', [], 0).orders
+  assert.deepEqual(orders.map((o) => o.modelRequest), [full, { model: 'opus' }, undefined, undefined, undefined])
+  assert.equal(orders.slice(2).some((o) => 'modelRequest' in o), false)
+})

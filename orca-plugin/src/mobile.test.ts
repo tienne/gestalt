@@ -559,3 +559,11 @@ test('폰에는 결정 목록을 못 읽었다는 사실만 싣고 이유는 뺀
   }
   has(mobileFragment(failed, NOW), '모름')
 })
+
+test('폰 페이지는 요청한 모델만 싣고 고른 이유는 싣지 않는다', () => {
+  const modelRequest = { model: 'opus', source: 'user', reason: '비공개 이유' } as const
+  const html = mobileFragment(view({ orders: [order('ord-a', { modelRequest })] }), NOW)
+  has(html, '요청한 모델 opus · 사용자 지정')
+  lacks(html, '비공개 이유')
+  lacks(mobileFragment(view({ orders: [order('ord-a')] }), NOW), '요청한 모델')
+})

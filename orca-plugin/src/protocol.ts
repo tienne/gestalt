@@ -23,6 +23,14 @@ export const WORK_CLASSES = ['lookup', 'review', 'work'] as const
 export type WorkClass = (typeof WORK_CLASSES)[number]
 export const WORK_CLASS_LABEL: Record<WorkClass, string> = { lookup: '조회', review: '리뷰', work: '작업' }
 export const isWorkClass = (v: unknown): v is WorkClass => typeof v === 'string' && (WORK_CLASSES as readonly string[]).includes(v)
+/** 주문이 워커에 요청한 모델. 실제로 이 모델로 도는지는 CLI도 확인하지 않는다 */
+export type ModelRequestView = {
+  model: string
+  effort?: string
+  source?: 'user' | 'recommended'
+  /** 컨덕터가 적은 글이라 업무 내용이 섞일 수 있어서 데스크톱에서만 그린다 */
+  reason?: string
+}
 /** 유형 하나의 슬롯 사용량 */
 export type WorkerSlot = { active: number; limit: number }
 
@@ -120,6 +128,8 @@ export type OrderView = {
   workerStatus?: string
   /** 동시 실행 슬롯 유형. 워커 종류(workerKind)와 다른 칸이다. 옛 CLI에는 없다 */
   workClass?: WorkClass
+  /** 옛 CLI에는 없고 모델을 정하지 않은 주문에도 없다 */
+  modelRequest?: ModelRequestView
   pr?: string
   issue?: string
   /** merged인데 지라 QA 대상이라 배포 신호를 기다리는 주문. 옛 CLI에는 없고 없으면 머지됨으로 그린다 */

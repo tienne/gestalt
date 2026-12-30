@@ -3,7 +3,7 @@
 // 주문 제목이나 게이트 사유는 지라나 PR에서 온 바깥 글이라 전부 esc를 거친다.
 import { esc } from './html'
 import { statusVars } from './palette'
-import { countText, decisionCommand, decisionKindLabel, DECISIONS_ERROR_TITLE, displayStatus, isClosed, ms, OUTDATED_CLI_TEXT, splitRepo, STATUS_LABEL } from './model'
+import { countText, decisionCommand, decisionKindLabel, DECISIONS_ERROR_TITLE, displayStatus, isClosed, modelRequestText, ms, OUTDATED_CLI_TEXT, splitRepo, STATUS_LABEL } from './model'
 import type { AgentState, ConductorView, DecisionView, EventView, OrderView, StageResult, WorkerLive, WorkView } from './protocol'
 import { renderStageCanvas } from './stage-canvas'
 import { renderStageLine, STAGE_NARROW_PX } from './stage-line'
@@ -205,6 +205,8 @@ function detail(c: Card, v: ConductorView, opts: TerminalMarkupOptions): string 
   const events = (v.recentEvents ?? []).filter((e) => e.orderId === o.id).slice(-5)
   const body = join(
     o.worker && dkv('워커', [o.worker, o.workerKind, o.workerStatus].filter(Boolean).join(' · ')),
+    o.modelRequest && dkv('요청한 모델', modelRequestText(o.modelRequest)),
+    opts.private && o.modelRequest?.reason && dkv('고른 이유', o.modelRequest.reason),
     cp && dkv('체크포인트', `${cp.skill}${cp.phase ? ` → ${cp.phase}` : ''}${cp.round ? ` r${cp.round}` : ''}${cp.savedAt ? ` · ${clock(cp.savedAt)} 저장` : ''}`),
     opts.private && cp?.next && dkv('다음', cp.next),
     o.waiting && dkv('대기', `${orderWaitText(o.waiting, opts.private)} · ${clock(o.waiting.since)}부터`),

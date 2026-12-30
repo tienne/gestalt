@@ -20,6 +20,7 @@ import {
   type BypassRecord,
   type ConductorSnapshot,
   type Gate,
+  type ModelRequest,
   type Order,
   type StoredReport,
   type Worker,
@@ -564,6 +565,7 @@ export interface OrderSummary {
   lastReportAt?: string;
   /** queued 주문의 아직 안 풀린 `--after` 앞 주문(pendingAfterIds). 다 풀렸거나 재개로 queued에 돌아와 앞 주문을 더 기다리지 않는 주문은 이 칸을 싣지 않는다 */
   waitingForOrders?: string[];
+  modelRequest?: ModelRequest;
 }
 
 /** `--since` 값. 날짜만 적으면 화면의 날짜와 맞게 로컬 자정으로 읽는다. 날짜로 못 읽으면 던진다 */
@@ -618,6 +620,7 @@ export function summarize(results: LoadedResults, o: Order): OrderSummary {
     relatedCount: relatedFiles(results, o.id).length,
     ...(last ? { lastReportAt: last.at } : {}),
     ...waitingForOrders(results, o),
+    ...(o.modelRequest ? { modelRequest: o.modelRequest } : {}),
   };
 }
 

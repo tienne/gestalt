@@ -17,6 +17,7 @@ import { RESUME_MARKER } from './metrics.js';
 import { SAFE_HANDLE } from './worker-completion.js';
 import { real, worktreeField } from '#core/utils/parent-worktree.js';
 import { findRepoPath, matchByRepo } from '#core/utils/repo-paths.js';
+import { hostModel, modelFlags } from './model-request.js';
 import { normalizePrRef } from './pr-ref.js';
 import type { WorkerPeek, WorkerProbe } from './resume.js';
 import type { ConductorStore } from './store.js';
@@ -27,6 +28,7 @@ import {
   type IssueType,
   type JiraStatus,
   type Order,
+  type OrderEffort,
   type PlanSplit,
   type PlanUnit,
   type Worker,
@@ -95,7 +97,14 @@ export function orcaWorktreeName(w: Pick<Worker, 'orderId' | 'attempt'>): string
 }
 
 export type HostAction =
-  | { type: 'spawn-subagent'; workerId: string; promptFile: string }
+  // model과 effort는 주문이 요청했을 때만 있다. 호스트가 Agent 도구나 새 세션에 그대로 넘긴다
+  | {
+      type: 'spawn-subagent';
+      workerId: string;
+      promptFile: string;
+      model?: string;
+      effort?: OrderEffort;
+    }
   // env는 호스트가 세션 프로세스 환경에 그대로 넣는다. 워커 안에서 tick을 거절하는 근거가 된다
   | {
       type: 'open-session';
@@ -103,6 +112,8 @@ export type HostAction =
       cwd: string;
       promptFile: string;
       env: Record<string, string>;
+      model?: string;
+      effort?: OrderEffort;
     }
   | { type: 'send'; workerId: string; message: string }
   // 외부 쓰기는 호스트 세션이 MCP로 한다. tick은 무엇을 할지만 돌려준다
@@ -305,7 +316,10 @@ const READ_ONLY_SKILLS: ReadonlySet<string> = new Set([
   'explain',
 ]);
 
-export function chooseWorkerKind(order: Order, opts: { orcaAvailable: boolean }): WorkerKind {
+export function chooseWorkerKind(
+  order: Pick<Order, 'workerKind' | 'skillChain'>,
+  opts: { orcaAvailable: boolean },
+): WorkerKind {
   if (order.workerKind === 'orca-worktree' && !opts.orcaAvailable) return 'git-worktree';
   // 레포 스킬은 PR을 만드는지 읽기만 하는지 모른다. 서브에이전트는 대상 레포 워크트리 밖에서 돌아 스킬 문서도 못 읽는다
   const repoSkill = order.skillChain.some(isRepoSkill);
@@ -1012,6 +1026,7 @@ export class OrcaLauncher implements Launcher {
       warnings.push(
         `${spec.order.id}: 지라 키가 없는 주문이라 앞 워커가 쓰던 브랜치 ${oneLine(spec.previousBranch, 120)}를 이어받지 않고 새 워크트리로 띄웠어요`,
       );
+    const model = modelFlags(spec.order, agent, warnings);
     // 부모 워크트리도 없고 브랜치 이름이나 참조를 붙일 일도 없으면 한 번에 띄우던 길을 그대로 둔다.
     // 지라 키가 없는 PR 감시 주문과 계획 부모, 그리고 계획 자식이 여기로 온다
     if (!spec.order.parentWorktree && !planned && refs.length === 0) {
@@ -1021,6 +1036,7 @@ export class OrcaLauncher implements Launcher {
         name,
         displayName,
         agent,
+        model,
       );
       return {
         handle,
@@ -1055,6 +1071,7 @@ export class OrcaLauncher implements Launcher {
       created.selector,
       file,
       agent,
+      model,
       !resume,
       detached && branch ? () => this.restoreHolder(detached, branch.name) : undefined,
     );
@@ -1104,31 +1121,34 @@ export class OrcaLauncher implements Launcher {
     name: string,
     displayName: string,
     agent: string,
+    model: string[],
   ): Promise<{ handle: string; worktreePath?: string }> {
-    const out = await mustRun(
-      this.runner,
-      this.opts.orcaCommand,
-      [
-        'orchestration',
-        'worker-start',
-        '--spec-file',
-        file,
-        '--worktree',
-        'new-top-level',
-        '--agent',
-        agent,
-        '--repo',
-        this.repoSelector(order),
-        ...(order.baseBranch ? ['--base-branch', order.baseBranch] : []),
-        ...setupFlags(order),
-        '--name',
-        name,
-        '--display-name',
-        displayName,
-        '--json',
-      ],
-      { timeoutMs: ORCA_TIMEOUT_MS },
-    );
+    const args = [
+      'orchestration',
+      'worker-start',
+      '--spec-file',
+      file,
+      '--worktree',
+      'new-top-level',
+      '--agent',
+      agent,
+      ...model,
+      '--repo',
+      this.repoSelector(order),
+      ...(order.baseBranch ? ['--base-branch', order.baseBranch] : []),
+      ...setupFlags(order),
+      '--name',
+      name,
+      '--display-name',
+      displayName,
+      '--json',
+    ];
+    const r = await this.runner(this.opts.orcaCommand, args, { timeoutMs: ORCA_TIMEOUT_MS });
+    if (r.code !== 0)
+      throw new Error(
+        modelRejection(r.stdout, model) ?? failMessage(this.opts.orcaCommand, args, r),
+      );
+    const out = r.stdout;
     const handle = this.recordSession(out, parseDispatchId(out));
     // 계획 주문만 응답에 경로가 없으면 한 번 더 묻는다. 계획 자식처럼 tick 없이 끝나는 워커는 활동 갱신이 경로를 못 남긴다.
     // 못 얻어도 측정 직전에 다시 찾으므로 짧게 묻고 경고도 안 남긴다
@@ -1246,6 +1266,7 @@ export class OrcaLauncher implements Launcher {
     worktree: string,
     file: string,
     agent: string,
+    model: string[],
     deleteBranch: boolean,
     afterRemove?: () => Promise<string>,
   ): Promise<string> {
@@ -1261,6 +1282,7 @@ export class OrcaLauncher implements Launcher {
         worktree,
         '--agent',
         agent,
+        ...model,
         '--json',
       ],
       { timeoutMs: ORCA_TIMEOUT_MS },
@@ -1276,8 +1298,10 @@ export class OrcaLauncher implements Launcher {
       }
     }
     const head = (r.stderr || r.stdout).trim().split('\n').slice(0, 3).join(' ');
-    const failure = `${this.opts.orcaCommand} orchestration worker-start 실패(${r.code}): ${head}`;
-    if (!surelyNotStarted(r.stdout))
+    const rejection = modelRejection(r.stdout, model);
+    const failure =
+      rejection ?? `${this.opts.orcaCommand} orchestration worker-start 실패(${r.code}): ${head}`;
+    if (!rejection && !surelyNotStarted(r.stdout))
       throw new Error(`${failure}. 워커가 떴는지 몰라 워크트리를 그대로 뒀어요. ${leftover}`);
     const rm = await runSoft(
       this.runner,
@@ -1914,8 +1938,37 @@ function errorCode(stdout: string): string | undefined {
   }
 }
 
+/**
+ * 실패 응답이 알려 온 남은 자원. 어느 칸에 실릴지 정해져 있지 않아 다 모은다.
+ * 어디에도 없으면 undefined다. 남은 게 없다는 뜻의 빈 배열과 다르다
+ */
+function residualResources(stdout: string): unknown[] | undefined {
+  type Part = { residualResources?: unknown } | null | undefined;
+  const d = JSON.parse(stdout) as Part & {
+    error?: (Part & { data?: Part }) | null;
+    result?: Part;
+  };
+  const found = [d, d.error, d.error?.data, d.result]
+    .map((part) => part?.residualResources)
+    .filter((v) => v !== undefined && v !== null);
+  return found.length > 0 ? found.flat() : undefined;
+}
+
 // 오르카가 아무것도 바꾸기 전에 거절하는 에러 코드. 실제 응답에서 본 것만 둔다
 const REJECTED_BEFORE_CHANGE = new Set(['selector_not_found']);
+
+/**
+ * 모델을 실은 worker-start를 오르카가 인자 단계에서 거절했으면 사람이 읽을 사유를 돌려준다. 오르카는 못 받는
+ * 모델과 effort 조합을 `invalid_argument`로 거절하고 아무것도 안 바꾼다(handoff 스킬에 돌려 본 기록이 있다).
+ * 남은 자원이 있다고 알려 오면 이 경우로 보지 않는다
+ */
+function modelRejection(stdout: string, model: string[]): string | undefined {
+  if (model.length === 0 || errorCode(stdout) !== 'invalid_argument') return undefined;
+  if (residualResources(stdout)?.length) return undefined;
+  const { error } = JSON.parse(stdout) as { error: { message?: unknown } };
+  const message = typeof error.message === 'string' ? oneLine(error.message, 200) : '사유 없음';
+  return `오르카가 worker-start 인자를 거절했어요(invalid_argument: ${message}). 이 주문은 ${model.join(' ')}로 띄우려 했어요. 모델이나 effort 때문이면 다시 띄워도 똑같이 거절되니 주문을 취소하고 값을 바꿔 다시 넣어 주세요. \`--source-ref\`를 준 주문이면 그 값도 새로 바꿔야 받아요`;
+}
 
 // 워커가 확실히 안 떴을 때만 참이다. `ok: false`에 변경 전 거절 코드가 왔거나 명시적인 failed에
 // 남은 자원이 빈 배열로 왔을 때다. 시간 초과나 못 읽는 응답, 남은 자원을 안 밝힌 실패는 떴을 수 있다고 본다
@@ -1937,8 +1990,7 @@ function surelyNotStarted(stdout: string): boolean {
   const body = { ...d, ...error, ...result };
   if (typeof error['code'] === 'string' && REJECTED_BEFORE_CHANGE.has(error['code'])) return true;
   const status = body['outcome'] ?? body['status'] ?? body['state'];
-  const residual = body['residualResources'];
-  return status === 'failed' && Array.isArray(residual) && residual.length === 0;
+  return status === 'failed' && residualResources(stdout)?.length === 0;
 }
 
 /**
@@ -2043,6 +2095,7 @@ export class GitWorktreeLauncher implements Launcher {
         cwd,
         promptFile,
         env: { [WORKER_ENV]: spec.worker.id },
+        ...hostModel(spec.order),
       },
     };
   }
@@ -2142,7 +2195,12 @@ export class SubagentLauncher implements Launcher {
           }
         : {}),
       handle: `subagent:${spec.worker.id}`,
-      hostAction: { type: 'spawn-subagent', workerId: spec.worker.id, promptFile },
+      hostAction: {
+        type: 'spawn-subagent',
+        workerId: spec.worker.id,
+        promptFile,
+        ...hostModel(spec.order),
+      },
     };
   }
 

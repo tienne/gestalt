@@ -19,6 +19,7 @@ import {
   type IntakeKind,
   type IssueType,
   type JiraStatus,
+  type ModelRequest,
   type Order,
   type OrderScope,
   type PlanSplit,
@@ -35,7 +36,11 @@ import { resolveWorkClass, type WorkClass } from './work-class.js';
  * 레포를 모르는 티켓처럼 주문으로 세울 수 없는 건 사람에게 한 번만 묻는다.
  */
 
-export const DEFAULT_SKILL_CHAIN: readonly string[] = ['solve', 'ship'];
+const DEFAULT_SKILL_CHAIN: readonly string[] = ['solve', 'ship'];
+
+export function skillChainOrDefault(skills: string[] | undefined): string[] {
+  return skills?.length ? skills : [...DEFAULT_SKILL_CHAIN];
+}
 
 /**
  * 워커 체인에 넣을 수 있는 스킬. 워커를 띄우는 dispatch와 handoff는 하위 워커 금지와 부딪혀 뺀다
@@ -132,6 +137,8 @@ export interface IntakeInput {
   skillChain?: string[];
   workerKind?: WorkerKind;
   agent?: string;
+  /** 컨덕터 세션이 order add로 넣을 때만 받는다. toModelRequest로 만든 값을 넘긴다 */
+  modelRequest?: ModelRequest;
   /** 작업 유형을 직접 정할 때. 비우면 스킬 체인으로 고른다 */
   workClass?: WorkClass;
   /** 접수 전에 resolveParentWorktree로 레포와 맞는지 확인한 절대 경로 */
@@ -217,6 +224,9 @@ export function intakeOrder(
     if (!isAbsolute(input.parentWorktree))
       throw new Error(`부모 워크트리는 절대 경로로 주세요: ${oneLine(input.parentWorktree)}`);
   }
+  // 바깥 출처가 정하면 남이 비싼 모델로 워커를 띄울 수 있다
+  if (input.modelRequest && !trusted)
+    throw new Error('모델과 effort는 컨덕터 세션이 order add로 넣은 주문만 받아요');
   const deploys = input.deploys?.length
     ? checkDeployTargets(store, input.repo, input.deploys, trusted)
     : undefined;
@@ -262,9 +272,7 @@ export function intakeOrder(
     ? input.planSplit
       ? ['ship']
       : ['execute', 'ship']
-    : skills?.length
-      ? skills
-      : [...DEFAULT_SKILL_CHAIN];
+    : skillChainOrDefault(skills);
   const at = store.timestamp();
   const order: Order = {
     id,
@@ -295,6 +303,7 @@ export function intakeOrder(
         ? { workerKind: input.workerKind }
         : {}),
     ...(input.agent !== undefined ? { agent: input.agent } : {}),
+    ...(input.modelRequest ? { modelRequest: input.modelRequest } : {}),
     ...(input.parentWorktree ? { parentWorktree: input.parentWorktree } : {}),
     ...(input.baseBranch ? { baseBranch: input.baseBranch } : {}),
     ...(input.explicitJiraStatus ? { explicitJiraStatus: input.explicitJiraStatus } : {}),

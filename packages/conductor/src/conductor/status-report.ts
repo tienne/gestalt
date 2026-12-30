@@ -11,6 +11,7 @@ import { decisionLines, readOpenDecisions, workerPlaces } from './decisions.js';
 import { rateLimitEntries, rateLimitLine, staleTickWarning } from './engine.js';
 import { readCompactions } from './handoff.js';
 import { oneLine } from './intake.js';
+import { modelRequestLine } from './model-request.js';
 import { isAwaitingDeploy } from './jira.js';
 import { orcaWorktreeName } from './launcher.js';
 import { readRecentEvents, type RecentEvent } from './recent-events.js';
@@ -127,6 +128,8 @@ export function buildStatusReport(
             // 바깥 도구가 주문 위계를 그릴 때 쓴다. 하위 주문과 부모 워크트리 둘 다 비면 뿌리 주문이다
             ...(o.parentOrderId ? { parentOrderId: o.parentOrderId } : {}),
             ...(o.parentWorktree ? { parentWorktree: o.parentWorktree } : {}),
+            // 요청한 값이다. 워커가 실제로 이 모델로 도는지는 확인하지 않는다
+            ...(o.modelRequest ? { modelRequest: o.modelRequest } : {}),
             ...(o.planSplit ? { planSplit: o.planSplit } : {}),
             ...(o.planUnit ? { planUnit: o.planUnit } : {}),
             ...(o.baseBranch ? { baseBranch: o.baseBranch } : {}),
@@ -205,6 +208,7 @@ export function buildStatusReport(
     lines.push(
       `${head}${o.id}  ${o.status}  ${o.scope}  ${o.repo}  ${o.title}  [${WORK_CLASS_LABEL[orderWorkClass(o)]}]${planLabel(o, allPlanChildren)}${summary ? `  ${oneLine(summary, 100)}` : ''}`,
     );
+    if (o.modelRequest) lines.push(`${sub}${modelRequestLine(o.modelRequest)}`);
     const pending = o.status === 'queued' ? pendingAfter(store, o) : [];
     if (pending.length)
       lines.push(

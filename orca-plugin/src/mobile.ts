@@ -6,6 +6,7 @@ import {
   decisionKindLabel,
   DECISIONS_ERROR_TITLE,
   isTerminal,
+  modelRequestText,
   ms,
   splitRepo,
   statusLabel,
@@ -36,16 +37,18 @@ export function shortPr(pr: string): string {
 function orderLine(o: OrderView, waiting: number, now: number, depth: number): string {
   const tone = waiting > 0 ? 'warning' : statusTone(o)
   const status = waiting > 0 ? `확인 대기 ${waiting}` : statusLabel(o)
+  const m = (html: string, cls = 'm') => `<span class="${cls}">${html}</span>`
   const meta = [
-    `<span class="mono">${esc(o.id)}</span>`,
-    o.pr ? esc(shortPr(o.pr)) : '',
-    o.issue ? esc(o.issue) : '',
-    esc(ago(ms(o.updatedAt), now))
-  ].filter(Boolean)
+    m(`<span class="mono">${esc(o.id)}</span>`),
+    o.pr ? m(esc(shortPr(o.pr))) : '',
+    o.issue ? m(esc(o.issue)) : '',
+    o.modelRequest ? m(esc(`요청한 모델 ${modelRequestText(o.modelRequest)}`), 'm model') : '',
+    m(esc(ago(ms(o.updatedAt), now)))
+  ].join('')
   const kind = isTerminal(o.status) ? ' done' : depth > 0 ? ' child' : ''
   return `<div class="order tone-${tone}${kind}">
 <div class="order-title"><span class="dot"></span><span>${esc(o.title || o.id)}</span></div>
-<div class="meta">${pill(status, tone)}${meta.map((m) => `<span class="m">${m}</span>`).join('')}</div>
+<div class="meta">${pill(status, tone)}${meta}</div>
 ${isTerminal(o.status) ? '' : stripBox(o.id, o.title)}</div>`
 }
 
@@ -305,6 +308,7 @@ summary::-webkit-details-marker { display: none; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--tone, var(--ink-3)); flex: none; transform: translateY(-1px); }
 .meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 6px 0 0 17px; font-size: 12px; line-height: 1.4; color: var(--ink-subtle); }
 .meta .m { white-space: nowrap; }
+.meta .m.model { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 .meta .mono { color: var(--ink-3); }
 .worktree { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 0 6px; font-size: 13px; }
 .wt-tag { font-size: 11px; font-weight: 500; color: var(--ink-subtle); background: var(--s3); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; }
