@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   callLocal,
-  checkRequest,
-  encodeRequest,
+  PROTOCOL_VERSION,
   type LocalTransportError,
 } from '#device/device/local-transport.js';
-import { createSessionToken, isSessionToken } from '#device/device/session-token.js';
+import { createSessionToken, isSessionProof, sessionProof } from '#device/device/session-token.js';
 import { FakeCompanion, type CompanionHandler } from './fake-companion.js';
 
 let companion: FakeCompanion | undefined;
@@ -38,7 +37,7 @@ describe('보조 프로그램 세션', () => {
 
     for (const wrong of ['', createSessionToken(), token.slice(1), `${token}0`]) {
       const error = await failure(callLocal(server.endpoint, { token: wrong, method: 'tree' }));
-      expect(error).toMatchObject({ code: 'unauthorized', mayHaveRun: false });
+      expect(error).toMatchObject({ code: 'unverified', mayHaveRun: false });
     }
     expect(server.handled).toHaveLength(1);
 
@@ -50,24 +49,30 @@ describe('보조 프로그램 세션', () => {
     expect(server.handled).toHaveLength(1);
   });
 
-  it('토큰은 세션마다 다르고 없는 토큰은 통과하지 못한다', () => {
+  it('토큰을 모르는 상대에게는 토큰도 요청도 보내지 않는다', async () => {
     const token = createSessionToken();
-    expect(createSessionToken()).not.toBe(token);
-    expect(isSessionToken(token, token)).toBe(true);
-    expect(isSessionToken(undefined, token)).toBe(false);
-    expect(isSessionToken('', '')).toBe(false);
+    let nonce = '';
+    companion = await FakeCompanion.start(token, () => ({ ok: true }), {
+      prove: (received) => {
+        nonce = received;
+        return sessionProof(createSessionToken(), received);
+      },
+    });
+    const request = { token, method: 'input', params: { text: '비밀 글' } };
+    const error = await failure(callLocal(companion.endpoint, request));
+    expect(error).toMatchObject({ code: 'unverified', mayHaveRun: false });
+    expect(companion.received.map((line) => JSON.parse(line) as unknown)).toEqual([
+      { v: PROTOCOL_VERSION, nonce },
+    ]);
   });
 
-  it('토큰이 맞아도 형식이 틀리면 거절한다', () => {
-    const line = encodeRequest({ token: 'abc', method: 'tree' });
-    expect(checkRequest(line, 'abc')).toEqual({ ok: true, method: 'tree', params: {} });
-    expect(checkRequest('{', 'abc')).toMatchObject({ ok: false, code: 'bad_request' });
-    expect(checkRequest('{"v":1,"token":"abc"}', 'abc')).toMatchObject({ code: 'bad_request' });
-    expect(checkRequest('{"v":9,"token":"abc","method":"tree"}', 'abc')).toMatchObject({
-      code: 'unsupported',
-    });
-    // 토큰이 틀리면 버전이 틀렸다는 사실도 알려주지 않는다
-    expect(checkRequest('{"v":9,"token":"x"}', 'abc')).toMatchObject({ code: 'unauthorized' });
+  it('토큰은 세션마다 다르고 전에 받은 증명은 다시 통하지 않는다', () => {
+    const token = createSessionToken();
+    expect(createSessionToken()).not.toBe(token);
+    const proof = sessionProof(token, 'nonce-1');
+    expect(isSessionProof(proof, token, 'nonce-1')).toBe(true);
+    expect(isSessionProof(proof, token, 'nonce-2')).toBe(false);
+    expect(isSessionProof(undefined, token, 'nonce-1')).toBe(false);
   });
 
   it('보낸 뒤 답이 없으면 처리됐을 수도 있다고 알린다', async () => {

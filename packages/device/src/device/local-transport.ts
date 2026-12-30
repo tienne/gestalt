@@ -1,16 +1,19 @@
 import { connect } from 'node:net';
 import { errorMessage } from '#core/core/errors.js';
 import { isPlainObject } from '#core/core/json-file.js';
-import { isSessionToken } from './session-token.js';
+import { createSessionToken, isSessionProof } from './session-token.js';
 
 /**
  * Android 보조 앱, iOS 러너와 주고받는 형식.
  *
  * 연결 하나에 요청 하나다. 양쪽 다 한 줄짜리 JSON을 UTF-8로 쓰고 줄바꿈으로 끝낸다.
+ *   확인 {"v":1,"nonce":"..."}
+ *   증명 {"ok":true,"result":{"proof":"<HMAC-SHA256(token, nonce)의 hex>"}}
  *   요청 {"v":1,"token":"...","method":"...","params":{...}}
  *   성공 {"ok":true,"result":...}
  *   실패 {"ok":false,"error":{"code":"...","message":"..."}}
- * 네이티브 쪽(native/)도 같은 상수를 쓴다. 바꾸면 양쪽을 함께 고친다.
+ * 보조 앱이 끝난 뒤 다른 프로그램이 같은 자리를 차지했을 수 있어서 증명이 맞을 때만 요청을 보낸다.
+ * 요청을 거르는 규칙은 네이티브 쪽(native/)에 있다. 상수를 바꾸면 양쪽을 함께 고친다.
  */
 export const PROTOCOL_VERSION = 1;
 
@@ -49,6 +52,7 @@ export type RemoteErrorCode = (typeof REMOTE_ERROR_CODES)[number];
 export type TransportErrorCode =
   | RemoteErrorCode
   | 'not_local'
+  | 'unverified'
   | 'connection_failed'
   | 'timeout'
   | 'bad_response';
@@ -78,34 +82,13 @@ export function assertLocalEndpoint(endpoint: LocalEndpoint): void {
   }
 }
 
+export function encodeGreeting(nonce: string): string {
+  return `${JSON.stringify({ v: PROTOCOL_VERSION, nonce })}\n`;
+}
+
 export function encodeRequest(request: LocalRequest): string {
   const { token, method, params = {} } = request;
   return `${JSON.stringify({ v: PROTOCOL_VERSION, token, method, params })}\n`;
-}
-
-export type RequestCheck =
-  | { ok: true; method: string; params: Record<string, unknown> }
-  | { ok: false; code: RemoteErrorCode; message: string };
-
-/** 받는 쪽이 요청을 거르는 규칙. 토큰이 틀리면 나머지가 어떻게 틀렸는지 알려주지 않는다 */
-export function checkRequest(line: string, sessionToken: string): RequestCheck {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(line);
-  } catch {
-    return { ok: false, code: 'bad_request', message: 'JSON이 아니에요' };
-  }
-  if (!isPlainObject(parsed) || !isSessionToken(parsed['token'], sessionToken)) {
-    return { ok: false, code: 'unauthorized', message: '세션 토큰이 달라요' };
-  }
-  const { v, method, params = {} } = parsed;
-  if (v !== PROTOCOL_VERSION) {
-    return { ok: false, code: 'unsupported', message: `모르는 형식 버전이에요: ${String(v)}` };
-  }
-  if (typeof method !== 'string' || !isPlainObject(params)) {
-    return { ok: false, code: 'bad_request', message: 'method나 params가 잘못됐어요' };
-  }
-  return { ok: true, method, params };
 }
 
 function decodeResponse(line: string): unknown {
@@ -134,23 +117,42 @@ export async function callLocal(
   assertLocalEndpoint(endpoint);
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
+  const nonce = createSessionToken();
+
   const line = await new Promise<string>((resolve, reject) => {
-    let sent = false;
+    let requested = false;
     let size = 0;
-    const chunks: Buffer[] = [];
+    let chunks: Buffer[] = [];
     const socket = connect({ host: endpoint.host, port: endpoint.port });
 
-    const fail = (code: TransportErrorCode, message: string): void => {
+    const finish = (): void => {
       clearTimeout(timer);
       socket.destroy();
-      reject(new LocalTransportError(code, message, sent));
+    };
+    const fail = (code: TransportErrorCode, message: string): void => {
+      finish();
+      reject(new LocalTransportError(code, message, requested));
     };
     const timer = setTimeout(() => fail('timeout', `${timeoutMs}ms 안에 응답이 없어요`), timeoutMs);
 
-    socket.on('connect', () => {
-      sent = true;
+    const verify = (greeting: string): void => {
+      let proof: unknown;
+      try {
+        proof = decodeResponse(greeting);
+      } catch (e) {
+        const { code, message } = e as LocalTransportError;
+        fail(code, message);
+        return;
+      }
+      if (!isPlainObject(proof) || !isSessionProof(proof['proof'], request.token, nonce)) {
+        fail('unverified', '이번에 띄운 프로그램이 아니라서 요청을 보내지 않았어요');
+        return;
+      }
+      requested = true;
       socket.write(encodeRequest(request));
-    });
+    };
+
+    socket.on('connect', () => socket.write(encodeGreeting(nonce)));
     socket.on('data', (chunk: Buffer) => {
       size += chunk.length;
       if (size > MAX_RESPONSE_BYTES) {
@@ -159,9 +161,14 @@ export async function callLocal(
       }
       chunks.push(chunk);
       if (!chunk.includes('\n')) return;
-      clearTimeout(timer);
-      socket.destroy();
-      resolve(Buffer.concat(chunks).toString('utf8').split('\n', 1)[0]!);
+      const received = Buffer.concat(chunks).toString('utf8').split('\n', 1)[0]!;
+      chunks = [];
+      if (!requested) {
+        verify(received);
+        return;
+      }
+      finish();
+      resolve(received);
     });
     socket.on('error', (e) => fail('connection_failed', errorMessage(e)));
     socket.on('close', () => fail('connection_failed', '응답 없이 연결이 끊겼어요'));

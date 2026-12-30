@@ -106,14 +106,14 @@ describe('Android 보조 앱 연결', () => {
     expect(adb.matching(/forward --remove/)).toHaveLength(1);
   });
 
-  it('토큰이 틀리면 보조 앱이 아무것도 하지 않는다', async () => {
+  it('같은 자리에 다른 프로그램이 있으면 입력할 글을 보내지 않는다', async () => {
     companion = await FakeCompanion.start(createSessionToken(), answerAll);
     const client = new HelperClient(companion.endpoint, createSessionToken());
     await expect(client.inputText('서울시')).rejects.toMatchObject({
-      code: 'unauthorized',
+      code: 'unverified',
       mayHaveRun: false,
     });
-    expect(companion.handled).toEqual([]);
+    expect(companion.received.join()).not.toContain('서울시');
   });
 
   it('모양이 다른 화면은 받지 않는다', async () => {
@@ -140,6 +140,12 @@ describe('보조 앱 소스', () => {
       m[2]!,
     ]),
   );
+  const protocolStrings = [
+    ...readFileSync(
+      join(sourceDir, 'java', ...HELPER_PACKAGE.split('.'), 'Protocol.java'),
+      'utf8',
+    ).matchAll(/static final String (\w+) = "(\w+)";/g),
+  ].map((m) => [m[1]!, m[2]!] as const);
   const manifest = readFileSync(join(sourceDir, 'AndroidManifest.xml'), 'utf8');
 
   it('호스트와 같은 형식 버전, 요청 이름, 실패 코드를 쓴다', () => {
@@ -147,8 +153,24 @@ describe('보조 앱 소스', () => {
     expect(constants.get('STATUS_READY')).toBe(HELPER_READY_KEY);
     const methods = [...constants].filter(([name]) => name.startsWith('METHOD_'));
     expect(methods.map(([, value]) => value).sort()).toEqual(Object.values(HELPER_METHODS).sort());
-    for (const code of REMOTE_ERROR_CODES) expect(constants.get(code.toUpperCase())).toBe(code);
+    expect(protocolStrings.filter(([name]) => !name.startsWith('METHOD_')).sort()).toEqual(
+      REMOTE_ERROR_CODES.map((code) => [code.toUpperCase(), code]).sort(),
+    );
     expect(manifest).toContain(`package="${HELPER_PACKAGE}"`);
+  });
+
+  // 여기서는 Java를 돌릴 수 없어서 거르는 코드가 빠지거나 순서가 바뀌는 것만 잡는다
+  it('adb가 아닌 접속을 끊고 토큰을 확인한 뒤에만 요청을 처리한다', () => {
+    expect(java).toMatch(/uid != Process\.SHELL_UID && uid != ROOT_UID\) return;/);
+    const steps = [
+      'getPeerCredentials()',
+      'prove(readLine(input))',
+      'dispatch(readLine(input))',
+      'if (!MessageDigest.isEqual(received, token)) {',
+      'switch (method)',
+    ].map((code) => java.indexOf(code));
+    expect(steps).not.toContain(-1);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
   });
 
   it('권한을 요청하지 않아 네트워크를 열 수 없다', () => {

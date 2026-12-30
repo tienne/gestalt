@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const TOKEN_BYTES = 32;
 
@@ -7,9 +7,13 @@ export function createSessionToken(): string {
   return randomBytes(TOKEN_BYTES).toString('hex');
 }
 
-/** 길이가 달라도 걸리는 시간이 같도록 해시끼리 비교한다 */
-export function isSessionToken(received: unknown, expected: string): boolean {
-  if (typeof received !== 'string' || received === '' || expected === '') return false;
-  const digest = (value: string): Buffer => createHash('sha256').update(value).digest();
-  return timingSafeEqual(digest(received), digest(expected));
+/** 토큰을 보내지 않고도 토큰을 안다는 것을 보이는 값 */
+export function sessionProof(token: string, nonce: string): string {
+  return createHmac('sha256', token).update(nonce).digest('hex');
+}
+
+export function isSessionProof(received: unknown, token: string, nonce: string): boolean {
+  if (typeof received !== 'string') return false;
+  const [actual, expected] = [Buffer.from(received), Buffer.from(sessionProof(token, nonce))];
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
