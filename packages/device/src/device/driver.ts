@@ -8,7 +8,7 @@ import type {
   ScreenTree,
 } from './types.js';
 
-export type Capability = ActionType | 'unicode_text';
+export type Capability = ActionType;
 
 /** 조작을 보낸 결과. 화면을 다시 읽어 싣는 일은 공통 실행기가 한다 */
 export interface SendResult {

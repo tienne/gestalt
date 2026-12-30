@@ -8,11 +8,11 @@ import {
   type AndroidHelper,
   type AndroidHelperPort,
 } from '#device/device/android/android-driver.js';
-import { CleanupScope } from '#device/device/cleanup.js';
+import { CleanupScope, runWithCleanup } from '#device/device/cleanup.js';
 import { LocalTransportError } from '#device/device/local-transport.js';
 import { DeviceError } from '#device/device/types.js';
 import { ADDRESS_FORM_DUMP, ADDRESS_FORM_HELPER } from './android-fixtures.js';
-import { FakeAdb } from './fake-adb.js';
+import { FakeAdb, type FakeAdbReply } from './fake-adb.js';
 
 const ID = 'emulator-5554';
 const DUMP_OUTPUT = `Physical size: 1080x2400\n${ADDRESS_FORM_DUMP}`;
@@ -58,7 +58,7 @@ const NO_HELPER: AndroidHelperPort = {
 describe('Android 드라이버', () => {
   it('보조 앱이 없으면 adb로 돌고 한글 입력 불가를 알린다', async () => {
     const adb = new FakeAdb([[/uiautomator dump/, { stdout: DUMP_OUTPUT }]]);
-    const driver = new AndroidDriver({ adb, helper: NO_HELPER });
+    const driver = new AndroidDriver({ adb, helper: NO_HELPER, cleanup: new CleanupScope() });
 
     const screen = await driver.readScreen(ID);
     expect(screen.source).toBe('adb');
@@ -96,7 +96,8 @@ describe('Android 드라이버', () => {
     const adb = new FakeAdb([[/uiautomator dump/, { stdout: DUMP_OUTPUT }]]);
     const helper = new FakeHelper();
     helper.readFailure = new LocalTransportError('internal', '못 읽었어요', true);
-    const driver = new AndroidDriver({ adb, helper: portOf(helper) });
+    const cleanup = new CleanupScope();
+    const driver = new AndroidDriver({ adb, helper: portOf(helper), cleanup });
 
     expect((await driver.readScreen(ID)).source).toBe('adb');
     expect(helper.closed).toBe(1);
@@ -104,7 +105,11 @@ describe('Android 드라이버', () => {
 
   it('끊긴 보조 앱 세션에는 입력을 보내지 않고 다시 연결한 세션에 보낸다', async () => {
     const [old, fresh] = [new FakeHelper(), new FakeHelper()];
-    const driver = new AndroidDriver({ adb: new FakeAdb(), helper: portOf(old, fresh) });
+    const driver = new AndroidDriver({
+      adb: new FakeAdb(),
+      helper: portOf(old, fresh),
+      cleanup: new CleanupScope(),
+    });
     await driver.readScreen(ID);
     old.alive = false;
 
@@ -116,7 +121,8 @@ describe('Android 드라이버', () => {
   it('보조 앱이 입력했는지 모르면 unknown이고 adb로 다시 보내지 않는다', async () => {
     const adb = new FakeAdb();
     const helper = new FakeHelper();
-    const driver = new AndroidDriver({ adb, helper: portOf(helper) });
+    const cleanup = new CleanupScope();
+    const driver = new AndroidDriver({ adb, helper: portOf(helper), cleanup });
 
     helper.inputFailure = new LocalTransportError('timeout', '응답이 없어요', true);
     expect((await driver.inputText(ID, 'hello')).status).toBe('unknown');
@@ -129,9 +135,71 @@ describe('Android 드라이버', () => {
     const adb = new FakeAdb();
     const driver = new AndroidDriver({ adb });
     await driver.inputText(ID, `it's $(reboot) 5%s`);
-    expect(adb.commands).toEqual([
-      `-s ${ID} shell 'input' 'text' 'it'\\''s%s$(reboot)%s5%' && 'input' 'text' 's'`,
+    // 비밀번호일 수 있어서 명령줄에는 글이 안 보여야 한다
+    expect(adb.commands).toEqual([`-s ${ID} shell sh`]);
+    expect(adb.stdins).toEqual([
+      `'input' 'text' 'it'\\''s%s$(reboot)%s5%' </dev/null && 'input' 'text' 's' </dev/null\n`,
     ]);
+  });
+
+  it('보조 앱에 연결하는 도중에 중단해도 세션을 남기지 않는다', async () => {
+    const helper = new FakeHelper();
+    const controller = new AbortController();
+    const port: AndroidHelperPort = {
+      connect: async () => {
+        controller.abort();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return { connected: true, helper };
+      },
+    };
+    const outcome = await runWithCleanup(
+      (cleanup) => new AndroidDriver({ adb: new FakeAdb(), helper: port, cleanup }).readScreen(ID),
+      { signal: controller.signal },
+    );
+    expect(outcome).toEqual({ status: 'aborted', leftovers: [] });
+    expect(helper.closed).toBe(1);
+  });
+
+  it('작업이 끝난 뒤에는 보조 앱을 새로 띄우지 않고 입력을 거절한다', async () => {
+    const port = portOf(new FakeHelper());
+    const cleanup = new CleanupScope();
+    const driver = new AndroidDriver({ adb: new FakeAdb(), helper: port, cleanup });
+    await cleanup.close();
+    expect((await driver.inputText(ID, 'hello')).status).toBe('not_sent');
+    expect(port.connects).toBe(0);
+  });
+
+  it('스와이프와 뒤로 가기를 좌표와 키 그대로 보낸다', async () => {
+    const adb = new FakeAdb();
+    const driver = new AndroidDriver({ adb });
+    await driver.swipe(ID, { x: 1.4, y: 2 }, { x: 3, y: 4.6 });
+    await driver.back(ID);
+    expect(adb.commands).toEqual([
+      `-s ${ID} shell 'input' 'swipe' '1' '2' '3' '5' '300'`,
+      `-s ${ID} shell 'input' 'keyevent' '4'`,
+    ]);
+  });
+
+  it('잘못된 좌표나 시간은 기기에 보내지 않는다', async () => {
+    const adb = new FakeAdb();
+    const driver = new AndroidDriver({ adb });
+    const ok = { x: 1, y: 1 };
+    for (const result of [
+      await driver.tap(ID, { x: -1, y: 1 }),
+      await driver.tap(ID, { x: 1, y: NaN }),
+      await driver.swipe(ID, ok, { x: 1, y: Infinity }),
+      await driver.swipe(ID, ok, ok, 0),
+    ]) {
+      expect(result).toMatchObject({ status: 'not_sent', failReason: { code: 'invalid_input' } });
+    }
+    expect(adb.commands).toEqual([]);
+  });
+
+  it('해상도를 바꾼 기기는 바꾼 크기를 쓴다', async () => {
+    const stdout = `Physical size: 1440x3200\nOverride size: 1080x2400\n${ADDRESS_FORM_DUMP}`;
+    const adb = new FakeAdb([[/uiautomator dump/, { stdout }]]);
+    const { screenSize } = await new AndroidDriver({ adb }).readScreen(ID);
+    expect(screenSize).toEqual({ width: 1080, height: 2400 });
   });
 
   it('줄바꿈은 adb로 보내지 않는다', async () => {
@@ -179,6 +247,37 @@ describe('Android 드라이버', () => {
     expect(adb.matching(/'am' 'start'/)).toHaveLength(1);
   });
 
+  describe('앱 열기가 실패할 때', () => {
+    const FOUND = { stdout: 'com.example.shop/.Main\n' };
+    const launch = async (query: FakeAdbReply | Error, start: FakeAdbReply | Error) => {
+      const adb = new FakeAdb([
+        [/query-activities/, query],
+        [/'am' 'start'/, start],
+      ]);
+      const result = await new AndroidDriver({ adb }).launchApp(ID, 'com.example.shop');
+      return { result, starts: adb.matching(/'am' 'start'/).length };
+    };
+
+    it('0으로 끝나도 에러 문장이 있으면 거절로 본다', async () => {
+      const { result } = await launch(FOUND, {
+        stdout: 'Error: Activity class does not exist.\n',
+      });
+      expect(result).toMatchObject({ status: 'not_sent', failReason: { code: 'rejected' } });
+    });
+
+    it('찾다가 늦으면 안 보낸 것이고 열다가 늦으면 모르는 것이다', async () => {
+      const late = new DeviceError('timeout', '늦어요');
+      expect(await launch(late, {})).toMatchObject({ result: { status: 'not_sent' }, starts: 0 });
+      expect(await launch(FOUND, late)).toMatchObject({ result: { status: 'unknown' } });
+    });
+
+    it('앱이 늦게 뜨면 경고를 붙인다', async () => {
+      const { result } = await launch(FOUND, { stdout: 'Status: timeout\n' });
+      expect(result.status).toBe('done');
+      expect(result.warnings).toHaveLength(1);
+    });
+  });
+
   it('연결된 기기와 못 쓰는 기기를 이유와 함께 목록에 싣는다', async () => {
     const list = [
       'List of devices attached',
@@ -217,6 +316,12 @@ describe('Android 드라이버', () => {
       await new AndroidDriver({ adb }).capture(ID, output);
       expect(readFileSync(output)).toEqual(png);
       expect(statSync(output).mode & 0o777).toBe(0o600);
+
+      const missing = join(tmpdir(), randomUUID(), 'capture.png');
+      await expect(new AndroidDriver({ adb }).capture(ID, missing)).rejects.toMatchObject({
+        name: 'DeviceError',
+        code: 'failed',
+      });
     });
   });
 
@@ -230,7 +335,7 @@ describe('Android 드라이버', () => {
       let zen = '0';
       const adb = new FakeAdb([[/zen_mode/, () => ({ stdout: `${zen}\n` })]]);
       const driver = new AndroidDriver({ adb });
-      expect((await driver.setDnd(ID, { on: true })).status).toBe('not_sent');
+      expect((await driver.setDnd(ID, { on: true })).status).toBe('unknown');
       zen = '1';
       expect(await driver.setDnd(ID, { on: true })).toEqual({ status: 'done' });
       expect(adb.matching(/set_dnd/).at(-1)).toContain(`'priority'`);

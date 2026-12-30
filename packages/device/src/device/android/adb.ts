@@ -70,6 +70,12 @@ export function shellCommand(argv: readonly string[]): string {
   return argv.map(quoteForShell).join(' ');
 }
 
+/** adb가 알려주는 기기 상태의 안내. 기기 목록과 조작 결과가 같이 쓴다 */
+export const ADB_STATE_MESSAGE = {
+  unauthorized: '기기 화면에서 USB 디버깅을 허용해 주세요',
+  offline: '기기가 응답하지 않아요. 케이블을 다시 꽂거나 기기를 다시 켜 주세요',
+} as const;
+
 /** 기기에 닿기 전에 adb가 거절한 경우. 이때는 아무것도 안 보냈다고 말할 수 있다 */
 const NOT_REACHED: { pattern: RegExp; code: FailCode; message: string }[] = [
   {
@@ -80,12 +86,12 @@ const NOT_REACHED: { pattern: RegExp; code: FailCode; message: string }[] = [
   {
     pattern: /device unauthorized/,
     code: 'device_unavailable',
-    message: '기기 화면에서 USB 디버깅을 허용해 주세요',
+    message: ADB_STATE_MESSAGE.unauthorized,
   },
   {
     pattern: /device offline|device still (?:connecting|authorizing)/,
     code: 'device_unavailable',
-    message: '기기가 응답하지 않아요. 케이블을 다시 꽂거나 기기를 다시 켜 주세요',
+    message: ADB_STATE_MESSAGE.offline,
   },
   {
     pattern: /cannot connect to daemon|failed to start daemon/,

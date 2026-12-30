@@ -6,11 +6,11 @@ import type { Driver } from './driver.js';
 
 export interface DefaultDriverOptions {
   /** 이번 작업이 끝날 때 정리할 것을 드라이버가 등록하는 자리 */
-  cleanup?: CleanupRegistrar;
+  cleanup: CleanupRegistrar;
 }
 
 /** 새 드라이버는 여기에 더한다. 고르는 순서는 드라이버의 priority가 정한다 */
-export function createDefaultDrivers(options: DefaultDriverOptions = {}): Driver[] {
+export function createDefaultDrivers({ cleanup }: DefaultDriverOptions): Driver[] {
   const adb = createAdbRunner();
-  return [new AndroidDriver({ ...options, adb, helper: createAndroidHelperPort({ adb }) })];
+  return [new AndroidDriver({ adb, helper: createAndroidHelperPort({ adb }), cleanup })];
 }

@@ -84,7 +84,7 @@ describe('Android 보조 앱 연결', () => {
   ])('%s 띄우지 않고 이유를 알린다', async (_when, installed, reason) => {
     const adb = new HelperAdb(answerAll, installed);
     const helper = createAndroidHelperPort({ adb, expectedVersion: () => VERSION });
-    const driver = new AndroidDriver({ adb, helper });
+    const driver = new AndroidDriver({ adb, helper, cleanup: new CleanupScope() });
 
     expect((await driver.readScreen(ID)).source).toBe('adb');
     const result = await driver.inputText(ID, '서울시');
@@ -100,7 +100,8 @@ describe('Android 보조 앱 연결', () => {
     }));
     const helper = createAndroidHelperPort({ adb, expectedVersion: () => VERSION });
 
-    expect((await new AndroidDriver({ adb, helper }).readScreen(ID)).source).toBe('adb');
+    const driver = new AndroidDriver({ adb, helper, cleanup: new CleanupScope() });
+    expect((await driver.readScreen(ID)).source).toBe('adb');
     expect(adb.stopped).toBe(1);
     expect(adb.matching(/force-stop/)).toHaveLength(1);
     expect(adb.matching(/forward --remove/)).toHaveLength(1);

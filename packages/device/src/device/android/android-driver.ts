@@ -14,6 +14,7 @@ import {
   type ScreenTree,
 } from '../types.js';
 import {
+  ADB_STATE_MESSAGE,
   createAdbRunner,
   parseDeviceList,
   readOutput,
@@ -21,6 +22,7 @@ import {
   sendResultOf,
   shellCommand,
   type AdbDeviceLine,
+  type AdbResult,
   type AdbRunner,
 } from './adb.js';
 import { treeFromAdbDump, treeFromHelper, type HelperTree } from './tree-normalize.js';
@@ -56,12 +58,14 @@ export interface AndroidHelperPort {
   connect(deviceId: string): Promise<HelperConnection>;
 }
 
-export interface AndroidDriverOptions {
-  adb?: AdbRunner;
-  helper?: AndroidHelperPort;
-  /** 기기에 만든 임시 파일과 보조 앱 세션을 등록할 자리 */
-  cleanup?: CleanupRegistrar;
-}
+/**
+ * cleanup은 기기에 만든 임시 파일과 보조 앱 세션을 등록할 자리다.
+ * 보조 앱 세션은 등록하지 않으면 닫을 곳이 없어서 보조 앱을 쓰면 꼭 받는다.
+ */
+export type AndroidDriverOptions = { adb?: AdbRunner } & (
+  | { helper?: undefined; cleanup?: CleanupRegistrar }
+  | { helper: AndroidHelperPort; cleanup: CleanupRegistrar }
+);
 
 interface HelperSession {
   helper: AndroidHelper;
@@ -69,13 +73,16 @@ interface HelperSession {
 }
 
 const STATE_DETAIL: Record<string, string> = {
-  unauthorized: '기기 화면에서 USB 디버깅을 허용해 주세요',
-  offline: '기기가 응답하지 않아요. 케이블을 다시 꽂거나 기기를 다시 켜 주세요',
+  ...ADB_STATE_MESSAGE,
   'no permissions': '이 컴퓨터에서 기기에 접근할 권한이 없어요',
 };
 
 function notSent(code: FailReason['code'], message: string): SendResult {
   return { status: 'not_sent', failReason: { code, message } };
+}
+
+function unknown(message: string): SendResult {
+  return { status: 'unknown', failReason: { code: 'failed', message } };
 }
 
 function isScreenPoint({ x, y }: Point): boolean {
@@ -90,29 +97,27 @@ export class AndroidDriver implements Driver {
   readonly kind = 'android-adb';
   readonly platform = 'android';
   readonly priority = 0;
-  readonly capabilities: ReadonlySet<Capability>;
+  readonly capabilities: ReadonlySet<Capability> = new Set<Capability>([
+    'list_devices',
+    'read_screen',
+    'tap',
+    'input_text',
+    'swipe',
+    'back',
+    'launch_app',
+    'capture',
+    'dnd',
+  ]);
 
   private readonly adb: AdbRunner;
-  private readonly helperPort: AndroidHelperPort | undefined;
+  private readonly helper: { port: AndroidHelperPort; cleanup: CleanupRegistrar } | undefined;
   private readonly cleanup: CleanupRegistrar | undefined;
   private readonly sessions = new Map<string, HelperSession>();
 
   constructor(options: AndroidDriverOptions = {}) {
     this.adb = options.adb ?? createAdbRunner();
-    this.helperPort = options.helper;
+    this.helper = options.helper && { port: options.helper, cleanup: options.cleanup };
     this.cleanup = options.cleanup;
-    this.capabilities = new Set<Capability>([
-      'list_devices',
-      'read_screen',
-      'tap',
-      'input_text',
-      'swipe',
-      'back',
-      'launch_app',
-      'capture',
-      'dnd',
-      ...(this.helperPort ? (['unicode_text'] as const) : []),
-    ]);
   }
 
   async listDevices(): Promise<Device[]> {
@@ -143,7 +148,12 @@ export class AndroidDriver implements Driver {
   async inputText(deviceId: string, text: string): Promise<SendResult> {
     if (text === '') return notSent('invalid_input', '입력할 글이 비어 있어요');
 
-    const session = await this.openHelper(deviceId, { mustBeAlive: true });
+    let session: HelperConnection;
+    try {
+      session = await this.openHelper(deviceId, { mustBeAlive: true });
+    } catch (e) {
+      return { ...sendFailureOf(e), status: 'not_sent' };
+    }
     if (session.connected) {
       try {
         await session.helper.inputText(text);
@@ -164,7 +174,11 @@ export class AndroidDriver implements Driver {
     const pieces = text
       .split(/(?<=%)(?=s)/)
       .map((piece) => shellCommand(['input', 'text', piece.replaceAll(' ', '%s')]));
-    return this.sendScript(deviceId, pieces.join(' && '));
+    // 입력할 글이 이 컴퓨터의 프로세스 목록에 남지 않게 표준 입력으로 넘긴다
+    const script = pieces.map((piece) => `${piece} </dev/null`).join(' && ');
+    return this.attempt(() =>
+      this.adb.run(['-s', deviceId, 'shell', 'sh'], { stdin: `${script}\n` }),
+    );
   }
 
   swipe(
@@ -234,7 +248,13 @@ export class AndroidDriver implements Driver {
     // 화면이 여럿인 기기는 PNG 앞에 경고 문장을 붙인다
     const start = result.stdout.indexOf(PNG_SIGNATURE);
     if (start < 0) throw new DeviceError('failed', '기기가 캡처 이미지를 안 돌려줬어요');
-    await writeFile(outputPath, result.stdout.subarray(start), { mode: CAPTURE_FILE_MODE });
+    try {
+      await writeFile(outputPath, result.stdout.subarray(start), { mode: CAPTURE_FILE_MODE });
+    } catch (e) {
+      throw new DeviceError('failed', `캡처를 저장하지 못했어요 (${errorMessage(e)})`, {
+        cause: e,
+      });
+    }
   }
 
   async readDnd(deviceId: string): Promise<DndReading> {
@@ -265,15 +285,9 @@ export class AndroidDriver implements Driver {
       // set_dnd는 실패해도 0으로 끝난다
       const mode = await this.readDndMode(deviceId);
       if (mode === wanted) return sent;
-      return notSent('rejected', '기기가 방해 금지 설정을 바꾸지 않았어요');
+      return unknown('명령은 보냈는데 기기의 방해 금지 설정이 그대로예요');
     } catch (e) {
-      return {
-        status: 'unknown',
-        failReason: {
-          code: 'failed',
-          message: `방해 금지가 바뀌었는지 못 읽었어요 (${errorMessage(e)})`,
-        },
-      };
+      return unknown(`방해 금지가 바뀌었는지 못 읽었어요 (${errorMessage(e)})`);
     }
   }
 
@@ -368,7 +382,7 @@ export class AndroidDriver implements Driver {
     return mode;
   }
 
-  /** 등록할 자리가 없으면 부른 쪽이 release로 직접 정리한다 */
+  /** 등록할 자리가 없으면 만든 메서드가 끝나기 전에 release를 불러 정리한다 */
   private track(label: string, release: () => Promise<void>): TrackedResource {
     return this.cleanup?.track(label, release) ?? { release };
   }
@@ -377,7 +391,7 @@ export class AndroidDriver implements Driver {
     deviceId: string,
     { mustBeAlive = false } = {},
   ): Promise<HelperConnection> {
-    if (!this.helperPort) return { connected: false, reason: '보조 앱을 쓰지 않는 설정이에요' };
+    if (!this.helper) return { connected: false, reason: '보조 앱을 쓰지 않는 설정이에요' };
 
     const existing = this.sessions.get(deviceId);
     if (existing) {
@@ -385,23 +399,30 @@ export class AndroidDriver implements Driver {
       try {
         await existing.helper.ping();
         return { connected: true, helper: existing.helper };
-      } catch {
+      } catch (e) {
+        log(`보조 앱이 답하지 않아 다시 연결해요 (${errorMessage(e)})`);
         await this.closeHelper(deviceId);
       }
     }
 
-    let connection: HelperConnection;
-    try {
-      connection = await this.helperPort.connect(deviceId);
-    } catch (e) {
-      return { connected: false, reason: `보조 앱에 연결하지 못했어요 (${errorMessage(e)})` };
-    }
-    if (connection.connected) {
-      const { helper } = connection;
-      const resource = this.track(`${deviceId}의 보조 앱 세션`, () => helper.close());
-      this.sessions.set(deviceId, { helper, resource });
-    }
-    return connection;
+    const { port, cleanup } = this.helper;
+    const label = `${deviceId}의 보조 앱 세션`;
+    return cleanup.open(label, async () => {
+      let connection: HelperConnection;
+      try {
+        connection = await port.connect(deviceId);
+      } catch (e) {
+        const reason = `보조 앱에 연결하지 못했어요 (${errorMessage(e)})`;
+        log(reason);
+        return { connected: false, reason };
+      }
+      if (connection.connected) {
+        const { helper } = connection;
+        const resource = cleanup.track(label, () => helper.close());
+        this.sessions.set(deviceId, { helper, resource });
+      }
+      return connection;
+    });
   }
 
   private async closeHelper(deviceId: string): Promise<void> {
@@ -421,12 +442,12 @@ export class AndroidDriver implements Driver {
   }
 
   private send(deviceId: string, argv: readonly string[]): Promise<SendResult> {
-    return this.sendScript(deviceId, shellCommand(argv));
+    return this.attempt(() => this.runShell(deviceId, shellCommand(argv)));
   }
 
-  private async sendScript(deviceId: string, script: string): Promise<SendResult> {
+  private async attempt(command: () => Promise<AdbResult>): Promise<SendResult> {
     try {
-      return sendResultOf(await this.runShell(deviceId, script));
+      return sendResultOf(await command());
     } catch (e) {
       return sendFailureOf(e);
     }
