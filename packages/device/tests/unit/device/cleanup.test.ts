@@ -115,6 +115,33 @@ describe('작업이 끝날 때 정리', () => {
     await vi.waitFor(() => expect(release).toHaveBeenCalledTimes(1));
   });
 
+  it('만드는 중에 중단하면 다 만들어지기를 기다렸다가 치운다', async () => {
+    const { alive, open } = world();
+    const controller = new AbortController();
+    const outcome = await runWithCleanup(
+      (scope) =>
+        scope.open('보조 앱 연결', async () => {
+          controller.abort();
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          open(scope, '보조 앱 세션');
+        }),
+      { signal: controller.signal },
+    );
+    expect(outcome).toEqual({ status: 'aborted', leftovers: [] });
+    expect([...alive]).toEqual(['사용자가 띄운 세션']);
+  });
+
+  it('만드는 일이 끝나지 않으면 남은 것으로 알리고 새로 시작하지 않는다', async () => {
+    const scope = new CleanupScope({ openingTimeoutMs: 10 });
+    void scope.open('보조 앱 연결', () => new Promise(() => {}));
+    const leftovers = await scope.close();
+    expect(leftovers.map(({ label }) => label)).toEqual(['보조 앱 연결']);
+
+    const start = vi.fn(async () => {});
+    await expect(scope.open('늦은 연결', start)).rejects.toThrow('이미 끝난 작업');
+    expect(start).not.toHaveBeenCalled();
+  });
+
   it('시작 전에 중단됐으면 작업을 부르지 않는다', async () => {
     const work = vi.fn(async () => {});
     const outcome = await runWithCleanup(work, { signal: AbortSignal.abort() });
