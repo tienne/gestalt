@@ -62,7 +62,7 @@ export interface ResearchHandlerOptions {
   /** `~/.gestalt` 디렉토리. 테스트에서 임시 경로를 꽂는다 */
   gestaltHome?: string;
   env?: NodeJS.ProcessEnv;
-  /** `pii-vision.swift` 경로. 서버가 `join(config.skillsDir, 'research', 'scripts', 'pii-vision.swift')`를 넘긴다 */
+  /** `pii-vision.swift` 경로. 서버가 `visionScriptPath()`로 이 패키지에 실린 파일을 넘긴다 */
   visionScript?: string;
   /** 테스트용. null이면 Vision을 못 쓰는 환경으로 본다. 비우면 swift를 확인해서 쓴다 */
   visionRunner?: VisionRunner | null;

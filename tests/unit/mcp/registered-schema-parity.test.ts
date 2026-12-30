@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createMcpServer } from '../../../src/mcp/server.js';
 import {
+  DEVICE_ACTIONS,
   DIGEST_ACTIONS,
   ONBOARDING_ACTIONS,
   PRD_ACTIONS,
@@ -147,6 +148,14 @@ describe('등록 스키마와 schemas.ts의 action 목록', () => {
       const tool = tools['ges_onboarding'];
       expect(registeredActions(tool)).toEqual([...ONBOARDING_ACTIONS]);
       for (const action of ONBOARDING_ACTIONS) expect(tool?.description).toContain(action);
+    });
+  });
+
+  it('ges_device는 DEVICE_ACTIONS와 같고 설명에도 전부 나온다', async () => {
+    await withTools('passthrough', (tools) => {
+      const tool = tools['ges_device'];
+      expect(registeredActions(tool)).toEqual([...DEVICE_ACTIONS]);
+      for (const action of DEVICE_ACTIONS) expect(tool?.description).toContain(action);
     });
   });
 });

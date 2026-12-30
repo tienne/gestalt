@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AndroidDriver,
   type AndroidHelper,
@@ -10,7 +10,8 @@ import {
 } from '#device/device/android/android-driver.js';
 import { CleanupScope, runWithCleanup } from '#device/device/cleanup.js';
 import { LocalTransportError } from '#device/device/local-transport.js';
-import { DeviceError } from '#device/device/types.js';
+import { DeviceService } from '#device/device/service.js';
+import { DeviceError, type Action } from '#device/device/types.js';
 import { ADDRESS_FORM_DUMP, ADDRESS_FORM_HELPER } from './android-fixtures.js';
 import { FakeAdb, type FakeAdbReply } from './fake-adb.js';
 
@@ -97,10 +98,117 @@ describe('Android 드라이버', () => {
     const helper = new FakeHelper();
     helper.readFailure = new LocalTransportError('internal', '못 읽었어요', true);
     const cleanup = new CleanupScope();
-    const driver = new AndroidDriver({ adb, helper: portOf(helper), cleanup });
+    const port = portOf(helper);
+    const driver = new AndroidDriver({ adb, helper: port, cleanup });
 
     expect((await driver.readScreen(ID)).source).toBe('adb');
     expect(helper.closed).toBe(1);
+    await driver.readScreen(ID);
+    expect(port.connects).toBe(1);
+  });
+
+  it('보조 앱 연결이 실패하면 adb로 읽고 다음 읽기에서 다시 연결하지 않는다', async () => {
+    const adb = new FakeAdb([[/uiautomator dump/, { stdout: DUMP_OUTPUT }]]);
+    const connect = vi.fn().mockRejectedValue(new Error('안 떠요'));
+    const driver = new AndroidDriver({ adb, helper: { connect }, cleanup: new CleanupScope() });
+    await driver.readScreen(ID);
+    expect((await driver.readScreen(ID)).source).toBe('adb');
+    expect(connect).toHaveBeenCalledTimes(1);
+  });
+
+  it('한 번 못 쓴 보조 앱은 화면을 읽을 때마다 다시 연결하지 않는다', async () => {
+    const adb = new FakeAdb([[/uiautomator dump/, { stdout: DUMP_OUTPUT }]]);
+    const connect = vi.fn(NO_HELPER.connect);
+    const driver = new AndroidDriver({ adb, helper: { connect }, cleanup: new CleanupScope() });
+    await driver.readScreen(ID);
+    expect((await driver.readScreen(ID)).source).toBe('adb');
+    expect(connect).toHaveBeenCalledTimes(1);
+
+    // 입력은 보조 앱이 있어야 되는 글이 있어서 다시 연결해 본다. 붙으면 읽기도 다시 보조 앱으로 한다
+    connect.mockResolvedValue({ connected: true, helper: new FakeHelper() });
+    expect(await driver.inputText(ID, '서울시')).toEqual({ status: 'done' });
+    expect((await driver.readScreen(ID)).source).toBe('android-helper');
+  });
+
+  describe('보낼 준비를 하는 사이에 중단하면', () => {
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 20));
+    const list = { stdout: `List of devices attached\n${ID} device\n` };
+    const info = { stdout: '15\nPixel\n\n\n\n\n' };
+
+    async function runAborted(
+      action: Action,
+      adb: FakeAdb,
+      stop: AbortController,
+      connection: Awaited<ReturnType<AndroidHelperPort['connect']>>,
+    ) {
+      const helper: AndroidHelperPort = {
+        connect: async () => {
+          stop.abort();
+          await pause();
+          return connection;
+        },
+      };
+      const service = new DeviceService({
+        createDrivers: ({ cleanup, signal }) => [
+          new AndroidDriver({ adb, helper, cleanup, signal }),
+        ],
+        settleMs: 0,
+      });
+      return service.run(action, { target: { deviceId: ID }, signal: stop.signal });
+    }
+
+    const NOT_SENT = { status: 'not_sent', failReason: { message: '도중에 중단했어요' } };
+
+    it('보조 앱이 붙어도 글을 입력하지 않는다', async () => {
+      const helper = new FakeHelper();
+      const adb = new FakeAdb([
+        [/^devices -l$/, list],
+        [/getprop/, info],
+      ]);
+      const connection = { connected: true, helper } as const;
+      const action: Action = { type: 'input_text', text: '서울시' };
+      const result = await runAborted(action, adb, new AbortController(), connection);
+      expect(result).toMatchObject(NOT_SENT);
+      expect(helper.typed).toEqual([]);
+      expect(helper.closed).toBe(1);
+    });
+
+    it('보조 앱 없이 adb로 갈 때도 글을 입력하지 않는다', async () => {
+      const adb = new FakeAdb([
+        [/^devices -l$/, list],
+        [/getprop/, info],
+      ]);
+      const connection = { connected: false, reason: '안 깔려 있어요' } as const;
+      const action: Action = { type: 'input_text', text: 'hello' };
+      const result = await runAborted(action, adb, new AbortController(), connection);
+      expect(result).toMatchObject(NOT_SENT);
+      await pause();
+      expect(adb.stdins.filter((stdin) => stdin !== undefined)).toEqual([]);
+    });
+
+    it('앱을 찾았어도 열지 않는다', async () => {
+      const stop = new AbortController();
+      const adb = new FakeAdb([
+        [/^devices -l$/, list],
+        [/getprop/, info],
+        [/query-activities/, { stdout: 'com.example.shop/.Main\n' }],
+      ]);
+      // 답이 중단보다 늦게 와야 준비 중인지 이미 보냈는지를 가르는지 볼 수 있다
+      const reply = adb.run.bind(adb);
+      adb.run = async (...args) => {
+        const result = await reply(...args);
+        if (args[0].join(' ').includes('query-activities')) {
+          stop.abort();
+          await pause();
+        }
+        return result;
+      };
+      const action: Action = { type: 'launch_app', appId: 'com.example.shop' };
+      const connection = { connected: false, reason: '' } as const;
+      expect(await runAborted(action, adb, stop, connection)).toMatchObject(NOT_SENT);
+      await pause();
+      expect(adb.matching(/'am' 'start'/)).toEqual([]);
+    });
   });
 
   it('끊긴 보조 앱 세션에는 입력을 보내지 않고 다시 연결한 세션에 보낸다', async () => {
@@ -326,6 +434,14 @@ describe('Android 드라이버', () => {
     ]);
     expect(devices[1]!.stateDetail).toContain('USB 디버깅');
     expect(adb.matching(/SERIAL1/)).toEqual([]);
+  });
+
+  it('기기를 지정하면 다른 기기에는 명령을 보내지 않는다', async () => {
+    const list = `List of devices attached\n${ID} device\nSERIAL2 device usb:1-2\n`;
+    const adb = new FakeAdb([[/^devices -l$/, { stdout: list }]]);
+    const devices = await new AndroidDriver({ adb }).listDevices(ID);
+    expect(devices.map(({ id }) => id)).toEqual([ID]);
+    expect(adb.matching(/SERIAL2/)).toEqual([]);
   });
 
   describe('캡처', () => {

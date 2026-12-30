@@ -52,6 +52,19 @@ describe('셋업', () => {
     expect(adb.matching(/ install /)).toEqual([]);
   });
 
+  it('기기를 지정하면 다른 기기에는 깔지도 묻지도 않는다', async () => {
+    const adb = new FakeAdb([
+      [/^devices -l$/, { stdout: 'List of devices attached\nPHONE1 device\nPHONE2 device\n' }],
+      [/shell getprop/, { stdout: '15\nPhone X\n\n\n\n\n' }],
+    ]);
+    await runSetup(
+      { platform: 'android', deviceId: 'PHONE1' },
+      { android: () => androidSetupSteps({ adb, build: async () => apk }) },
+    );
+    expect(adb.matching(/-s PHONE1 install/)).toHaveLength(1);
+    expect(adb.matching(/PHONE2/)).toEqual([]);
+  });
+
   it('기기가 없으면 빌드하지 않고 멈춘다', async () => {
     const build = vi.fn(async () => apk);
     const report = await setup(new FakeAdb([[/^version$/, { stdout: 'adb' }]]), build);

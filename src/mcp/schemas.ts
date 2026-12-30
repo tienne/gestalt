@@ -1757,3 +1757,83 @@ export const onboardingInputSchema = guardObject(
 );
 
 export type OnboardingToolInput = z.infer<typeof onboardingInputSchema>;
+
+/** `ges_device`가 받는 액션. CLI `gestalt device`의 하위 명령과 짝이 맞는다 */
+export const DEVICE_ACTIONS = [
+  'list_devices',
+  'read_screen',
+  'tap',
+  'input_text',
+  'swipe',
+  'back',
+  'launch_app',
+  'capture',
+  'dnd',
+  'setup',
+  'doctor',
+] as const;
+
+const devicePointSchema = z.object({ x: z.number(), y: z.number() });
+
+export const deviceInputSchema = guardObject(
+  z.object({
+    action: z
+      .enum(DEVICE_ACTIONS)
+      .describe(
+        'list_devices: 붙어 있는 기기 목록. read_screen: 화면 요소와 좌표. tap: label이나 coordinates로 누른다. input_text: 지금 포커스된 칸에 넣는다. swipe, back, launch_app: 조작. capture: 스크린샷. dnd: 방해 금지. setup: 보조 앱을 빌드해 기기에 깐다(사용자가 셋업을 요청했을 때만). doctor: 연결과 셋업 점검',
+      ),
+    platform: z
+      .enum(['android', 'ios'])
+      .optional()
+      .describe('setup과 doctor는 필수. 나머지는 비우면 붙어 있는 기기에서 고른다'),
+    kind: z
+      .enum(['real', 'emulator', 'simulator'])
+      .optional()
+      .describe('실기기, 에뮬레이터, 시뮬레이터 중 하나로 좁힌다'),
+    deviceId: z
+      .string()
+      .optional()
+      .describe('list_devices가 준 id. 쓸 수 있는 기기가 둘 이상이면 필요하다'),
+    label: z.string().optional().describe('tap: 누를 요소의 라벨. 화면의 라벨과 똑같아야 한다'),
+    coordinates: devicePointSchema
+      .optional()
+      .describe('tap: 누를 좌표. read_screen의 frame과 같은 단위다. label과 함께 쓰지 않는다'),
+    text: z.string().optional().describe('input_text: 넣을 글자'),
+    from: devicePointSchema.optional().describe('swipe: 시작 좌표'),
+    to: devicePointSchema.optional().describe('swipe: 끝 좌표'),
+    durationMs: z.number().int().positive().optional().describe('swipe: 미는 시간'),
+    appId: z.string().optional().describe('launch_app: 패키지 이름이나 번들 id'),
+    purpose: z
+      .enum(['default', 'research'])
+      .optional()
+      .describe(
+        'capture: 기본은 default(가리지 않은 원본). research는 개인정보를 가린 사본만 준다. 가리지 못하면 이미지를 주지 않는다',
+      ),
+    outputPath: z
+      .string()
+      .optional()
+      .describe('capture default: 저장할 png 경로. 비우면 임시 폴더에 찍는다'),
+    slug: z
+      .string()
+      .optional()
+      .describe('capture research 전용: .gestalt/research 아래 폴더 이름. 소문자, 숫자, -'),
+    captureId: z
+      .string()
+      .optional()
+      .describe(
+        'capture research 전용: 사본의 파일 이름(확장자 제외). 소문자, 숫자, -. 같은 slug에 이미 있는 이름이면 거절한다. 다시 찍을 때도 새 이름을 준다',
+      ),
+    mode: z
+      .enum(['on', 'off', 'status'])
+      .optional()
+      .describe('dnd: on은 켜고 off는 켜기 전 상태로 되돌린다'),
+    repoRoot: z
+      .string()
+      .optional()
+      .describe(
+        '가린 사본을 저장할 레포. outputPath가 상대 경로면 여기서 푼다. 기본은 현재 디렉토리',
+      ),
+  }),
+);
+
+export type DeviceInput = z.infer<typeof deviceInputSchema>;

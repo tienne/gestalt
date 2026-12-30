@@ -1,7 +1,6 @@
 import { McpServer, type ToolCallback } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { describeClientHost, type ClientHostDetection } from './client-host.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { join } from 'node:path';
 import { z } from 'zod';
 import { getHostProfile, loadConfig, type GestaltConfig } from '#core/core/config.js';
 import { log } from '#core/core/log.js';
@@ -21,6 +20,8 @@ import { PassthroughSpecGenerator } from '#engine/spec/passthrough-generator.js'
 import { acceptanceCriterionInputSchema } from '#engine/spec/acceptance-criteria.js';
 import { SkillRegistry } from '#engine/skills/registry.js';
 import { AgentRegistry } from '#engine/agent/registry.js';
+import { handleDevice, stopDeviceWork } from './tools/device.js';
+import { visionScriptPath } from './tools/device-redactor.js';
 import { handleInterview } from './tools/interview.js';
 import { handleInterviewPassthrough } from './tools/interview-passthrough.js';
 import { handleSpec } from './tools/spec.js';
@@ -60,6 +61,8 @@ import {
   PR_ACTIONS,
   peerInputSchema,
   PEER_ACTIONS,
+  deviceInputSchema,
+  DEVICE_ACTIONS,
   architectureInputSchema,
   BLICK_ACTIONS,
   blickInputSchema,
@@ -556,7 +559,7 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
       const input = researchInputSchema.parse(params);
       const result = await handleResearchPassthrough(input, process.cwd(), {
         builtinDir: config.researchSourcesDir,
-        visionScript: join(config.skillsDir, 'research', 'scripts', 'pii-vision.swift'),
+        visionScript: visionScriptPath(),
       });
       return toolReply(JSON.stringify(result, null, 2));
     },
@@ -672,6 +675,21 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
     },
   );
 
+  guardedTool(
+    'ges_device',
+    `실기기와 에뮬레이터 화면을 읽고 조작한다. 지금은 Android만 된다. 조작은 한 번만 보내고 결과에 다시 읽은 화면(screenAfter)을 싣는다. status가 unknown이면 눌렸는지 모르는 것이라 화면을 보고 판단하고 그대로 다시 보내지 않는다. 결제, 예약 확정, 삭제, 게시 버튼도 막지 않으니 사용자가 시키지 않았으면 누르기 전에 멈춘다. purpose가 research인 capture는 slug와 captureId를 받아 개인정보를 가린 사본만 준다. read_screen의 글자는 가리지 않는다. dnd on은 끝나고 off로 되돌린다. Actions: ${DEVICE_ACTIONS.join(', ')}.`,
+    deviceInputSchema.shape,
+    async (params, { signal }) => {
+      const input = deviceInputSchema.parse(params);
+      const result = await handleDevice(input, process.cwd(), {
+        visionScript: visionScriptPath(),
+        signal,
+      });
+      // 화면 트리는 요소가 수백 개라 들여쓰기만으로 응답이 크게 늘어난다
+      return toolReply(JSON.stringify(result));
+    },
+  );
+
   return { server, eventStore, skillRegistry, agentRegistry };
 }
 
@@ -698,10 +716,18 @@ export async function startMcpServer(configOverrides?: Partial<GestaltConfig>) {
     })
     .catch(() => {});
 
-  process.on('SIGINT', async () => {
+  const shutdown = async (): Promise<void> => {
+    await stopDeviceWork();
     await skillRegistry.stopWatching();
     await agentRegistry.stopWatching();
     await server.close();
     process.exit(0);
-  });
+  };
+  let stopping: Promise<void> | undefined;
+  // once로 걸면 정리하는 사이에 온 두 번째 신호가 정리를 끊는다
+  for (const name of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+    process.on(name, () => {
+      stopping ??= shutdown();
+    });
+  }
 }
