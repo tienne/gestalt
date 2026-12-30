@@ -268,7 +268,7 @@ describe('conductor-write-guard-hook.sh', () => {
     mkdirSync(join(home, '.claude'), { recursive: true });
     mkdirSync(join(base, 'shared'));
     symlinkSync(join(base, 'shared'), link);
-    for (const setting of [link, `${link}/`]) {
+    for (const setting of [link, `${link}/`, `${link}//`, `${link}/.`]) {
       writeFileSync(
         join(home, '.claude', 'settings.json'),
         JSON.stringify({ autoMemoryDirectory: setting }),

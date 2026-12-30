@@ -109,7 +109,8 @@ for D in ${CLAUDE_DIRS[@]+"${CLAUDE_DIRS[@]}"}; do
   [[ "$(cat "$D/settings.json" 2>/dev/null)" =~ $MEMORY_RE ]] || continue
   MEMORY="${BASH_REMATCH[1]}"
   [[ "$MEMORY" == "~"* ]] && MEMORY="${HOME:-}${MEMORY#\~}"
-  MEMORY="${MEMORY%/}"
+  # 끝에 /나 /.가 남으면 심링크여도 -L이 거짓이다
+  while [[ "$MEMORY" == */ || "$MEMORY" == */. ]]; do MEMORY="${MEMORY%/*}"; done
   if [[ -L "$MEMORY" ]]; then add_link_target "$MEMORY"; else add_root "$MEMORY"; fi
 done
 
