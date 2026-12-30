@@ -9,6 +9,7 @@ import {
   type OpenDecision,
   type OpenDecisions,
 } from '../conductor/decisions.js';
+import { modelText } from '../conductor/model-request.js';
 import { summarize, type LoadedResults, type OrderSummary } from '../conductor/results.js';
 import type { OrderStatus } from '../conductor/types.js';
 
@@ -115,6 +116,9 @@ export function renderOrderRow({ summary: o, place: p, waitingKinds }: OrderRow)
   const after = o.waitingForOrders?.length
     ? ` <span data-meta="after">${esc(o.waitingForOrders.map((id) => `${id} 머지 대기`).join(', '))}</span>`
     : '';
+  const model = o.modelRequest
+    ? ` <span data-meta="model">요청 모델 ${esc(modelText(o.modelRequest))}</span>`
+    : '';
   const waiting = waitingKinds?.size
     ? ` <span data-meta="decision">${[...waitingKinds].map((k) => `${esc(DECISION_KIND_LABEL[k])} 대기`).join(', ')}</span>`
     : '';
@@ -127,7 +131,7 @@ export function renderOrderRow({ summary: o, place: p, waitingKinds }: OrderRow)
     `<span class="order-meta"><span class="vs-badge vs-badge-${role}" data-meta="status">${esc(o.status)}</span>` +
     ` <span data-meta="repo">${esc(o.repo)}</span>` +
     ` <time data-meta="date" data-stamp="date" datetime="${esc(o.updatedAt)}">${esc(o.updatedAt.slice(0, 10))}</time>` +
-    `${issue}${after}${waiting} <span>보고 ${o.reportCount}</span></span></td></tr>`
+    `${issue}${model}${after}${waiting} <span>보고 ${o.reportCount}</span></span></td></tr>`
   );
 }
 

@@ -236,6 +236,24 @@ describe('buildStatusReport JSON', () => {
     });
   });
 
+  it('요청한 모델은 정한 주문에만 JSON과 텍스트로 싣는다', () => {
+    const ctx = runCtx(ConductorStore.open(tempStateDir()));
+    const modelRequest = {
+      model: 'opus',
+      effort: 'high',
+      source: 'recommended',
+      reason: '여러 레포를 고쳐요',
+    } as const;
+    ctx.store.addOrder(order({ id: 'ord-a', modelRequest }));
+    ctx.store.addOrder(order({ id: 'ord-b' }));
+    const [a, b] = jsonOf(ctx).orders;
+    expect(a!['modelRequest']).toEqual(modelRequest);
+    expect(b).not.toHaveProperty('modelRequest');
+    expect(linesOf(ctx).filter((l) => l.includes('요청한 모델'))).toEqual([
+      expect.stringContaining('opus(effort high), 컨덕터 추천. 여러 레포를 고쳐요'),
+    ]);
+  });
+
   it('주문 칸과 게이트, bypass, 승인자를 계약과 같은 이름으로 싣는다', () => {
     const body = jsonOf(seededCtx());
     expect(body.orders.map((o) => o['id'])).toEqual([

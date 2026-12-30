@@ -3,9 +3,10 @@ import { ORDER_STATUS_ROLE, statusRole } from '#design-system/theme/status.js';
 import { esc } from '#design-system/ui/blick/html.js';
 import { renderActivityPanel, renderFilesPane } from '#design-system/ui/blick/render-detail.js';
 import { renderStageCanvas } from '#design-system/ui/blick/stage-canvas.js';
+import { MODEL_SOURCE_LABEL, modelText } from '../conductor/model-request.js';
 import { renderMarkdown } from '../conductor/results-markdown.js';
 import type { LoadedResults, OrderDetail } from '../conductor/results.js';
-import type { Worker } from '../conductor/types.js';
+import type { ModelRequest, Worker } from '../conductor/types.js';
 import type { OrderStageView } from './stage.js';
 
 /**
@@ -58,6 +59,12 @@ function bodyCard(summary: string, url: string, attrs: string): string {
   return `<details class="vs-card"${attrs} data-body="${esc(url)}"><summary>${summary}</summary><div class="body"></div></details>`;
 }
 
+/** 워커가 실제로 도는 모델이 아니라 주문이 요청한 값이라 그렇게 적는다 */
+function modelRequest(req: ModelRequest): string {
+  const reason = req.reason ? `<span>${esc(req.reason)}</span>` : '';
+  return `<div class="meta" data-model-request><span>요청한 모델 ${esc(modelText(req))}</span><span>${MODEL_SOURCE_LABEL[req.source]}</span>${reason}</div>`;
+}
+
 function head(d: OrderDetail): string {
   const o = d.order;
   const id = encodeURIComponent(o.id);
@@ -73,6 +80,7 @@ function head(d: OrderDetail): string {
   ].join('');
   return (
     `<div class="order-head" data-order="${esc(o.id)}"><h1>${esc(o.title)}</h1><div class="meta">${meta}</div>` +
+    (o.modelRequest ? modelRequest(o.modelRequest) : '') +
     `<nav class="vs-tabs" aria-label="주문 보기"><a data-tab="result" href="#order/${id}">결과</a><a data-tab="work" href="#order/${id}/work">작업 내용</a></nav></div>`
   );
 }
