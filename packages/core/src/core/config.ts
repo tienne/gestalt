@@ -604,7 +604,7 @@ const conductorConfigSchema = z.object({
    */
   archive: z.object({ enabled: z.boolean().default(true) }).optional(),
   /**
-   * 컨덕터 세션의 파일 편집을 PreToolUse 훅이 막는다. 값은 훅 런처(scripts/conductor-write-guard-hook.sh)가
+   * 컨덕터 세션과 봇 채팅의 파일 편집을 PreToolUse 훅이 막는다. 값은 훅(plugin/write-guard/write-guard.sh)이
    * 사용자 전역 conductor.json에서 직접 읽는다. 레포가 끄면 안 되므로 REPO_CONDUCTOR_KEYS에 넣지 않는다
    */
   writeGuard: z.boolean().default(true),

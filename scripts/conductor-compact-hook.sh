@@ -12,14 +12,14 @@
 #   1줄: 지금까지 센 컴팩트 횟수
 #   2줄: 훅 입력의 transcript_path. tick이 여기서 컨텍스트 사용량을 읽는다
 #
-# 의존성: bash 3.2+, cat, mv. jq는 안 쓴다. 상태 저장소 찾기는 scripts/lib/conductor-state.sh, 입력 읽기는
-# scripts/lib/hook-common.sh와 같이 쓴다.
+# 의존성: bash 3.2+, cat, mv. jq는 안 쓴다. 상태 저장소 찾기는 plugin/write-guard/conductor-state.sh, 입력
+# 읽기는 scripts/lib/hook-common.sh와 같이 쓴다.
 set -u
 
 HOOK_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$HOOK_DIR" == "${BASH_SOURCE[0]}" ]] && HOOK_DIR=.
-# shellcheck source=lib/conductor-state.sh
-. "$HOOK_DIR/lib/conductor-state.sh" 2>/dev/null || exit 0
+# shellcheck source=../plugin/write-guard/conductor-state.sh
+. "$HOOK_DIR/../plugin/write-guard/conductor-state.sh" 2>/dev/null || exit 0
 # 컨덕터를 한 번도 안 돌린 사용자는 stdin도 안 읽고 끝난다
 conductor_sessions || exit 0
 # shellcheck source=lib/hook-common.sh

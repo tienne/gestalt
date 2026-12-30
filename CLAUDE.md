@@ -7,7 +7,7 @@
 ## 설계 전제
 - Execute Engine은 설계상 **항상 Passthrough 모드**다. Claude Code가 도구(Bash/Edit 등)로 실제 파일 수정과 코드 실행을 하므로 LLM 주체가 되고, API 키 유무와 무관하다. MCP 서버도 API 키가 없으면 Passthrough가 자동으로 켜진다.
 - Local PR은 에이전트끼리 레포 안에서 PR을 만들고 리뷰하고 머지하는 자리라 원격에 안 나간다. 워크트리 여럿이 `.gestalt/reviews.db` 하나를 공유한다.
-- 현재 Gestalt 훅 통합은 Claude Code 전용이다. 코드 그래프 훅 자동 주입과 WebFetch 디스크 캐시 훅은 둘 다 기본 꺼짐이다. peer 보는 중 표시 훅은 늘 돌지만 Node를 안 띄운다. 세션에 보는 사람이나 승인 대기가 있거나 팀원의 에이전트가 요약을 가져갔을 때만 데몬이 상태 파일을 써 두고 훅은 그 세션에만 붙인다.
+- 현재 Gestalt 훅 통합은 Claude Code 전용이다. 컨덕터 봇의 파일 편집 차단만 Codex에도 별도 플러그인으로 있다. 코드 그래프 훅 자동 주입과 WebFetch 디스크 캐시 훅은 둘 다 기본 꺼짐이다. peer 보는 중 표시 훅은 늘 돌지만 Node를 안 띄운다. 세션에 보는 사람이나 승인 대기가 있거나 팀원의 에이전트가 요약을 가져갔을 때만 데몬이 상태 파일을 써 두고 훅은 그 세션에만 붙인다.
 
 ## Key Commands
 ```bash
@@ -16,7 +16,7 @@ pnpm gate          # 커밋 전 게이트 — 검사 목록은 CI가 도는 것�
                    # Nx(nx run-many)를 거쳐 돈다. typecheck, verify:skill-confusion, lint, format:check, build는 .nx/cache에 캐시되고 test와 test:plugin-install은 매번 돈다
                    # 캐시를 지우려면 pnpm exec nx reset
                    # 로컬에서는 test의 vitest 워커를 3개로 줄여 돈다(CI는 그대로). 바꾸려면 VITEST_MAX_FORKS=5 pnpm gate (docs/nx.md의 "로컬 gate의 워커 수")
-                   # verify:rules, verify:rule-overlap, verify:routing, verify:agents, verify:design-tokens, verify:design-hardcode, verify:silent-catch, verify:lint-hygiene, verify:changelog, verify:skill-size는 build의 postbuild가 돈다. 목록은 scripts/verify-gate-targets.ts의 POSTBUILD_VERIFY와 맞춘다
+                   # verify:rules, verify:rule-overlap, verify:routing, verify:agents, verify:design-tokens, verify:design-hardcode, verify:silent-catch, verify:lint-hygiene, verify:changelog, verify:skill-size, verify:write-guard는 build의 postbuild가 돈다. 목록은 scripts/verify-gate-targets.ts의 POSTBUILD_VERIFY와 맞춘다
                    # verify:design-tokens는 design-system 밖의 하드코딩 색을 scripts/design-tokens-allowlist.json과 대조한다. 색을 토큰으로 옮겼으면 목록 count도 같이 줄인다
                    # verify:design-hardcode는 글자 크기, 굵기, 모서리, 그림자, 모션을 토큰 없이 적은 곳과 옛 토큰 이름을 파일별로 세어 scripts/design-hardcode-ratchet.json과 대조한다. 늘면 실패하고 줄면 기록도 내려야 통과한다(docs/design-system.md)
                    # verify:silent-catch는 packages/conductor에서 에러를 아무 처리 없이 넘기는 catch를, verify:lint-hygiene은 중첩 삼항과 이름 없는 큰 숫자, 상태 칸에 문자열을 바로 넣는 대입을 파일별로 세어 허용 목록(scripts/*-allowlist.json)과 대조한다
@@ -26,6 +26,7 @@ pnpm gate          # 커밋 전 게이트 — 검사 목록은 CI가 도는 것�
                    # verify:skill-size는 plugin/skills의 SKILL.md 바이트 수를 scripts/skill-size-ratchet.json과 대조한다. 기록보다 4096바이트 넘게 늘거나 줄면 실패한다. 기록에 없는 스킬은 20480바이트까지다
                    # 넘으면 기록을 올리지 말고 조건이 맞을 때만 읽는 절을 그 스킬의 references/로 옮긴다. 넘게 줄었으면 기록을 내린다
                    # 기록을 origin/main(PR이면 base)보다 올려도 실패한다. 기준에 없던 스킬의 기록은 기록 합계가 안 늘었을 때만 받는다
+                   # verify:write-guard는 plugin/write-guard의 버전을 검사한다. 내용이 origin/main과 갈라진 자리에서 바뀌었으면 그 플러그인 version이 갈라진 자리와 지금 origin/main 둘 다보다 높아야 통과한다
                    # 강제하는 훅은 없다. 커밋 전에 사람이 부른다
                    # PR CI는 scripts/ci-plan.ts가 바뀐 파일과 nx affected로 검사와 테스트 범위를 좁힌다. 애매하면 전체를 돈다(docs/nx.md의 "PR CI의 affected")
                    # gate는 늘 전체를 돈다. main push와 nightly, 릴리스도 전체다
@@ -89,11 +90,12 @@ Nx 태스크 러너 → [`docs/nx.md`](./docs/nx.md)
 ```
 skills → plugin/skills            루트 심링크 — Claude와 Orca가 읽는다
 .claude-plugin/plugin.json        skills 필드 없음 (다시 넣으면 스킬이 두 번 로드된다)
-.agents/plugins/marketplace.json  path: "./plugin"        ← Codex
+.agents/plugins/marketplace.json  path: "./plugin"        ← Codex. gestalt-write-guard는 "./plugin/write-guard"
 .grok-plugin/marketplace.json     source: "./plugin"      ← Grok
 plugin/.codex-plugin/plugin.json  "skills": "./skills/"
 plugin/.mcp.json                  Grok MCP (plugin/mcp.json과 동일)
-hooks/hooks.json                  Claude 플러그인 훅 (코드 그래프 자동 주입, WebFetch 캐시, peer 보는 중 표시, 컨덕터 컴팩트 횟수, 컨덕터 세션의 파일 편집 차단). Claude만 읽는다
+hooks/hooks.json                  Claude 플러그인 훅 (코드 그래프 자동 주입, WebFetch 캐시, peer 보는 중 표시, 컨덕터 컴팩트 횟수, 컨덕터의 파일 편집 차단). Claude만 읽는다
+plugin/write-guard/                Codex 플러그인 gestalt-write-guard. 파일 편집 차단 스크립트가 여기 있고 Claude 훅도 같은 파일을 부른다
 agents/                           Claude 플러그인 에이전트 (gestalt:<이름>). pnpm build:agents 생성물. Claude만 읽는다
 ```
 
@@ -107,11 +109,11 @@ agents/                           Claude 플러그인 에이전트 (gestalt:<이
 - Codex는 심링크를 따라가지 않는다. 자산은 실물 파일로 `plugin/` 안에 있어야 한다.
 - `plugin/skills/review/SKILL.md`가 `../../role-agents/`를 참조한다. 스킬과 에이전트를 함께 옮겨야 이 상대 깊이가 유지된다.
 - Claude Code 훅은 루트 `hooks/hooks.json` 하나만 두고 `plugin.json`에 `hooks` 필드를 넣지 않는다. Claude Code 문서상 필드와 기본 파일은 merge된다. 같은 파일을 가리키면 실제로는 한 번만 걸리는 걸 확인했지만 그래도 한 곳만 둔다.
-- Gestalt의 코드 그래프 자동 주입, WebFetch 캐시, peer 보는 중 표시, 컨덕터 세션의 파일 편집 차단 훅은 현재 Claude Code 전용이며 Codex와 Grok에는 통합하지 않았다. Codex 자체는 수동 설치한 desktop 플러그인의 훅을 지원하지만 명시적 trust가 필요하고 훅 포함 플러그인은 public directory 대상이 아니다. 근거와 호스트별 경계는 [`docs/codex-hooks.md`](./docs/codex-hooks.md)에 있다(공식 문서 확인: 2026-11-05).
+- Gestalt의 코드 그래프 자동 주입, WebFetch 캐시, peer 보는 중 표시, 컨덕터 컴팩트 횟수 훅은 현재 Claude Code 전용이며 Codex와 Grok에는 통합하지 않았다. 파일 편집 차단 훅만 `plugin/write-guard/`를 Codex 플러그인으로 따로 올렸다. Codex는 플러그인 폴더 내용이 바뀔 때마다 훅 승인을 다시 받으므로 이 폴더에는 차단에 필요한 파일만 두고 고치면 그 폴더의 `.codex-plugin/plugin.json` version을 올린다. 이 version은 릴리스 버전과 따로 세고 `sync-version.ts`가 안 건드린다. `plugin/hooks/hooks.json`은 Codex와 Grok이 저절로 읽으므로 만들지 않는다. Codex 자체는 수동 설치한 desktop 플러그인의 훅을 지원하지만 명시적 trust가 필요하고 훅 포함 플러그인은 public directory 대상이 아니다. 근거와 호스트별 경계는 [`docs/codex-hooks.md`](./docs/codex-hooks.md)에 있다(공식 문서 확인: 2026-11-05).
 - 루트 `agents/`는 리뷰어 전부와 스킬이 `subagent_type: "gestalt:<이름>"`으로 띄우는 에이전트만 뽑은 생성물이다. 에이전트마다 설명이 모든 세션의 Agent 도구 설명에 붙어서 대상을 좁히고 설명도 빌드 스크립트의 한 줄짜리로 바꿔 싣는다. 고칠 곳은 원본 AGENT.md이고 도구와 `omitClaudeMd`는 `scripts/build-claude-agents.ts`의 표에서 정한다. 타입을 못 찾는 런타임은 Explore와 `ges_agent`로 폴백한다(`plugin/skills/_shared/agent-delegation.md`).
 - `plugin.json`에 `agents` 필드를 넣지 않는다. 배열로 넣으면 기본 `agents/` 디렉토리를 대체한다. 디렉토리 문자열을 넣으면 플러그인 로드가 통째로 깨진다(2.1.302에서 확인). 원리 에이전트가 있는 `plugin/agents/`는 Claude가 직접 읽는 자리가 아니다. 빌드가 continuity-judge만 여기서 읽어 루트 `agents/`로 뽑는다.
 - 생성물 본문의 룰북 경로는 `${CLAUDE_PLUGIN_ROOT}/plugin/...`이다. Claude Code가 에이전트 본문의 이 변수를 설치 경로로 치환해서 서브에이전트가 남의 레포에서 돌아도 풀린다.
-- 훅 런처는 `scripts/code-graph-hook.sh`와 `scripts/webfetch-cache-hook.sh`, `scripts/peer-watching-hook.sh`, `scripts/conductor-compact-hook.sh`, `scripts/conductor-write-guard-hook.sh` 다섯 개다. WebFetch 캐시 런처는 Node 없이 bash와 jq, curl로만 돈다. peer 런처는 Node 없이 bash와 cat, ps로만 돌고 데몬이 써 둔 세션별 파일을 읽는다([`docs/peer.md`](./docs/peer.md#보는-중-표시)). 컨덕터 세션이 컴팩트한 횟수를 세는 런처는 Node 없이 bash와 cat, mv로만 돌고 tick이 등록한 세션만 센다([`docs/conductor.md`](./docs/conductor.md#세션-인계)). 컨덕터 세션의 파일 편집을 거절하는 런처도 Node 없이 bash와 cat으로만 돌고 tick이 등록한 세션만 막는다([`docs/conductor.md`](./docs/conductor.md#컨덕터-세션의-파일-편집-차단)). 컨덕터 런처 둘은 상태 저장소를 `scripts/lib/conductor-state.sh`로 찾는다. 코드 그래프 런처의 Node 탐색은 `scripts/lib/pick-node.sh`를 `mcp-serve.sh`와 함께 쓴다. npx bin 경로 해석(`scripts/lib/resolve-bin.sh`)도 둘이 함께 쓴다. `scripts/lib/hook-common.sh`는 켜고 끄는 필터(`hook_switch`, code-graph와 webfetch 런처), stdin 읽기(`hook_read_input`, webfetch와 peer, conductor 런처 둘), session_id 읽기(`hook_session_id`, peer와 conductor 런처 둘)를 모아 두고 bash 내장과 cat, grep만 쓴다. 자세한 동작은 [`docs/code-graph.md`](./docs/code-graph.md#claude-code-훅-자동-주입)에 있다.
+- 훅 런처는 `scripts/code-graph-hook.sh`와 `scripts/webfetch-cache-hook.sh`, `scripts/peer-watching-hook.sh`, `scripts/conductor-compact-hook.sh`, `plugin/write-guard/write-guard.sh` 다섯 개다. WebFetch 캐시 런처는 Node 없이 bash와 jq, curl로만 돈다. peer 런처는 Node 없이 bash와 cat, ps로만 돌고 데몬이 써 둔 세션별 파일을 읽는다([`docs/peer.md`](./docs/peer.md#보는-중-표시)). 컨덕터 세션이 컴팩트한 횟수를 세는 런처는 Node 없이 bash와 cat, mv로만 돌고 tick이 등록한 세션만 센다([`docs/conductor.md`](./docs/conductor.md#세션-인계)). 컨덕터의 파일 편집을 거절하는 런처도 Node 없이 bash와 cat, sed, grep으로만 돌고 tick이 등록한 세션과 운영권을 가진 Orca 봇 채팅만 막는다([`docs/conductor.md`](./docs/conductor.md#컨덕터-세션의-파일-편집-차단)). 컨덕터 런처 둘은 상태 저장소를 `plugin/write-guard/conductor-state.sh`로 찾는다. 코드 그래프 런처의 Node 탐색은 `scripts/lib/pick-node.sh`를 `mcp-serve.sh`와 함께 쓴다. npx bin 경로 해석(`scripts/lib/resolve-bin.sh`)도 둘이 함께 쓴다. `scripts/lib/hook-common.sh`는 켜고 끄는 필터(`hook_switch`, code-graph와 webfetch 런처), stdin 읽기(`hook_read_input`, webfetch와 peer, 컴팩트 런처), session_id 읽기(`hook_session_id`, peer와 컴팩트 런처)를 모아 두고 bash 내장과 cat, grep만 쓴다. 자세한 동작은 [`docs/code-graph.md`](./docs/code-graph.md#claude-code-훅-자동-주입)에 있다.
 - 자산 디렉토리 기본값은 `packages/core/src/core/config.ts`에 `skillsDir`, `agentsDir`, `roleAgentsDir`, `reviewAgentsDir`, `personasDir`, `researchSourcesDir` 여섯 개로 있다. 경로를 바꾸면 전부 함께 고친다.
 
 ### MCP 기동 경로

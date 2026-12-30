@@ -1961,7 +1961,7 @@ export function createCli(): Command {
   conductor
     .command('allow-edits')
     .description(
-      '컨덕터 세션의 파일 편집 차단을 지금 세션에서 푼다. 사용자가 이 세션에서 직접 고치라고 했을 때만 쓴다. tick이나 wait를 새로 부르면 다시 막힌다',
+      '컨덕터 세션과 봇 채팅의 파일 편집 차단을 지금 세션이나 채팅에서 푼다. 사용자가 여기서 직접 고치라고 했을 때만 쓴다. tick이나 wait를 새로 부르면 다시 막힌다',
     )
     .addOption(stateDir())
     .option('--json', '에이전트가 파싱할 JSON으로')

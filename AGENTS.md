@@ -57,6 +57,7 @@ that points at it.
 skills → plugin/skills            root symlink — Claude and Orca read this
 .claude-plugin/plugin.json        no skills field (re-adding it double-loads)
 .agents/plugins/marketplace.json  path: "./plugin"        ← Codex reads this
+                                  gestalt-write-guard: "./plugin/write-guard"
 .grok-plugin/marketplace.json     source: "./plugin"      ← Grok reads this
 plugin/.codex-plugin/plugin.json  "skills": "./skills/"
 plugin/.mcp.json                  Grok MCP (same as plugin/mcp.json)
@@ -79,6 +80,11 @@ When changing anything under `plugin/`, keep these in mind.
 - Grok reads `plugin/.mcp.json` (dotfile). Keep it identical to `plugin/mcp.json`.
 - Codex copies the whole directory that `path` points at, so it must stay
   `./plugin` — pointing at the repo root drags in `.git` and `node_modules`.
+- `plugin/write-guard/` is its own Codex plugin (`gestalt-write-guard`), and the
+  Claude hook runs the same script. Codex asks users to re-approve the hook
+  whenever anything in that folder changes, so keep only what the guard needs
+  there and bump `version` in its `.codex-plugin/plugin.json` on every edit.
+- Never create `plugin/hooks/hooks.json`. Codex and Grok load it automatically.
 - Codex does not follow symlinks. Assets have to be real files under `plugin/`.
 - `plugin/skills/review/SKILL.md` reads `../../role-agents/`. Skills and agents
   must move together or that relative depth breaks.

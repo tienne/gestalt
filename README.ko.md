@@ -271,6 +271,13 @@ CLI 검사는 [버전 고정 런처](./plugin/skills/_shared/cli-launcher.md)를
 Gestalt는 코드 그래프 자동 주입, WebFetch 캐시, peer 보는 중 표시 훅을 아직 Codex에 통합하지 않았어요.
 Codex desktop 자체는 수동 설치한 플러그인의 훅을 지원하지만 명시적 trust가 필요하고
 훅이 포함된 플러그인은 public directory에 제출할 수 없어요.
+Codex에도 훅이 하나 있어요. 컨덕터를 맡은 Orca 봇이 파일을 직접 고치지 못하게 막는 훅이고 `gestalt-write-guard`라는 별도 플러그인으로 설치해요.
+필요할 때만 설치하면 되고 `/hooks`에서 승인하기 전에는 아무것도 안 막아요.
+
+```bash
+codex plugin add gestalt-write-guard@gestalt
+```
+
 [Codex 훅 지원 범위](./docs/codex-hooks.md)에 2026-11-05 확인한
 [공식 근거](https://developers.openai.com/plugins/build/plugins)와 Orca를 포함한 호스트별 경계를 정리했어요.
 
