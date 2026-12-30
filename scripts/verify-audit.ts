@@ -2,14 +2,16 @@
 /**
  * 운영 의존성의 high 이상 취약점을 예외 목록(scripts/audit-allowlist.json)과 대조한다.
  *
- * 목록에 없는 high 이상 권고가 있으면 실패한다. 더는 보고되지 않거나 이유가 비었거나 패치가 나온 예외가 있어도 실패한다.
- * 레지스트리를 조회하므로 gate와 postbuild에는 넣지 않는다. 레지스트리 장애로 커밋이 막히면 안 되기 때문이다.
+ * 목록에 없는 high 이상 권고가 있으면 실패한다. 예외 항목도 더는 보고되지 않거나 이유가 비었거나 패치가 나왔으면 실패한다.
+ * 레지스트리를 조회하므로 gate, postbuild, test:related, gate:fast에는 넣지 않는다.
+ * 레지스트리 장애로 상관없는 작업이 막히면 안 되기 때문이다.
  * 대신 .github/workflows/audit.yml이 하루 한 번 돌린다. 예외 등록 방법은 docs/nx.md의 "정기 audit"에 있다.
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse as parseYaml } from 'yaml';
 import { isDirectRun } from './lib/cli-entry.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -88,7 +90,7 @@ function readException(value: unknown): AuditException | undefined {
 /** audit JSON과 예외 목록을 대조해 문제를 돌려준다. 빈 배열이면 통과다 */
 export function findAuditProblems(report: unknown, list: unknown): string[] {
   const advisories = blockingAdvisories(report);
-  if (!Array.isArray(list)) return ['예외 목록은 배열이다'];
+  if (!Array.isArray(list)) return ['예외 목록은 배열이어야 한다'];
 
   const problems: string[] = [];
   const allowed = new Set<string>();
@@ -97,12 +99,13 @@ export function findAuditProblems(report: unknown, list: unknown): string[] {
   for (const [i, value] of list.entries()) {
     const entry = readException(value);
     if (!entry) {
-      problems.push(`예외 목록 ${i}번 항목: id, package, reason은 문자열이다`);
+      problems.push(`예외 목록 ${i}번 항목: id, package, reason은 문자열이어야 한다`);
       continue;
     }
     const key = keyOf(entry);
     const where = `예외 목록 ${i}번 항목(${key})`;
-    if (entry.reason.trim() === '') problems.push(`${where}: reason에 넘기는 이유를 적는다`);
+    if (entry.reason.trim() === '')
+      problems.push(`${where}: reason에 이 권고를 예외로 두는 이유를 적는다`);
     if (allowed.has(key)) problems.push(`${where}: 같은 권고와 패키지의 항목이 두 번 있다`);
     allowed.add(key);
 
@@ -127,7 +130,31 @@ export function findAuditProblems(report: unknown, list: unknown): string[] {
   return problems;
 }
 
+/**
+ * pnpm의 auditConfig(ignoreGhsas, ignoreCves)에 적은 권고는 --json 출력에서 빠져 예외 목록을 거치지 않는다.
+ * pnpm 9는 package.json에서, 10은 pnpm-workspace.yaml에서도 읽으므로 두 곳을 다 막는다
+ */
+export function findBypassProblems(manifest: unknown, workspace: unknown): string[] {
+  const pnpm = isRecord(manifest) && isRecord(manifest['pnpm']) ? manifest['pnpm'] : {};
+  const places = [
+    ...('auditConfig' in pnpm ? ['package.json의 pnpm.auditConfig'] : []),
+    ...(isRecord(workspace) && 'auditConfig' in workspace
+      ? ['pnpm-workspace.yaml의 auditConfig']
+      : []),
+  ];
+  return places.map((place) => `${place}: 지우고 예외는 ${ALLOWLIST_PATH}에 적는다`);
+}
+
 /** 취약점이 있으면 pnpm audit이 1로 끝나므로 종료 코드 대신 stdout이 JSON인지 본다 */
+export function parseAuditOutput(stdout: string, stderr: string): unknown {
+  try {
+    return JSON.parse(stdout) as unknown;
+  } catch {
+    const detail = (stderr || stdout).trim().slice(0, 500);
+    throw new Error(`pnpm audit이 JSON을 내지 않았다: ${detail}`);
+  }
+}
+
 function runAudit(root: string): unknown {
   const result = spawnSync('pnpm', ['audit', '--prod', '--json'], {
     cwd: root,
@@ -136,18 +163,33 @@ function runAudit(root: string): unknown {
     maxBuffer: AUDIT_MAX_BUFFER,
   });
   if (result.error) throw result.error;
-  try {
-    return JSON.parse(result.stdout) as unknown;
-  } catch {
-    const detail = (result.stderr || result.stdout).trim().slice(0, 500);
-    throw new Error(`pnpm audit이 JSON을 내지 않았다: ${detail}`);
-  }
+  return parseAuditOutput(result.stdout, result.stderr);
 }
 
-function main(): number {
+export interface AuditSources {
+  report: unknown;
+  allowlist: unknown;
+  manifest: unknown;
+  workspace: unknown;
+}
+
+function readSources(): AuditSources {
+  const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
+  return {
+    allowlist: JSON.parse(read(ALLOWLIST_PATH)) as unknown,
+    manifest: JSON.parse(read('package.json')) as unknown,
+    workspace: parseYaml(read('pnpm-workspace.yaml')) as unknown,
+    report: runAudit(ROOT),
+  };
+}
+
+export function main(load: () => AuditSources = readSources): number {
   try {
-    const list = JSON.parse(readFileSync(join(ROOT, ALLOWLIST_PATH), 'utf8')) as unknown;
-    const problems = findAuditProblems(runAudit(ROOT), list);
+    const { report, allowlist, manifest, workspace } = load();
+    const problems = [
+      ...findBypassProblems(manifest, workspace),
+      ...findAuditProblems(report, allowlist),
+    ];
     if (problems.length > 0) {
       process.stderr.write(`verify:audit 실패 ${problems.length}건\n`);
       for (const problem of problems) process.stderr.write(`  - ${problem}\n`);

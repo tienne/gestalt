@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { blockingAdvisories, findAuditProblems } from '../../scripts/verify-audit.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  blockingAdvisories,
+  findAuditProblems,
+  findBypassProblems,
+  main,
+  parseAuditOutput,
+} from '../../scripts/verify-audit.js';
 
 const NO_PATCH = '<0.0.0';
 
@@ -78,7 +84,7 @@ describe('findAuditProblems', () => {
 
   it('모양이 틀린 목록과 중복 항목을 알린다', () => {
     const found = report(advisory('GHSA-a', 'left'));
-    expect(findAuditProblems(found, {})).toEqual(['예외 목록은 배열이다']);
+    expect(findAuditProblems(found, {})).toEqual(['예외 목록은 배열이어야 한다']);
     expect(findAuditProblems(report(), [{ id: 'GHSA-a' }])).toHaveLength(1);
     const twice = findAuditProblems(found, [allow('GHSA-a', 'left'), allow('GHSA-a', 'left')]);
     expect(twice).toHaveLength(1);
@@ -100,5 +106,64 @@ describe('blockingAdvisories', () => {
   it('GHSA id가 없으면 레지스트리 번호를 id로 쓴다', () => {
     const { github_advisory_id: _omit, ...rest } = advisory('GHSA-a', 'left');
     expect(blockingAdvisories({ advisories: { 42: rest } })[0]!.id).toBe('42');
+  });
+});
+
+describe('findBypassProblems', () => {
+  it('pnpm auditConfig가 있으면 적힌 자리를 알린다', () => {
+    const config = { auditConfig: { ignoreGhsas: ['GHSA-a'] } };
+    expect(findBypassProblems({ pnpm: { overrides: {} } }, { packages: [] })).toEqual([]);
+    expect(findBypassProblems({}, null)).toEqual([]);
+
+    const problems = findBypassProblems({ pnpm: config }, config);
+    expect(problems).toHaveLength(2);
+    expect(problems[0]).toContain('package.json');
+    expect(problems[1]).toContain('pnpm-workspace.yaml');
+  });
+});
+
+describe('parseAuditOutput', () => {
+  it('취약점이 있어도 stdout이 JSON이면 읽는다', () => {
+    expect(parseAuditOutput('{"advisories":{}}', 'warn')).toEqual({ advisories: {} });
+  });
+
+  it('stdout이 JSON이 아니면 stderr를 붙여 던진다', () => {
+    expect(() => parseAuditOutput('', 'ERR_PNPM_AUDIT')).toThrow('ERR_PNPM_AUDIT');
+    expect(() => parseAuditOutput('not json', '')).toThrow('not json');
+  });
+});
+
+describe('main', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  function run(load: Parameters<typeof main>[0]) {
+    const err = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    return { code: main(load), stderr: err.mock.calls.join('') };
+  }
+  const sources = { report: report(), allowlist: [], manifest: {}, workspace: {} };
+
+  it('문제가 없으면 0으로 끝난다', () => {
+    expect(run(() => sources)).toEqual({ code: 0, stderr: '' });
+  });
+
+  it('예외 목록 밖 권고가 있으면 1로 끝난다', () => {
+    const found = run(() => ({ ...sources, report: report(advisory('GHSA-a', 'left')) }));
+    expect(found.code).toBe(1);
+    expect(found.stderr).toContain('left: high GHSA-a');
+  });
+
+  it('auditConfig가 있으면 권고가 없어도 1로 끝난다', () => {
+    const found = run(() => ({ ...sources, workspace: { auditConfig: {} } }));
+    expect(found.code).toBe(1);
+    expect(found.stderr).toContain('auditConfig');
+  });
+
+  it('조회가 던지면 이유를 적고 1로 끝난다', () => {
+    const found = run(() => {
+      throw new Error('ETIMEDOUT');
+    });
+    expect(found.code).toBe(1);
+    expect(found.stderr).toContain('끝내지 못했다: ETIMEDOUT');
   });
 });
