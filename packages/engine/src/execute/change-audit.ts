@@ -93,13 +93,13 @@ export async function auditChangedFiles(
   if (!found || !usesTaskBaseline(session)) return null;
   const { baseline, scope } = found;
 
-  // 태스크 기준점의 커밋에서 읽으면 앞 태스크가 목록을 고쳐 커밋해 대조를 피할 수 있다
-  const startCommit = startBaselineOf(session, worktree).baseline?.head ?? null;
+  // 태스크 기준점이나 뒤에 더한 워크트리의 커밋에서 읽으면 앞 태스크가 목록을 고쳐 커밋해 대조를 피할 수 있다
+  const startCommit = session.workingTreeBaseline?.head ?? null;
   const ignore = await readChangeCheckIgnore(baseline.repoRoot, startCommit);
   const changed = await listChangedFiles(baseline, ignore);
 
   const reported = coveredPaths(baseline, taskResult.artifacts);
-  const isShared = sharedFileTest(session, baseline, siblingTaskIds(session, taskId, scope));
+  const isShared = sharedFileTest(session, baseline, siblingTaskIds(session, taskId, worktree));
   const shared = changed.filter((p) => !reported.has(p) && isShared(p));
   const sharedSet = new Set(shared);
   const mine = changed.filter((p) => !sharedSet.has(p));

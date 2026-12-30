@@ -350,7 +350,7 @@ describe('태스크별 기준점', { timeout: 30_000 }, () => {
     }
   });
 
-  it('다른 워크트리에서 잡은 태스크 기준점은 안 쓰고 받은 워크트리의 시작 기준으로 견준다', async () => {
+  it('새로 열린 태스크의 기준점을 워크트리마다 잡고 결과를 낸 워크트리의 것과 견준다', async () => {
     const other = `${repo}-other`;
     git('worktree', 'add', '-q', '-b', 'other', other);
     try {
@@ -358,10 +358,9 @@ describe('태스크별 기준점', { timeout: 30_000 }, () => {
       const first = engine.getSession(sessionId).workingTreeBaseline!;
       const second = (await captureWorkingTreeBaseline(other))!;
       engine.getSessionManager().addWorktreeBaseline(sessionId, second);
-      // a는 실행을 시작할 때 처음 워크트리에서 기준점을 받았다
       expect(taskBaselineOf(engine.getSession(sessionId), 'a', second.repoRoot)).toEqual({
         baseline: second,
-        scope: 'session',
+        scope: 'task',
       });
 
       writeFileSync(join(other, 'a.ts'), 'export const v = 2;\n');
@@ -382,7 +381,10 @@ describe('태스크별 기준점', { timeout: 30_000 }, () => {
         scope: 'task',
         baseline: { repoRoot: second.repoRoot, dirty: { 'a.ts': expect.any(String) } },
       });
-      expect(taskBaselineOf(session, 'b')).toEqual({ baseline: first, scope: 'session' });
+      expect(taskBaselineOf(session, 'b')).toMatchObject({
+        scope: 'task',
+        baseline: { repoRoot: first.repoRoot, dirty: {} },
+      });
       expect(taskBaselineOf(session, 'b', '/no-such-worktree')).toBeNull();
       expectSameAfterReplay(sessionId);
     } finally {
