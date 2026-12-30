@@ -34,6 +34,11 @@ it('audit 잡은 schedule에서만 돌고 Dependabot 설정이 npm과 github-act
   const step = job.steps.find((s) => s.run === 'pnpm verify:audit');
   expect(Object.keys(job).sort()).toEqual(['runs-on', 'steps']);
   expect(Object.keys(step ?? {}).sort()).toEqual(['name', 'run']);
+  const allowedKeys = ['name', 'uses', 'with', 'run'];
+  const extraKeys = job.steps.flatMap((s) =>
+    Object.keys(s).filter((k) => !allowedKeys.includes(k)),
+  );
+  expect(extraKeys).toEqual([]);
 
   const ci = load<Workflow>('.github/workflows/ci.yml');
   const ciCommands = commandsOf(ci);
