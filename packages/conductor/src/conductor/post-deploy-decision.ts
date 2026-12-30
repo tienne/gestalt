@@ -33,8 +33,6 @@ import {
 
 const REF_MAX = 200;
 const ANSWER_MAX = 100;
-/** bot-answer.ts의 answerChoices가 버튼으로 뽑는다. 마지막 항목이 사유 끝까지라 뒤에 다른 글을 두지 않는다 */
-const CHOICES = '(1) 되돌리기 (2) 고치기 (3) 넘어가기';
 const ANSWERED = '사람이 알림에 답함';
 const FOLLOW_UP_GONE = '후속 주문을 지웠거나 보관함';
 /** 다시 물은 게이트의 payload에서 앞 게이트 id를 담는 칸 */
@@ -42,122 +40,25 @@ const ASKED_AGAIN_FROM = 'askedAgainFrom';
 
 export type PostDeployDecision = 'revert' | 'fix' | 'skip';
 
-/** 답에 든 고르는 말. 둘 이상이면 무엇을 골랐는지 알 수 없어 다시 묻는다 */
-const CHOICE_WORDS: Record<PostDeployDecision, RegExp> = {
-  revert: /\(1\)|되돌[리려립]|롤백|리버트|(?<![a-z])revert(?![a-z])/,
-  fix: /\(2\)|고[치쳐칩]|수정|픽스|(?<![a-z])(?:hot)?fix(?![a-z])/,
-  skip: /\(3\)|넘어(?:가|갈게|갑)|무시|스킵|(?<![a-z])skip(?![a-z])/,
-};
-
-const REQUEST = String.raw`\s*(?:해|하자|합시다|해\s*줘요?|해\s*주세요|부탁해요?|부탁드려요)`;
-const GIVE = String.raw`\s*(?:줘요?|주세요)`;
-
-const wholeAnswer = (words: string) => new RegExp(`^(?:${words})$`);
-const answerEnd = (...phrases: string[]) => new RegExp(`(?:^|\\s)(?:${phrases.join('|')})$`);
-
-/**
- * 결정으로 받는 답. 고르는 말만 적었거나 고르는 말에 시키는 말을 붙여 끝낸 답이다.
- * 여기서는 답의 끝만 본다. 끝은 맞지만 앞말이 뜻을 바꾸는 답은 UNSURE_PATTERNS에 든 말만 거르고
- * 거기 없는 앞말은 결정으로 읽는다
- */
-const DECISION_FORMS: Record<PostDeployDecision, readonly RegExp[]> = {
-  revert: [
-    wholeAnswer(String.raw`\(1\)|롤백|리버트|revert`),
-    answerEnd(
-      String.raw`되돌리기(?:${REQUEST})?`,
-      '되돌리자',
-      `되돌려${GIVE}`,
-      `(?:롤백|리버트|revert)${REQUEST}`,
-    ),
-  ],
-  fix: [
-    wholeAnswer(String.raw`\(2\)|수정|핫?픽스|(?:hot)?fix`),
-    answerEnd(
-      String.raw`고치기(?:${REQUEST})?`,
-      '고치자',
-      `고쳐${GIVE}`,
-      String.raw`(?:수정|핫?픽스|(?:hot)?fix)(?:${REQUEST}|로\s*가자)`,
-    ),
-  ],
-  // 주문을 안 만드는 답이라 `할게`처럼 직접 하겠다는 말도 받는다
-  skip: [
-    wholeAnswer(String.raw`\(3\)|무시|스킵|skip`),
-    answerEnd(
-      String.raw`넘어가(?:기(?:${REQUEST})?|자|요|도\s*돼요?|${GIVE})?`,
-      String.raw`넘어갈게요?`,
-      String.raw`(?:무시|스킵|skip)(?:${REQUEST}|\s*(?:해도\s*돼요?|할게요?))`,
-    ),
-  ],
-};
-const NUMBER_ONLY = /^([123])번?$/;
-const DECISION_BY_NUMBER: Record<string, PostDeployDecision> = { 1: 'revert', 2: 'fix', 3: 'skip' };
-
-const CHOICE = '(?:되돌|롤백|리버트|revert|고[치쳐]|수정|핫?픽스|(?:hot)?fix|넘어|무시|스킵|skip)';
-const ADVERBS = '바로|다시|직접|같이';
-/** 바로 뒤에 고르는 말이 오는지. `금요일 배포 되돌려줘`처럼 대상을 가리키는 말은 거르지 않는다 */
-const BEFORE_CHOICE = String.raw`,?\s+(?:(?:${ADVERBS})\s+)?${CHOICE}`;
-/** 때나 순서를 나타내는 말과 고르는 말 사이에 끼는 말. `금요일에 배포를 전부 롤백해줘` */
-const FILLERS = String.raw`(?:(?:(?:배포|전부|전체|모두|이거|그거|이걸|그걸)(?:를|는|도|만)?|다|${ADVERBS})\s+)*`;
-const WHEN = String.raw`(?:요일|주말|오전|오후|저녁|아침|새벽|밤|\d\s*시(?:\s*(?:반|\d{1,2}\s*분))?|(?:잠시|조금|좀)\s*(?:뒤|후)|끝나고|먹고|때)(?:에|만|쯤|는)*`;
-/**
- * 때를 나타내는 말과 고르는 말 사이에 `배포`, `전부` 같은 말이 끼면 때를 나타내는 말이 `에`, `고`, `때` 등으로
- * 끝나야 때로 본다. `금요일 배포 되돌려줘`의 `금요일`은 대상을 가리킨다
- */
-const WHEN_END = '(?<=에|에만|에는|고|때|때만|때는)';
-/**
- * 어느 배포인지 가리키는 말. `점심때 배포`, `직후 배포`처럼 답의 맨 앞에 와야 한다. `필요할 때 배포 롤백해줘`는
- * 조건을, `확인 이후 배포 롤백해줘`는 순서를 말해서 다시 묻는다. `확인 이후 배포 고쳐줘`는 고치기로 읽는다
- */
-const NAMED_DEPLOY = String.raw`(?<=^(?:(?:점심|저녁|아침|[그이])\s*때|(?:그\s*)?[이직]후)\s+)배포`;
-/** 뒤에 `~니`, `~니까`로 이유를 댔으면 미루는 말이 아니다. `내일 예약이 안 보이니 롤백해줘` */
-const NO_REASON = String.raw`(?!.*니까?[\s,])`;
-/** 이유를 댔거나 무엇을 고칠지 설명한 답은 뺀다. `왜 깨졌는지 찾아서 고쳐줘`, `누르면 깨지는 거 고쳐줘` */
-const NO_DETAIL = String.raw`(?!.*(?:니까?[\s,]|[는은인런한된]지[\s,]|[지기나되하리오뜨]는\s))`;
-
-/**
- * 하나라도 있으면 시키는 말로 끝난 답도 결정으로 읽지 않는다. 부정, 고민, 묻는 말, 미루는 말, 조건, 직접
- * 하겠다는 말이 답의 앞부분에 든 경우다. 낱말로 거르므로 빠진 말이 있을 수 있다
- */
-const UNSURE_PATTERNS: readonly RegExp[] = [
-  // `되돌리지 마`, `고치지는 말고`, `되돌리진 않아도`
-  /(?:지|진)(?:는|도)?\s*(?:말|않|못|마(?:$|[^가-힣]|[세시라요]))/,
-  /말고|아니|(?<!잘)못|필요\s*없|나중/,
-  // `안 고쳐도 돼`, `되돌리면 안 돼`
-  /면\s*안/,
-  /(?:^|\s)안\s*(?:되|돼|된|됩|고[치쳐]|넘어|무시|롤백|수정)/,
-  /(?<![a-z])(?:not|don['’]?t|no|never|without)(?![a-z])/,
-  // `롤백해야 할까요`, `고쳐야 할지 모르겠어요`
-  /[을할갈될]까|[을할될]지|모르/,
-  // `롤백했어요`, `수정해 뒀어요`, `수정은 완료`
-  /(?:롤백|리버트|수정|픽스)[을를은는도]?\s*(?:했|됐|해\s*[뒀놨]|완료|끝)/,
-  // `내일 롤백해줘`, `보류하고 고쳐줘`
-  new RegExp(
-    String.raw`(?:내일|모레|이따(?!금)|다음\s*(?:주|달|번|배포)|있다가|보류|미루|미뤄|기다[렸려]|지켜보|\d\s*(?:분|시간|일)\s*(?:뒤|후))${NO_REASON}`,
-  ),
-  // `월요일에 롤백해줘`, `회의 끝나고 수정해줘`, `필요할 때 롤백해줘`
-  new RegExp(
-    String.raw`${WHEN}(?:${BEFORE_CHOICE}|${WHEN_END},?\s+(?!${NAMED_DEPLOY})${FILLERS}${CHOICE})`,
-  ),
-  // `확인 후 전체 롤백해줘`, `상황 봐서 롤백해줘`, `점심 지나서 롤백해줘`. `원인 확인하고 고쳐줘`는 일을 시키는
-  // 말이라 되돌리기만 보고 `에러가 나서 되돌려줘`는 이유를 댄 말이라 뺀다
-  new RegExp(
-    String.raw`(?:(?<!오)후|뒤|다음|(?:고\s*|지|만|일어\s*)나서|보고|봐서|(?:확인|검토|논의|상의)하고)에?,?\s+(?!${NAMED_DEPLOY})${FILLERS}(?:되돌|롤백|리버트|revert)`,
-  ),
-  // `누가 롤백해`, `왜 되돌려줘`
-  new RegExp(
-    String.raw`(?:누가|누구(?!나)|언제(?!든)|어디|무엇|뭘|어느|어떤|무슨|(?:^|\s)왜요?(?![가-힣])|어떻게(?!든|\s*좀))${NO_DETAIL}`,
-  ),
-  // `영향 있으면 롤백해줘`. `화면`, `전면` 같은 명사는 뺀다
-  new RegExp(
-    String.raw`(?:(?<!화|전|측|장|정|반|단|표|대|정도|가능하)면[\s,]|만약|만일|[할될을는한된]\s*경우)${NO_DETAIL}`,
-  ),
-  // `내가 롤백해`
-  new RegExp(String.raw`(?:내가|제가|우리가|저희가)${BEFORE_CHOICE}`),
+/** 버튼 문구와 결정으로 받는 답을 여기서 함께 뽑는다. 순서가 번호다 */
+const CHOICES: readonly (readonly [PostDeployDecision, string])[] = [
+  ['revert', '되돌리기'],
+  ['fix', '고치기'],
+  ['skip', '넘어가기'],
 ];
+/** bot-answer.ts의 answerChoices가 버튼으로 뽑는다. 마지막 항목이 사유 끝까지라 뒤에 다른 글을 두지 않는다 */
+const CHOICE_LIST = CHOICES.map(([, name], i) => `(${i + 1}) ${name}`).join(' ');
+const DECISION_BY_ANSWER = new Map(
+  CHOICES.flatMap(([decision, name], i) => {
+    const n = i + 1;
+    const answers = [`${n}`, `(${n})`, `${n}번`, name, `(${n}) ${name}`];
+    return answers.map((answer) => [answer, decision] as const);
+  }),
+);
 
 /**
- * 닫힌 알림 게이트의 답을 읽는다. 고르는 말만 적었거나 시키는 말로 끝난 답만 결정으로 읽고(길이는 보지
- * 않는다) 나머지는 undefined로 줘서 다시 묻게 한다. 잘못 만든 주문보다 한 번 더 묻는 쪽이 낫다
+ * 닫힌 알림 게이트의 답을 읽는다. 번호, 선택지 이름, 버튼 문구 전체만 결정으로 읽고 나머지는 undefined로 줘서
+ * 다시 묻게 한다. 문장의 뜻을 짐작해 잘못 만든 주문보다 한 번 더 묻는 쪽이 낫다
  */
 export function readPostDeployDecision(
   decision: GateDecision | undefined,
@@ -169,15 +70,7 @@ export function readPostDeployDecision(
     .toLowerCase()
     .replace(/[\s.!~]+$/, '')
     .trimStart();
-  const number = NUMBER_ONLY.exec(text)?.[1];
-  if (number !== undefined) return DECISION_BY_NUMBER[number];
-  if (UNSURE_PATTERNS.some((p) => p.test(text))) return undefined;
-  const hits = (Object.keys(CHOICE_WORDS) as PostDeployDecision[]).filter((d) =>
-    CHOICE_WORDS[d].test(text),
-  );
-  const [hit] = hits;
-  if (hit === undefined || hits.length > 1) return undefined;
-  return DECISION_FORMS[hit].some((form) => form.test(text)) ? hit : undefined;
+  return DECISION_BY_ANSWER.get(text);
 }
 
 /** 사유에 싣는 바깥 값의 (1) 꼴 번호를 대괄호로 바꾼다. 그대로 두면 선택지로 뽑힌다 */
@@ -242,7 +135,7 @@ export function openAlert(
   ].join(' ');
   const { gate } = openOrReuse(store, {
     type: 'no-procedure',
-    reason: `${withoutChoiceNumbers(facts)} ${CHOICES}`,
+    reason: `${withoutChoiceNumbers(facts)} ${CHOICE_LIST}`,
     refs: ref === undefined ? [] : [ref],
     payload: {
       kind: POST_DEPLOY_HEALTH,

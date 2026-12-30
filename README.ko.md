@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@tienne/gestalt"><img src="https://img.shields.io/npm/v/@tienne/gestalt" alt="npm version" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
   <a href="https://github.com/tienne/gestalt/actions/workflows/ci.yml"><img src="https://github.com/tienne/gestalt/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
 </p>
 
@@ -51,9 +51,6 @@ Gestalt는 Claude Code 안에서 실행되는 MCP(Model Context Protocol) 서버
 # Spec을 실행 계획으로 만들고 실행
 /execute
 ```
-
-![Gestalt 데모](./docs/demo.gif)
-_(데모 영상 준비 중)_
 
 ---
 
@@ -821,9 +818,6 @@ Anthropic(standard/frontier)과 Ollama(frugal)를 혼합하는 예시예요:
 ---
 
 ## 아키텍처
-
-![Gestalt 아키텍처](./docs/architecture.png)
-_(다이어그램 준비 중)_
 
 ```
 Claude Code

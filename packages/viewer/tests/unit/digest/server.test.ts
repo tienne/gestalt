@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { request } from 'node:http';
+import { createServer, type AddressInfo } from 'node:net';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -568,5 +569,36 @@ describe('DigestServer 세션 요청', () => {
     expect(r.status).toBe(405);
     expect(r.headers['allow']).toBe('GET, HEAD');
     expect(r.headers['access-control-allow-origin']).toBeUndefined();
+  });
+});
+
+describe('포트 고르기', () => {
+  async function takenPort(): Promise<number> {
+    const blocker = createServer();
+    await new Promise<void>((done) => blocker.listen(0, '127.0.0.1', done));
+    cleanups.push(() => new Promise<void>((done) => blocker.close(() => done())));
+    return (blocker.address() as AddressInfo).port;
+  }
+
+  function newServer(): DigestServer {
+    const base = resolve('.gestalt-test', `digest-port-${randomUUID()}`);
+    mkdirSync(base, { recursive: true });
+    cleanups.push(() => rmSync(base, { recursive: true, force: true }));
+    return new DigestServer(base);
+  }
+
+  it('startInRange()는 포트가 차 있으면 다음 포트로 띄운다', async () => {
+    const taken = await takenPort();
+    const server = newServer();
+    await server.startInRange(taken);
+    cleanups.push(() => server.stop());
+
+    expect(server.port).toBeGreaterThan(taken);
+    expect((await get(server.port!, '/')).status).toBe(200);
+  });
+
+  it('start()는 포트가 차 있으면 옮기지 않고 EADDRINUSE로 실패한다', async () => {
+    const taken = await takenPort();
+    await expect(newServer().start(taken)).rejects.toMatchObject({ code: 'EADDRINUSE' });
   });
 });
