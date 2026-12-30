@@ -410,7 +410,7 @@
   {
     "file": "packages/engine/src/execute/session.ts",
     "rule": "gestalt-local/state-machine",
-    "count": 13,
+    "count": 12,
     "reason": "규칙을 걸기 전부터 있던 상태 칸 직접 대입이다. 이 파일의 상태 전이를 전이 함수로 모을 때 count를 줄인다"
   },
   {
