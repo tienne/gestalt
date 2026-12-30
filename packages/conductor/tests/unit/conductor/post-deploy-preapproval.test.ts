@@ -352,8 +352,8 @@ describe('배포 뒤 확인이 승인을 기다리는 시간', { timeout: 60_000
     await t.after(5 * MIN);
     expect(t.dev('ord-a')).toMatchObject({ state: 'watching', reason: '커밋을 못 읽음' });
     calls.broken = false;
-    await t.after(5 * MIN);
-    expect(t.dev('ord-a')).toMatchObject({ state: 'watching', checks: 1 });
+    const { at } = await t.after(5 * MIN);
+    expect(t.dev('ord-a')).toMatchObject({ state: 'watching', checks: 1, durationFrom: at });
   });
 
   it('승인받은 뒤 계속 못 읽으면 첫 실패부터 확인 시간을 세어 끝낸다', async () => {
@@ -389,6 +389,16 @@ describe('배포 뒤 확인이 승인을 기다리는 시간', { timeout: 60_000
     expect((await t.after(5 * MIN)).idleTicks).toBe(2);
     approve(t, DEV);
     expect((await t.after(5 * MIN)).idleTicks).toBe(0);
+    expect((await t.after(5 * MIN)).idleTicks).toBe(0);
+  });
+
+  it('승인 대기에서 막힌 이유가 바뀐 tick은 idle이 아니다', async () => {
+    const t = await deployedWaiting();
+    expect((await t.after(5 * MIN)).idleTicks).toBe(1);
+    approve(t, DEV);
+    watchGit(t).broken = true;
+    expect((await t.after(5 * MIN)).idleTicks).toBe(0);
+    expect(t.dev('ord-a')).toMatchObject({ reason: '커밋을 못 읽음' });
     expect((await t.after(5 * MIN)).idleTicks).toBe(0);
   });
 
