@@ -173,10 +173,13 @@ it('문서의 상대 링크와 앵커가 모두 풀린다', () => {
 });
 
 it('일부러 깨뜨린 링크는 파일과 줄 번호를 대며 잡는다', () => {
+  // verify:rules가 픽스처의 링크를 실제 문서 참조로 읽지 않게 조각으로 잇는다
+  const B = 'b.md';
+  const NONE = '#none';
   const files: Record<string, string> = {
     'docs/a.md': [
       '[x](nope.md)',
-      '[y](#none)',
+      `[y](${NONE})`,
       '[z](B.md)',
       '<a href="gone.html">g</a> <img src=\'gone.svg\' alt="g" />',
       '- 짝 없는 ` 백틱',
@@ -185,13 +188,13 @@ it('일부러 깨뜨린 링크는 파일과 줄 번호를 대며 잡는다', () 
       '',
       '[q](after-quote.md)',
       '[p](100%.md)',
-      '[c](b.md#comment) [h](b.md#hidden)',
+      `[c](${B}#comment) [h](${B}#hidden)`,
       '[r]: ref.md',
       '`[코드](skip.md)` <https://example.com> [w](https://example.com)',
       '```',
       '[펜스](skip.md)',
       '```',
-      '[ok](b.md#단계-ⓐ--spec_gap과) [ok](b.md#제목-1) [ok](/docs/b.md) [ok](.)',
+      `[ok](${B}#단계-ⓐ--spec_gap과) [ok](${B}#제목-1) [ok](/docs/b.md) [ok](.)`,
     ].join('\n'),
     'docs/b.md': [
       '---',
@@ -209,15 +212,15 @@ it('일부러 깨뜨린 링크는 파일과 줄 번호를 대며 잡는다', () 
 
   expect(findBroken(['docs/a.md'], (path) => files[path]!, paths).broken).toEqual([
     'docs/a.md:1 파일 없음: nope.md',
-    'docs/a.md:2 앵커 없음: #none',
+    `docs/a.md:2 앵커 없음: ${NONE}`,
     'docs/a.md:3 파일 없음: B.md',
     'docs/a.md:4 파일 없음: gone.html',
     'docs/a.md:4 파일 없음: gone.svg',
     'docs/a.md:6 파일 없음: stray.md',
     'docs/a.md:9 파일 없음: after-quote.md',
     'docs/a.md:10 파일 없음: 100%.md',
-    'docs/a.md:11 앵커 없음: b.md#comment',
-    'docs/a.md:11 앵커 없음: b.md#hidden',
+    `docs/a.md:11 앵커 없음: ${B}#comment`,
+    `docs/a.md:11 앵커 없음: ${B}#hidden`,
     'docs/a.md:12 파일 없음: ref.md',
   ]);
 });
