@@ -121,6 +121,7 @@ describe('ges_device', () => {
       [{ action: 'dnd' }, 'mode'],
       [{ action: 'capture', purpose: 'research', outputPath: 'a.png' }, 'outputPath'],
       [{ action: 'capture', slug: 'demo', captureId: 'home' }, 'purpose: "research"'],
+      [{ action: 'capture', slug: 'demo' }, 'purpose: "research"'],
       [{ action: 'capture', captureId: 'home' }, 'purpose: "research"'],
       [{ action: 'setup' }, 'platform'],
     ];

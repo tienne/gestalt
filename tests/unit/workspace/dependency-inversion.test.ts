@@ -57,6 +57,7 @@ vi.mock('../../../src/mcp/tools/device-redactor.js', async (importOriginal) => (
 afterEach(() => {
   vi.clearAllMocks();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe('apps가 아래 층 포트에 구현을 넣는 자리', () => {
@@ -123,6 +124,8 @@ describe('apps가 아래 층 포트에 구현을 넣는 자리', () => {
   });
 
   it('device 캡처에 가리는 구현을 cli와 mcp가 넘긴다', async () => {
+    // 가리는 스크립트는 설정을 따르지 않고 패키지에 든 것만 써야 한다
+    vi.stubEnv('GESTALT_SKILLS_DIR', '/elsewhere/skills');
     const redactor = vi.fn();
     createRedactor.mockReturnValue(redactor);
     vi.spyOn(console, 'log').mockImplementation(() => {});

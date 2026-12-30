@@ -98,10 +98,22 @@ describe('Android 드라이버', () => {
     const helper = new FakeHelper();
     helper.readFailure = new LocalTransportError('internal', '못 읽었어요', true);
     const cleanup = new CleanupScope();
-    const driver = new AndroidDriver({ adb, helper: portOf(helper), cleanup });
+    const port = portOf(helper);
+    const driver = new AndroidDriver({ adb, helper: port, cleanup });
 
     expect((await driver.readScreen(ID)).source).toBe('adb');
     expect(helper.closed).toBe(1);
+    await driver.readScreen(ID);
+    expect(port.connects).toBe(1);
+  });
+
+  it('보조 앱 연결이 실패하면 adb로 읽고 다음 읽기에서 다시 연결하지 않는다', async () => {
+    const adb = new FakeAdb([[/uiautomator dump/, { stdout: DUMP_OUTPUT }]]);
+    const connect = vi.fn().mockRejectedValue(new Error('안 떠요'));
+    const driver = new AndroidDriver({ adb, helper: { connect }, cleanup: new CleanupScope() });
+    await driver.readScreen(ID);
+    expect((await driver.readScreen(ID)).source).toBe('adb');
+    expect(connect).toHaveBeenCalledTimes(1);
   });
 
   it('한 번 못 쓴 보조 앱은 화면을 읽을 때마다 다시 연결하지 않는다', async () => {
@@ -179,14 +191,18 @@ describe('Android 드라이버', () => {
       const adb = new FakeAdb([
         [/^devices -l$/, list],
         [/getprop/, info],
-        [
-          /query-activities/,
-          () => {
-            stop.abort();
-            return { stdout: 'com.example.shop/.Main\n' };
-          },
-        ],
+        [/query-activities/, { stdout: 'com.example.shop/.Main\n' }],
       ]);
+      // 답이 중단보다 늦게 와야 준비 중인지 이미 보냈는지를 가르는지 볼 수 있다
+      const reply = adb.run.bind(adb);
+      adb.run = async (...args) => {
+        const result = await reply(...args);
+        if (args[0].join(' ').includes('query-activities')) {
+          stop.abort();
+          await pause();
+        }
+        return result;
+      };
       const action: Action = { type: 'launch_app', appId: 'com.example.shop' };
       const connection = { connected: false, reason: '' } as const;
       expect(await runAborted(action, adb, stop, connection)).toMatchObject(NOT_SENT);

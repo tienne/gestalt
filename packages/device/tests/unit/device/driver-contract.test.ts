@@ -221,6 +221,37 @@ describe('기기 목록', () => {
   });
 });
 
+describe('실행 결과', () => {
+  it('research 캡처 결과에 가린 상태를 싣는다', async () => {
+    const service = new DeviceService({
+      createDrivers: () => [fake()],
+      redactor: async () => ({ path: '/captures/home.png', pii: 'replaced', warnings: [] }),
+    });
+    const ids = { slug: 'demo', captureId: 'home' };
+    const result = await service.run({ type: 'capture', purpose: 'research', ...ids });
+    expect(result).toMatchObject({
+      status: 'done',
+      capturePath: '/captures/home.png',
+      pii: 'replaced',
+    });
+  });
+
+  it('정리하지 못한 것을 경고로 알린다', async () => {
+    const service = new DeviceService({
+      createDrivers: ({ cleanup }) => {
+        cleanup.track('끊긴 세션', async () => {
+          throw new Error('기기가 없다');
+        });
+        return [fake()];
+      },
+      settleMs: 0,
+    });
+    const result = await service.run({ type: 'back' });
+    expect(result.status).toBe('done');
+    expect(result.warnings).toEqual(['정리하지 못한 것이 있어요: 끊긴 세션 (기기가 없다)']);
+  });
+});
+
 describe('드라이버 고르기', () => {
   it('맡을 수 있는 드라이버 중에 우선순위가 높은 쪽을 고른다', () => {
     const low = fake();
