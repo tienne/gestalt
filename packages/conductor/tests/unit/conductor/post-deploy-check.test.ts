@@ -123,6 +123,7 @@ describe('배포 뒤 운영 상태 확인', { timeout: 60_000 }, () => {
       [unreadable, '커밋을 못 읽음'],
     ] as const) {
       t.merged('ord-a');
+      await t.run();
       t.deployed('ord-a', RUN1, 'dev');
       const r = await t.run();
       expect(t.dev('ord-a')).toMatchObject({ state: 'not-checked', reason });

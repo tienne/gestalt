@@ -105,6 +105,7 @@ import {
   warnUnreadableSignal,
   type PostDeployNotChecked,
 } from './post-deploy-check.js';
+import { registerPostDeployApprovals } from './post-deploy-preapproval.js';
 import {
   isHeldByPostDeploy,
   isSafeOrderId,
@@ -577,6 +578,8 @@ async function runTick(
     if (report.humanOwned.length === changesBefore)
       prCheckEvents = store.snapshot.eventCount - before;
   });
+  // 게이트 정리가 머지된 주문을 escalated로 올리기 전에 배포 뒤 확인 명령을 승인 대기 목록에 올린다
+  await step(report, () => registerPostDeployApprovals(store, deps, report));
   // 끝난 주문에 남은 게이트를 정리한다. 사람 답이 남은 주문은 escalated로 올라가 아래 정산이 done으로 넘기지 않는다
   await step(report, async () => {
     const swept = sweepOrderEndGates(store);

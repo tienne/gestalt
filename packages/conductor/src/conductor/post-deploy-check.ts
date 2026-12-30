@@ -1,8 +1,6 @@
 import { errorMessage } from '#core/core/errors.js';
 import { writeTextAtomic } from '#core/core/json-file.js';
 import { findRepoPath } from '#core/utils/repo-paths.js';
-import { commandRunBlocker, judgeCommands } from '#engine/execute/command-trust/judge.js';
-import { syncPendingCommands } from '#engine/execute/command-trust/pending.js';
 import { oneLine } from './bot-needs-you.js';
 import type { EngineDeps, TickReport } from './engine.js';
 import {
@@ -13,8 +11,12 @@ import {
 } from './jira.js';
 import { execRunner, type CommandResult } from './launcher.js';
 import {
+  defaultBranchCommit,
+  isCommitSha,
+  registerPostDeployCommands,
+} from './post-deploy-commands.js';
+import {
   readPostDeployChecks,
-  resolveDefaultBranchCommit,
   type PostDeployCheck,
   type PostDeployConfigFailure,
   type PostDeployConfigProblem,
@@ -59,13 +61,9 @@ const LOG_MODE = 0o600;
 const LOG_DIR_MODE = 0o700;
 /** 신호 파일의 배포 주소가 이보다 길면 주소로 보지 않는다. 자르면 다른 배포끼리 한 묶음이 될 수 있다 */
 const REF_STORE_MAX = 2 * 1024;
-/** 승인 대기 목록에서 평가의 수용 기준 id 자리에 적는 접두어 */
-const POST_DEPLOY_PENDING_PREFIX = 'post-deploy:';
 const MS_PER_SEC = 1000;
 /** 멈추라는 신호를 무시하는 명령을 강제로 끝내기까지 기다리는 시간 */
 const KILL_GRACE_SEC = 5;
-/** 저장소에서 읽은 값을 git 인자로 쓰기 전에 본다 */
-const COMMIT_RE = /^[0-9a-f]{40,64}$/;
 
 /** 사람이 가져갔거나 머지 뒤 정산으로 돌아오지 않는 주문. 이 주문의 확인은 더 돌리지 않는다 */
 const RELEASED_STATUSES: ReadonlySet<OrderStatus> = new Set([
@@ -146,17 +144,13 @@ async function planCheck(
   repo: string,
   environment: DeploySignalEnvironment,
 ): Promise<StartPlan> {
-  const { deps, commits } = ctx;
+  const { deps } = ctx;
   const repoPath = findRepoPath(deps.config.repoPaths, repo);
   if (!repoPath) return { reason: REASONS.noRepoPath };
-  const runner = deps.gitRunner ?? execRunner;
-  const pending = commits.get(repoPath) ?? resolveDefaultBranchCommit(runner, repoPath);
-  commits.set(repoPath, pending);
-  const commit = await pending;
-  const read: { ok: true; check: PostDeployCheck } | PostDeployConfigFailure =
-    commit && COMMIT_RE.test(commit)
-      ? await readPostDeployChecks(runner, repoPath, commit, environment)
-      : { ok: false, reason: 'commit-unreadable' };
+  const commit = await defaultBranchCommit(ctx, repoPath);
+  const read: { ok: true; check: PostDeployCheck } | PostDeployConfigFailure = commit
+    ? await readPostDeployChecks(deps.gitRunner ?? execRunner, repoPath, commit, environment)
+    : { ok: false, reason: 'commit-unreadable' };
   if (!read.ok) return { reason: CONFIG_REASONS[read.reason], failure: read };
   return { check: read.check, commit: commit! };
 }
@@ -533,7 +527,7 @@ async function prepareTurn(
   if (!repoPath) return { reason: REASONS.noRepoPath };
   const { commit } = lead;
   if (environment === 'unknown') return { reason: REASONS.noEnvironment };
-  if (!commit || !COMMIT_RE.test(commit)) return { reason: CONFIG_REASONS['commit-unreadable'] };
+  if (!isCommitSha(commit)) return { reason: CONFIG_REASONS['commit-unreadable'] };
   const read = await readPostDeployChecks(
     deps.gitRunner ?? execRunner,
     repoPath,
@@ -553,40 +547,19 @@ function judgeTurn(
   group: PostDeployGroup,
   target: { command: string; repoPath: string; commit: string },
 ): string | undefined {
-  const { deps, report } = ctx;
   const { command, repoPath, commit } = target;
   try {
-    const commandStore = deps.commandStore ?? {};
-    const judgement = judgeCommands([command], {
-      ...commandStore,
-      repoRoot: repoPath,
-      baseCommit: commit,
-    })[0]!;
-    const blocker = commandRunBlocker(command, judgement);
-    if (!blocker) {
-      syncPendingCommands(repoPath, { add: [], settled: [command] }, commandStore);
-      return undefined;
-    }
-    const pending = syncPendingCommands(
-      repoPath,
+    const [state] = registerPostDeployCommands(ctx, { repoPath, commit }, [
       {
-        add: group.members.map(({ order }) => ({
-          command,
-          acId: `${POST_DEPLOY_PENDING_PREFIX}${group.environment}`,
-          sessionId: order.id,
-          segments: judgement.unknownFragments,
-          riskPatterns: [...new Set(judgement.dangers.map((d) => d.pattern))],
-        })),
-        settled: [],
+        command,
+        environment: group.environment,
+        orderIds: group.members.map(({ order }) => order.id),
       },
-      commandStore,
-    );
-    // 거절한 명령과 이름만 겹쳐 막힌 명령은 대기 목록에 올라가므로 거절로 보지 않는다
-    return pending.length === 0 && blocker === 'rejected-command'
-      ? REASONS.rejected
-      : REASONS.waitingApproval;
+    ]);
+    if (state === 'ready') return undefined;
+    return state === 'rejected' ? REASONS.rejected : REASONS.waitingApproval;
   } catch (err) {
-    report.warnings.push(
+    ctx.report.warnings.push(
       `${groupLabel(group)} 확인 명령을 판정하거나 승인 대기 목록에 올리지 못했어요: ${errorMessage(err)}`,
     );
     return REASONS.judgeFailed;

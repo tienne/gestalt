@@ -192,6 +192,11 @@ export interface Order {
   deployApproval?: DeployApproval;
   /** 환경별 배포 뒤 확인 기록. 환경을 안 적은 배포 신호는 unknown에 남는다. 명령 문자열과 출력은 담지 않는다 */
   postDeploy?: Partial<Record<PostDeployEnvironment, PostDeployRecord>>;
+  /**
+   * 머지 뒤 배포 전에 배포 뒤 확인 명령을 판정하고 승인 대기 목록에 올린 시각. 한 번만 한다.
+   * 확인 명령이 없거나 형식이 틀린 레포여도 적고 커밋을 못 읽었으면 적지 않는다. 옛 주문에는 없다
+   */
+  postDeployPreparedAt?: string;
 }
 
 export type PostDeployEnvironment = 'dev' | 'stage' | 'prod' | 'unknown';
