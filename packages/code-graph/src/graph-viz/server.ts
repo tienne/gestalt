@@ -5,7 +5,7 @@ import {
   JSON_TYPE,
   TEXT_TYPE,
   createLocalServer,
-  listenLocal,
+  listenLocalInRange,
   logLocalServerErrors,
   rejectLocalRequest,
   sendLocal,
@@ -32,12 +32,13 @@ export class GraphVisualizationServer {
     this.graphJson = JSON.stringify({ nodes, edges });
   }
 
-  /** Start the server on the given port. Resolves when listening. */
-  async start(port: number): Promise<void> {
+  /** port부터 attempts칸 안에서 처음 붙는 포트로 서버를 띄우고 그 포트를 돌려준다. */
+  async start(port: number, attempts = 1): Promise<number> {
     this.server = createLocalServer('graph-viz', (req, res) => this.handleRequest(req, res));
-    await listenLocal(this.server, port);
+    const bound = await listenLocalInRange(this.server, port, attempts);
     logLocalServerErrors(this.server, 'graph-viz');
     this.registerSigintHandler();
+    return bound;
   }
 
   /** Stop the server gracefully. Safe to call even if server was never started. */

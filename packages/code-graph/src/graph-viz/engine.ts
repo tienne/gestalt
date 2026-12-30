@@ -2,19 +2,20 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { CodeGraphEngine } from '../code-graph/engine.js';
 import { CodeGraphStore } from '../code-graph/storage.js';
-import { findAvailablePort } from '#core/utils/port-finder.js';
 import { openInBrowser } from '#core/utils/open-browser.js';
 import { GraphVisualizationServer } from './server.js';
 import type { GraphVisualizationResult, GraphVizServerOptions } from './types.js';
+
+const DEFAULT_PORT = 7891;
+const PORT_ATTEMPTS = 20;
 
 /**
  * Orchestrates the graph visualization pipeline:
  *  1. Ensure code-graph.db exists (auto-build if missing)
  *  2. Load nodes + edges from CodeGraphStore
- *  3. Find an available port
- *  4. Start GraphVisualizationServer
- *  5. Open browser (optional)
- *  6. Return { url, port, message }
+ *  3. Start GraphVisualizationServer on the first port it can bind
+ *  4. Open browser (optional)
+ *  5. Return { url, port, message }
  *
  * Used by both the CLI command and the MCP tool.
  */
@@ -42,22 +43,20 @@ export class GraphVisualizationEngine {
       `[graph-viz] loaded ${nodes.length} nodes, ${edges.length} edges from ${dbPath}\n`,
     );
 
-    // ── 3. Find available port ───────────────────────────────────
-    const port = await findAvailablePort(preferredPort ?? 7891);
-
-    // ── 4. Start server ──────────────────────────────────────────
-    this.server = new GraphVisualizationServer(nodes, edges);
-    await this.server.start(port);
+    // ── 3. Start server ──────────────────────────────────────────
+    const server = new GraphVisualizationServer(nodes, edges);
+    const port = await server.start(preferredPort ?? DEFAULT_PORT, PORT_ATTEMPTS);
+    this.server = server;
 
     const url = `http://127.0.0.1:${port}`;
     process.stderr.write(`[graph-viz] server running at ${url}\n`);
 
-    // ── 5. Open browser (best-effort) ────────────────────────────
+    // ── 4. Open browser (best-effort) ────────────────────────────
     if (openBrowser) {
       await openUrl(url);
     }
 
-    // ── 6. Return result ─────────────────────────────────────────
+    // ── 5. Return result ─────────────────────────────────────────
     return {
       url,
       port,
