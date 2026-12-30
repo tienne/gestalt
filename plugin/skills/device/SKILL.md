@@ -95,7 +95,7 @@ phone-harness처럼 화면을 OCR로 읽는 도구는 다른 도구가 다 안 �
 1. **있는지 본다.** `command -v`와 버전 확인 명령으로 본다. 다 있으면 4번으로 간다. 다만 이 세션에서 `iph doctor --no-touch-test` 실행을 승인받은 적이 없으면 2번에서 그 실행만 승인받고 4번으로 간다. 4번의 `iph doctor`도 디스크 이미지를 받아 깔 수 있어서다.
 2. **설치 명령을 보여주고 승인받는다.** 설치(설치 스크립트, `brew`, `pip`, `npm -g`)와 `sudo`, MCP 등록은 전부 사용자가 승인한 뒤에만 실행한다. 이 세션에서 처음 돌리는 `iph setup`과 `iph doctor`, `gestalt device setup`도 승인 대상이다. `iph doctor`는 개발자 디스크 이미지가 없으면 GitHub에서 받아 깐다. `gestalt device setup`은 보조 앱을 이 컴퓨터에서 빌드해 기기에 깐다. 거절하면 도구를 바꾸지 않고 보조 앱 없이 쓴다. 이때는 한글 입력이 안 되고 화면을 느리게 읽는다. 설치 명령은 한 번에 모아서 보여준다. 도구마다 고정한 버전과 받는 곳(공식 레포인지 개인 레포인지), 텔레메트리를 보내는지와 끄는 방법을 같이 보여준다. 모르는 칸은 확인 못함으로 보여준다. 설치 스크립트는 `curl | sh`로 바로 돌리지 않는다. 파일로 받아 내용을 보여준 뒤 실행한다.
    고정 버전과 명령은 [`references/tools.md`](./references/tools.md)에 있다. MCP 등록 명령은 호스트마다 달라서 [MCP 등록](./references/tools.md#mcp-등록) 절에 호스트별로 적어 두었다.
-   사용자가 거절하면 표의 다음 도구로 내려간다. 표 한 칸 안의 대체 도구도 다음 도구로 본다. "mobile-mcp. 서명이 안 되면 iPhone 미러링과 화면 조작"이면 mobile-mcp를 거절했을 때 iPhone 미러링으로 간다. 다 안 되면 셋업 실패로 끝내고 부른 쪽에 알린다. research는 그때 다음 화면 출처로 넘어간다.
+   보조 앱 외의 것을 거절하면 표의 다음 도구로 내려간다. 표 한 칸 안의 대체 도구도 다음 도구로 본다. "mobile-mcp. 서명이 안 되면 iPhone 미러링과 화면 조작"이면 mobile-mcp를 거절했을 때 iPhone 미러링으로 간다. 다 안 되면 셋업 실패로 끝내고 부른 쪽에 알린다. research는 그때 다음 화면 출처로 넘어간다.
 3. **사람만 할 수 있는 단계를 안내하고 기다린다.** USB 연결, "이 컴퓨터를 신뢰" 누르기, 개발자 모드 켜기, 잠금 해제, 앱스토어 로그인, 에이전트 앱 서명이 여기에 든다. 끝났다고 답하면 다음으로 간다.
 4. **붙었는지 확인한다.** `gestalt device doctor --platform android`, `iph doctor --no-touch-test`, `idb list-targets`, `maestro --version`처럼 도구마다 정한 명령으로 확인한다. 실패하면 출력을 그대로 보여주고 1번이나 3번으로 돌아간다.
    `gestalt device doctor`는 `adb`와 `기기 연결` 단계가 되면 통과다. `보조 앱` 단계만 실패하면 2번에서 셋업을 승인받는다. 거절했거나 못 깔면 보조 앱 없이 Step 4로 간다.
@@ -165,9 +165,9 @@ research는 이미지를 저장하거나 LLM에 넘기기 전에 개인정보를
 
 ## 돌려주는 값
 
-- `tool`: 고른 도구와 버전, 기기 이름과 OS
+- `tool`: 고른 도구(표의 이름)와 버전, 기기 이름과 OS
 - `screenshots`: 찍은 파일 경로. purpose가 research면 `gestalt device`는 가린 사본 경로다. 다른 도구는 원본 경로이고 부른 쪽이 `redact_image`를 거친 뒤에만 연다
-- `pii`: `gestalt device`로 찍은 research 캡처마다 `captureId`와 `replaced`나 `none`. (바꿀 것을 못 찾음)
+- `pii`: `gestalt device`로 찍은 research 캡처마다 `captureId`와 `replaced`나 `none`(바꿀 것을 못 찾음)
 - `navPath`: 지나간 화면과 누른 메뉴 라벨. 개인정보가 든 라벨은 넣지 않고 트리 원문은 돌려주지 않는다
 - `flowPaths`: qa에서 남긴 flow와 스크립트 경로
 - `stoppedAt`: 멈춘 화면과 이유
