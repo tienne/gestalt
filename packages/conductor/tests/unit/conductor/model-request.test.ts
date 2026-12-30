@@ -129,6 +129,12 @@ describe('주문 접수', () => {
     expect(ctx.store.orders()[0]!.modelRequest).toEqual({ model: 'opus', source: 'user' });
   });
 
+  it('--skills가 비면 기본 체인으로 보고 에이전트를 검사한다', () => {
+    const ctx = ctxWith({ repoAgents: { 'acme/app': 'codex' } });
+    expect(() => orderAdd(ctx, { ...base, model: 'opus', skills: ',' })).toThrow(/claude 워커에만/);
+    expect(ctx.store.orders()).toEqual([]);
+  });
+
   it('취소한 지라 주문은 source-ref에 새 값을 줘야 다른 모델로 다시 받는다', () => {
     const ctx = ctxWith();
     const jira = { ...base, source: 'jira', issueKey: 'ABC-1', issueType: 'task' };
@@ -243,7 +249,7 @@ describe('워커 띄우기', () => {
     const o = orcaRunner({ code: 1, stdout, stderr: '' });
     const child = order({ id: 'ord-1', parentWorktree: '/w/feat', modelRequest: picked });
     await expect(orca(o.runner).start(spec(child))).rejects.toThrow(
-      /invalid_argument: unsupported model\/effort pair.*--model opus --effort high/,
+      /invalid_argument: unsupported model\/effort pair.*--model opus --effort high.*`--source-ref`를 준 주문이면 그 값도 새로 바꿔야/,
     );
     expect(o.calls.at(-1)!.slice(0, 2)).toEqual(['worktree', 'rm']);
   });
@@ -255,6 +261,14 @@ describe('워커 띄우기', () => {
       JSON.stringify({
         ok: false,
         error: { code: 'invalid_argument', message: 'x', data: { residualResources: ['t1'] } },
+      }),
+    ],
+    [
+      '남은 자원이 error에 실려 오면',
+      picked,
+      JSON.stringify({
+        ok: false,
+        error: { code: 'invalid_argument', message: 'x', residualResources: ['t1'] },
       }),
     ],
     [
