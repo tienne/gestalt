@@ -116,6 +116,7 @@ gestalt device capture --research --slug coupon-box --capture-id home
 ```
 
 - 사본은 `.gestalt/research/<slug>/captures/<captureId>.png`에 저장된다. `slug`와 `captureId`는 소문자와 숫자, `-`로 64자까지다. 다른 레포에 두려면 `--repo-root`를 준다.
+- 사본 경로 다음 줄에 `pii: replaced`(가짜 값으로 바꿨다)나 `pii: none`(바꿀 것을 못 찾았다)을 찍는다.
 - 같은 `captureId`의 사본이 이미 있으면 덮어쓰지 않고 거절한다. 다시 찍을 때는 새 id를 준다.
 - 원본은 성공하든 실패하든 지우고 결과에도 원본 경로를 싣지 않는다.
 - 가리지 못하면 이미지를 남기지 않고 이유만 알린다. macOS가 아니거나 `swift`가 없을 때도 그렇다.

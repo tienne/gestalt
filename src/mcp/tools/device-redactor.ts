@@ -54,7 +54,7 @@ export function createDeviceRedactor(options: DeviceRedactorOptions): Redactor {
     // redacted.warnings에는 원본 경로가 든 명령줄이나 화면에서 읽은 글자가 섞일 수 있어 로그에도 싣지 않는다
     if (redacted.pii === 'unchecked') {
       throw new Error(
-        `${NOT_REDACTED}. 글자 인식이나 치환 그리기가 실패했어요. 터미널에서 swift --version이 되는지 확인하고 다시 찍어 주세요`,
+        `${NOT_REDACTED}. 글자를 인식하거나 가짜 값을 이미지에 그려 넣다가 실패했어요. 터미널에서 swift --version이 되는지 확인하고 다시 찍어 주세요`,
       );
     }
 

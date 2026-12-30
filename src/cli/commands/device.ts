@@ -143,13 +143,14 @@ function exitCodeOf({ status }: DeviceActionResult): number {
 }
 
 function printResult(result: DeviceActionResult): void {
-  const { status, failReason, pressedTarget, capturePath, dnd, warnings } = result;
+  const { status, failReason, pressedTarget, capturePath, pii, dnd, warnings } = result;
   if (result.devices) printDevices(result.devices);
   if (pressedTarget) {
     const { label, coordinates } = pressedTarget;
     console.log(`누른 자리: ${label ? `"${label}" ` : ''}${pointText(coordinates)}`);
   }
   if (capturePath) console.log(capturePath);
+  if (pii) console.log(`pii: ${pii}`);
   if (dnd) console.log(`방해 금지: ${dnd.on ? '켜짐' : '꺼짐'}`);
   const screen = result.screen ?? result.screenAfter;
   if (screen) printScreen(screen);

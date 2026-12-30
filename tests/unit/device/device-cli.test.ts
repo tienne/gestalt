@@ -94,6 +94,7 @@ describe('gestalt device', () => {
       ['tap'],
       ['tap', '다음', '--at', '1,2'],
       ['capture', '--slug', 'demo'],
+      ['capture', '--capture-id', 'home'],
       ['capture', '--research', '--out', 'a.png'],
     ];
     for (const args of cases) {
@@ -157,6 +158,10 @@ describe('gestalt device', () => {
     const warnings = ['늦게 바뀔 수 있어요'];
     expect(await show({ capturePath: '/tmp/a.png', warnings }, 'capture')).toEqual(['/tmp/a.png']);
     expect(err).toEqual(['경고: 늦게 바뀔 수 있어요']);
+    expect(await show({ capturePath: '/tmp/b.png', pii: 'none' }, 'capture')).toEqual([
+      '/tmp/b.png',
+      'pii: none',
+    ]);
     const pressedTarget = { label: '다음', coordinates: POINT };
     expect((await show({ pressedTarget }, 'tap', '다음'))[0]).toBe('누른 자리: "다음" 10,20');
     expect(await show({ dnd: { on: true } }, 'dnd', 'on')).toEqual(['방해 금지: 켜짐']);
