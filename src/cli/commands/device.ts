@@ -34,7 +34,7 @@ const EXIT_FAILED = 1;
 /** 눌렸는지 모르는 것과 안 눌린 것을 종료값으로도 가른다 */
 const EXIT_UNKNOWN = 2;
 const EXIT_ABORTED = 130;
-const STOP_SIGNALS = ['SIGINT', 'SIGTERM'] as const;
+const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 
 export function parsePoint(value: string): Point {
   const match = /^(\d+(?:\.\d+)?),(\d+(?:\.\d+)?)$/.exec(value);

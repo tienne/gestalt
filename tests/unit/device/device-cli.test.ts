@@ -147,36 +147,56 @@ describe('gestalt device', () => {
     ]);
   });
 
-  it('Ctrl+C를 누르면 중단 신호를 주고 정리가 끝난 뒤 130으로 끝낸다', async () => {
-    const before = process.listeners('SIGINT');
-    let cleaned = false;
-    run.mockImplementation(
-      (_action: unknown, { signal }: { signal: AbortSignal }) =>
-        new Promise((done) => {
-          signal.addEventListener('abort', () => {
-            setTimeout(() => {
-              cleaned = true;
-              done({ ...DONE, status: 'not_sent' });
-            }, 10);
-          });
-        }),
-    );
-    const exit = vi.spyOn(process, 'exit').mockImplementation(() => {
-      expect(cleaned).toBe(true);
-      return undefined as never;
-    });
-    const pending = cli('capture');
-    await vi.waitFor(() => expect(run).toHaveBeenCalled());
-    // 실제 신호를 보내면 테스트 러너의 처리기까지 돈다
-    const added = process.listeners('SIGINT').filter((listener) => !before.includes(listener));
-    expect(added).toHaveLength(1);
-    added[0]!('SIGINT');
-    added[0]!('SIGINT');
-    await pending;
-    expect(exit).toHaveBeenCalledWith(130);
-    expect(err).toEqual(['하던 일을 정리하고 끝낼게요']);
-    expect(process.listeners('SIGINT')).toEqual(before);
+  it('찍은 파일과 누른 자리, 방해 금지 상태를 표준 출력에, 경고를 표준 에러에 찍는다', async () => {
+    const show = async (result: Partial<DeviceActionResult>, ...args: string[]) => {
+      out.length = 0;
+      run.mockResolvedValue({ ...DONE, ...result });
+      await cli(...args);
+      return out;
+    };
+    const warnings = ['늦게 바뀔 수 있어요'];
+    expect(await show({ capturePath: '/tmp/a.png', warnings }, 'capture')).toEqual(['/tmp/a.png']);
+    expect(err).toEqual(['경고: 늦게 바뀔 수 있어요']);
+    const pressedTarget = { label: '다음', coordinates: POINT };
+    expect((await show({ pressedTarget }, 'tap', '다음'))[0]).toBe('누른 자리: "다음" 10,20');
+    expect(await show({ dnd: { on: true } }, 'dnd', 'on')).toEqual(['방해 금지: 켜짐']);
+    expect(await show({ dnd: { on: false } }, 'dnd', 'off')).toEqual(['방해 금지: 꺼짐']);
+    expect((await show({ devices: [] }, 'list'))[0]).toContain('찾는 기기가 없어요');
   });
+
+  it.each(['SIGINT', 'SIGTERM', 'SIGHUP'] as const)(
+    '%s를 받으면 중단 신호를 주고 정리가 끝난 뒤 130으로 끝낸다',
+    async (name) => {
+      const before = process.listeners(name);
+      let cleaned = false;
+      run.mockImplementation(
+        (_action: unknown, { signal }: { signal: AbortSignal }) =>
+          new Promise((done) => {
+            signal.addEventListener('abort', () => {
+              setTimeout(() => {
+                cleaned = true;
+                done({ ...DONE, status: 'not_sent' });
+              }, 10);
+            });
+          }),
+      );
+      const exit = vi.spyOn(process, 'exit').mockImplementation(() => {
+        expect(cleaned).toBe(true);
+        return undefined as never;
+      });
+      const pending = cli('capture');
+      await vi.waitFor(() => expect(run).toHaveBeenCalled());
+      // 실제 신호를 보내면 테스트 러너의 처리기까지 돈다
+      const added = process.listeners(name).filter((listener) => !before.includes(listener));
+      expect(added).toHaveLength(1);
+      added[0]!(name);
+      added[0]!(name);
+      await pending;
+      expect(exit).toHaveBeenCalledWith(130);
+      expect(err).toEqual(['하던 일을 정리하고 끝낼게요']);
+      expect(process.listeners(name)).toEqual(before);
+    },
+  );
 
   it('셋업과 점검에 플랫폼과 종류를 그대로 넘기고 종료값을 따른다', async () => {
     const report = { target: { platform: 'ios' }, device: null, steps: [], exitCode: 0 };

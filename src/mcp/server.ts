@@ -716,11 +716,18 @@ export async function startMcpServer(configOverrides?: Partial<GestaltConfig>) {
     })
     .catch(() => {});
 
-  process.on('SIGINT', async () => {
+  const shutdown = async (): Promise<void> => {
     await stopDeviceWork();
     await skillRegistry.stopWatching();
     await agentRegistry.stopWatching();
     await server.close();
     process.exit(0);
-  });
+  };
+  let stopping: Promise<void> | undefined;
+  // once로 걸면 정리하는 사이에 온 두 번째 신호가 정리를 끊는다
+  for (const name of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+    process.on(name, () => {
+      stopping ??= shutdown();
+    });
+  }
 }
