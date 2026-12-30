@@ -81,343 +81,17 @@ function failOn(
 const patchedState = (e: ConductorEvent): string | undefined =>
   e.type === 'order-updated' ? e.patch.postDeploy?.dev?.state : undefined;
 
-describe('알림의 답 읽기', () => {
-  const cases: [string, PostDeployDecision | undefined][] = [
-    ['(1) 되돌리기', 'revert'],
-    ['1', 'revert'],
-    ['1번', 'revert'],
-    ['되돌려줘', 'revert'],
-    ['잘못됐으니 되돌려줘', 'revert'],
-    ['롤백해줘', 'revert'],
-    ['Revert 해주세요', 'revert'],
-    ['(2) 고치기', 'fix'],
-    ['고쳐줘', 'fix'],
-    ['수정해줘', 'fix'],
-    ['hotfix로 가자', 'fix'],
-    ['(3) 넘어가기', 'skip'],
-    ['무시해도 돼', 'skip'],
-    ['그냥 넘어갈게요', 'skip'],
-    ['skip', 'skip'],
-    ['되돌리자', 'revert'],
-    ['되돌려 주세요', 'revert'],
-    ['되돌려줘요~', 'revert'],
-    ['롤백', 'revert'],
-    ['롤백 부탁드려요.', 'revert'],
-    ['네 롤백해 주세요!', 'revert'],
-    ['2', 'fix'],
-    ['2번', 'fix'],
-    ['핫픽스', 'fix'],
-    ['고쳐 줘', 'fix'],
-    ['고치기', 'fix'],
-    ['예약 페이지 수정해줘', 'fix'],
-    ['fix 해줘', 'fix'],
-    ['3', 'skip'],
-    ['3번', 'skip'],
-    ['무시할게요', 'skip'],
-    ['스킵해도 돼요', 'skip'],
-    ['그냥 넘어가', 'skip'],
-    ['넘어가 줘', 'skip'],
-    ['급하니까 롤백해줘', 'revert'],
-    ['배포 후 에러가 늘었으니 되돌려줘', 'revert'],
-    ['데이터가 왜곡됐으니 롤백해줘', 'revert'],
-    ['내일 예약이 안 보이니 롤백해줘', 'revert'],
-    ['전면 롤백해줘', 'revert'],
-    ['금요일 배포 되돌려줘', 'revert'],
-    ['오후 배포 되돌려줘', 'revert'],
-    ['이후 배포 되돌려줘', 'revert'],
-    ['이후 배포를 되돌려줘', 'revert'],
-    ['직후 배포 롤백해줘', 'revert'],
-    ['그 이후 배포 되돌려줘', 'revert'],
-    ['점심때 배포 되돌려줘', 'revert'],
-    ['저녁때 배포 되돌려줘', 'revert'],
-    ['아침 때 배포 되돌려줘', 'revert'],
-    ['이때 배포 되돌려줘', 'revert'],
-    ['그때 배포 되돌려줘', 'revert'],
-    ['금요일에 나간 배포 전부 되돌려줘', 'revert'],
-    ['에러가 나서 되돌려줘', 'revert'],
-    ['에러만 나서 되돌려줘', 'revert'],
-    ['에러가 늘어나서 되돌려줘', 'revert'],
-    ['장애가 나서 배포 전부 롤백해줘', 'revert'],
-    ['3시 30분 배포 되돌려줘', 'revert'],
-    ['10시에 나간 거 되돌려줘', 'revert'],
-    ['제가 올린 PR 되돌려줘', 'revert'],
-    ['누가 봐도 이상하니 되돌려줘', 'revert'],
-    ['예약 화면 고쳐줘', 'fix'],
-    ['왜 깨졌는지 찾아서 고쳐줘', 'fix'],
-    ['원인 확인하고 고쳐줘', 'fix'],
-    ['확인 이후 배포 고쳐줘', 'fix'],
-    ['버튼 누르면 깨지는 거 고쳐줘', 'fix'],
-    ['이따금 깨지는 버그 고쳐줘', 'fix'],
-    ['누구나 겪는 오류 고쳐줘', 'fix'],
-    ['언제든 터질 수 있는 버그 고쳐줘', 'fix'],
-    ['어떻게든 고쳐줘', 'fix'],
-    ['어떻게 좀 고쳐줘', 'fix'],
-    ['왜곡된 데이터 고쳐줘', 'fix'],
-    ['이미 고쳤으니 넘어가기', 'skip'],
-    ['이 정도면 넘어가도 돼', 'skip'],
-    ['', undefined],
-    ['확인해볼게', undefined],
-    ['되돌리고 고쳐줘', undefined],
-    ['(1) 말고 (2)', undefined],
-    ['되돌리지 마', undefined],
-    ['되돌리지는 마세요', undefined],
-    ['고치지 말고 두자', undefined],
-    ['고치진 않아도 될 것 같아', undefined],
-    ['롤백 말고 다른 방법', undefined],
-    ['안 고쳐도 돼', undefined],
-    ['되돌리면 안 돼', undefined],
-    ['되돌리면안돼', undefined],
-    ['무시하면 안 돼요', undefined],
-    ['되돌릴 필요 없어', undefined],
-    ['지금은 롤백 못 해', undefined],
-    ["don't revert", undefined],
-    ['되돌려야 할까요?', undefined],
-    ['고쳐야 할지 모르겠어', undefined],
-    ['이미 롤백했어요', undefined],
-    ['수정해 뒀어요', undefined],
-    ['reverted', undefined],
-    ['prefix', undefined],
-  ];
-
-  it.each(cases)('승인 답 "%s"는 %s로 읽는다', (answer, expected) => {
-    expect(readPostDeployDecision('approved', answer)).toBe(expected);
-  });
-
-  const reasked: Record<string, string[]> = {
-    '하지 말라는 답': [
-      '롤백 안 해',
-      '롤백 안 함',
-      '롤백 안 해도 돼',
-      '롤백 ㄴㄴ',
-      '롤백 금지',
-      '롤백 취소',
-      '롤백이 안 됨',
-      '롤백 필요 없어',
-      '롤백은 아니야',
-      '되돌리기 안 함',
-      '되돌리기는 안 할게',
-      '되돌리기는 안 할래',
-      '되돌리기 싫어',
-      '롤백할 필요는 없어',
-      "can't revert",
-      '수정 안 함',
-      '수정 안 해도 됨',
-      '수정 불필요',
-      '수정할 거 없어',
-      "won't fix",
-      '무시 안 함',
-      '스킵 금지',
-    ],
-    '미루거나 직접 하겠다는 답': [
-      '롤백 보류',
-      '롤백은 나중에',
-      '나중에 롤백해줘',
-      '점심 먹고 롤백해줘',
-      '롤백 검토중',
-      '되돌리기 전에 확인해볼게',
-      '고치기 전에 잠깐',
-      '수정 중이야',
-      '수정 보류',
-      '수정 여부 확인 중',
-      '내가 직접 수정할게',
-      '고치고 있어요',
-      '내일 롤백해줘',
-      '모레 롤백해줘',
-      '이따 롤백해',
-      '다음 주에 롤백해줘',
-      '월요일에 롤백해줘',
-      '10분 뒤 롤백해줘',
-      '회의 끝나고 수정해줘',
-      '필요할 때 롤백해줘',
-      '확인 후 롤백해줘',
-      '확인하고 되돌려줘',
-      '내일 수정해줘',
-      '일단 보류하고 내일 고쳐줘',
-      '내가 롤백해',
-      '내가 직접 롤백해',
-      '제가 롤백해',
-      '우리가 롤백해',
-      '저희가 롤백해',
-      '검토하고 롤백해줘',
-      '논의하고 롤백해줘',
-      '상의하고 롤백해줘',
-      '확인하고 나서 롤백해줘',
-      '확인하고나서 롤백해줘',
-      '점심 지나서 롤백해줘',
-      '30분 지나서 롤백해줘',
-      '피크 지나서 배포 롤백해줘',
-      '자고 일어나서 롤백해줘',
-      '팀장이 일어나서 롤백해줘',
-      '만나서 롤백해줘',
-      '배포 보고 되돌려줘',
-      '끝난 다음에 롤백해줘',
-      '점검 뒤 롤백해줘',
-      '확인 후 바로 롤백해줘',
-      '확인 후 전체 롤백해줘',
-      '확인 후 배포를 롤백해줘',
-      '확인 후 바로 전부 롤백해줘',
-      '상황 봐서 전부 다 롤백해줘',
-      '점검 끝나고 나서 모두 롤백해줘',
-      '오전에 롤백해줘',
-      '오후에 고쳐줘',
-      '저녁에 롤백해줘',
-      '아침에 롤백해줘',
-      '새벽에 롤백해줘',
-      '밤에 롤백해줘',
-      '주말에 롤백해줘',
-      '3시에 롤백해줘',
-      '3시 30분에 롤백해줘',
-      '3시 반에 롤백해줘',
-      '잠시 뒤 고쳐줘',
-      '조금 뒤 고쳐줘',
-      '좀 뒤 고쳐줘',
-      '다음 배포에 롤백해줘',
-      '있다가 롤백해줘',
-      '지켜보다가 롤백해줘',
-      '기다렸다 롤백해줘',
-      '기다려 보고 고쳐줘',
-      '월요일에 바로 롤백해줘',
-      '월요일에 다시 롤백해줘',
-      '월요일에 같이 고쳐줘',
-      '금요일에 배포 롤백해줘',
-      '금요일에 전부 롤백해줘',
-      '금요일에 배포를 롤백해줘',
-      '금요일에 배포는 롤백해줘',
-      '금요일에 배포만 롤백해줘',
-      '금요일에 배포 전부 롤백해줘',
-      '금요일에 배포도 직접 롤백해줘',
-      '금요일에 다 롤백해줘',
-      '금요일에 모두 롤백해줘',
-      '금요일에 이거 롤백해줘',
-      '금요일에 이걸 다시 롤백해줘',
-      '금요일에 그걸 같이 롤백해줘',
-      '금요일에는 전부 롤백해줘',
-      '회의 끝나고 그거 롤백해줘',
-      '회의 끝나고 배포를 고쳐줘',
-      '필요할 때 전부 롤백해줘',
-      '필요할 때 배포 롤백해줘',
-      '준비될 때 배포 롤백해줘',
-      '괜찮을 때 배포 롤백해줘',
-      '문제 생길 때 배포 롤백해줘',
-      '확인하고 그때 배포 롤백해줘',
-      '오늘 저녁때 배포 롤백해줘',
-      '확인 이후 배포 롤백해줘',
-      '점검 직후 배포 롤백해줘',
-      '필요할 때만 전부 롤백해줘',
-      '필요할 때는 전부 롤백해줘',
-      '금요일에만 전부 롤백해줘',
-      '회의 끝나고 전부 롤백해줘',
-    ],
-    '묻거나 고민하는 답': [
-      '롤백?',
-      '1?',
-      '되돌려줘?',
-      '롤백해야 하나?',
-      '롤백해도 돼?',
-      'should we revert',
-      '고치면 될 듯?',
-      '되돌려야 하나',
-      '되돌려야 하나요?',
-      '되돌리면 어떻게 돼요?',
-      '고치는 게 맞나',
-      '롤백할지 고민 중',
-      '롤백해야 하나 모르겠네',
-      '누가 롤백해',
-      '왜 되돌려줘',
-      '왜 롤백해',
-      '어떻게 고쳐줘',
-      '언제 수정해',
-      '왜 넘어가',
-      '누가 좀 넘어가',
-      '왜? 롤백해',
-      '왜... 롤백해',
-      '왜… 롤백해',
-      '왜~ 롤백해',
-      '왜ㅠㅠ 롤백해',
-      '왜, 롤백해',
-      '왜요 롤백해',
-      '어느 걸 롤백해',
-      '어떤 걸 롤백해',
-      '무슨 배포를 롤백해',
-      '누구 롤백해',
-      '어디 롤백해',
-      '무엇을 롤백해',
-      '뭘 롤백해',
-    ],
-    '조건을 단 답': [
-      '영향 있으면 롤백해줘',
-      '문제 있으면 롤백해줘',
-      '안 고쳐지면 롤백해줘',
-      '장애면 롤백해줘',
-      '실패할 경우 롤백해줘',
-      '상황 봐서 롤백해줘',
-      '만약 장애가 나도 롤백해줘',
-      '만일 또 깨져도 롤백해줘',
-    ],
-    '이미 했다는 답': [
-      '롤백함',
-      '롤백됨',
-      '롤백 됐어',
-      '롤백 끝',
-      '롤백 다 했어요',
-      '롤백 처리 완료',
-      '되돌려 놨어',
-      '되돌려 뒀어요',
-      '되돌리기 완료',
-      'revert 했어',
-      '수정은 완료',
-      '수정해 놨어',
-      '수정 배포했어',
-      '고쳐놨어',
-      '고쳐 놨어요',
-      '고쳐 뒀어요',
-      '이미 고쳐졌어요',
-      '이미 고쳐서 배포했어요',
-      'hotfix 배포 완료',
-    ],
-    '고르는 말이 다른 뜻으로 든 답': [
-      '무시할 수 없는 에러네',
-      '예약 수정 API가 깨졌네',
-      '수정 페이지 확인해',
-      '수정일 확인',
-      '픽스처 문제 같은데',
-      '고객이 고쳐달래',
-      'suffix fix',
-      'pre-fix',
-      'fix-forward',
-      'https://ci/run/fix',
-      '롤백 로그 봐줘',
-    ],
-    '앞부분이 걸려서 고른 말로 끝나도 안 받는 답': [
-      '필요 없으니 되돌려줘',
-      '아니 되돌려줘',
-      '뭔지 모르지만 되돌려줘',
-      '롤백 끝났는데 다시 롤백해줘',
-      '롤백 완료 다시 롤백해줘',
-      '되돌리지 마 롤백해줘',
-      '롤백하면안되는데 롤백해줘',
-      '안 되돌려줘',
-      '안 롤백해줘',
-      'no 롤백해줘',
-      '지금 말고 되돌려줘',
-      '확신은 못 하지만 되돌려줘',
-    ],
+it('번호와 선택지 이름, 버튼 문구 전체만 결정으로 읽는다', () => {
+  const accepted: Record<PostDeployDecision, string[]> = {
+    revert: ['1', '(1)', '1번', '되돌리기', '(1) 되돌리기'],
+    fix: ['2', '(2)', '2번', '고치기', '(2) 고치기'],
+    skip: ['3', '(3)', '3번', '넘어가기', '(3) 넘어가기'],
   };
-
-  it.each(Object.entries(reasked))('%s은 결정으로 읽지 않는다', (_kind, answers) => {
-    const read = answers.filter((a) => readPostDeployDecision('approved', a) !== undefined);
-    expect(read).toEqual([]);
-  });
-
-  it('풀어 쓴 자모로 들어온 답도 읽고 답이 없는 승인은 모르는 답이다', () => {
-    expect(readPostDeployDecision('approved', '되돌려줘'.normalize('NFD'))).toBe('revert');
-    expect(readPostDeployDecision('approved', undefined)).toBeUndefined();
-  });
-
-  it('거절은 답에 무엇이 적혀 있어도 넘어가기다', () => {
-    expect(readPostDeployDecision('rejected', '되돌려줘')).toBe('skip');
-    expect(readPostDeployDecision('rejected', undefined)).toBe('skip');
-  });
+  for (const [expected, answers] of Object.entries(accepted))
+    for (const answer of answers)
+      for (const text of [answer, `  ${answer}  `, `${answer}.`, `${answer}!~ `])
+        expect(readPostDeployDecision('approved', text), text).toBe(expected);
+  expect(readPostDeployDecision('approved', '되돌리기'.normalize('NFD'))).toBe('revert');
 });
 
 // 묶음마다 git을 여러 번 띄우므로 부하가 걸린 머신에서는 기본 5초를 넘긴다
@@ -427,6 +101,10 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
     expect(answerChoices(gate.reason)).toEqual({ options: CHOICES, fromReason: true });
     expect(gate.orderId).toBeUndefined();
     expect(answerGateRepo(store, gate)).toBe(REPO);
+    const read = answerChoices(gate.reason).options.map((o) =>
+      readPostDeployDecision('approved', o),
+    );
+    expect(read).toEqual(['revert', 'fix', 'skip']);
   });
 
   it('배포 주소에 번호 꼴이 들어 있어도 선택지는 셋이다', async () => {
@@ -438,8 +116,8 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
     expect(answerChoices(gate!.reason).options).toEqual(CHOICES);
   });
 
-  it.each(['(1) 되돌리기', '되돌려줘', '롤백해줘'])(
-    '되돌리기는 말로 답해도 후속 주문 하나를 만든다: %s',
+  it.each(['(1) 되돌리기', '되돌리기', '1번'])(
+    '되돌리기를 고르면 후속 주문 하나를 만든다: %s',
     async (answer) => {
       const secret = 'OUTPUT-MARK-7f3a';
       const t = await alerted({ code: 7, stdout: secret, stderr: '' });
@@ -488,10 +166,10 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
       expect(t.store.orders().filter((o) => o.status === 'escalated')).toEqual([]);
     };
 
-    it('수정해줘는 고치기 주문 하나를 만든다', async () => {
+    it('고치기를 고르면 고치기 주문 하나를 만든다', async () => {
       const t = await alerted();
       const moves = t.moves.length;
-      resolveGate(t.store, t.gate.id, 'approved', '수정해줘');
+      resolveGate(t.store, t.gate.id, 'approved', '고치기');
       await t.after(MIN);
       await t.after(MIN);
       const [followUp, ...rest] = followUps(t);
@@ -506,7 +184,7 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
     });
 
     it.each([
-      ['approved', '무시해도 돼'],
+      ['approved', '넘어가기'],
       ['rejected', undefined],
     ] as const)('%s %s는 후속 주문 없이 끝낸다', async (decision, answer) => {
       const t = await alerted();
@@ -601,7 +279,7 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
     t.deployed('ord-c', RUN1, 'dev');
     await t.after(MIN);
     expect(t.dev('ord-c')).toMatchObject({ state: 'alerted', gateId: t.gate.id });
-    resolveGate(t.store, t.gate.id, 'approved', '되돌려줘');
+    resolveGate(t.store, t.gate.id, 'approved', '되돌리기');
     await t.after(MIN);
     expect(followUps(t)[0]!.description).toContain('https://github.com/acme/app/pull/9');
     expect(t.dev('ord-c')!.state).toBe('reverting');
@@ -610,7 +288,7 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
   it('답한 뒤 다음 tick 전에 늦게 보고한 주문도 같은 후속 주문에 넣는다', async () => {
     const t = await alerted();
     t.merged('ord-c', { status: 'done', prRef: 'acme/app#9' });
-    resolveGate(t.store, t.gate.id, 'approved', '되돌려줘');
+    resolveGate(t.store, t.gate.id, 'approved', '되돌리기');
     t.advance(MIN);
     t.deployed('ord-c', RUN1, 'dev');
     await t.after(MIN);
@@ -648,7 +326,7 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
 
     it('기록을 못 남긴 알림에 답이 와도 게이트를 더 열지 않고 그 답을 반영한다', async () => {
       const t = await unrecordedAlert();
-      resolveGate(t.store, t.gate.id, 'approved', '되돌려줘');
+      resolveGate(t.store, t.gate.id, 'approved', '되돌리기');
       expect((await t.after(MIN)).escalated).toEqual([]);
       await t.after(MIN);
       expect(t.store.openGates()).toEqual([]);
@@ -702,8 +380,8 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
       t.deployed('ord-x', RUN2, 'stage');
       await t.after(MIN);
       const other = t.store.order('ord-x')!.postDeploy!.stage!.gateId!;
-      resolveGate(t.store, t.gate.id, 'approved', '되돌려줘');
-      resolveGate(t.store, other, 'approved', '무시해');
+      resolveGate(t.store, t.gate.id, 'approved', '되돌리기');
+      resolveGate(t.store, other, 'approved', '넘어가기');
       failOn(t, 'append', (e) => e.type === 'order-added');
 
       const r = await t.after(MIN);
@@ -721,7 +399,7 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
       ['기록을 일부 주문에만 남겼어도', 'ord-b'],
     ])('후속 주문을 만들고 %s 같은 주문을 잇는다', async (_l, failedId) => {
       const t = await alerted();
-      resolveGate(t.store, t.gate.id, 'approved', '되돌려줘');
+      resolveGate(t.store, t.gate.id, 'approved', '되돌리기');
       failOn(
         t,
         'appendIfCurrent',
@@ -754,7 +432,7 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
       expect(t.dev('ord-a')!.gateId).toBe(open!.id);
       expect(t.dev('ord-b')!.gateId).toBe(t.gate.id);
 
-      resolveGate(t.store, open!.id, 'approved', '되돌려줘');
+      resolveGate(t.store, open!.id, 'approved', '되돌리기');
       await t.after(MIN);
       expect(t.store.openGates()).toEqual([]);
       expect(followUps(t)).toHaveLength(1);
@@ -766,7 +444,7 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
       const t = await alerted();
       const { gateId: _gateId, ...rest } = t.dev('ord-b')!;
       t.store.updateOrder('ord-b', { postDeploy: { dev: { ...rest, state: 'watching' } } });
-      resolveGate(t.store, t.gate.id, 'approved', '되돌려줘');
+      resolveGate(t.store, t.gate.id, 'approved', '되돌리기');
       await t.after(MIN);
       expect(t.store.openGates()).toEqual([]);
       expect(followUps(t)[0]!.description).toContain('https://github.com/acme/app/pull/8');
@@ -775,7 +453,7 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
 
     it('만든 후속 주문을 사람이 지웠으면 다시 만들지 않고 끝낸다', async () => {
       const t = await alerted();
-      resolveGate(t.store, t.gate.id, 'approved', '되돌려줘');
+      resolveGate(t.store, t.gate.id, 'approved', '되돌리기');
       failOn(t, 'appendIfCurrent', (e) => patchedState(e) === 'reverting');
       await t.after(MIN);
       const [followUp] = followUps(t);
@@ -794,8 +472,8 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
 
   describe('답한 기록에 배포 신호가 오면', () => {
     const answers = [
-      ['되돌려줘', 'reverting'],
-      ['고쳐줘', 'fixing'],
+      ['되돌리기', 'reverting'],
+      ['고치기', 'fixing'],
     ] as const;
     const signalFile = (t: Setup) => join(t.deployDir, 'ord-a.dev.json');
 
@@ -854,7 +532,7 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
     t.merged('ord-a', { status: 'done', jiraStatus: 'Done', explicitJiraStatus: 'Done' });
     t.deployed('ord-a', RUN1, 'dev');
     await t.run();
-    resolveGate(t.store, t.store.openGates()[0]!.id, 'approved', '되돌려줘');
+    resolveGate(t.store, t.store.openGates()[0]!.id, 'approved', '되돌리기');
     await t.after(MIN);
     await t.after(MIN);
     expect(followUps(t)[0]).toMatchObject({ jiraStatus: 'Done', explicitJiraStatus: 'Done' });
@@ -872,7 +550,7 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
       t.merged('ord-a', { status: 'done', jiraStatus, explicitJiraStatus });
       t.deployed('ord-a', RUN1, 'dev');
       await t.run();
-      resolveGate(t.store, t.store.openGates()[0]!.id, 'approved', '되돌려줘');
+      resolveGate(t.store, t.store.openGates()[0]!.id, 'approved', '되돌리기');
       await t.after(MIN);
       const [followUp] = followUps(t);
       expect(followUp!.jiraStatus).toBe(expected);
@@ -891,7 +569,7 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
     t.merged('ord-b', { status: 'done', prRef: undefined });
     for (const id of ['ord-a', 'ord-b']) t.deployed(id, RUN1, 'dev');
     await t.run();
-    resolveGate(t.store, t.store.openGates()[0]!.id, 'approved', '고쳐줘');
+    resolveGate(t.store, t.store.openGates()[0]!.id, 'approved', '고치기');
     await t.after(MIN);
     const { description } = followUps(t)[0]!;
     expect(description).toContain(expected);
@@ -904,7 +582,7 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
     t.merged('ord-a', { status: 'done', prRef: undefined });
     t.deployed('ord-a', RUN1, 'dev');
     await t.run();
-    resolveGate(t.store, t.store.openGates()[0]!.id, 'approved', '되돌려줘');
+    resolveGate(t.store, t.store.openGates()[0]!.id, 'approved', '되돌리기');
     await t.after(MIN);
     expect(followUps(t)[0]!.description).toContain('이 배포에 들어간 PR을 찾아 되돌리는 PR 하나');
   });
@@ -926,7 +604,7 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
     t.merged('ord-a', { workerKind: 'git-worktree' });
     t.deployed('ord-a', RUN1, 'dev');
     await t.run();
-    resolveGate(t.store, t.store.openGates()[0]!.id, 'approved', '되돌려줘');
+    resolveGate(t.store, t.store.openGates()[0]!.id, 'approved', '되돌리기');
     await t.after(MIN);
     const moves = [...t.moves];
     await t.after(MIN);
@@ -958,4 +636,41 @@ describe('배포 뒤 확인 알림의 답 반영', { timeout: 60_000 }, () => {
     expect(t.dev(id)).toMatchObject({ state: 'watching', holdsOrder: true, ref: RUN2, checks: 1 });
     expect(t.moves).toEqual(moves);
   });
+});
+
+it('자유 문장은 전부 다시 묻고 거절은 skip으로 읽는다', { timeout: 60_000 }, async () => {
+  const sentences = [
+    '되돌려줘',
+    '롤백해줘',
+    '그냥 넘어가',
+    '1번으로 해줘',
+    '고쳐줘',
+    '1?',
+    '되돌리기 해줘',
+    '(1)되돌리기',
+    '(1) 고치기',
+    'revert',
+    '',
+    undefined,
+  ];
+  for (const answer of sentences)
+    expect(readPostDeployDecision('approved', answer), String(answer)).toBeUndefined();
+  for (const answer of ['되돌려줘', '되돌리기', undefined])
+    expect(readPostDeployDecision('rejected', answer)).toBe('skip');
+
+  const t = await alerted();
+  let gateId = t.gate.id;
+  for (const [answer, quoted] of [
+    ['되돌려줘', '받은 답 "되돌려줘"'],
+    [undefined, '답 없이 승인돼서'],
+  ] as const) {
+    resolveGate(t.store, gateId, 'approved', answer);
+    await t.after(MIN);
+    const [open, ...rest] = t.store.openGates();
+    expect(rest).toEqual([]);
+    expect(open!.id).not.toBe(gateId);
+    expect(open!.reason).toContain(quoted);
+    expect(followUps(t)).toEqual([]);
+    gateId = open!.id;
+  }
 });
