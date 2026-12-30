@@ -5,7 +5,7 @@
 #   Claude Code    hooks/hooks.json, matcher Edit|Write|MultiEdit|NotebookEdit
 #   Codex          같은 폴더의 codex-hooks.json, matcher ^apply_patch$. 이 폴더가 gestalt-write-guard 플러그인이다
 #
-# Codex는 이 폴더의 내용이 바뀔 때마다 훅 승인을 다시 받는다. 그래서 차단에 필요한 파일만 두고, 고치면
+# Codex는 이 폴더의 내용이 바뀔 때마다 훅 승인을 다시 받는다. 그래서 차단에 필요한 파일만 둔다. 고치면
 # .codex-plugin/plugin.json의 버전을 올린다(verify:write-guard가 검사한다).
 #
 # 실수를 막는 장치이지 보안 경계가 아니다. 셸로 고치는 건 안 본다. 플러그인이 깔린 모든 세션의 편집마다
@@ -42,15 +42,18 @@ guarded_bot_chat() {
   local chat="${ORCA_AGENT_SESSION_ID:-}" owner released=""
   local active_re='"active"[[:space:]]*:[[:space:]]*(\{([^{}"]|"([^"\]|\\.)*")*\})'
   local chat_re='"chatId"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'
+  local bot_re='"botId"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'
   [[ -n "$chat" && -f "$STATE/bot-owner.json" ]] || return 1
   owner="$(cat "$STATE/bot-owner.json" 2>/dev/null)"
   [[ "$owner" =~ $CLOSED_RE && "$owner" =~ $active_re ]] || return 1
-  [[ "${BASH_REMATCH[1]}" =~ $chat_re && "${BASH_REMATCH[1]}" == "$chat" ]] || return 1
-  # 채팅 id를 적어 두므로 운영권이 넘어가면 옛 표시는 저절로 안 듣는다
+  owner="${BASH_REMATCH[1]}"
+  [[ "$owner" =~ $chat_re && "${BASH_REMATCH[1]}" == "$chat" ]] || return 1
+  [[ "$owner" =~ $bot_re ]] && BOT_ID="${BASH_REMATCH[1]}"
+  # 채팅 id를 적어 두므로 운영권이 넘어가면 옛 표시로는 안 풀린다
   [[ -f "$STATE/bot-edits-allowed" ]] && IFS= read -r released <"$STATE/bot-edits-allowed"
   [[ "$released" != "$chat" ]]
 }
-BOT=0
+BOT=0 BOT_ID=""
 guarded_bot_chat && BOT=1
 # 컨덕터를 한 번도 안 돌린 사용자는 stdin도 안 읽고 끝난다
 [[ "$BOT" == 1 || (-d "$SESSIONS" && ! -L "$SESSIONS") ]] || exit 0
@@ -133,8 +136,50 @@ add_link_target() {
   done
   add_root "$REAL"
 }
+
+# top_id_is <json> <id>
+#   맨 바깥 객체의 "id"가 이 값이면 0을 돌려준다. bot.json은 members 안에도 id가 있어 괄호 깊이를 센다.
+top_id_is() {
+  local json="$1" gap str opens closes key="" depth=0
+  json="${json//\\\\/}"
+  json="${json//\\\"/}"
+  while [[ "$json" == *'"'*'"'* ]]; do
+    gap="${json%%\"*}" json="${json#*\"}"
+    str="${json%%\"*}" json="${json#*\"}"
+    opens="${gap//[^\{\[]/}" closes="${gap//[^\}\]]/}"
+    depth=$((depth + ${#opens} - ${#closes}))
+    if [[ "$depth" == 1 && "$key" == id && "${gap//[[:space:]]/}" == : ]]; then
+      [[ "$str" == "$2" ]]
+      return
+    fi
+    key=""
+    [[ "$depth" == 1 ]] && key="$str"
+  done
+  return 1
+}
+
+# find_bot_home
+#   봇의 기억과 보고서가 있는 ~/.orca/bots/<폴더>를 BOT_HOME에 넣는다. 폴더 이름은 봇 id가 아니라서 bot.json을
+#   읽는다. 맞는 폴더가 없거나 둘 이상이면 1을 돌려준다.
+find_bot_home() {
+  local file json
+  BOT_HOME=""
+  [[ -n "$BOT_ID" && "${HOME:-}" == /* ]] || return 1
+  for file in "$HOME"/.orca/bots/*/bot.json; do
+    [[ -f "$file" && ! -L "${file%/*}" ]] || continue
+    json=""
+    IFS= read -r -d '' json <"$file"
+    [[ "$json" == *"\"$BOT_ID\""* && "$json" =~ $CLOSED_RE ]] || continue
+    top_id_is "$json" "$BOT_ID" || continue
+    [[ -z "$BOT_HOME" ]] || return 1
+    BOT_HOME="${file%/*}"
+  done
+  [[ -n "$BOT_HOME" ]]
+}
+
 add_root "$GHOME"
 add_root "$STATE"
+[[ "$BOT" == 1 ]] && find_bot_home && add_root "$BOT_HOME"
 add_root "${TMPDIR:-}"
 add_root "${CLAUDE_CODE_TMPDIR:-}"
 add_root "${ORCA_CHAT_SCRATCH_DIR:-}"
@@ -192,7 +237,8 @@ allowed() {
 
 # patch_headers
 #   Codex 패치에서 파일 헤더로 보이는 줄만 한 줄씩 낸다. JSON 문자열의 이스케이프를 풀되 역슬래시와 따옴표는
-#   \002로 바꿔 못 읽는 글자로 표시한다. 큰 패치에서 bash의 치환은 느려서 sed를 쓴다.
+#   \002로 바꿔 못 읽는 글자로 표시한다. 큰 패치에서 bash의 치환은 느려서 sed를 쓴다. Codex가 유니코드 공백도
+#   떼므로 앞에 ASCII 글자가 없으면 다 낸다.
 patch_headers() {
   local tab=$'\t' bad=$'\002'
   printf '%s\n' "$INPUT" | LC_ALL=C sed -n '
@@ -203,9 +249,10 @@ patch_headers() {
     s/\\t/'"$tab"'/g
     s/\\[rf]/ /g
     s/\\u000b/ /g
+    s/\\u[0-9a-fA-F]\{4\}/'"$bad"'/g
     s/\\n/\
 /g
-    p' | LC_ALL=C grep -aE '^[[:space:]]*\*\*\* ((Add|Delete|Update) File|Move to): '
+    p' | LC_ALL=C grep -aE '^[^!-~]*\*\*\* ((Add|Delete|Update) File|Move to): '
 }
 
 # patch_allowed
@@ -221,7 +268,10 @@ patch_allowed() {
   [[ "$INPUT" =~ $cwd_re ]] && cwd="${BASH_REMATCH[1]}"
   while IFS= read -r line; do
     [[ "$in_update" == 0 ]] && line="${line#"${line%%[![:space:]]*}"}"
-    [[ "$line" =~ $header_re ]] || continue
+    if ! [[ "$line" =~ $header_re ]]; then
+      [[ "$in_update" == 1 ]] && continue
+      return 1
+    fi
     path="${BASH_REMATCH[2]}"
     case "${BASH_REMATCH[1]}" in
       "Update File") in_update=1 ;;

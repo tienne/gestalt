@@ -1,6 +1,6 @@
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readBotOwnership } from './bot-owner.js';
+import { ownershipPath, readBotOwnership } from './bot-owner.js';
 import { currentSessionId, handoffRecordPath, sessionDir } from './handoff.js';
 import type { JsonOption } from './order-commands.js';
 import type { CommandOutput, Ctx } from './run-context.js';
@@ -53,12 +53,18 @@ export function allowEdits(ctx: Ctx, opts: JsonOption): CommandOutput {
     );
   }
   const dir = ctx.store.dir;
-  const guardedChat =
-    chatId && readBotOwnership(dir).active?.chatId === chatId ? chatId : undefined;
   const guardedSession = sessionId && isGuardedSession(dir, sessionId) ? sessionId : undefined;
-  if (guardedChat) writeFileSync(botEditsAllowedPath(dir), `${guardedChat}\n`, 'utf-8');
   if (guardedSession)
     writeFileSync(editsAllowedPath(dir, guardedSession), new Date().toISOString(), 'utf-8');
+  let guardedChat: string | undefined;
+  let unreadable: string | undefined;
+  try {
+    if (chatId && readBotOwnership(dir).active?.chatId === chatId) guardedChat = chatId;
+  } catch (err) {
+    unreadable = `${ownershipPath(dir)}을 못 읽어 이 채팅이 막혀 있는지 확인하지 못했어요: ${err instanceof Error ? err.message : String(err)}`;
+    if (!guardedSession) throw new Error(unreadable, { cause: err });
+  }
+  if (guardedChat) writeFileSync(botEditsAllowedPath(dir), `${guardedChat}\n`, 'utf-8');
   const wasGuarded = guardedChat !== undefined || guardedSession !== undefined;
   if (opts.json) {
     return {
@@ -66,15 +72,27 @@ export function allowEdits(ctx: Ctx, opts: JsonOption): CommandOutput {
         ...(sessionId ? { sessionId } : {}),
         ...(guardedChat ? { chatId: guardedChat } : {}),
         wasGuarded,
+        ...(unreadable ? { warning: unreadable } : {}),
       },
     };
   }
-  const here = guardedChat ? '이 봇 채팅' : '이 세션';
+  if (wasGuarded) {
+    const here = guardedChat ? '이 봇 채팅' : '이 세션';
+    return {
+      lines: [
+        `${here}의 파일 편집 차단을 풀었어요. tick이나 wait를 새로 부르면 다시 막혀요`,
+        ...(unreadable ? [unreadable] : []),
+      ],
+    };
+  }
   return {
     lines: [
-      wasGuarded
-        ? `${here}의 파일 편집 차단을 풀었어요. tick이나 wait를 새로 부르면 다시 막혀요`
-        : `이 세션은 ${dir}에 컨덕터로 등록돼 있지 않거나, 인계했거나, 다른 세션이 넘겨받아서 원래 막혀 있지 않아요`,
+      ...(sessionId
+        ? [
+            `이 세션은 ${dir}에 컨덕터로 등록돼 있지 않거나, 인계했거나, 다른 세션이 넘겨받아서 원래 막혀 있지 않아요`,
+          ]
+        : []),
+      ...(chatId ? [`이 채팅은 ${dir}의 운영 채팅이 아니어서 원래 막혀 있지 않아요`] : []),
     ],
   };
 }

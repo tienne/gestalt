@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   conductorAllowEditsCommand,
   conductorTickCommand,
+  conductorWaitCommand,
 } from '../../../src/cli/commands/conductor.js';
 import {
   changeBotOwner,
@@ -237,10 +238,11 @@ describe('봇 채팅 판정', () => {
 
   it('등록된 Claude 컨덕터 세션은 봇이 셸로 띄웠어도 그대로 막는다', () => {
     registerSession(state, sid, repo, new Date());
-    const env = { CLAUDE_CODE_EXECPATH: '/opt/claude', ORCA_AGENT_SESSION_ID: '' };
-    expect(runHook(claudeInput(join(repo, 'src', 'a.ts')), env).stdout).toContain(
-      '컨덕터 세션이라',
-    );
+    // 봇의 채팅 id를 물려받은 채 돈다
+    for (const env of [{ CLAUDE_CODE_EXECPATH: '/opt/claude' }, { CODEX_THREAD_ID: randomUUID() }])
+      expect(runHook(claudeInput(join(repo, 'src', 'a.ts')), env).stdout).toContain(
+        '컨덕터 세션이라',
+      );
   });
 
   it('환경변수나 conductor.json으로 끄고 stateDir 설정도 따라간다', () => {
@@ -256,6 +258,79 @@ describe('봇 채팅 판정', () => {
     writeFileSync(conf, JSON.stringify({ stateDir: custom }));
     expect(patch(add('src/n.ts'))).toEqual(PASS);
     expectDenied(patch(add('src/n.ts'), {}, { GESTALT_CONDUCTOR_STATE_DIR: state }));
+  });
+});
+
+describe('봇 폴더', () => {
+  /** 폴더 이름은 봇 id와 다르다. members 안에도 id가 있다 */
+  function bot(name: string, id: string, members: string[] = [], tail: string[] = []): string {
+    const dir = join(home, '.orca', 'bots', name);
+    mkdirSync(join(dir, 'memory', 'journal'), { recursive: true });
+    const json = {
+      members: members.map((m) => ({ id: m, name: `"id": "${id}` })),
+      id,
+      name: '가짜 봇 {[',
+      settings: { id: 'x', list: tail.map((m) => ({ id: m })) },
+    };
+    writeFileSync(join(dir, 'bot.json'), JSON.stringify(json, null, 2));
+    return dir;
+  }
+  const edit = (file: string, tool = 'Edit') => runHook(claudeInput(file, {}, tool));
+
+  it('bot.json의 최상위 id가 운영 봇과 같은 폴더에는 쓸 수 있다', () => {
+    bot('ops', 'bot-2', ['bot-1'], ['bot-1']);
+    const mine = bot('ops-7', 'bot-1', ['bot-2']);
+    for (const file of ['MEMORY.md', 'memory/journal/새 글.md', '새 폴더/보고서.md']) {
+      expect(edit(join(mine, file)), file).toEqual(PASS);
+      expect(edit(join(mine, file), 'Write'), file).toEqual(PASS);
+      expect(patch(update(file), { cwd: mine }), file).toEqual(PASS);
+      expect(patch(add(join(mine, file)), {}, {}), file).toEqual(PASS);
+      const other = join(home, '.orca', 'bots', 'ops', file);
+      expectDenied(edit(other), file);
+      expectDenied(patch(add(`../ops/${file}`), { cwd: mine }), file);
+    }
+    expectDenied(edit(join(home, '.orca', 'bots', 'x.md')));
+    expectDenied(patch([...add(join(mine, 'MEMORY.md')), ...add('src/n.ts')]));
+    expect(existsSync(nodeMarker)).toBe(false);
+  });
+
+  it('맞는 폴더가 없거나 둘 이상이거나 bot.json이 깨졌으면 안 연다', () => {
+    const named = bot('bot-1', 'bot-9', ['bot-1'], ['bot-1']);
+    expectDenied(edit(join(named, 'MEMORY.md')));
+    const mine = bot('ops', 'bot-1');
+    expect(edit(join(mine, 'MEMORY.md'))).toEqual(PASS);
+    const twin = bot('ops-2', 'bot-1');
+    for (const dir of [mine, twin]) expectDenied(edit(join(dir, 'MEMORY.md')), dir);
+    writeFileSync(join(twin, 'bot.json'), '{"id": "bot-1", "name": "');
+    expect(edit(join(mine, 'MEMORY.md'))).toEqual(PASS);
+    expectDenied(edit(join(twin, 'MEMORY.md')));
+  });
+
+  it('봇 폴더 안의 레포 체크아웃과 밖을 가리키는 심링크는 막는다', () => {
+    const mine = bot('ops', 'bot-1');
+    mkdirSync(join(mine, 'clone', '.git'), { recursive: true });
+    mkdirSync(join(mine, 'worktree', 'src'), { recursive: true });
+    writeFileSync(join(mine, 'worktree', '.git'), 'gitdir: /x\n');
+    symlinkSync(join(repo, 'src'), join(mine, 'link'));
+    symlinkSync(join(repo, 'src', 'a.ts'), join(mine, 'link.ts'));
+    for (const file of ['clone/a.ts', 'worktree/src/a.ts', 'link/a.ts', 'link.ts']) {
+      expectDenied(edit(join(mine, file)), file);
+      expectDenied(patch(update(file), { cwd: mine }), file);
+    }
+    // 봇 폴더 자리에 심링크를 둬도 그 대상은 안 열린다
+    const fake = join(base, 'fake');
+    mkdirSync(fake);
+    writeFileSync(join(fake, 'bot.json'), '{"id":"bot-1"}');
+    rmSync(mine, { recursive: true });
+    symlinkSync(fake, join(home, '.orca', 'bots', 'ops'));
+    expectDenied(edit(join(fake, 'a.md')));
+  });
+
+  it('등록된 컨덕터 세션의 허용 자리에는 봇 폴더가 없다', () => {
+    const mine = bot('ops', 'bot-1');
+    registerSession(state, sid, repo, new Date());
+    const r = runHook(claudeInput(join(mine, 'MEMORY.md')), { ORCA_AGENT_SESSION_ID: '' });
+    expect(r.stdout).toContain('컨덕터 세션이라');
   });
 });
 
@@ -327,6 +402,22 @@ describe('Codex 패치의 경로', () => {
       wrap('*** Environment ID: local', ...add(bad)),
     ])
       expectDenied(runHook(codexInput(command)), command);
+    // Update 뒤에 다른 헤더가 오면 앞 공백이 있는 줄을 다시 헤더로 읽는다
+    for (const middle of [add(join(tmp, 'b.md')), [`*** Delete File: ${join(tmp, 'c.md')}`]])
+      expectDenied(patch([...update(ok), ...middle, `  *** Delete File: ${bad}`]));
+    for (const space of ['\u00a0', '\u3000', ' \u2003']) {
+      for (const lines of [
+        [...add(ok), `${space}*** Delete File: ${bad}`],
+        [`${space}*** Add File: ${bad}`, '+x', ...add(ok)],
+      ])
+        expectDenied(patch(lines), lines.join('\n'));
+      const fake = `${space}*** Delete File: ${bad}`;
+      expect(patch(update(ok, '@@', ` ${fake}`, `+${fake}`))).toEqual(PASS);
+      expect(patch(add(ok, `+${fake}`))).toEqual(PASS);
+    }
+    // JSON 이스케이프로 와도 같다
+    const escaped = codexInput(wrap(...add(ok), `@@*** Delete File: ${bad}`));
+    expectDenied(runHook(escaped.replace('@@', '\\u00a0')));
     expect(
       runHook(codexInput(wrap(...add(ok), `  *** Delete File: ${ok}  `).replaceAll('\n', '\r\n'))),
     ).toEqual(PASS);
@@ -415,6 +506,29 @@ esac
     expectDenied(guarded());
   });
 
+  it('wait를 새로 부르면 되살리고 그 안에서 도는 tick은 안 되살린다', async () => {
+    stub();
+    allow();
+    let sleeps = 0;
+    let clock = Date.now();
+    await conductorWaitCommand(
+      { stateDir: state, json: true, maxWaitSec: 1500, queue: false, prWatch: false },
+      {
+        archiveSettleMs: 5,
+        now: () => clock,
+        sleep: async (ms) => {
+          if (++sleeps === 1) {
+            expectDenied(guarded());
+            allow();
+          } else expect(guarded()).toEqual(PASS);
+          clock += ms;
+        },
+      },
+    );
+    expect(sleeps).toBeGreaterThan(1);
+    expect(guarded()).toEqual(PASS);
+  });
+
   it('풀어 둔 표시는 운영권을 넘겨받은 채팅에 안 옮겨 간다', () => {
     stub();
     allow();
@@ -432,6 +546,36 @@ esac
     expect(JSON.parse(out.at(-1)!)).toEqual({ wasGuarded: false });
     expect(existsSync(join(state, 'bot-edits-allowed'))).toBe(false);
     expectDenied(guarded());
+
+    conductorAllowEditsCommand({ stateDir: state });
+    expect(out.at(-1)).toContain('이 채팅은');
+    expect(out.at(-1)).toContain('운영 채팅이 아니어서');
+    expect(out.join('\n')).not.toContain('이 세션은');
+  });
+
+  it('운영권 파일이 깨졌으면 세션만 풀고 어느 파일을 못 읽었는지 알린다', () => {
+    const out = stub();
+    const file = join(state, 'bot-owner.json');
+    writeFileSync(file, '{');
+    const err: string[] = [];
+    vi.spyOn(process.stderr, 'write').mockImplementation((s) => (err.push(String(s)), true));
+    vi.spyOn(console, 'error').mockImplementation((s) => void err.push(String(s)));
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    allow();
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(err.join('')).toContain(file);
+    exit.mockRestore();
+
+    registerSession(state, sid, repo, new Date());
+    vi.stubEnv('CLAUDE_CODE_SESSION_ID', sid);
+    allow();
+    const json = JSON.parse(out.at(-1)!) as Record<string, unknown>;
+    expect(json).toMatchObject({ sessionId: sid, wasGuarded: true });
+    expect(json['warning']).toContain(file);
+    expect(runHook(claudeInput(join(repo, 'src', 'a.ts')))).toEqual(PASS);
+    conductorAllowEditsCommand({ stateDir: state });
+    expect(out.join('\n')).toContain('이 세션의 파일 편집 차단을 풀었어요');
+    expect(out.at(-1)).toContain('확인하지 못했어요');
   });
 
   it('Claude Code로 도는 봇이 세션으로도 등록돼 있으면 둘 다 푼다', () => {

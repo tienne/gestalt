@@ -35,7 +35,7 @@ function ownerRecord(value: unknown): value is BotOwner {
   );
 }
 
-const ownershipPath = (dir: string) => join(dir, 'bot-owner.json');
+export const ownershipPath = (dir: string) => join(dir, 'bot-owner.json');
 
 export function readBotOwnership(dir: string): BotOwnership {
   let data: unknown;
