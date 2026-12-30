@@ -759,7 +759,7 @@ button, input, textarea { font: inherit; letter-spacing: inherit; }
 .side h2 { font-size: 16px; font-weight: 600; letter-spacing: -0.3px; line-height: 1.3; margin: 8px 0 10px; }
 .side h3 { font-size: 12px; font-weight: 500; letter-spacing: 0.3px; color: var(--ink-subtle); margin: 18px 0 8px; }
 .gate { border: 1px solid var(--line-strong); border-radius: 12px; padding: 12px; margin: 6px 0 12px; background: var(--s2); box-shadow: var(--edge); }
-.gate p { margin: 8px 0; color: var(--ink); }
+.gate p { margin: 8px 0; color: var(--ink); overflow-wrap: anywhere; }
 .command { display: block; margin-top: 6px; font-size: 12px; overflow-wrap: anywhere; user-select: text; }
 .answer { width: 100%; min-height: 56px; padding: 8px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--s1); color: var(--ink); }
 .confirm, .result { border-radius: 8px; padding: 10px 12px; margin: 8px 0 12px; border: 1px solid var(--line); background: var(--s1); }
