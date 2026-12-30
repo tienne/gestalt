@@ -20,7 +20,7 @@ function refuse(code: RemoteErrorCode, message: string) {
   return { ok: false, error: { code, message } };
 }
 
-/** 보조 앱처럼 토큰을 안다는 것을 보이고, 요청의 토큰을 확인하고, 한 줄로 답하는 로컬 서버 */
+/** 보조 앱을 흉내 내는 로컬 서버. 상대 확인에 답한 뒤 요청의 토큰을 보고 한 줄로 답한다 */
 export class FakeCompanion {
   /** 받은 줄 전부. 상대 확인과 거절한 요청도 들어 있다 */
   readonly received: string[] = [];
