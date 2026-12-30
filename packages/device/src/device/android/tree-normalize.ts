@@ -84,9 +84,9 @@ function isInteractive(node: RawNode): boolean {
 }
 
 function ownLabel(node: RawNode): string {
-  const label =
-    roleOf(node) === 'text_field' ? node.desc || node.hint : node.desc || node.text || node.hint;
-  return label.trim();
+  // 입력 칸이 아닌 클래스에도 비밀번호 표시가 붙을 수 있다
+  const text = node.password || roleOf(node) === 'text_field' ? '' : node.text;
+  return (node.desc || text || node.hint).trim();
 }
 
 /** 따로 누를 수 있는 자손은 자기 요소로 나가므로 라벨을 빌려오지 않는다 */

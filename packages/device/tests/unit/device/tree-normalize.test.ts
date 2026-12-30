@@ -76,6 +76,22 @@ describe('Android 화면 트리 맞추기', () => {
     expect(JSON.stringify([short, long])).not.toMatch(/a1|horse/);
   });
 
+  it('입력 칸이 아닌 클래스여도 비밀번호 표시가 있으면 글자를 싣지 않는다', () => {
+    const secret: HelperNode = {
+      class: 'com.example.PinView',
+      text: 'hunter2',
+      password: true,
+      bounds: [0, 0, 100, 100],
+    };
+    const { elements } = helperTree(
+      { ...secret, clickable: true },
+      { ...secret, hint: 'PIN' },
+      { class: 'android.view.View', clickable: true, bounds: [0, 0, 100, 100], children: [secret] },
+    );
+    expect(elements.map((e) => e.label)).toContain('PIN');
+    expect(JSON.stringify(elements)).not.toContain('hunter2');
+  });
+
   it('라벨이 없는 아이콘 버튼은 좌표로 누를 수 있게 남긴다', () => {
     const { elements } = helperTree(
       { class: 'android.widget.ImageButton', clickable: true, bounds: [0, 0, 100, 100] },
