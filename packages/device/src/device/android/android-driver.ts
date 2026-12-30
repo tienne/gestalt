@@ -335,7 +335,12 @@ export class AndroidDriver implements Driver {
     }
   }
 
-  private async dumpScreen(deviceId: string): Promise<ScreenTree> {
+  private dumpScreen(deviceId: string): Promise<ScreenTree> {
+    const dump = (): Promise<ScreenTree> => this.dumpToTempFile(deviceId);
+    return this.cleanup ? this.cleanup.open(`${deviceId}의 화면 덤프`, dump) : dump();
+  }
+
+  private async dumpToTempFile(deviceId: string): Promise<ScreenTree> {
     const path = `${REMOTE_TEMP_DIR}/gestalt-${randomUUID()}.xml`;
     let removed = false;
     const temp = this.track(`${deviceId}의 화면 덤프 ${path}`, async () => {
@@ -420,6 +425,8 @@ export class AndroidDriver implements Driver {
         const { helper } = connection;
         const resource = cleanup.track(label, () => helper.close());
         this.sessions.set(deviceId, { helper, resource });
+      } else {
+        log(`보조 앱 없이 adb로 조작해요 (${connection.reason})`);
       }
       return connection;
     });

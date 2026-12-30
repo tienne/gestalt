@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CleanupScope, runWithCleanup, type CleanupRegistrar } from '#device/device/cleanup.js';
+import { HELLO_TIMEOUT_MS, START_TIMEOUT_MS } from '#device/device/android/helper-client.js';
+import {
+  CleanupScope,
+  OPENING_TIMEOUT_MS,
+  runWithCleanup,
+  type CleanupRegistrar,
+} from '#device/device/cleanup.js';
 
 /** 띄운 세션과 남긴 임시 파일을 흉내 낸다. 치우면 목록에서 빠진다 */
 function world() {
@@ -116,19 +122,23 @@ describe('작업이 끝날 때 정리', () => {
   });
 
   it('만드는 중에 중단하면 다 만들어지기를 기다렸다가 치운다', async () => {
-    const { alive, open } = world();
+    const release = vi.fn(async () => {});
     const controller = new AbortController();
     const outcome = await runWithCleanup(
       (scope) =>
         scope.open('보조 앱 연결', async () => {
           controller.abort();
           await new Promise((resolve) => setTimeout(resolve, 20));
-          open(scope, '보조 앱 세션');
+          scope.track('보조 앱 세션', release);
         }),
       { signal: controller.signal },
     );
     expect(outcome).toEqual({ status: 'aborted', leftovers: [] });
-    expect([...alive]).toEqual(['사용자가 띄운 세션']);
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('보조 앱이 뜨고 첫 확인에 답할 시간보다 오래 기다린다', () => {
+    expect(OPENING_TIMEOUT_MS).toBeGreaterThan(START_TIMEOUT_MS + HELLO_TIMEOUT_MS);
   });
 
   it('만드는 일이 끝나지 않으면 남은 것으로 알리고 새로 시작하지 않는다', async () => {

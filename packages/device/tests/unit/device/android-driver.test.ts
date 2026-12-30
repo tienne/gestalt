@@ -160,6 +160,29 @@ describe('Android 드라이버', () => {
     expect(helper.closed).toBe(1);
   });
 
+  it('화면을 덤프하는 도중에 중단하면 덤프가 끝난 뒤에 지우고 끝난다', async () => {
+    const adb = new FakeAdb();
+    const controller = new AbortController();
+    const steps: string[] = [];
+    adb.run = async (args) => {
+      const command = args.join(' ');
+      if (command.includes('uiautomator dump')) {
+        controller.abort();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        steps.push('덤프');
+        return { stdout: Buffer.from(''), stderr: '끊겼어요', code: 1 };
+      }
+      steps.push(command.includes('shell rm -f') ? '지우기' : command);
+      return { stdout: Buffer.from(''), stderr: '', code: 0 };
+    };
+    const outcome = await runWithCleanup(
+      (cleanup) => new AndroidDriver({ adb, cleanup }).readScreen(ID),
+      { signal: controller.signal },
+    );
+    expect(outcome).toEqual({ status: 'aborted', leftovers: [] });
+    expect(steps).toEqual(['덤프', '지우기']);
+  });
+
   it('작업이 끝난 뒤에는 보조 앱을 새로 띄우지 않고 입력을 거절한다', async () => {
     const port = portOf(new FakeHelper());
     const cleanup = new CleanupScope();
