@@ -624,6 +624,40 @@ Orca GitHub 커넥터가 연결된 팀 접수 봇은 운영 봇과 별도로 둔
 
 이 흐름은 Claude Code 전용이다. 세션 id와 컴팩트 훅이 없는 호스트에서는 `handoff`가 출력에 안 실린다. `--state-dir`로 다른 저장소를 쓰면 훅이 그 자리를 몰라 횟수를 못 센다. 훅은 `GESTALT_CONDUCTOR_STATE_DIR`, `~/.gestalt/conductor.json`의 `stateDir`(절대 경로만), 기본값 순서로 저장소를 찾는다.
 
+### 컨덕터 세션의 파일 편집 차단
+
+컨덕터는 코드를 직접 고치지 않고 워커에 맡긴다. 이걸 스킬 지시로만 두면 급할 때 컨덕터가 파일을 바로 고쳐 버리는 일이 생긴다. 그래서 Claude Code에서는 플러그인 훅 `scripts/conductor-write-guard-hook.sh`가 `PreToolUse`에서 `Edit`, `Write`, `MultiEdit`, `NotebookEdit`를 보고 등록된 컨덕터 세션이면 거절한다. 거절 문구에는 주문으로 넣는 방법과 푸는 명령을 적는다. 실수를 막는 장치이고 보안 경계는 아니다.
+
+**쓸 수 있는 자리.** 아래 폴더 안의 파일은 컨덕터 세션에서도 쓸 수 있다.
+
+- gestalt 홈(`~/.gestalt`, `GESTALT_HOME`을 바꿨으면 그 아래 `.gestalt`)과 상태 저장소
+- 임시 폴더(`/tmp`, `$TMPDIR`, `$CLAUDE_CODE_TMPDIR`)와 스크래치 폴더(훅 입력의 `scratchpad_dir`, `$ORCA_CHAT_SCRATCH_DIR`, `$CLAUDE_JOB_DIR/tmp`)
+- Claude 자동 메모리 폴더(`~/.claude/projects/<프로젝트>/memory`, `CLAUDE_CONFIG_DIR`를 바꿨으면 그 아래, 사용자 `settings.json`의 `autoMemoryDirectory`)
+
+경로는 심링크를 푼 실제 위치로 따진다. `..`이 든 경로와 심링크인 파일은 거절한다. 위 폴더 안이라도 `.git`이 있는 레포 체크아웃(`worktrees/<주문 id>`, 임시 폴더에 받은 클론)은 거절한다.
+
+**안 막는 세션.** 등록 안 된 세션, 인계를 마친 세션(`handoff.json`), 다른 세션이 넘겨받은 세션(`superseded.json`)은 막지 않는다. 컨덕터 세션이 Agent 도구로 띄운 서브에이전트도 막지 않는다. 서브에이전트 워커가 이 길로 코드를 고친다. 서브에이전트의 훅 입력은 `session_id`가 부모와 같고 `agent_id`가 더 있어서 그걸로 가른다.
+
+**풀기.** 사용자가 컨덕터 세션에서 직접 고치라고 했을 때만 그 세션에서 부른다.
+
+```bash
+gestalt conductor allow-edits
+```
+
+세션 디렉토리에 `edits-allowed`를 써서 지금 세션만 푼다. 등록은 지우지 않으므로 컴팩트 횟수도 그대로다. 그 세션이 `tick`이나 `wait`를 새로 부르면 이 파일을 지워 다시 막는다. 이미 떠 있는 wait가 안에서 돌리는 tick은 되살리지 않는다. 그러면 풀자마자 다시 막히기 때문이다.
+
+아예 끄려면 `GESTALT_CONDUCTOR_WRITE_GUARD=0`을 주거나 `~/.gestalt/conductor.json`에 `"writeGuard": false`를 적는다. 환경변수가 우선한다.
+
+**상태나 입력을 못 읽을 때.** 상태 저장소를 못 읽거나 훅 입력이 깨졌으면 통과시킨다. 등록된 세션인 건 확인했는데 경로만 못 읽었으면(따옴표나 역슬래시가 든 경로 등) 거절한다. 컨덕터가 쓰는 자리에는 그런 경로가 없고 잘못 거절해도 문구에 푸는 방법이 있어서다.
+
+**못 막는 것.**
+
+- Bash로 고치는 것. `sed -i`, 리다이렉트, `git commit`은 훅이 보지 않는다
+- 첫 tick 전의 편집. 세션은 첫 `tick`이나 `wait`에서 등록되므로 스킬을 부르고 tick을 돌리기 전에는 막지 않는다
+- `--state-dir`로 다른 저장소를 쓰는 세션. 훅이 그 자리를 모른다
+- Orca 봇 운영 채팅. 운영권으로 관리하고 세션으로 등록하지 않는다
+- Claude Code 밖의 호스트
+
 ### 사람이 답할 자리
 
 사람에게 오는 자리는 머지 승인, 슬랙 게시, 인터뷰 답, 리뷰 수동 전환, 파일 겹침 확인이다. 파일 겹침 확인은 같은 레포 워커 둘이 같은 파일을 많이 고칠 때 뒤에 뜬 주문에 열린다([tick 한 번](#tick-한-번)). 승인하면 그 워커가 이어서 진행하고 거절하면 멈추고 `--status done`으로 끝낸다. 대화 중이면 세션이 그 자리의 이유와 참조를 보여 주고 묻는다. 답하면 세션이 확인 자리를 종료하고 결정이 그 워커에 전해진다. AC 검사 명령이나 배포 뒤 확인 명령의 승인과 `humanEye` AC의 사람 확인은 확인 자리가 아니라 [게이트가 아닌 결정](#게이트가-아닌-결정)으로 온다.
@@ -896,7 +930,7 @@ gh로 읽을 수 있는 PR 목록과 계정 전환은 tick이 직접 한다. 오
 | `queue/`                       | 외부 시스템     | 외부 큐 메시지. 다음 tick이 읽고 지운다. 못 읽은 파일은 `queue/failed/`로 옮긴다                                                                                                                                                                                          |
 | `slack/`                       | 호스트          | 슬랙 초안 본문                                                                                                                                                                                                                                                            |
 | `context/<owner>/<name>.md`    | 컨덕터 세션     | 레포 공통 맥락. 워커 지시에 경로가 실린다                                                                                                                                                                                                                                 |
-| `sessions/<세션 id>/`          | tick, 컴팩트 훅 | 등록한 컨덕터 세션. `session.json`은 tick이, `compactions`(횟수와 트랜스크립트 경로)는 훅이, `handoff.json`(인계 기록)은 `handoff` 명령이 쓰고 이전 탭을 닫은 결과(`close`)와 `close-claim`은 새 세션의 tick이 쓴다                                                       |
+| `sessions/<세션 id>/`          | tick, 컴팩트 훅 | 등록한 컨덕터 세션. `session.json`은 tick이, `compactions`(횟수와 트랜스크립트 경로)는 훅이, `handoff.json`(인계 기록)은 `handoff` 명령이 쓰고 이전 탭을 닫은 결과(`close`)와 `close-claim`은 새 세션의 tick이 쓴다. `edits-allowed`는 `allow-edits`가 쓰고 다음 tick이 지운다                                                       |
 | `handoffs/`                    | `handoff` 명령  | 새 컨덕터 세션에 넘긴 인계 파일. 보관 기간(14일)이 지나면 보관할 때 지운다                                                                                                                                                                                                |
 | `tick.lock`                    | tick            | 겹쳐 도는 tick을 막는 잠금. 낡은 잠금을 걷을 때와 풀 때는 `tick.lock.steal`을 잡아 한 프로세스씩 지운다                                                                                                                                                                   |
 

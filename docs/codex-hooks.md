@@ -1,6 +1,6 @@
 # Codex 훅 지원 범위
 
-Codex 자체의 훅 지원과 Gestalt가 제공하는 훅 통합은 구분한다. Gestalt의 현재 코드 그래프 자동 주입, WebFetch 캐시, peer 보는 중 표시는 Claude Code 전용이다.
+Codex 자체의 훅 지원과 Gestalt가 제공하는 훅 통합은 구분한다. Gestalt의 현재 코드 그래프 자동 주입, WebFetch 캐시, peer 보는 중 표시, 컨덕터 세션의 파일 편집 차단은 Claude Code 전용이다.
 
 ## 공식 지원 환경
 
@@ -20,6 +20,7 @@ Codex 자체의 훅 지원과 Gestalt가 제공하는 훅 통합은 구분한다
 | 코드 그래프 컨텍스트 자동 주입 | Claude Code 훅, 기본 꺼짐 | `ges_code_graph`를 명시적으로 호출 |
 | WebFetch 디스크 캐시 | Claude Code 훅, 기본 꺼짐 | 이 캐시 통합은 제공하지 않음 |
 | peer 보는 중 표시와 승인 대기 알림 | Claude Code 훅 | `gestalt peer shares`로 확인 |
+| 컨덕터 세션의 파일 편집 차단 | Claude Code 훅 | 막지 않음. conductor 스킬의 지시로만 둔다 |
 
 구현 근거는 루트 [`hooks/hooks.json`](../hooks/hooks.json)과 그 파일이 호출하는 `scripts/` 런처다. Codex 마켓플레이스의 [`path: "./plugin"`](../.agents/plugins/marketplace.json)은 `plugin/`만 복사한다. 루트의 훅과 런처는 그 범위 밖이고 [`plugin/.codex-plugin/plugin.json`](../plugin/.codex-plugin/plugin.json)에도 Codex 훅 통합 선언은 없다. 파일 이름이 `hooks/hooks.json`으로 같아도 현재 Gestalt의 Claude 훅이 Codex 패키지에 포함되어 실행되는 것은 아니다.
 

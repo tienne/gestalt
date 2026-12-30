@@ -93,7 +93,7 @@ skills → plugin/skills            루트 심링크 — Claude와 Orca가 읽�
 .grok-plugin/marketplace.json     source: "./plugin"      ← Grok
 plugin/.codex-plugin/plugin.json  "skills": "./skills/"
 plugin/.mcp.json                  Grok MCP (plugin/mcp.json과 동일)
-hooks/hooks.json                  Claude 플러그인 훅 (코드 그래프 자동 주입, WebFetch 캐시, peer 보는 중 표시, 컨덕터 컴팩트 횟수). Claude만 읽는다
+hooks/hooks.json                  Claude 플러그인 훅 (코드 그래프 자동 주입, WebFetch 캐시, peer 보는 중 표시, 컨덕터 컴팩트 횟수, 컨덕터 세션의 파일 편집 차단). Claude만 읽는다
 agents/                           Claude 플러그인 에이전트 (gestalt:<이름>). pnpm build:agents 생성물. Claude만 읽는다
 ```
 
@@ -107,11 +107,11 @@ agents/                           Claude 플러그인 에이전트 (gestalt:<이
 - Codex는 심링크를 따라가지 않는다. 자산은 실물 파일로 `plugin/` 안에 있어야 한다.
 - `plugin/skills/review/SKILL.md`가 `../../role-agents/`를 참조한다. 스킬과 에이전트를 함께 옮겨야 이 상대 깊이가 유지된다.
 - Claude Code 훅은 루트 `hooks/hooks.json` 하나만 두고 `plugin.json`에 `hooks` 필드를 넣지 않는다. Claude Code 문서상 필드와 기본 파일은 merge된다. 같은 파일을 가리키면 실제로는 한 번만 걸리는 걸 확인했지만 그래도 한 곳만 둔다.
-- Gestalt의 코드 그래프 자동 주입, WebFetch 캐시, peer 보는 중 표시 훅은 현재 Claude Code 전용이며 Codex와 Grok에는 통합하지 않았다. Codex 자체는 수동 설치한 desktop 플러그인의 훅을 지원하지만 명시적 trust가 필요하고 훅 포함 플러그인은 public directory 대상이 아니다. 근거와 호스트별 경계는 [`docs/codex-hooks.md`](./docs/codex-hooks.md)에 있다(공식 문서 확인: 2026-11-05).
+- Gestalt의 코드 그래프 자동 주입, WebFetch 캐시, peer 보는 중 표시, 컨덕터 세션의 파일 편집 차단 훅은 현재 Claude Code 전용이며 Codex와 Grok에는 통합하지 않았다. Codex 자체는 수동 설치한 desktop 플러그인의 훅을 지원하지만 명시적 trust가 필요하고 훅 포함 플러그인은 public directory 대상이 아니다. 근거와 호스트별 경계는 [`docs/codex-hooks.md`](./docs/codex-hooks.md)에 있다(공식 문서 확인: 2026-11-05).
 - 루트 `agents/`는 리뷰어 전부와 스킬이 `subagent_type: "gestalt:<이름>"`으로 띄우는 에이전트만 뽑은 생성물이다. 에이전트마다 설명이 모든 세션의 Agent 도구 설명에 붙어서 대상을 좁히고 설명도 빌드 스크립트의 한 줄짜리로 바꿔 싣는다. 고칠 곳은 원본 AGENT.md이고 도구와 `omitClaudeMd`는 `scripts/build-claude-agents.ts`의 표에서 정한다. 타입을 못 찾는 런타임은 Explore와 `ges_agent`로 폴백한다(`plugin/skills/_shared/agent-delegation.md`).
 - `plugin.json`에 `agents` 필드를 넣지 않는다. 배열로 넣으면 기본 `agents/` 디렉토리를 대체한다. 디렉토리 문자열을 넣으면 플러그인 로드가 통째로 깨진다(2.1.302에서 확인). 원리 에이전트가 있는 `plugin/agents/`는 Claude가 직접 읽는 자리가 아니다. 빌드가 continuity-judge만 여기서 읽어 루트 `agents/`로 뽑는다.
 - 생성물 본문의 룰북 경로는 `${CLAUDE_PLUGIN_ROOT}/plugin/...`이다. Claude Code가 에이전트 본문의 이 변수를 설치 경로로 치환해서 서브에이전트가 남의 레포에서 돌아도 풀린다.
-- 훅 런처는 `scripts/code-graph-hook.sh`와 `scripts/webfetch-cache-hook.sh`, `scripts/peer-watching-hook.sh`, `scripts/conductor-compact-hook.sh` 네 개다. WebFetch 캐시 런처는 Node 없이 bash와 jq, curl로만 돈다. peer 런처는 Node 없이 bash와 cat, ps로만 돌고 데몬이 써 둔 세션별 파일을 읽는다([`docs/peer.md`](./docs/peer.md#보는-중-표시)). 컨덕터 세션이 컴팩트한 횟수를 세는 런처는 Node 없이 bash와 cat, mv로만 돌고 tick이 등록한 세션만 센다([`docs/conductor.md`](./docs/conductor.md#세션-인계)). 코드 그래프 런처의 Node 탐색은 `scripts/lib/pick-node.sh`를 `mcp-serve.sh`와 함께 쓴다. npx bin 경로 해석(`scripts/lib/resolve-bin.sh`)도 둘이 함께 쓴다. `scripts/lib/hook-common.sh`는 켜고 끄는 필터(`hook_switch`, code-graph와 webfetch 런처), stdin 읽기(`hook_read_input`, webfetch와 peer, conductor 런처), session_id 읽기(`hook_session_id`, peer와 conductor 런처)를 모아 두고 bash 내장과 cat, grep만 쓴다. 자세한 동작은 [`docs/code-graph.md`](./docs/code-graph.md#claude-code-훅-자동-주입)에 있다.
+- 훅 런처는 `scripts/code-graph-hook.sh`와 `scripts/webfetch-cache-hook.sh`, `scripts/peer-watching-hook.sh`, `scripts/conductor-compact-hook.sh`, `scripts/conductor-write-guard-hook.sh` 다섯 개다. WebFetch 캐시 런처는 Node 없이 bash와 jq, curl로만 돈다. peer 런처는 Node 없이 bash와 cat, ps로만 돌고 데몬이 써 둔 세션별 파일을 읽는다([`docs/peer.md`](./docs/peer.md#보는-중-표시)). 컨덕터 세션이 컴팩트한 횟수를 세는 런처는 Node 없이 bash와 cat, mv로만 돌고 tick이 등록한 세션만 센다([`docs/conductor.md`](./docs/conductor.md#세션-인계)). 컨덕터 세션의 파일 편집을 거절하는 런처도 Node 없이 bash와 cat으로만 돌고 tick이 등록한 세션만 막는다([`docs/conductor.md`](./docs/conductor.md#컨덕터-세션의-파일-편집-차단)). 컨덕터 런처 둘은 상태 저장소를 `scripts/lib/conductor-state.sh`로 찾는다. 코드 그래프 런처의 Node 탐색은 `scripts/lib/pick-node.sh`를 `mcp-serve.sh`와 함께 쓴다. npx bin 경로 해석(`scripts/lib/resolve-bin.sh`)도 둘이 함께 쓴다. `scripts/lib/hook-common.sh`는 켜고 끄는 필터(`hook_switch`, code-graph와 webfetch 런처), stdin 읽기(`hook_read_input`, webfetch와 peer, conductor 런처 둘), session_id 읽기(`hook_session_id`, peer와 conductor 런처 둘)를 모아 두고 bash 내장과 cat, grep만 쓴다. 자세한 동작은 [`docs/code-graph.md`](./docs/code-graph.md#claude-code-훅-자동-주입)에 있다.
 - 자산 디렉토리 기본값은 `packages/core/src/core/config.ts`에 `skillsDir`, `agentsDir`, `roleAgentsDir`, `reviewAgentsDir`, `personasDir`, `researchSourcesDir` 여섯 개로 있다. 경로를 바꾸면 전부 함께 고친다.
 
 ### MCP 기동 경로
