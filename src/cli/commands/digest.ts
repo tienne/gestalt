@@ -15,7 +15,7 @@ import { runOcr, type OcrResult } from '#viewer/digest/ocr.js';
 import { exportMarkdown, renderToFiles, type RenderFilesResult } from '#viewer/digest/render.js';
 import { parseDigest, reportSchema } from '#viewer/digest/schema.js';
 import { parseRangeArg, sliceFileName, sliceTranscript } from '#viewer/digest/slice.js';
-import { DigestServer, findDigestPort, openInBrowser } from '#viewer/digest/server.js';
+import { DigestServer, openInBrowser } from '#viewer/digest/server.js';
 import { DigestStore } from '#viewer/digest/store.js';
 import {
   loadDigestTemplates,
@@ -473,9 +473,10 @@ export async function digestServeCommand(
       templates: templatesOf(opts).templates,
       allowHosts,
     });
-    const port = opts.port ? parsePort(opts.port) : await findDigestPort();
+    const port = opts.port ? parsePort(opts.port) : undefined;
     try {
-      await server.start(port);
+      if (port === undefined) await server.startInRange();
+      else await server.start(port);
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'EADDRINUSE') {
         throw new Error(`${port}번은 이미 쓰는 포트예요. --port를 비우면 빈 곳을 찾아요.`, {
