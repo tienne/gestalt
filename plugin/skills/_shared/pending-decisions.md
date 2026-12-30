@@ -2,7 +2,7 @@
 
 `ges_*` 응답에 `decisions`가 실리면 사람 답을 기다리는 것이 있다. 인터뷰와 스펙 생성, 실행을 시작하는 응답과 실행이 끝난 응답, `awaiting_human_check` 응답에 실린다. 막힌 태스크가 있는 세션이면 그 세션의 모든 `ges_execute` 응답에도 실린다. `kind`로 종류를 가른다.
 
-- `command-approval`: 평가가 믿지 못해 안 돌린 AC 검사 명령을 앞으로 믿을지 묻는다.
+- `command-approval`: 평가가 믿지 못해 안 돌린 AC 검사 명령이나 컨덕터의 배포 뒤 확인 명령을 앞으로 믿을지 묻는다. 배포 뒤 확인 명령은 배포 전에도 올라온다.
 - `human-eye-check`: 스펙에 `humanEye: true`를 단 AC를 사람이 직접 봤고 맞는지 묻는다. 답하기 전에는 그 평가가 성공하지 않는다.
 - `blocked-task`: 연속 실패로 막힌 태스크를 다시 시도할지(`retry`), 사람이 직접 고쳤는지(`manual`), 건너뛸지(`skip`), 실행을 끝낼지(`abort`) 묻는다. id는 `block-`로 시작한다.
 

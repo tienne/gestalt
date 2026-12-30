@@ -230,7 +230,7 @@ tick 응답의 `humanOwned`에는 사람이 넘겨받은 주문 중 상태가 �
 
 tick의 `decisions`에는 세 종류가 실린다. 확인 자리가 아니라서 `gate list`에 안 나온다. 답할 때까지 tick마다 실리니 이 대화에서 아직 안 물은 것만 묻는다.
 
-- `command-approval`: 평가가 승인 없이 못 돌린 AC 검사 명령이나 컨덕터가 승인 없이 못 돌린 배포 뒤 확인 명령이다. 뒤쪽은 `question`에 검사 대상이 `post-deploy:<환경>`으로 나온다. `owner`가 `null`이다.
+- `command-approval`: 평가가 승인 없이 못 돌린 AC 검사 명령이나 컨덕터가 승인 없이 못 돌리는 배포 뒤 확인 명령이다. 뒤쪽은 주문이 머지되면 배포 전에도 올라오고 `question`에 검사 대상이 `post-deploy:<환경>`으로 나온다. `owner`가 `null`이다.
 - `human-eye-check`: 스펙에 `humanEye: true`를 단 AC를 사람이 봤는지 묻는다. `owner`가 그 주문의 id다. `null`이면 묶인 주문을 못 찾은 것이라 머지가 막히지 않으니 그 사실도 알린다.
 - `blocked-task`: execute의 태스크가 연속 실패로 막혔다. `owner`는 사람 확인과 같은 방식으로 정한다. 답은 아래 `--choose`로만 넘긴다.
 
