@@ -26,7 +26,7 @@ export interface ModelRequestInput {
 /**
  * 주문에 저장할 모델 요청을 만든다. 값은 오르카 CLI 인자로 그대로 넘어가므로 옵션으로 읽히는 꼴을 막는다.
  * 오르카가 거절하는 것으로 확인한 haiku와 effort 조합은 여기서 미리 거절한다.
- * 그 밖의 조합은 띄울 때 launcher의 modelRejection이 처리한다
+ * 그 밖의 조합은 오르카 워커로 띄울 때만 launcher의 modelRejection이 처리한다. 호스트 세션이 띄우는 워커는 이 처리를 거치지 않는다
  */
 export function toModelRequest(input: ModelRequestInput): ModelRequest | undefined {
   const { model, effort, source, reason } = input;
