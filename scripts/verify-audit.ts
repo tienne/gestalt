@@ -173,17 +173,20 @@ export interface AuditSources {
   workspace: unknown;
 }
 
-function readSources(): AuditSources {
-  const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
+export function readSources(
+  root = ROOT,
+  audit: (root: string) => unknown = runAudit,
+): AuditSources {
+  const read = (path: string) => readFileSync(join(root, path), 'utf8');
   return {
     allowlist: JSON.parse(read(ALLOWLIST_PATH)) as unknown,
     manifest: JSON.parse(read('package.json')) as unknown,
     workspace: parseYaml(read('pnpm-workspace.yaml')) as unknown,
-    report: runAudit(ROOT),
+    report: audit(root),
   };
 }
 
-export function main(load: () => AuditSources = readSources): number {
+export function main(load: () => AuditSources = () => readSources()): number {
   try {
     const { report, allowlist, manifest, workspace } = load();
     const problems = [

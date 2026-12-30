@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   blockingAdvisories,
   findAuditProblems,
   findBypassProblems,
   main,
   parseAuditOutput,
+  readSources,
 } from '../../scripts/verify-audit.js';
 
 const NO_PATCH = '<0.0.0';
@@ -130,6 +134,27 @@ describe('parseAuditOutput', () => {
   it('stdout이 JSON이 아니면 stderr를 붙여 던진다', () => {
     expect(() => parseAuditOutput('', 'ERR_PNPM_AUDIT')).toThrow('ERR_PNPM_AUDIT');
     expect(() => parseAuditOutput('not json', '')).toThrow('not json');
+  });
+});
+
+describe('readSources', () => {
+  it('두 설정 파일과 예외 목록을 읽어 우회 검사까지 넘긴다', () => {
+    const root = mkdtempSync(join(tmpdir(), 'verify-audit-'));
+    try {
+      mkdirSync(join(root, 'scripts'));
+      writeFileSync(join(root, 'scripts/audit-allowlist.json'), JSON.stringify([allow('G', 'p')]));
+      writeFileSync(join(root, 'package.json'), '{"pnpm":{"auditConfig":{}}}');
+      writeFileSync(join(root, 'pnpm-workspace.yaml'), 'auditConfig: {}\n');
+
+      const audit = vi.fn(() => report());
+      const sources = readSources(root, audit);
+      expect(audit).toHaveBeenCalledWith(root);
+      expect(sources.report).toEqual(report());
+      expect(sources.allowlist).toEqual([allow('G', 'p')]);
+      expect(findBypassProblems(sources.manifest, sources.workspace)).toHaveLength(2);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
