@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.208.0] - 2026-12-30
+
+### Added
+
+- **컨덕터 주문마다 워커의 모델과 effort를 정할 수 있어요.** `gestalt conductor order add`에 `--model`과 `--effort`를 주면 오르카 워커는 `worker-start` 인자로, git 워크트리와 서브에이전트는 `hostActions`로 받아요. 재개할 때도 같은 값으로 떠요.
+  - 사용자가 모델을 말하지 않으면 컨덕터 세션이 난이도를 보고 골라 바로 적용하고 이유를 남겨요. `--model-source`와 `--model-reason`으로 저장해요.
+  - 잘못된 모델 이름이나 haiku에 준 effort, claude가 아닌 에이전트에 준 모델과 effort는 주문을 넣을 때 거절해요. 그래도 오르카가 거절하면 이유를 적은 확인 자리를 하나 열고 멈춰요.
+  - `status`와 `order show`, `browse`, 오르카 플러그인에 `요청한 모델`로 보여요. 값을 안 정한 주문은 전과 똑같이 돌아요.
+- **컨덕터로 등록된 세션이 파일 편집 도구로 코드를 고치려 하면 막아요.** 컨덕터가 급할 때 코드를 직접 고쳐 버리는 실수를 막으려고 Claude Code 훅을 더했어요. 거절되면 주문으로 넣는 방법을 알려 줘요. gestalt 홈과 임시 폴더, 스크래치 폴더, Claude 자동 메모리와 계획 폴더에는 그대로 쓸 수 있고 서브에이전트의 편집도 안 막아요. 사용자가 컨덕터 세션에서 직접 고치라고 할 때는 `gestalt conductor allow-edits`로 풀고 tick이나 wait를 새로 부르면 다시 막혀요. 아예 끄려면 `GESTALT_CONDUCTOR_WRITE_GUARD=0`이나 `~/.gestalt/conductor.json`의 `"writeGuard": false`를 써요. Bash로 고치는 건 막지 않아요.
+
 ## [0.207.0] - 2026-12-30
 
 ### Added
