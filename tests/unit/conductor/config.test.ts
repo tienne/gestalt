@@ -179,6 +179,28 @@ describe('컨덕터 에이전트 설정', () => {
     }
   });
 
+  it('편집 차단은 기본이 켜짐이고 레포 gestalt.json으로는 못 끈다', () => {
+    expect(loadConfig({}, isolated).conductor.writeGuard).toBe(true);
+    const root = resolve(tempStateDir());
+    const home = join(root, 'home');
+    mkdirSync(join(home, '.gestalt'), { recursive: true });
+    vi.stubEnv('GESTALT_HOME', home);
+    const cwd = process.cwd();
+    try {
+      process.chdir(root);
+      writeFileSync('gestalt.json', JSON.stringify({ conductor: { writeGuard: false } }));
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      expect(loadConfig({}, { skipDotEnv: true }).conductor.writeGuard).toBe(true);
+      writeFileSync(
+        join(home, '.gestalt', 'conductor.json'),
+        JSON.stringify({ writeGuard: false }),
+      );
+      expect(loadConfig({}, { skipDotEnv: true }).conductor.writeGuard).toBe(false);
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
   it.each(['--help', 'opus 5', '-m', 'a'.repeat(101)])(
     '허용 꼴이 아닌 인계 모델은 설정 검증에서 그 값만 버린다: %j',
     (handoffModel) => {
