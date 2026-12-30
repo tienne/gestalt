@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { errorMessage } from '#core/core/errors.js';
 import { log } from '#core/core/log.js';
-import { ABORTED } from '../action-loop.js';
 import type { CleanupRegistrar, TrackedResource } from '../cleanup.js';
 import type { Capability, DndReading, DndState, Driver, SendResult } from '../driver.js';
 import { LocalTransportError } from '../local-transport.js';
 import {
+  ABORTED,
   DeviceError,
   type Device,
   type FailReason,

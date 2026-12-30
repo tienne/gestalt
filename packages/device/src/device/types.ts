@@ -109,6 +109,8 @@ export interface FailReason {
   message: string;
 }
 
+export const ABORTED: FailReason = { code: 'failed', message: '도중에 중단했어요' };
+
 /** 실제로 누른 자리. 좌표로 눌렀으면 label이 없다 */
 export interface PressedTarget {
   label?: string;

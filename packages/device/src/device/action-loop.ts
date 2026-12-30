@@ -3,6 +3,7 @@ import { errorMessage } from '#core/core/errors.js';
 import type { Driver, SendResult } from './driver.js';
 import { centerOf } from './tree.js';
 import {
+  ABORTED,
   DeviceError,
   type Action,
   type ActionResult,
@@ -103,8 +104,6 @@ export async function runSendAction(
   }
   return result;
 }
-
-export const ABORTED: FailReason = { code: 'failed', message: '도중에 중단했어요' };
 
 function send(
   driver: Driver,

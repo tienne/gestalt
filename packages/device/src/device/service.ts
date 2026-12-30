@@ -1,5 +1,5 @@
 import { errorMessage } from '#core/core/errors.js';
-import { ABORTED, runSendAction, type SendProgress } from './action-loop.js';
+import { runSendAction, type SendProgress } from './action-loop.js';
 import { captureScreen } from './capture.js';
 import {
   runWithCleanup,
@@ -14,6 +14,7 @@ import { selectDriver } from './driver-select.js';
 import type { RedactedPii, Redactor } from './redactor.js';
 import { pickDevice, type StepTarget } from './steps.js';
 import {
+  ABORTED,
   DeviceError,
   type Action,
   type ActionResult,
