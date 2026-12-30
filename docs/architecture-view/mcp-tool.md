@@ -1,3 +1,5 @@
+## `ges_architecture` MCP 툴 상세
+
 ### Actions
 
 | Action            | Description                                                                                                                                                    |
