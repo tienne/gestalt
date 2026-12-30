@@ -66,6 +66,31 @@ describe('보조 프로그램 세션', () => {
     ]);
   });
 
+  it.each([
+    [
+      '거절이면',
+      JSON.stringify({ ok: false, error: { code: 'internal', message: 'x' } }),
+      'internal',
+    ],
+    ['깨진 줄이면', '{"ok":tr', 'bad_response'],
+  ])(
+    '상대 확인의 답이 %s 요청을 보내지 않고 처리되지 않았다고 알린다',
+    async (_, greeting, code) => {
+      const token = createSessionToken();
+      companion = await FakeCompanion.start(token, () => ({ ok: true }), { greeting });
+      const error = await failure(callLocal(companion.endpoint, { token, method: 'input' }));
+      expect(error).toMatchObject({ code, mayHaveRun: false });
+      expect(companion.received).toHaveLength(1);
+    },
+  );
+
+  // 가짜 보조 앱도 sessionProof를 쓰므로 계산이 바뀌면 여기서만 드러난다. Java 쪽 계산과 같은 값이다
+  it('증명은 토큰 글자를 키로 쓴 HMAC-SHA256의 소문자 16진수다', () => {
+    expect(sessionProof('0'.repeat(64), 'nonce-1')).toBe(
+      '1c9ce8a287c0c7ab303600868d4ebfe7ae4e421b9af204ce247b8924d1f5a2e4',
+    );
+  });
+
   it('토큰은 세션마다 다르고 전에 받은 증명은 다시 통하지 않는다', () => {
     const token = createSessionToken();
     expect(createSessionToken()).not.toBe(token);

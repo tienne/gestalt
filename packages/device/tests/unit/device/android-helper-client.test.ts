@@ -224,6 +224,13 @@ describe('보조 앱 소스', () => {
     expect(manifest).toContain(`package="${HELPER_PACKAGE}"`);
   });
 
+  it('호스트와 같은 방법으로 증명을 계산한다', () => {
+    expect(constants.get('PROOF_ALGORITHM')).toBe('HmacSHA256');
+    expect(java).toContain('String.format("%02x", value)');
+    expect(java).toContain('greeting.optString("nonce")');
+    expect(java).toContain('put("proof"');
+  });
+
   // 여기서는 Java를 돌릴 수 없어서 거르는 코드가 빠지거나 순서가 바뀌는 것만 잡는다
   it('adb가 아닌 접속을 끊고 토큰을 확인한 뒤에만 요청을 처리한다', () => {
     expect(java).toMatch(/uid != Process\.SHELL_UID && uid != ROOT_UID\) return;/);

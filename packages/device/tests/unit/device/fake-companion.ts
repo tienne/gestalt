@@ -14,6 +14,8 @@ export type CompanionHandler = (method: string, params: Record<string, unknown>)
 interface FakeCompanionOptions {
   /** 상대 확인에 답할 증명. 토큰을 모르는 다른 프로그램을 흉내 낼 때 바꾼다 */
   prove?: (nonce: string) => string;
+  /** 상대 확인에 이 줄을 그대로 돌려준다. 거절하거나 깨진 응답을 흉내 낼 때 쓴다 */
+  greeting?: string;
 }
 
 function refuse(code: RemoteErrorCode, message: string) {
@@ -34,7 +36,7 @@ export class FakeCompanion {
   static async start(
     token: string,
     handler: CompanionHandler,
-    { prove = (nonce) => sessionProof(token, nonce) }: FakeCompanionOptions = {},
+    { prove = (nonce) => sessionProof(token, nonce), greeting }: FakeCompanionOptions = {},
   ): Promise<FakeCompanion> {
     const server = createServer();
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -58,6 +60,10 @@ export class FakeCompanion {
       socket.on('error', () => {});
       createInterface({ input: socket }).on('line', (line) => {
         companion.received.push(line);
+        if (greeting !== undefined) {
+          socket.write(`${greeting}\n`);
+          return;
+        }
         const reply = answer(line);
         if (reply === undefined) socket.destroy();
         else socket.write(`${JSON.stringify(reply)}\n`);
