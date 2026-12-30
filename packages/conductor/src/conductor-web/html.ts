@@ -186,8 +186,9 @@ ${UI_CSS}${SHARED_COMPONENT_CSS}${VISUAL_CSS}${BLICK_LIST_CSS}${BLICK_STAGE_CSS}
 @media (max-width:${BP_STACK_PX}px) { .order-stage .blick-d-body { grid-template-columns:minmax(0,1fr); } }
 /* 창은 넓어도 사이드바를 뺀 상세 칸이 좁으면 두 칸이 각각 300px 아래로 줄어서 상세 칸 폭으로도 쌓는다 */
 @container (max-width:${STAGE_TWO_COL_PX}px) { .order-stage .blick-d-body { grid-template-columns:minmax(0,1fr); } }
-/* 목록은 실시간 갱신이 #blick-list째 갈아 끼운다. 세로 스크롤은 그 바깥 .orders가 맡아야 갈아 끼워도 위치가 남는다 */
-.orders { overflow:auto; flex:1; padding:0 10px 10px; scroll-padding-top:calc(var(--gestalt-space-4) + var(--gestalt-space-2) + var(--gestalt-type-body-line) * var(--gestalt-type-caption-size) + var(--gestalt-stroke-thin)); }
+/* 목록은 실시간 갱신이 #blick-list째 갈아 끼운다. 세로 스크롤은 그 바깥 .orders가 맡아야 갈아 끼워도 위치가 남는다.
+   position이 없으면 목록 안 숨김 글자(absolute)가 페이지를 기준으로 놓여 문서 높이를 늘린다 */
+.orders { position:relative; overflow:auto; flex:1; padding:0 10px 10px; scroll-padding-top:calc(var(--gestalt-space-4) + var(--gestalt-space-2) + var(--gestalt-type-body-line) * var(--gestalt-type-caption-size) + var(--gestalt-stroke-thin)); }
 .orders .blick-group-head th { position:sticky; top:0; z-index:1; background:var(--side); }
 .orders .blick-link { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 .orders .blick-row.sel .blick-c-icon { box-shadow:var(--mark); }
