@@ -36,7 +36,11 @@ import { resolveWorkClass, type WorkClass } from './work-class.js';
  * 레포를 모르는 티켓처럼 주문으로 세울 수 없는 건 사람에게 한 번만 묻는다.
  */
 
-export const DEFAULT_SKILL_CHAIN: readonly string[] = ['solve', 'ship'];
+const DEFAULT_SKILL_CHAIN: readonly string[] = ['solve', 'ship'];
+
+export function skillChainOrDefault(skills: string[] | undefined): string[] {
+  return skills?.length ? skills : [...DEFAULT_SKILL_CHAIN];
+}
 
 /**
  * 워커 체인에 넣을 수 있는 스킬. 워커를 띄우는 dispatch와 handoff는 하위 워커 금지와 부딪혀 뺀다
@@ -268,9 +272,7 @@ export function intakeOrder(
     ? input.planSplit
       ? ['ship']
       : ['execute', 'ship']
-    : skills?.length
-      ? skills
-      : [...DEFAULT_SKILL_CHAIN];
+    : skillChainOrDefault(skills);
   const at = store.timestamp();
   const order: Order = {
     id,

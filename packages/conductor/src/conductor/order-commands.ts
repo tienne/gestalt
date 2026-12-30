@@ -15,7 +15,7 @@ import {
 } from './command-options.js';
 import { assertConductorSession, assertOwnWorkerId } from './conductor-session.js';
 import { acquireLock, afterHumanMerge, resolveWorkerAgent } from './engine.js';
-import { DEFAULT_SKILL_CHAIN, intakeOrder, oneLine } from './intake.js';
+import { intakeOrder, oneLine, skillChainOrDefault } from './intake.js';
 import { chooseWorkerKind, detectOrca, type HostAction } from './launcher.js';
 import { launchersFor } from './launcher-set.js';
 import { assertModelAgent, modelRequestLine, toModelRequest } from './model-request.js';
@@ -139,7 +139,7 @@ export function orderAdd(ctx: Ctx, opts: OrderAddOptions): CommandOutput {
     ? oneOf<WorkerKind>(opts.workerKind, WORKER_KINDS, '--worker-kind')
     : undefined;
   const modelRequest = orderModelRequest(ctx, opts, {
-    skillChain: skills ?? [...DEFAULT_SKILL_CHAIN],
+    skillChain: skillChainOrDefault(skills),
     ...(workerKind ? { workerKind } : {}),
   });
   const out = intakeOrder(
