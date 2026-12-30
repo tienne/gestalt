@@ -49,6 +49,7 @@ describe('test-write 스킬', () => {
     expect(runner).toMatch(/러너가 없으면 설치하지 않고/);
     expect(runner).toContain('mock은 네트워크와 시간 같은 외부 경계에만 쓴다');
     expect(runner).toContain('같은 레포의 함수나 모듈은 mock으로 바꾸지 않고');
+    expect(runner).toMatch(/외부 호출을 감싼 모듈도 통째로 바꾸지 않고/);
   });
 
   it('승인 전에는 테스트 파일을 쓰지 않고 근거 없는 기대값은 묻는다', () => {
@@ -70,6 +71,18 @@ describe('test-write 스킬', () => {
     expect(part('## 4. 작성')).toContain('승인받은 케이스만 쓴다');
   });
 
+  it('승인받기 전에 대상이 밖으로 내는 것마다 케이스가 있는지 대조한다', () => {
+    const approval = part('## 3. 케이스 승인');
+    const rule = lineWith(approval, '대상이 밖으로 내는 것을 하나씩 짚으며');
+    expect(rule).toMatch(/돌려주는 값의 칸마다, 요청에 싣는 인자마다, 실패했을 때 남기는 기록마다/);
+    expect(rule).toContain('없으면 케이스로 더하거나 아래 3번에 이유를 적는다');
+    expect(approval.indexOf(rule)).toBeLessThan(approval.indexOf('아래 내용을 한 화면에'));
+    expect(section(unit, '## 훅과 순수 함수')).toContain(
+      '훅이 돌려주는 값마다 케이스가 하나는 있어야 한다',
+    );
+    expect(section(unit, '## 분기')).toContain('남을 항목만 넣으면 조건을 지워도 통과한다');
+  });
+
   it('작성 기준이 test-reviewer가 보는 약한 테스트를 막는다', () => {
     const writing = part('## 4. 작성');
     expect(writing).toContain('(../../review-agents/test-reviewer/AGENT.md)');
@@ -86,6 +99,7 @@ describe('test-write 스킬', () => {
 
     expect(part('### 두 번 실행')).toContain('새 테스트 파일만 따로 두 번 돌린다');
     expect(part('### 두 번 실행')).toContain('다시 돌려 통과시키지 않고');
+    expect(part('### 두 번 실행')).toContain('새 파일에서 난 것만 본다');
 
     const breaking = part('### 깨보기');
     expect(breaking).toContain('한 군데씩 깨서 해당 테스트가 실패하는지 본다');
@@ -105,6 +119,7 @@ describe('test-write 스킬', () => {
     const revert = part('### 원복');
     expect(revert).toContain('`git apply -R`로 거꾸로 적용해서 되돌린다');
     expect(revert).toContain('테스트가 실패하거나 시간 제한에 걸려도 원복은 한다');
+    expect(revert).toMatch(/내가 띄운 프로세스인지 확인하고 PID로 끝낸다/);
     expect(revert).toMatch(/안 맞거나 `--check`가 실패하면 그 자리에서 멈추고/);
     expect(revert).toMatch(
       /새 테스트를 한 번 더 돌려.*`git status --porcelain`이 깨기 전과 같은지/,
@@ -123,7 +138,7 @@ describe('test-write 스킬', () => {
   it('보고에 출처와 테스트 이름, 깨본 결과, 안 쓴 케이스를 싣는다', () => {
     const report = part('## 6. 보고');
     expect(report).toContain('| 케이스 | 출처 | 테스트 이름 | 깨본 자리와 바꾼 내용 | 깨본 결과 |');
-    expect(report).toMatch(/^- 안 쓴 케이스와 이유\./m);
+    expect(report).toMatch(/^- 안 쓴 케이스와 이유\..*쓴 뒤에 찾은 빠진 케이스가 여기 든다$/m);
     expect(report).toMatch(/^- 안 잡힌 변이, 시간 제한에 걸린 변이, 못 깬 케이스와 이유$/m);
     expect(report).toMatch(/^- 제품 버그로 보이는 동작\./m);
     expect(report).toContain('원복 전후 해시가 같은지');
