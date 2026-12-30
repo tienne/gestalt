@@ -227,7 +227,7 @@ pnpm exec nx show target inputs @tienne/gestalt:build
 끈다(`useDaemonProcess: false`). 근거는 이렇다.
 
 - 데몬은 워크스페이스 루트마다 하나씩 뜬다. 이 레포는 워크트리를 여러 개 쓰는데 워크트리마다 약 156MB짜리 프로세스가 남는다.
-- 프로젝트가 아홉뿐이라 그래프 계산이 싸다.
+- 프로젝트가 몇 안 돼서 그래프 계산이 싸다.
 - `nx show projects`로 재 보니 데몬을 끄면 0.75~0.79초, 켜면 0.35~0.76초였다(nx 24.1.0). 줄어드는 시간이 호출당 0.4초 안쪽인데 `pnpm gate`는 분 단위로 돈다.
 
 ## .env 로딩
