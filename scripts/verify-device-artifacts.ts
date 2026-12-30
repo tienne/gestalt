@@ -27,7 +27,8 @@ const FORBIDDEN_NAMES: [RegExp, string][] = [
 
 const TEAM_ID = '[A-Z0-9]{10}(?![A-Za-z0-9])';
 /** APPLE_TEAM_ID, appleTeamId처럼 앞에 다른 말이 붙은 이름도 본다 */
-const TEAM_ID_NAME = '(?:\\b|_|(?<=[a-z])(?=T))(?:[Tt]eam_?(?:I[Dd]|id|Identifier)|TEAM_?ID)';
+const TEAM_ID_NAME =
+  '(?:\\b|_|(?<=[a-z])(?=T))(?:[Tt]eam[-_]?(?:ID|Id|id|Identifier|identifier)|TEAM_?ID|TEAM_IDENTIFIER)';
 /** JSON을 문자열에 넣으면 따옴표 앞에 역슬래시가 붙는다 */
 const QUOTE = '\\\\?["\'`]';
 const ASSIGN = `(?:${QUOTE})?\\s*[:=]\\s*`;
@@ -55,10 +56,20 @@ const FORBIDDEN_TEXT: [RegExp, string][] = [
   [new RegExp(`${TEAM_ID_NAME}${ASSIGN}(?=[A-Z]*\\d)${TEAM_ID}`), '팀 ID'],
   [
     new RegExp(
-      `<key>(?:teamID|TeamIdentifier|ApplicationIdentifierPrefix|com\\.apple\\.developer\\.team-identifier)</key>\\s*(?:<array>\\s*)?<string>${TEAM_ID}`,
+      `<key>(?:[Tt]eamID|TeamIdentifier|DevelopmentTeam|DEVELOPMENT_TEAM|ApplicationIdentifierPrefix|com\\.apple\\.developer\\.team-identifier)</key>\\s*(?:<array>\\s*)?<string>${TEAM_ID}`,
     ),
     '팀 ID',
   ],
+  // entitlements는 앱 ID 앞에 팀 ID를 붙인다. 배열은 몇 번째 항목이든 본다
+  [
+    new RegExp(
+      `<key>(?:(?:com\\.apple\\.)?application-identifier|keychain-access-groups)</key>\\s*(?:<array>\\s*(?:<string>[^<]*</string>\\s*)*)?<string>${TEAM_ID}\\.`,
+    ),
+    '팀 ID',
+  ],
+  [new RegExp(`--team-?id(?:\\s+|=)(?:${QUOTE})?(?=[A-Z]*\\d)${TEAM_ID}`), '팀 ID'],
+  // fastlane의 Appfile은 team_id("...")나 team_id "..."로 적는다
+  [new RegExp(`\\bteam_id\\s*\\(?\\s*${QUOTE}${TEAM_ID}`), '팀 ID'],
   [
     new RegExp(
       `(?:Apple|iPhone|Mac) (?:Development|Distribution|Developer)[^\\n]{0,80}\\(${TEAM_ID}\\)`,
@@ -76,7 +87,7 @@ function binaryKind(content: Buffer): string | null {
   if (/^(?:feedfeed|cececece)/.test(head)) return '인증서나 키'; // JKS, JCEKS
   // DER로 적은 것. 앞은 RSA 개인 키와 PKCS12, X.509이고 뒤는 길이가 짧은 EC와 Ed25519 개인 키다
   if (/^3082....(?:0201(?:00|03)|3082)/.test(head)) return '인증서나 키';
-  if (/^30(?:81)?..0201(?:010420|00301306|00300506)/.test(head)) return '인증서나 키';
+  if (/^30(?:81)?..0201(?:0104|0030(?:05|1[0-9a-f])06)/.test(head)) return '인증서나 키';
   if (/^3082....0609/.test(head)) return '프로비저닝 프로파일'; // CMS로 감싼 프로파일
   // zip, gzip, bzip2, xz, 7z. 안을 다 풀어 보지 않으므로 압축 파일은 싣지 못하게 한다
   if (/^(?:504b0304|504b0506|1f8b08|425a68|fd377a585a00|377abcaf271c)/.test(head)) {

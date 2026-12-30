@@ -59,6 +59,12 @@ describe('배포 전 검사', () => {
       ].join('\n'),
     );
     write('dist/project.yml', 'teamID: ${TEAM_ID}\ndevelopmentTeam: ""\n');
+    write(
+      'dist/Runner.entitlements',
+      '<key>application-identifier</key><string>$(AppIdentifierPrefix)example.app</string>' +
+        '<key>keychain-access-groups</key><array><string>$(AppIdentifierPrefix)example.app</string></array>',
+    );
+    write('dist/notarize.sh', 'xcrun notarytool submit app.zip --team-id "$TEAM_ID"\n');
     write('dist/Config.xcconfig', 'DEVELOPMENT_TEAM[sdk=iphoneos*] = $(TEAM_ID)\n');
     expect(verifyDeviceArtifacts(root)).toBe(0);
     expect(errors).toEqual([]);
@@ -98,12 +104,21 @@ describe('배포 전 검사', () => {
     ['dist/gzip.dat', Buffer.from('1f8b080000000000', 'hex')],
     ['dist/tar.dat', Buffer.concat([Buffer.alloc(257), Buffer.from('ustar')])],
     ['dist/zip.dat', Buffer.from('504b030414000000', 'hex')],
+    ['dist/empty-zip.dat', Buffer.from('504b0506', 'hex')],
+    ['dist/bz2.dat', Buffer.from('425a6839', 'hex')],
+    ['dist/xz.dat', Buffer.from('fd377a585a00', 'hex')],
+    ['dist/7z.dat', Buffer.from('377abcaf271c', 'hex')],
     ['dist/profile.dat', Buffer.from('3082300006092a864886f70d010702', 'hex')],
     ['dist/jks.dat', Buffer.from('feedfeed00000002', 'hex')],
     ['dist/pkcs1.dat', Buffer.from('308204a40201000282010100', 'hex')],
     ['dist/pkcs8.dat', Buffer.from('308204bd020100300d06092a', 'hex')],
     ['dist/ec-pkcs8.dat', Buffer.from('308187020100301306072a8648ce3d', 'hex')],
     ['dist/ec-sec1.dat', Buffer.from('30770201010420ffffffff', 'hex')],
+    ['dist/p384-sec1.dat', Buffer.from('3081a40201010430ffffffff', 'hex')],
+    ['dist/p384-pkcs8.dat', Buffer.from('3081b6020100301006072a8648ce3d', 'hex')],
+    ['dist/p521-sec1.dat', Buffer.from('3081dc0201010442ffffffff', 'hex')],
+    ['dist/p521-pkcs8.dat', Buffer.from('3081ee020100301006072a8648ce3d', 'hex')],
+    ['dist/ed25519.dat', Buffer.from('302e020100300506032b6570', 'hex')],
     ['dist/profile.txt', '<key>ProvisionedDevices</key><array/>'],
     ['dist/project.pbxproj', `DEVELOPMENT_TEAM = ${TEAM};`],
     ['dist/project.yml', `DEVELOPMENT_TEAM: ${TEAM}`],
@@ -124,6 +139,28 @@ describe('배포 전 검사', () => {
     ['dist/colon.md', `teamId: ${TEAM}`],
     ['dist/dev.json', JSON.stringify({ developmentTeam: TEAM })],
     ['dist/escaped.js', JSON.stringify(JSON.stringify({ teamId: TEAM }))],
+    [
+      'dist/a.entitlements',
+      `<key>application-identifier</key>\n<string>${TEAM}.example.app</string>`,
+    ],
+    [
+      'dist/b.entitlements',
+      `<key>com.apple.application-identifier</key><string>${TEAM}.example.app</string>`,
+    ],
+    [
+      'dist/c.entitlements',
+      `<key>keychain-access-groups</key>\n<array>\n<string>$(AppIdentifierPrefix)a</string>\n<string>${TEAM}.b</string>\n</array>`,
+    ],
+    ['dist/notarize.sh', `xcrun notarytool submit app.zip --team-id ${TEAM}`],
+    ['dist/fastlane/Appfile', `team_id("${TEAM}")`],
+    ['dist/other/Appfile', `team_id "${TEAM}"`],
+    ['dist/identifier.py', `team_identifier="${TEAM}"`],
+    ['dist/identifier.yml', `team_identifier: ${TEAM}`],
+    ['dist/identifier.sh', `TEAM_IDENTIFIER=${TEAM}`],
+    ['dist/dashed.json', JSON.stringify({ 'team-id': TEAM })],
+    ['dist/a.plist', `<key>TeamID</key><string>${TEAM}</string>`],
+    ['dist/b.plist', `<key>DevelopmentTeam</key><string>${TEAM}</string>`],
+    ['dist/c.plist', `<key>DEVELOPMENT_TEAM</key><string>${TEAM}</string>`],
     ['CLAUDE.md', `DEVELOPMENT_TEAM=${TEAM}`],
     ['README.md', `DEVELOPMENT_TEAM=${TEAM}`],
   ])('%s', (path, content) => {
