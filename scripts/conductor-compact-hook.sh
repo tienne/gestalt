@@ -12,38 +12,16 @@
 #   1줄: 지금까지 센 컴팩트 횟수
 #   2줄: 훅 입력의 transcript_path. tick이 여기서 컨텍스트 사용량을 읽는다
 #
-# 상태 저장소는 src/cli/commands/conductor.ts의 open()과 같게 정한다. GESTALT_CONDUCTOR_STATE_DIR(절대경로만),
-# 없으면 ~/.gestalt/conductor.json의 stateDir(절대경로만), 그것도 없으면 GESTALT_HOME(절대경로만)/.gestalt/conductor,
-# 마지막으로 ~/.gestalt/conductor다. tick을 --state-dir로 다른 자리에서 돌리면 이 훅은 그 자리를 모른다.
-#
-# 의존성: bash 3.2+, cat, mv. jq는 안 쓴다. 입력 읽기는 scripts/lib/hook-common.sh와 같이 쓴다.
+# 의존성: bash 3.2+, cat, mv. jq는 안 쓴다. 상태 저장소 찾기는 scripts/lib/conductor-state.sh, 입력 읽기는
+# scripts/lib/hook-common.sh와 같이 쓴다.
 set -u
 
-if [[ "${HOME:-}" == /* ]]; then
-  GHOME="$HOME/.gestalt"
-else
-  GHOME=""
-fi
-[[ "${GESTALT_HOME:-}" == /* ]] && GHOME="$GESTALT_HOME/.gestalt"
-
-STATE=""
-if [[ "${GESTALT_CONDUCTOR_STATE_DIR:-}" == /* ]]; then
-  STATE="$GESTALT_CONDUCTOR_STATE_DIR"
-elif [[ -n "$GHOME" && -f "$GHOME/conductor.json" ]]; then
-  CONF="$(cat "$GHOME/conductor.json" 2>/dev/null)" || CONF=""
-  SD_RE='"stateDir"[[:space:]]*:[[:space:]]*"(/[^"\\]*)"'
-  [[ "$CONF" =~ $SD_RE ]] && STATE="${BASH_REMATCH[1]}"
-fi
-if [[ -z "$STATE" ]]; then
-  [[ -n "$GHOME" ]] || exit 0
-  STATE="$GHOME/conductor"
-fi
-
-SESSIONS="$STATE/sessions"
-# 컨덕터를 한 번도 안 돌린 사용자는 stdin도 안 읽고 끝난다
-[[ -d "$SESSIONS" && ! -L "$SESSIONS" ]] || exit 0
 HOOK_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$HOOK_DIR" == "${BASH_SOURCE[0]}" ]] && HOOK_DIR=.
+# shellcheck source=lib/conductor-state.sh
+. "$HOOK_DIR/lib/conductor-state.sh" 2>/dev/null || exit 0
+# 컨덕터를 한 번도 안 돌린 사용자는 stdin도 안 읽고 끝난다
+conductor_sessions || exit 0
 # shellcheck source=lib/hook-common.sh
 . "$HOOK_DIR/lib/hook-common.sh" 2>/dev/null || exit 0
 hook_read_input || exit 0

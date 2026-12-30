@@ -31,6 +31,7 @@ import { loadConfig } from '#core/core/config.js';
 import { type ShipReader } from '#conductor/conductor/resume.js';
 import { checkCheckpoint, defaultObserveDeps } from '#engine/ship/checkpoint.js';
 import { readLocalPrForShip } from '#local-pr/local-pr/ship-lookup.js';
+import { allowEdits } from '#conductor/conductor/edit-guard.js';
 import { handoffCloseLine, type HandoffCloseResult } from '#conductor/conductor/handoff-close.js';
 import {
   contextPath,
@@ -334,6 +335,12 @@ export async function conductorHandoffCommand(opts: ConductorHandoffOptions): Pr
   } catch (e) {
     exitWithError(e);
   }
+}
+
+export function conductorAllowEditsCommand(
+  opts: ConductorCommonOptions & { json?: boolean },
+): void {
+  run(() => emit(allowEdits(runContext(open(opts)), opts)));
 }
 
 export interface ConductorWorkerReportOptions extends ConductorCommonOptions, WorkerReportOptions {}

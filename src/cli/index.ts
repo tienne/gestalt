@@ -85,6 +85,7 @@ import {
   conductorDecisionResolveCommand,
   conductorGateListCommand,
   conductorGateResolveCommand,
+  conductorAllowEditsCommand,
   conductorHandoffCommand,
   conductorMetricsCommand,
   conductorCheckedOrderAddCommand,
@@ -1950,6 +1951,15 @@ export function createCli(): Command {
     .action(async (o) => {
       await conductorHandoffCommand(o);
     });
+
+  conductor
+    .command('allow-edits')
+    .description(
+      '컨덕터 세션의 파일 편집 차단을 지금 세션에서 푼다. 사용자가 이 세션에서 직접 고치라고 했을 때만 쓴다. tick이나 wait를 새로 부르면 다시 막힌다',
+    )
+    .addOption(stateDir())
+    .option('--json', '에이전트가 파싱할 JSON으로')
+    .action((o) => conductorAllowEditsCommand(o));
 
   const conductorWorker = conductor.command('worker').description('워커가 쓰는 명령');
   conductorWorker

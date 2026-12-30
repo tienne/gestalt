@@ -3,8 +3,8 @@
 # Claude Code 훅 런처(scripts/*-hook.sh)가 source로 읽는다. 직접 실행하지 않는다.
 #
 # 훅은 플러그인이 깔린 모든 레포의 프롬프트와 도구 호출마다 돈다. 그래서 여기 함수는 bash 내장과
-# 부르는 쪽이 원래 쓰던 grep, cat만 쓴다. webfetch-cache, peer-watching, conductor-compact 런처는
-# Node를 띄우면 안 되고 이 파일도 Node를 부르지 않는다.
+# 부르는 쪽이 원래 쓰던 grep, cat만 쓴다. webfetch-cache, peer-watching, conductor-compact,
+# conductor-write-guard 런처는 Node를 띄우면 안 되고 이 파일도 Node를 부르지 않는다.
 
 # hook_switch <환경변수 값> <gestalt.json 키> <프로젝트 디렉토리>
 #   켜고 끄는 사전 필터. 환경변수가 우선한다. 0이나 false면 끄고(1을 돌려준다) 1이나 true면 켠다

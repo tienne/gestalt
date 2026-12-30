@@ -27,6 +27,7 @@ const VALUES = [
   'tickBotCaller',
   'conductorWaitCommand',
   'conductorHandoffCommand',
+  'conductorAllowEditsCommand',
   'conductorWorkerReportCommand',
   'conductorGateListCommand',
   'conductorWorkerDecisionCommand',
@@ -92,7 +93,7 @@ function declaredExports(): string[] {
 
 describe('conductor 명령 모듈의 export 이름', () => {
   it('지금 쓰는 이름이 다 있다', () => {
-    expect(VALUES.length + TYPES.length).toBe(64);
+    expect(VALUES.length + TYPES.length).toBe(65);
     expect(declaredExports()).toEqual(expect.arrayContaining([...VALUES, ...TYPES]));
   });
 

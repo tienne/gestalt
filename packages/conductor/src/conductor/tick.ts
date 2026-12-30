@@ -23,6 +23,7 @@ import {
   workerPlaces,
 } from './decisions.js';
 import { readDeploymentEvidence } from './deployment-evidence.js';
+import { restoreEditGuard } from './edit-guard.js';
 import { tick, type EngineDeps } from './engine.js';
 import {
   currentSessionId,
@@ -134,6 +135,8 @@ export async function enterTickSession(
       }
     }
     const isNew = registerSession(dir, sessionId, ctx.cwd, now);
+    // wait가 안에서 돌리는 tick마다 되살리면 이미 떠 있는 wait 때문에 풀자마자 다시 막힌다
+    restoreEditGuard(dir, sessionId);
     if (isNew || takeOver) {
       for (const id of supersedeOthers(dir, sessionId, now))
         ctx.warn(`컨덕터 세션 ${id}를 넘겨받았어요. 그 세션의 tick은 이제 거절돼요`);
