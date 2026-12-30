@@ -329,8 +329,15 @@ describe('봇 폴더', () => {
   it('등록된 컨덕터 세션의 허용 자리에는 봇 폴더가 없다', () => {
     const mine = bot('ops', 'bot-1');
     registerSession(state, sid, repo, new Date());
-    const r = runHook(claudeInput(join(mine, 'MEMORY.md')), { ORCA_AGENT_SESSION_ID: '' });
-    expect(r.stdout).toContain('컨덕터 세션이라');
+    // 봇이 셸로 띄운 세션은 채팅 id를 물려받아서 봇 폴더를 찾을 수 있는 상태가 된다
+    for (const env of [
+      { ORCA_AGENT_SESSION_ID: '' },
+      { CLAUDE_CODE_EXECPATH: '/opt/claude' },
+      { CODEX_THREAD_ID: randomUUID() },
+    ]) {
+      const r = runHook(claudeInput(join(mine, 'MEMORY.md')), env);
+      expect(r.stdout, JSON.stringify(env)).toContain('컨덕터 세션이라');
+    }
   });
 });
 
