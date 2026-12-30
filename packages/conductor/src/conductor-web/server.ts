@@ -20,6 +20,12 @@ import { renderDetailTemplate } from '#design-system/ui/blick/render-detail.js';
 import { buildCsp, cspNonce } from '#design-system/ui/csp.js';
 import { tildify } from '#engine/agent-sync/paths.js';
 import { activityDir, workerInfoPath } from '../conductor/activity.js';
+import {
+  decisionSourcePaths,
+  readOpenDecisions,
+  workerPlaces,
+  type OpenDecisions,
+} from '../conductor/decisions.js';
 import { renderMarkdown } from '../conductor/results-markdown.js';
 import {
   BodyCache,
@@ -277,9 +283,10 @@ export class ConductorWebServer {
   }
 
   /**
-   * 화면에 보이는 것이 바뀌었는지 가르는 값. 다음 셋의 mtime과 크기, inode를 본다.
+   * 화면에 보이는 것이 바뀌었는지 가르는 값. 다음 넷의 mtime과 크기, inode를 본다.
    * - 저장소(base.json, segment, events.jsonl). 주문과 사람 확인, 워커 보고가 여기 있다
    * - 활동 디렉토리. 워커 활동 정보와 끝난 워커 요약을 원자적 rename으로 갈아 끼워서 하나라도 바뀌면 디렉토리 시각이 바뀐다
+   * - 답을 기다리는 결정의 대기 목록. 컨덕터 저장소 밖(GESTALT_HOME 아래)의 파일이라 저장소 스탬프로는 바뀐 걸 모른다
    * - 작업 내용 탭을 연 워커의 트랜스크립트. 도는 워커는 저장소를 안 건드리고 트랜스크립트만 자란다
    * refs 본문과 주문 없는 파일은 안 본다. 본문은 열 때 mtime으로 새로 읽는다. 파일 목록은 저장소가 바뀔 때 다시 모은다
    */
@@ -289,9 +296,10 @@ export class ConductorWebServer {
       .map(([id, s]) => `${id}=${statKey(s.cursor.file)}`)
       .sort()
       .join(',');
+    const decisions = decisionSourcePaths().map(statKey).join(',');
     // 세그먼트가 늘면 길어져서 주소에 실을 수 있게 줄인다
     return sha(
-      `${storeStamp(dir)}|${statKey(activityDir(dir))}|${transcripts}|${sources.all}`,
+      `${storeStamp(dir)}|${statKey(activityDir(dir))}|${decisions}|${transcripts}|${sources.all}`,
     ).slice(0, 22);
   }
 
@@ -450,7 +458,7 @@ export class ConductorWebServer {
     const results = this.results();
     this.foldCount++;
     this.foldedAt = Date.now();
-    const list = renderOrderList(results);
+    const list = renderOrderList(results, this.openDecisions(results));
     const hashes = detailHashes(
       results,
       (w) => this.workKey(w),
@@ -458,6 +466,15 @@ export class ConductorWebServer {
     );
     this.folded = { stamp, results, list, hashes, json: JSON.stringify({ stamp, list, hashes }) };
     return this.folded;
+  }
+
+  private openDecisions({ snapshot }: LoadedResults): OpenDecisions {
+    const store = {
+      dir: this.opts.stateDir,
+      snapshot,
+      workers: () => Object.values(snapshot.workers),
+    };
+    return readOpenDecisions(() => workerPlaces(store, this.opts.repoPaths ?? {}));
   }
 
   /** 작업 내용 탭이 읽는 파일들. 바뀌면 그 주문의 상세 해시가 바뀌어 화면이 작업 내용을 다시 받는다 */

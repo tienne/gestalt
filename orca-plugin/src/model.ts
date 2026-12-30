@@ -3,6 +3,7 @@ import {
   ORDER_STATUSES,
   TERMINAL_ORDER_STATUSES,
   type ConductorView,
+  type DecisionView,
   type GateView,
   type OrderView
 } from './protocol'
@@ -101,12 +102,51 @@ export function countByStatus(orders: readonly OrderView[]): [string, number][] 
   return groupOrders(orders).map(([status, list]) => [status, list.length])
 }
 
+// 레포의 packages/conductor/src/conductor/decisions.ts 표를 복사해 둔 값. 레포 테스트가 둘을 맞춰 본다
+export const DECISION_KIND_LABEL: Record<string, string> = {
+  'command-approval': '명령 승인',
+  'human-eye-check': '사람 확인',
+  'blocked-task': '막힌 태스크'
+}
+
+/** 모르는 종류는 CLI 값을 그대로 적는다. constructor 같은 이름이 Object 원형의 함수를 꺼내지 않게 제 키만 본다 */
+export const decisionKindLabel = (kind: string): string =>
+  Object.hasOwn(DECISION_KIND_LABEL, kind) ? DECISION_KIND_LABEL[kind]! : kind
+
+/** 플러그인은 결정을 보여 주기만 한다. 답은 이 명령으로 한다 */
+export const decisionCommand = (id: string): string => `gestalt conductor decision resolve ${id}`
+export const DECISION_HINT = '여기서는 답할 수 없어요. 고를 답은 gestalt conductor status에 나오고 답은 아래 명령으로 해요.'
+
+export const DECISIONS_ERROR_TITLE = '기다리는 결정 목록을 다 읽지 못했어요'
+
+/** 사람 답을 기다리는 수. 게이트와 결정을 더한다 */
+export const waitingCount = (v: Pick<ConductorView, 'gates' | 'decisions'>): number =>
+  v.gates.length + (v.decisions?.length ?? 0)
+
+/** 목록을 다 못 읽었으면 실제로는 더 있을 수 있다. 0이라고 적으면 기다리는 일이 없는 것처럼 보여서 모름으로 적는다 */
+export function countText(n: number, v: Pick<ConductorView, 'decisionsError'>): string {
+  if (v.decisionsError === undefined) return String(n)
+  return n > 0 ? `${n}+` : '모름'
+}
+
+export const waitingText = (v: Pick<ConductorView, 'gates' | 'decisions' | 'decisionsError'>): string =>
+  countText(waitingCount(v), v)
+
+/** 주문마다 기다리는 게이트와 결정 수 */
+export function waitingByOrder(v: Pick<ConductorView, 'gates' | 'decisions'>): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const { orderId } of [...v.gates, ...(v.decisions ?? [])])
+    if (orderId) out.set(orderId, (out.get(orderId) ?? 0) + 1)
+  return out
+}
+
 export type RepoSummary = {
   repo: string
   /** 오르카 프로젝트 이름. 레포 이름과 같거나 못 찾았으면 null이라 화면에 한 번만 나온다 */
   project: string | null
   orders: OrderView[]
   gates: GateView[]
+  decisions: DecisionView[]
   active: number
   needsPerson: number
   /** 같은 레포 안에서 상위 주문이나 부모 워크트리 밑에 걸린 주문 수 */
@@ -116,7 +156,11 @@ export type RepoSummary = {
 
 export const NO_REPO = '(레포 없음)'
 
-export function summarize(v: ConductorView): { repos: RepoSummary[]; orphanGates: GateView[] } {
+export function summarize(v: ConductorView): {
+  repos: RepoSummary[]
+  orphanGates: GateView[]
+  orphanDecisions: DecisionView[]
+} {
   const byRepo = new Map<string, RepoSummary>()
   const repoOf = new Map<string, string>()
   for (const o of v.orders) {
@@ -127,6 +171,7 @@ export function summarize(v: ConductorView): { repos: RepoSummary[]; orphanGates
       project: projectLabel(repo, v.projects?.[repo]),
       orders: [],
       gates: [],
+      decisions: [],
       active: 0,
       needsPerson: 0,
       nested: 0,
@@ -142,13 +187,23 @@ export function summarize(v: ConductorView): { repos: RepoSummary[]; orphanGates
     const parents = parentOf(s.orders)
     s.nested = s.orders.filter((o) => parents.get(o.id) !== null).length
   }
+  const summaryOf = (orderId: string | null) =>
+    orderId ? byRepo.get(repoOf.get(orderId) ?? '') : undefined
   const orphanGates: GateView[] = []
   for (const g of v.gates) {
-    const s = g.orderId ? byRepo.get(repoOf.get(g.orderId) ?? '') : undefined
+    const s = summaryOf(g.orderId)
     if (s) {
       s.gates.push(g)
       s.needsPerson++
     } else orphanGates.push(g)
+  }
+  const orphanDecisions: DecisionView[] = []
+  for (const d of v.decisions ?? []) {
+    const s = summaryOf(d.orderId)
+    if (s) {
+      s.decisions.push(d)
+      s.needsPerson++
+    } else orphanDecisions.push(d)
   }
   // 사람 손이 필요한 레포, 굴러가는 레포, 최근에 움직인 레포 순으로 앞에 둔다
   const repos = [...byRepo.values()].sort(
@@ -158,7 +213,7 @@ export function summarize(v: ConductorView): { repos: RepoSummary[]; orphanGates
       b.lastAt - a.lastAt ||
       a.repo.localeCompare(b.repo)
   )
-  return { repos, orphanGates }
+  return { repos, orphanGates, orphanDecisions }
 }
 
 function projectLabel(repo: string, project: string | undefined): string | null {

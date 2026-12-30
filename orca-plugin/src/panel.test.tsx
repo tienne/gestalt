@@ -427,3 +427,60 @@ test('배포를 기다리는 merged 주문은 배포 대기로 따로 묶고 옛
   assert.ok(view.find({ text: /머지됨 2/ }))
   await view.unmount()
 })
+
+const DECISIONS: NonNullable<ConductorView['decisions']> = [
+  { id: 'block-1', kind: 'blocked-task', question: '토큰이 없어서 막혔어요', orderId: 'ord-a' },
+  { id: 'cmd-1', kind: 'command-approval', question: '명령을 실행할까요?', orderId: null }
+]
+
+test('결정은 확인 대기 수에 들어가고 주문에 안 이어진 결정은 지도 위에 답하는 명령과 함께 나온다', async () => {
+  const { host } = setup({ ...base, gates: [], decisions: DECISIONS })
+  const view = await mount(panel, { host })
+  assert.ok(view.find({ text: '확인 대기 2' }))
+  assert.ok(view.find({ text: '확인 대기 1' }), '이어진 레포 타일에도 수가 붙는다')
+  assert.ok(view.find({ text: '주문 없는 확인 대기' }))
+  assert.ok(view.find({ text: '결정 · 명령 승인' }))
+  assert.equal(view.find({ text: '결정 · 막힌 태스크' }), null)
+  assert.equal(view.find({ type: 'CodeView' })?.props['code'], 'gestalt conductor decision resolve cmd-1')
+  for (const text of ['승인', '거절']) assert.equal(view.find({ text }), null)
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('주문에 이어진 결정은 그 레포 상세에 버튼 없이 나온다', async () => {
+  const { host } = setup({ ...base, gates: [], decisions: DECISIONS })
+  const view = await mount(panel, { host })
+  await view.press({ testId: 'tile:web' })
+  assert.ok(view.find({ text: '결정 · 막힌 태스크' }))
+  assert.ok(view.find({ text: '토큰이 없어서 막혔어요' }))
+  assert.equal(view.find({ text: '결정 · 명령 승인' }), null)
+  for (const text of ['승인', '거절']) assert.equal(view.find({ text }), null)
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('결정 목록을 못 읽으면 이유를 띄우고 확인 대기를 0으로 적지 않는다', async () => {
+  const { host } = setup({ ...base, gates: [], decisions: [], decisionsError: '명령 승인 목록이 깨졌어요' })
+  const view = await mount(panel, { host })
+  assert.ok(view.find({ text: '명령 승인 목록이 깨졌어요' }))
+  assert.ok(view.find({ text: '확인 대기 모름' }))
+  assert.equal(view.find({ text: '확인 대기 0' }), null)
+  await view.unmount()
+})
+
+test('주문을 검색하면 안 맞는 주문의 결정도 가리고 가린 수를 알린다', async () => {
+  const { host } = setup({
+    ...base,
+    orders: [...base.orders, { id: 'ord-z', status: 'running', scope: 'pr', repo: 'web', title: '정산 배치 수정', bypasses: [] }],
+    gates: [],
+    decisions: DECISIONS
+  })
+  const view = await mount(panel, { host })
+  await view.press({ testId: 'tile:web' })
+  assert.ok(view.find({ text: '결정 · 막힌 태스크' }))
+  await view.type({ label: '주문 검색' }, '정산')
+  assert.equal(view.find({ text: '결정 · 막힌 태스크' }), null)
+  assert.ok(view.find({ text: /^주문 \d+개 중 1개, 확인 대기 1개는 검색으로 가려졌어요$/ }), view.summary().join(' / '))
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})

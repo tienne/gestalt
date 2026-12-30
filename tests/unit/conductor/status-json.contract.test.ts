@@ -195,6 +195,7 @@ describe('conductor status --json 계약', () => {
             },
           },
         },
+        "decisions": [],
         "gates": [],
         "lastSuccessfulTickAt": null,
         "lastTickAt": null,
@@ -253,6 +254,7 @@ describe('conductor status --json 계약', () => {
             },
           },
         },
+        "decisions": [],
         "gates": [
           {
             "id": "gate-merge",

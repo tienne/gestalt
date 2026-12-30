@@ -1275,3 +1275,51 @@ test('conductor.open은 세션이 없거나 폴더가 워크스페이스 밖이�
     assert.deepEqual(h.callsOf('workspace.open'), [])
   })
 })
+
+test('결정은 화면과 상태 표시줄에 싣고 게이트 알림은 띄우지 않는다', async () => {
+  const s = store({
+    ...STATUS,
+    gates: [],
+    decisions: [{ id: 'eye-1', kind: 'human-eye-check', question: '화면을 봐 주세요', options: [], owner: 'ord-a', onAnswer: '' }]
+  })
+  const h = host(s.dir)
+  await run(s, h, async (worker) => {
+    const view = await worker.request('conductor.refresh')
+    assert.deepEqual(view.decisions, [{ id: 'eye-1', kind: 'human-eye-check', question: '화면을 봐 주세요', orderId: 'ord-a' }])
+    assert.equal(lastBar(h.callsOf('statusBar.update')).text, '주문 1 · 확인 대기 1')
+    assert.equal(h.callsOf('notifications.show').length, 0)
+  })
+})
+
+test('기다리는 결정이 있거나 목록을 못 읽은 동안에만 60초 뒤에 status를 다시 읽는다', async () => {
+  const decision = { id: 'eye-1', kind: 'human-eye-check', question: '화면을 봐 주세요', options: [], owner: null, onAnswer: '' }
+  const statusCalls = (s: ReturnType<typeof store>) => s.calls().filter(({ args }) => args[1] === 'status').length
+  const realSetTimeout = globalThis.setTimeout
+  for (const [name, extra, polls] of [
+    ['결정만 있음', { decisions: [decision] }, true],
+    ['못 읽음만 있음', { decisions: [], decisionsError: '목록이 깨졌어요' }, true],
+    ['둘 다 없음', { decisions: [] }, false],
+    ['옛 CLI', {}, false]
+  ] as const) {
+    const idle: (() => void)[] = []
+    globalThis.setTimeout = ((fn: () => void, delay?: number, ...rest: unknown[]) => {
+      if (delay !== 60_000) return (realSetTimeout as (...a: unknown[]) => unknown)(fn, delay, ...rest)
+      idle.push(fn)
+      return undefined
+    }) as unknown as typeof setTimeout
+    const s = store({ ...STATUS, gates: [], ...extra })
+    try {
+      await run(s, host(s.dir), async (worker) => {
+        await worker.request('conductor.refresh')
+        assert.equal(idle.length > 0, polls, name)
+        if (!polls) return
+        const before = statusCalls(s)
+        idle.at(-1)!()
+        for (let i = 0; i < 100 && statusCalls(s) === before; i++) await new Promise((done) => realSetTimeout(() => done(null), 50))
+        assert.ok(statusCalls(s) > before, `${name}: 타이머가 돌면 status를 다시 부른다`)
+      })
+    } finally {
+      globalThis.setTimeout = realSetTimeout
+    }
+  }
+})

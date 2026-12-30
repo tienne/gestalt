@@ -30,6 +30,10 @@ import { buildHierarchy, hasNesting, type HierarchyNode } from './hierarchy'
 import {
   canOpenWorktree,
   countByStatus,
+  DECISION_HINT,
+  decisionCommand,
+  decisionKindLabel,
+  DECISIONS_ERROR_TITLE,
   filterOrders,
   groupOrders,
   isTerminal,
@@ -42,12 +46,15 @@ import {
   STATUS_TONE,
   statusLabel,
   summarize,
+  waitingCount,
+  waitingText,
   type RepoSummary,
   type Tone
 } from './model'
 import {
   type Bypass,
   type ConductorView,
+  type DecisionView,
   type GateDecision,
   type GateResolveResult,
   type GateView,
@@ -295,6 +302,29 @@ function GateCard({ gate }: { gate: GateView }) {
   )
 }
 
+/** 게이트가 아닌 결정. 답은 명령으로만 해서 승인과 거절 버튼을 안 둔다 */
+function DecisionCard({ decision }: { decision: DecisionView }) {
+  const created = ms(decision.createdAt)
+  return (
+    <Box border="warning" radius="md" padding="sm">
+      <Stack gap="xs">
+        <Row gap="xs" wrap>
+          <Badge tone="warning">{`결정 · ${decisionKindLabel(decision.kind)}`}</Badge>
+          <Text size="xs" muted>
+            {decision.orderId ?? '주문 없음'}
+          </Text>
+          {created !== null ? <RelativeTime at={created} muted /> : null}
+        </Row>
+        <Text weight="medium">{decision.question}</Text>
+        <Text size="xs" muted>
+          {DECISION_HINT}
+        </Text>
+        <CodeView code={decisionCommand(decision.id)} language="shell" label="결정에 답하는 명령" wrap />
+      </Stack>
+    </Box>
+  )
+}
+
 function ResultCallout({ result }: { result: GateResolveResult }) {
   const label = `${result.gateId} ${DECISION_LABEL[result.decision]}`
   return (
@@ -441,12 +471,13 @@ const TILE_MIN_HEIGHT = 120
 
 function RepoTile({ s }: { s: RepoSummary }) {
   const { name, owner } = splitRepo(s.repo)
+  const waiting = waitingCount(s)
   const border: boolean | Tone = s.needsPerson > 0 ? 'warning' : s.active > 0 ? 'accent' : true
   return (
     // 격자는 칸을 그 줄에서 가장 긴 타일 높이로 늘리는데 ListItem은 내용 높이만큼만 눌린다.
     // 타일 높이를 TILE_MIN_HEIGHT로 맞춰 두 높이를 같게 하고, 그보다 긴 타일이 나와도 테두리가 눌리는 영역을 넘지 않게 Stack으로 감싼다
     <Stack>
-    <Box border={border} radius="md" padding="none" background={s.active > 0 || s.gates.length > 0 ? 'card' : 'muted'}>
+    <Box border={border} radius="md" padding="none" background={s.active > 0 || waiting > 0 ? 'card' : 'muted'}>
         {/* Box는 onPress가 없다. 타일 전체를 누르는 자리로 쓸 수 있는 건 ListItem뿐이라 항목 하나짜리 List로 감싼다 */}
         <List label={s.repo}>
           <ListItem key={`tile:${s.repo}`} onPress={() => selectRepo(s.repo)}>
@@ -458,11 +489,11 @@ function RepoTile({ s }: { s: RepoSummary }) {
                 </Text>
               ) : null}
               <Row gap="xs" wrap>
-                {s.gates.length > 0 ? <Badge tone="warning">{`확인 대기 ${s.gates.length}`}</Badge> : null}
+                {waiting > 0 ? <Badge tone="warning">{`확인 대기 ${waiting}`}</Badge> : null}
                 {s.nested > 0 ? <Badge>{`하위 ${s.nested}`}</Badge> : null}
                 {countByStatus(s.orders)
-                  // 게이트 배지와 waiting-gate 상태 배지가 둘 다 "확인 대기"라 겹치면 하나만 남긴다
-                  .filter(([status]) => !(status === 'waiting-gate' && s.gates.length > 0))
+                  // 확인 대기 배지와 waiting-gate 상태 배지가 둘 다 "확인 대기"라 겹치면 하나만 남긴다
+                  .filter(([status]) => !(status === 'waiting-gate' && waiting > 0))
                   .map(([status, n]) => (
                     <Badge key={status} tone={STATUS_TONE[status] ?? 'neutral'}>{`${STATUS_LABEL[status] ?? status} ${n}`}</Badge>
                   ))}
@@ -476,14 +507,14 @@ function RepoTile({ s }: { s: RepoSummary }) {
 }
 
 function RepoMap({ v }: { v: ConductorView }) {
-  const { repos, orphanGates } = summarize(v)
+  const { repos, orphanGates, orphanDecisions } = summarize(v)
   const query = read(repoQuery)
   const shown = repos.filter((s) => matchRepo(s, query))
   const active = v.orders.filter((o) => !isTerminal(o.status)).length
   return (
     <Stack gap="md">
       <Row gap="xs" wrap>
-        <Badge tone={v.gates.length > 0 ? 'warning' : 'neutral'}>{`확인 대기 ${v.gates.length}`}</Badge>
+        <Badge tone={waitingCount(v) > 0 || v.decisionsError ? 'warning' : 'neutral'}>{`확인 대기 ${waitingText(v)}`}</Badge>
         <Badge tone="accent">{`진행 중 주문 ${active}`}</Badge>
         <Text size="xs" muted>
           {query.trim() ? `레포 ${repos.length}곳 중 ${shown.length}곳` : `레포 ${repos.length}곳`}
@@ -499,11 +530,14 @@ function RepoMap({ v }: { v: ConductorView }) {
           onChange={(q) => set(repoQuery, q)}
         />
       ) : null}
-      {orphanGates.length > 0 ? (
+      {orphanGates.length + orphanDecisions.length > 0 ? (
         <Stack gap="sm">
           <Heading level={3}>주문 없는 확인 대기</Heading>
           {orphanGates.map((g) => (
             <GateCard key={g.id} gate={g} />
+          ))}
+          {orphanDecisions.map((d) => (
+            <DecisionCard key={d.id} decision={d} />
           ))}
         </Stack>
       ) : null}
@@ -607,8 +641,11 @@ function RepoDetail({ s }: { s: RepoSummary }) {
   const searching = query.trim() !== ''
   const orders = filterOrders(s, query)
   const shownIds = new Set(orders.map((o) => o.id))
-  const gates = searching ? s.gates.filter((g) => g.orderId && shownIds.has(g.orderId)) : s.gates
-  const hiddenGates = s.gates.length - gates.length
+  const shown = (x: { orderId: string | null }) => !searching || (x.orderId !== null && shownIds.has(x.orderId))
+  const gates = s.gates.filter(shown)
+  const decisions = s.decisions.filter(shown)
+  const waiting = waitingCount({ gates, decisions })
+  const hiddenWaiting = waitingCount(s) - waiting
   return (
     <Stack gap="md">
       <Stack gap="xs">
@@ -635,18 +672,21 @@ function RepoDetail({ s }: { s: RepoSummary }) {
         />
         {searching ? (
           <Text size="xs" muted>
-            {`주문 ${s.orders.length}개 중 ${orders.length}개${hiddenGates > 0 ? `, 확인 대기 ${hiddenGates}개는 검색으로 가려졌어요` : ''}`}
+            {`주문 ${s.orders.length}개 중 ${orders.length}개${hiddenWaiting > 0 ? `, 확인 대기 ${hiddenWaiting}개는 검색으로 가려졌어요` : ''}`}
           </Text>
         ) : null}
       </Stack>
-      {gates.length > 0 ? (
+      {waiting > 0 ? (
         <Stack gap="sm">
           <Row gap="xs">
             <Heading level={3}>확인 대기</Heading>
-            <Badge tone="warning">{gates.length}</Badge>
+            <Badge tone="warning">{waiting}</Badge>
           </Row>
           {gates.map((g) => (
             <GateCard key={g.id} gate={g} />
+          ))}
+          {decisions.map((d) => (
+            <DecisionCard key={d.id} decision={d} />
           ))}
         </Stack>
       ) : null}
@@ -774,6 +814,11 @@ export default function Panel() {
         </Callout>
       ) : null}
       {err ? <Callout tone="danger" title="워커에 못 닿았어요">{err}</Callout> : null}
+      {v.decisionsError ? (
+        <Callout tone="warning" title={DECISIONS_ERROR_TITLE} icon="warning">
+          <Text size="xs">{v.decisionsError}</Text>
+        </Callout>
+      ) : null}
       {openErr ? (
         <Callout tone="warning" title="워크트리를 못 열었어요">
           {openErr}

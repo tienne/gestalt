@@ -13,6 +13,7 @@ import {
 import { ConductorStore } from '#conductor/conductor/store.js';
 import { runCtx } from './bot-fixtures.js';
 import { cleanupStateDirs, order, tempStateDir, worker } from './fixtures.js';
+import { humanEyeHome } from './human-eye-fixtures.js';
 
 // 두 함수 다 파일을 못 읽어도 예외를 안 내서 파일을 깨뜨리는 방식으로는 실패 경로와 텍스트 모드의 미호출을 확인할 수 없다
 vi.mock('#conductor/conductor/recent-events.js', async (importOriginal) => {
@@ -27,12 +28,17 @@ vi.mock('#conductor/conductor/activity.js', async (importOriginal) => {
 const NOW = '2026-11-01T03:00:00.000Z';
 const AT = '2026-11-01T00:30:00.000Z';
 
+// status가 대기 목록도 읽어서 다른 테스트가 공용 홈에 남긴 결정이 섞이지 않게 한다
+let home: ReturnType<typeof humanEyeHome>;
+
 beforeEach(() => {
+  home = humanEyeHome();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(NOW));
 });
 
 afterEach(() => {
+  home.cleanup();
   vi.useRealTimers();
   vi.mocked(readRecentEvents).mockClear();
   vi.mocked(orderActivity).mockClear();
@@ -196,6 +202,7 @@ describe('buildStatusReport JSON', () => {
       'orders',
       'unassignedBypasses',
       'gates',
+      'decisions',
       'conductor',
       'approvers',
       'recentEvents',

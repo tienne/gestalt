@@ -9,6 +9,10 @@ import {
 import {
   ago,
   canOpenWorktree,
+  DECISION_HINT,
+  decisionCommand,
+  decisionKindLabel,
+  DECISIONS_ERROR_TITLE,
   isTerminal,
   ms,
   OUTDATED_CLI_TEXT,
@@ -17,12 +21,16 @@ import {
   statusLabel,
   statusTone,
   summarize,
+  waitingByOrder,
+  waitingCount,
+  waitingText,
   type RepoSummary
 } from './model'
 import { statusVars } from './palette'
 import type {
   Bypass,
   ConductorView,
+  DecisionView,
   GateDecision,
   GateResolveResult,
   GateView,
@@ -185,7 +193,7 @@ function renderHeader(v: ConductorView | null): void {
   fill(
     header,
     el('h1', null, '컨덕터 보드'),
-    v ? pill(`확인 대기 ${v.gates.length}`, v.gates.length > 0 ? 'warning' : 'neutral') : null,
+    v ? pill(`확인 대기 ${waitingText(v)}`, waitingCount(v) > 0 || v.decisionsError ? 'warning' : 'neutral') : null,
     v ? pill(`진행 중 주문 ${active}`, 'accent') : null,
     v ? el('span', { class: 'muted' }, `레포 ${repos}곳`) : null,
     tick !== null ? el('span', { class: 'muted' }, `tick ${ago(tick)}`) : null,
@@ -208,7 +216,7 @@ function renderHeader(v: ConductorView | null): void {
   )
 }
 
-function orderButton(o: OrderView, gates: number): HTMLElement {
+function orderButton(o: OrderView, waiting: number): HTMLElement {
   const tone = statusTone(o)
   const key = orderKey(o.id)
   return el(
@@ -226,7 +234,7 @@ function orderButton(o: OrderView, gates: number): HTMLElement {
       { class: 'node-head' },
       el('span', { class: 'dot' }),
       el('span', { class: 'node-title' }, o.title || '(제목 없음)'),
-      gates > 0 ? pill(`확인 ${gates}`, 'warning') : null
+      waiting > 0 ? pill(`확인 ${waiting}`, 'warning') : null
     ),
     el(
       'span',
@@ -238,8 +246,8 @@ function orderButton(o: OrderView, gates: number): HTMLElement {
   )
 }
 
-function orderRow(o: OrderView, gates: number): HTMLElement {
-  const node = orderButton(o, gates)
+function orderRow(o: OrderView, waiting: number): HTMLElement {
+  const node = orderButton(o, waiting)
   if (!canOpenWorktree(o)) return node
   return el(
     'div',
@@ -274,7 +282,7 @@ function worktreeButton(n: Extract<HierarchyNode, { kind: 'worktree' }>): HTMLEl
   )
 }
 
-function tree(nodes: readonly HierarchyNode[], gateCount: Map<string, number>): HTMLElement {
+function tree(nodes: readonly HierarchyNode[], waiting: Map<string, number>): HTMLElement {
   return el(
     'ul',
     { class: 'tree' },
@@ -282,19 +290,20 @@ function tree(nodes: readonly HierarchyNode[], gateCount: Map<string, number>): 
       el(
         'li',
         null,
-        n.kind === 'order' ? orderRow(n.order, gateCount.get(n.order.id) ?? 0) : worktreeButton(n),
-        n.children.length > 0 ? tree(n.children, gateCount) : null
+        n.kind === 'order' ? orderRow(n.order, waiting.get(n.order.id) ?? 0) : worktreeButton(n),
+        n.children.length > 0 ? tree(n.children, waiting) : null
       )
     )
   )
 }
 
-function repoCard(s: RepoSummary, gateCount: Map<string, number>): HTMLElement {
+function repoCard(s: RepoSummary, waiting: Map<string, number>): HTMLElement {
   const { name, owner } = splitRepo(s.repo)
   const all = buildHierarchy(s.orders)
   const shown = state.showDone ? all : pruneHierarchy(all, (o) => !isTerminal(o.status))
   const hidden = s.orders.length - s.orders.filter((o) => state.showDone || !isTerminal(o.status)).length
   const finished = s.orders.filter((o) => isTerminal(o.status)).map((o) => o.id)
+  const waitingHere = waitingCount(s)
   const tone = s.needsPerson > 0 ? 'warning' : s.active > 0 ? 'accent' : 'neutral'
   return el(
     'section',
@@ -311,12 +320,12 @@ function repoCard(s: RepoSummary, gateCount: Map<string, number>): HTMLElement {
       el(
         'div',
         { class: 'pills' },
-        s.gates.length > 0 ? pill(`확인 대기 ${s.gates.length}`, 'warning') : null,
+        waitingHere > 0 ? pill(`확인 대기 ${waitingHere}`, 'warning') : null,
         s.active > 0 ? pill(`진행 ${s.active}`, 'accent') : null,
         s.nested > 0 ? pill(`하위 ${s.nested}`) : null
       )
     ),
-    shown.length > 0 ? tree(shown, gateCount) : el('div', { class: 'muted small' }, '진행 중인 주문이 없어요'),
+    shown.length > 0 ? tree(shown, waiting) : el('div', { class: 'muted small' }, '진행 중인 주문이 없어요'),
     hidden > 0 || finished.length > 0
       ? el(
           'div',
@@ -383,12 +392,11 @@ function removeResultBlock(r: OrderRemoveResult): HTMLElement {
 
 function renderMap(v: ConductorView): void {
   const { repos } = summarize(v)
-  const gateCount = new Map<string, number>()
-  for (const g of v.gates) if (g.orderId) gateCount.set(g.orderId, (gateCount.get(g.orderId) ?? 0) + 1)
+  const waiting = waitingByOrder(v)
   map.replaceChildren(
     repos.length === 0
       ? el('div', { class: 'empty' }, '받은 주문이 없어요. 컨덕터가 주문을 받으면 레포마다 칸이 생겨요.')
-      : el('div', { class: 'grid' }, ...repos.map((s) => repoCard(s, gateCount)))
+      : el('div', { class: 'grid' }, ...repos.map((s) => repoCard(s, waiting)))
   )
 }
 
@@ -440,6 +448,18 @@ function gateCard(g: GateView): HTMLElement {
           el('button', { class: 'btn primary', 'data-focus': `approve:${g.id}`, disabled: anyBusy, onClick: () => askResolve(g.id, 'approve') }, '승인'),
           el('button', { class: 'btn danger-outline', 'data-focus': `reject:${g.id}`, disabled: anyBusy, onClick: () => askResolve(g.id, 'reject') }, '거절')
         )
+  )
+}
+
+/** 게이트가 아닌 결정. 답은 명령으로만 해서 승인과 거절 버튼을 안 둔다 */
+function decisionCard(d: DecisionView): HTMLElement {
+  return el(
+    'div',
+    { class: 'gate' },
+    el('div', { class: 'pills' }, pill(`결정 · ${decisionKindLabel(d.kind)}`, 'warning'), el('span', { class: 'muted small' }, ago(ms(d.createdAt)))),
+    el('p', null, d.question),
+    el('div', { class: 'muted small' }, DECISION_HINT),
+    el('code', { class: 'command' }, decisionCommand(d.id))
   )
 }
 
@@ -501,6 +521,8 @@ function orderDetail(o: OrderView, v: ConductorView): HTMLElement {
   const parent = o.parentOrderId ? v.orders.find((x) => x.id === o.parentOrderId) : undefined
   const children = v.orders.filter((x) => x.parentOrderId === o.id)
   const gates = v.gates.filter((g) => g.orderId === o.id)
+  const decisions = (v.decisions ?? []).filter((d) => d.orderId === o.id)
+  const waiting = [...gates.map(gateCard), ...decisions.map(decisionCard)]
   return el(
     'div',
     { class: 'detail' },
@@ -547,7 +569,7 @@ function orderDetail(o: OrderView, v: ConductorView): HTMLElement {
           el('ul', { class: 'plain' }, ...children.map((c) => el('li', null, el('button', { class: 'link', onClick: () => select(orderKey(c.id)) }, `${c.title || c.id}`), el('span', { class: 'muted small' }, ` ${statusLabel(c)}`))))
         )
       : null,
-    gates.length > 0 ? el('div', null, el('h3', null, `확인 대기 ${gates.length}`), ...gates.map(gateCard)) : null,
+    waiting.length > 0 ? el('div', null, el('h3', null, `확인 대기 ${waiting.length}`), ...waiting) : null,
     o.bypasses.length > 0 ? el('div', null, el('h3', null, `bypass 사후 보고 ${o.bypasses.length}개`), bypassList(o.bypasses)) : null
   )
 }
@@ -566,6 +588,12 @@ function worktreeDetail(n: Extract<HierarchyNode, { kind: 'worktree' }>): HTMLEl
   )
 }
 
+function orderLink(orderId: string | null, v: ConductorView, none: string): HTMLElement {
+  const order = orderId ? v.orders.find((o) => o.id === orderId) : undefined
+  if (!order) return el('div', { class: 'muted small' }, orderId ? `${orderId} (목록에 없음)` : none)
+  return el('button', { class: 'link small', onClick: () => select(orderKey(order.id)) }, `${splitRepo(order.repo).name} / ${order.title || order.id}`)
+}
+
 function renderSide(v: ConductorView): void {
   const parts: Child[] = []
   if (state.openError) parts.push(el('div', { class: 'result tone-warning' }, el('strong', null, '워크트리를 못 열었어요'), el('div', { class: 'small' }, state.openError)))
@@ -578,20 +606,10 @@ function renderSide(v: ConductorView): void {
   else {
     // 아무것도 안 골랐을 때는 사람 손이 필요한 일을 먼저 보여 준다
     parts.push(el('h2', null, '확인 대기'))
-    if (v.gates.length === 0) parts.push(el('div', { class: 'muted small' }, '기다리는 게이트가 없어요. 주문을 누르면 자세한 내용이 여기에 나와요.'))
-    for (const g of v.gates) {
-      const order = g.orderId ? v.orders.find((o) => o.id === g.orderId) : undefined
-      parts.push(
-        el(
-          'div',
-          null,
-          order
-            ? el('button', { class: 'link small', onClick: () => select(orderKey(order.id)) }, `${splitRepo(order.repo).name} / ${order.title || order.id}`)
-            : el('div', { class: 'muted small' }, '주문 없는 게이트'),
-          gateCard(g)
-        )
-      )
-    }
+    if (waitingCount(v) === 0 && !v.decisionsError)
+      parts.push(el('div', { class: 'muted small' }, '사람 확인을 기다리는 일이 없어요. 주문을 누르면 자세한 내용이 여기에 나와요.'))
+    for (const g of v.gates) parts.push(el('div', null, orderLink(g.orderId, v, '주문 없는 게이트'), gateCard(g)))
+    for (const d of v.decisions ?? []) parts.push(el('div', null, orderLink(d.orderId, v, '주문 없는 결정'), decisionCard(d)))
     if (v.unassignedBypasses.length > 0) parts.push(el('h3', null, `주문 없는 bypass ${v.unassignedBypasses.length}개`), bypassList(v.unassignedBypasses))
   }
   fill(side, ...parts)
@@ -634,6 +652,8 @@ function draw(): void {
   renderSide(v)
   if (v.outdatedCli)
     side.prepend(el('div', { class: 'result tone-warning' }, el('strong', null, OUTDATED_CLI_TITLE), el('div', { class: 'small' }, OUTDATED_CLI_TEXT)))
+  if (v.decisionsError)
+    side.prepend(el('div', { class: 'result tone-warning' }, el('strong', null, DECISIONS_ERROR_TITLE), el('div', { class: 'small' }, v.decisionsError)))
   if (v.state === 'error') side.prepend(el('div', { class: 'result tone-danger' }, el('strong', null, 'gestalt CLI가 실패했어요'), el('div', { class: 'small' }, v.error ?? '')))
 }
 
@@ -739,7 +759,8 @@ button, input, textarea { font: inherit; letter-spacing: inherit; }
 .side h2 { font-size: 16px; font-weight: 600; letter-spacing: -0.3px; line-height: 1.3; margin: 8px 0 10px; }
 .side h3 { font-size: 12px; font-weight: 500; letter-spacing: 0.3px; color: var(--ink-subtle); margin: 18px 0 8px; }
 .gate { border: 1px solid var(--line-strong); border-radius: 12px; padding: 12px; margin: 6px 0 12px; background: var(--s2); box-shadow: var(--edge); }
-.gate p { margin: 8px 0; color: var(--ink); }
+.gate p { margin: 8px 0; color: var(--ink); overflow-wrap: anywhere; }
+.command { display: block; margin-top: 6px; font-size: 12px; overflow-wrap: anywhere; user-select: text; }
 .answer { width: 100%; min-height: 56px; padding: 8px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--s1); color: var(--ink); }
 .confirm, .result { border-radius: 8px; padding: 10px 12px; margin: 8px 0 12px; border: 1px solid var(--line); background: var(--s1); }
 .confirm.tone-warning, .result.tone-warning, .confirm.tone-danger, .result.tone-danger, .result.tone-success {

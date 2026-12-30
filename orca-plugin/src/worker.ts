@@ -57,7 +57,7 @@ const RETRY_MS = 5000
  * 도는 주문이 있을 때만 이 간격으로 다시 읽는다
  */
 const ACTIVITY_POLL_MS = 10_000
-const MONITOR_POLL_MS = 60_000
+const IDLE_POLL_MS = 60_000
 const STATUS_TIMEOUT_MS = 20_000
 const MONITOR_TIMEOUT_MS = 8_000
 const RESOLVE_TIMEOUT_MS = 100_000
@@ -340,11 +340,13 @@ class Conductor {
     if (this.stopped) return
     const active = !this.activityUnsupported && view.orders.some((o) => o.status === 'running' && o.work)
     const monitor = !this.monitorUnsupported && view.conductor?.botOwner
-    if (!active && !monitor) return
+    // 결정에 답해도 events.jsonl은 안 바뀐다. tick이 멈춰 있어도 답한 결정이 화면에서 빠지게 다시 읽는다
+    const decisions = (view.decisions?.length ?? 0) > 0 || view.decisionsError !== undefined
+    if (!active && !monitor && !decisions) return
     this.statusPoll = setTimeout(() => {
       this.statusPoll = null
       this.schedule()
-    }, active ? ACTIVITY_POLL_MS : MONITOR_POLL_MS)
+    }, active ? ACTIVITY_POLL_MS : IDLE_POLL_MS)
   }
 
   private async workspaces(raw: RawStatus): Promise<Workspace[]> {

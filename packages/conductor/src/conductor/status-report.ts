@@ -7,6 +7,7 @@ import {
 } from './bot-handoff-coordination.js';
 import { readEditReceipt } from './bot-handoff-edit.js';
 import { readBotOwnership, type BotHandoffRecord } from './bot-owner.js';
+import { decisionLines, readOpenDecisions, workerPlaces } from './decisions.js';
 import { rateLimitEntries, rateLimitLine, staleTickWarning } from './engine.js';
 import { readCompactions } from './handoff.js';
 import { oneLine } from './intake.js';
@@ -51,6 +52,10 @@ export interface StatusJson {
   orders: Record<string, unknown>[];
   unassignedBypasses: StatusBypass[];
   gates: Record<string, unknown>[];
+  /** 답을 기다리는 게이트 밖의 결정. tick의 decisions와 같은 꼴에 올라온 시각과 주문 제목, 상태를 더 싣는다 */
+  decisions: Record<string, unknown>[];
+  /** 대기 목록을 못 읽은 이유. 있으면 decisions에 빠진 결정이 있을 수 있다 */
+  decisionsError?: string;
   conductor: Record<string, unknown>;
   approvers: ApproverRegistry;
   recentEvents: RecentEvent[];
@@ -86,6 +91,9 @@ export function buildStatusReport(
   const { store, config } = ctx;
   const orders = store.orders().filter((o) => opts.all || o.status !== 'done');
   const gates = store.openGates();
+  const { decisions, warning: decisionsError } = readOpenDecisions(() =>
+    workerPlaces(store, config.repoPaths),
+  );
   const limited = new Map(rateLimitEntries(store).map((e) => [e.orderId, e]));
   const bypassesOf = new Map<string, StatusBypass[]>();
   for (const b of store.snapshot.bypasses) {
@@ -154,16 +162,21 @@ export function buildStatusReport(
         unassignedBypasses: bypassesOf.get('') ?? [],
         gates: gates.map((g) => {
           // orders에서 빠진 done 주문의 게이트도 바깥 화면이 무슨 일인지 알 수 있게 store에서 찾아 싣는다
-          const order = g.orderId ? store.order(g.orderId) : undefined;
           return {
             id: g.id,
             type: g.type,
             orderId: g.orderId ?? null,
             reason: g.reason,
             openedAt: g.openedAt,
-            ...(order ? { orderTitle: order.title, orderStatus: order.status } : {}),
+            ...orderSummaryOf(store, g.orderId),
           };
         }),
+        decisions: decisions.map(({ decision, createdAt }) => ({
+          ...decision,
+          createdAt,
+          ...orderSummaryOf(store, decision.owner),
+        })),
+        ...(decisionsError ? { decisionsError } : {}),
         conductor: conductorSummary(ctx),
         approvers: statusApprovers(ctx, orders),
         ...recentEventsField(store),
@@ -235,7 +248,17 @@ export function buildStatusReport(
       );
     }
   for (const g of gates) lines.push(`게이트 ${g.id}  ${g.type}  ${g.reason}`);
+  lines.push(...decisionLines(decisions));
+  if (decisionsError) lines.push(`경고: ${decisionsError}`);
   return { lines };
+}
+
+function orderSummaryOf(
+  store: ConductorStore,
+  orderId: string | null | undefined,
+): { orderTitle?: string; orderStatus?: string } {
+  const order = orderId ? store.order(orderId) : undefined;
+  return order ? { orderTitle: order.title, orderStatus: order.status } : {};
 }
 
 const PLAN_UNIT_LABEL: Record<PlanSplitUnit, string> = {

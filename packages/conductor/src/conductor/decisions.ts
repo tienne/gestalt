@@ -1,6 +1,6 @@
 import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { Decision } from '#core/core/decision.js';
+import type { Decision, DecisionKind } from '#core/core/decision.js';
 import { errorMessage, GestaltError } from '#core/core/errors.js';
 import { GIT_READ_CONFIG, tryGit } from '#core/utils/git.js';
 import { remoteMatches } from '#core/utils/parent-worktree.js';
@@ -8,15 +8,18 @@ import { findRepoPath } from '#core/utils/repo-paths.js';
 import {
   BLOCKED_TASK_CHOICES,
   blockedTaskDecision,
+  blockedTasksPath,
   listBlockedTasks,
 } from '#engine/execute/blocked-task-pending.js';
 import {
   listPendingCommands,
   pendingCommandDecision,
+  pendingCommandsPath,
 } from '#engine/execute/command-trust/pending.js';
 import {
   type HumanEyeCheck,
   humanEyeBackups,
+  humanEyeChecksPath,
   humanEyeDecision,
   listHumanEyeChecks,
 } from '#engine/execute/human-eye-pending.js';
@@ -58,7 +61,7 @@ export interface WorkerPlace {
 
 /** 저장소에 남은 워커마다 작업 폴더와 레포, 브랜치를 모은다 */
 export function workerPlaces(
-  store: ConductorStore,
+  store: Pick<ConductorStore, 'dir' | 'snapshot' | 'workers'>,
   repoPaths: Readonly<Record<string, string>>,
 ): WorkerPlace[] {
   return store.workers().map((w) => {
@@ -166,15 +169,31 @@ function withHint(e: unknown): string {
   return `${errorMessage(e)}${hint}`;
 }
 
+/** 결정을 읽는 파일들. 화면이 다시 읽을 때를 가르는 스탬프에 쓴다 */
+export function decisionSourcePaths(): string[] {
+  return [pendingCommandsPath(), humanEyeChecksPath(), blockedTasksPath()];
+}
+
+export interface OpenDecisions {
+  decisions: OpenDecision[];
+  /** 못 읽은 목록과 이유. 있으면 decisions에 빠진 결정이 있을 수 있다 */
+  warning?: string;
+}
+
 /**
  * 지금 답을 기다리는 결정. 한쪽 목록을 못 읽어도 다른 쪽은 돌려준다. tick은 끝나야 해서 이유를
- * warning으로 돌려준다
+ * warning으로 돌려준다.
+ * 워커 자리를 모으려면 워커마다 파일을 읽어야 해서 함수로 넘기면 주문을 찾을 결정이 있을 때만 부른다
  */
-export function readOpenDecisions(workers: readonly WorkerPlace[] = []): {
-  decisions: OpenDecision[];
-  warning?: string;
-} {
+export function readOpenDecisions(
+  workers: readonly WorkerPlace[] | (() => readonly WorkerPlace[]) = [],
+): OpenDecisions {
   const warnings: string[] = [];
+  let places: readonly WorkerPlace[] | undefined;
+  const ownerOf = (item: DecisionPlace): string | null => {
+    places ??= typeof workers === 'function' ? workers() : workers;
+    return orderOfDecision(item, places);
+  };
   const read = (what: string, list: () => OpenDecision[]): OpenDecision[] => {
     try {
       return list();
@@ -192,14 +211,14 @@ export function readOpenDecisions(workers: readonly WorkerPlace[] = []): {
     ),
     ...read('답을 기다리는 사람 확인', () =>
       listHumanEyeChecks({ unansweredOnly: true }).map((item) => ({
-        decision: { ...humanEyeDecision(item), owner: orderOfDecision(item, workers) },
+        decision: { ...humanEyeDecision(item), owner: ownerOf(item) },
         // 다시 평가하면 앞 답이 무효라 새 결정으로 깨워야 한다
         createdAt: item.requestedAt,
       })),
     ),
     ...read('막힌 태스크', () =>
       listBlockedTasks({ unansweredOnly: true }).map((item) => ({
-        decision: { ...blockedTaskDecision(item), owner: orderOfDecision(item, workers) },
+        decision: { ...blockedTaskDecision(item), owner: ownerOf(item) },
         createdAt: item.blockedAt,
       })),
     ),
@@ -221,14 +240,16 @@ export function isDecisionSeenKey(line: string): boolean {
   return line.startsWith(SEEN_KEY_PREFIX);
 }
 
-const KIND_LABELS: Partial<Record<Decision['kind'], string>> = {
+export const DECISION_KIND_LABEL: Record<DecisionKind, string> = {
+  'command-approval': '명령 승인',
   'human-eye-check': '사람 확인',
   'blocked-task': '막힌 태스크',
 };
 
 function decisionLabel({ id, kind, owner }: Decision): string {
-  const label = KIND_LABELS[kind];
-  if (label === undefined) return id;
+  // 명령 승인은 질문에 명령이 그대로 적혀 있고 주문에도 안 이어져서 종류를 덧붙이지 않는다
+  if (kind === 'command-approval') return id;
+  const label = DECISION_KIND_LABEL[kind];
   return owner === null ? `${id} [${label}]` : `${id} [${label}, 주문 ${owner}]`;
 }
 

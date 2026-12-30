@@ -169,13 +169,17 @@ function focusKey(){
   var a=document.activeElement;if(!a||!a.closest)return null;
   var row=a.closest('#blick-list tr[data-id]');if(row)return {row:row.getAttribute('data-id')};
   var chip=a.closest('#blick-list [data-filter]');if(chip)return {chip:chip.getAttribute('data-filter')};
+  var keep=a.closest('#blick-list [data-keep]');if(keep)return {keep:keep.getAttribute('data-keep')};
   if(a.classList&&a.classList.contains('blick-table-wrap')&&a.closest('#blick-list'))return {wrap:true};
   return null;
 }
+// 표 위 안내처럼 목록 조각에 같이 실리는 요소는 data-keep 값으로 새 요소를 찾아 초점과 펼침, 세로 위치를 옮긴다
+function kept(box,key){var l=box.querySelectorAll('[data-keep]');for(var i=0;i<l.length;i++)if(l[i].getAttribute('data-keep')===key)return l[i];return null;}
 function restore(k){
   if(!k)return;var el=null,i,list;
   if(k.row){list=document.querySelectorAll('#blick-list tr[data-id]');for(i=0;i<list.length;i++)if(list[i].getAttribute('data-id')===k.row){el=list[i].querySelector('a.blick-link');break;}}
   else if(k.chip){list=document.querySelectorAll('#blick-list [data-filter]');for(i=0;i<list.length;i++)if(list[i].getAttribute('data-filter')===k.chip){el=list[i];break;}}
+  else if(k.keep){list=document.getElementById('blick-list');el=list&&kept(list,k.keep);}
   else if(k.wrap)el=document.querySelector('#blick-list .blick-table-wrap');
   if(el&&el.focus)el.focus({preventScroll:true});
 }
@@ -208,7 +212,10 @@ T.applyView=function(v){
   if(!same){
     var old=document.getElementById('blick-list'),box=document.createElement('div');box.innerHTML=v.list;
     var fresh=box.firstElementChild,ow=old&&old.querySelector('.blick-table-wrap'),sx=ow?ow.scrollLeft:0;
-    if(old&&fresh){fresh.hidden=old.hidden;old.parentNode.replaceChild(fresh,old);var nw=fresh.querySelector('.blick-table-wrap');if(nw&&sx)nw.scrollLeft=sx;}
+    var tops=[],ks=old?old.querySelectorAll('[data-keep]'):[];for(var i=0;i<ks.length;i++)if(ks[i].scrollTop)tops.push([ks[i].getAttribute('data-keep'),ks[i].scrollTop]);
+    // 펼침을 먼저 옮긴다. 접힌 내용을 안 그리는 브라우저에서는 접힌 채로 세로 위치를 되돌릴 수 없다
+    var folds=old&&fresh?old.querySelectorAll('details[data-keep]'):[];for(var j=0;j<folds.length;j++){var fold=kept(fresh,folds[j].getAttribute('data-keep'));if(fold)fold.open=folds[j].open;}
+    if(old&&fresh){fresh.hidden=old.hidden;old.parentNode.replaceChild(fresh,old);tops.forEach(function(t){var n=kept(fresh,t[0]);if(n)n.scrollTop=t[1];});var nw=fresh.querySelector('.blick-table-wrap');if(nw&&sx)nw.scrollLeft=sx;}
     if(typeof T.applyFilter==='function')T.applyFilter(T.filter);
   }
   // 보던 상세가 그대로면 다시 그리지 않는다. 카드를 새로 만들면 드래그나 줌 도중 한 프레임 깜박인다

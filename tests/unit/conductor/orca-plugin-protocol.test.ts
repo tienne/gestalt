@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { DECISION_KIND_LABEL } from '#conductor/conductor/decisions.js';
 import { ORDER_STATUSES, TERMINAL_ORDER_STATUSES } from '#conductor/conductor/types.js';
 import { ORDER_STATUS_ROLE, orcaTone } from '#design-system/theme/status.js';
 import { STATUS_PALETTES } from '#design-system/theme/color.js';
@@ -38,6 +39,13 @@ describe('orca-plugin protocol', () => {
       Object.entries(ORDER_STATUS_ROLE).map(([status, role]) => [status, orcaTone(role)]),
     );
     expect(tones).toEqual(expected);
+  });
+
+  it('결정 종류 이름표가 컨덕터와 같다', () => {
+    const model = readFileSync(join(__dirname, '../../../orca-plugin/src/model.ts'), 'utf8');
+    const body = /export const DECISION_KIND_LABEL[^=]*=\s*\{([^}]*)\}/.exec(model)![1]!;
+    const labels = [...body.matchAll(/'([^']+)': '([^']+)'/g)].map((m) => [m[1]!, m[2]!]);
+    expect(Object.fromEntries(labels)).toEqual(DECISION_KIND_LABEL);
   });
 
   it('모든 주문 상태에 상태 역할이 있다', () => {

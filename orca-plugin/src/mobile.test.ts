@@ -525,3 +525,37 @@ test('띠를 못 받은 모름 조각은 해시 표에 실린 값을 싣고 표�
     }
   }
 })
+
+const SECRET_DECISIONS: NonNullable<ConductorView['decisions']> = [
+  { id: 'cmd-1', kind: 'command-approval', question: '`curl TOKEN` 실행을 승인할까요? (/Users/someone/repo)', orderId: 'ord-a' },
+  { id: 'cmd-2', kind: 'command-approval', question: 'rm -rf /Users/someone/tmp', orderId: 'ord-a' },
+  { id: 'eye-1', kind: 'human-eye-check', question: '/Users/someone/shot.png', orderId: null },
+  { id: 'block-1', kind: 'blocked-task', question: 'TOKEN이 없어요', orderId: 'ord-gone', orderTitle: '<b>끝난</b> 작업', orderStatus: 'done' }
+]
+
+test('폰 목록은 게이트가 없어도 결정의 종류와 개수, 이어진 주문만 싣는다', () => {
+  const html = mobileFragment(view({ orders: [order('ord-a', { title: '결제 버튼' })], decisions: SECRET_DECISIONS }), NOW)
+  has(html, '<h2>확인 대기</h2><span class="count">4</span>')
+  has(html, '결정 · 명령 승인 2')
+  has(html, '결정 · 사람 확인 1')
+  has(html, '결정 · 막힌 태스크 1')
+  has(html, '주문 없는 결정')
+  has(html, '&lt;b&gt;끝난&lt;/b&gt; 작업')
+  assert.equal(html.match(/확인 대기 2/g)?.length, 2, '레포 배지와 주문 줄 두 곳에 나온다')
+  for (const hidden of ['/Users/someone', 'TOKEN', 'cmd-1', 'eye-1', 'decision resolve', '<button']) lacks(html, hidden)
+})
+
+test('웹 터미널은 결정의 종류와 이어진 주문만 싣고 질문과 결정 id, 답하는 명령은 뺀다', () => {
+  const html = terminalFragment(view({ orders: [order('ord-a')], decisions: SECRET_DECISIONS }), NOW)
+  for (const shown of ['명령 승인', '사람 확인', '막힌 태스크', '주문 없는 결정', 'ord-gone']) has(html, shown)
+  for (const hidden of ['/Users/someone', 'TOKEN', 'cmd-1', 'eye-1', 'decision resolve', '<button']) lacks(html, hidden)
+})
+
+test('폰에는 결정 목록을 못 읽었다는 사실만 싣고 이유는 뺀다', () => {
+  const failed = view({ decisions: [], decisionsError: '/Users/someone/.gestalt를 못 읽었어요' })
+  for (const html of [mobileFragment(failed, NOW), terminalFragment(failed, NOW)]) {
+    has(html, '기다리는 결정 목록을 다 읽지 못했어요')
+    lacks(html, '/Users/someone')
+  }
+  has(mobileFragment(failed, NOW), '모름')
+})

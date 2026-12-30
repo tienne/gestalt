@@ -1,6 +1,6 @@
 // 컨덕터 터미널 화면의 계산. DOM과 오르카 런타임을 모르는 순수 함수만 둔다.
-import { AWAITING_DEPLOY, canOpenWorktree, displayStatus, GROUP_ORDER, isTerminal, ms, splitRepo, STATUS_LABEL } from './model'
-import { type ConductorView, type EventView, type GateView, type OrderView, type WaitingView, WORK_CLASSES, WORK_CLASS_LABEL } from './protocol'
+import { AWAITING_DEPLOY, canOpenWorktree, decisionKindLabel, displayStatus, GROUP_ORDER, isTerminal, ms, splitRepo, STATUS_LABEL } from './model'
+import { type ConductorView, type DecisionView, type EventView, type GateView, type OrderView, type WaitingView, WORK_CLASSES, WORK_CLASS_LABEL } from './protocol'
 
 export type KindKey = 'orca' | 'git' | 'sub' | 'none'
 
@@ -173,14 +173,26 @@ export function eventText(e: EventView): string {
 export type StateTone = 'run' | 'wait' | 'gate' | 'limit' | 'idle' | 'deploy'
 export type StateLine = { tone: StateTone; text: string; aside: string }
 
-/** 상태줄. 한도, 열린 게이트, 워커 대기, 그 밖 순으로 하나만 고른다 */
-export function stateLine(o: OrderView, gates: readonly GateView[], now: number, showFreeText = true): StateLine {
+/** 상태줄. 한도, 열린 게이트, 기다리는 결정, 워커 대기, 그 밖 순으로 하나만 고른다 */
+export function stateLine(
+  o: OrderView,
+  gates: readonly GateView[],
+  now: number,
+  showFreeText = true,
+  decisions: readonly DecisionView[] = []
+): StateLine {
   if (o.rateLimitedAt) {
     const until = clock(o.rateLimitResetsAt)
     return { tone: 'limit', text: `rate-limit${until ? ` ~${until}` : ''}`, aside: duration(ms(o.rateLimitedAt), now) }
   }
   const gate = gates.find((g) => g.orderId === o.id)
   if (gate) return { tone: 'gate', text: `${gateLabel(gate.type)} 대기`, aside: duration(ms(gate.openedAt), now) }
+  const decision = decisions.find((d) => d.orderId === o.id)
+  if (decision) {
+    // 폰 페이지에는 결정의 종류와 개수, 이어진 주문만 싣는다
+    const aside = showFreeText ? duration(ms(decision.createdAt), now) : ''
+    return { tone: 'gate', text: `${decisionKindLabel(decision.kind)} 대기`, aside }
+  }
   if (o.status === 'waiting-gate') return { tone: 'gate', text: 'waiting-gate', aside: duration(ms(o.updatedAt), now) }
   if (o.waiting) {
     return { tone: 'wait', text: orderWaitText(o.waiting, showFreeText), aside: duration(ms(o.waiting.since), now) }
@@ -244,8 +256,11 @@ export type GateItem = {
   approverReady?: boolean
 }
 
-/** 승인 칸의 한 덩어리. 주문 카드가 없는 게이트는 컨덕터 게이트이거나 화면에 없는 주문의 게이트다 */
-export type ApprovalEntry = { card?: Card; gates: GateItem[] }
+/** 승인 칸의 결정 한 줄. 게이트와 달리 답하는 명령을 안내하기만 한다 */
+export type DecisionItem = { decision: DecisionView; label: string; waited: string }
+
+/** 승인 칸의 한 덩어리. 주문 카드가 없으면 주문에 안 이어졌거나 화면에 없는 주문의 게이트와 결정이다 */
+export type ApprovalEntry = { card?: Card; gates: GateItem[]; decisions: DecisionItem[] }
 
 export type Lane = 'approval' | 'running' | 'waiting' | 'ended'
 
@@ -265,6 +280,8 @@ export type TerminalModel = {
   slots?: SlotUsage[]
   queued: number
   gates: GateView[]
+  /** 결정을 안 싣는 옛 CLI면 없다 */
+  decisions?: DecisionView[]
   bypasses: number
   events: EventView[]
 }
@@ -302,7 +319,7 @@ function lastActivity(o: OrderView): number | null {
 }
 
 /**
- * 부모 카드 안에 들어가지 않고 게이트도 없는 주문의 칸. 워커가 끝났으면 끝남, 워커가 돌고 있고 대기가 없으면 진행이다.
+ * 부모 카드 안에 들어가지 않고 게이트나 결정도 없는 주문의 칸. 워커가 끝났으면 끝남, 워커가 돌고 있고 대기가 없으면 진행이다.
  * 한도에 걸린 워커도 진행 칸에 두고 상태줄로 한도를 보인다.
  * 나머지(대기 사유, 게이트가 안 보이는 waiting-gate, 워커 없는 접수나 사람 담당)는 대기로 모은다
  */
@@ -324,12 +341,15 @@ export function terminalModel(v: ConductorView, now: number, showPrivate = true)
   const liveIds = new Set(live.map((o) => o.id))
   const gatesOf = new Map<string, GateView[]>()
   for (const g of v.gates) if (g.orderId) gatesOf.set(g.orderId, [...(gatesOf.get(g.orderId) ?? []), g])
+  const decisionsOf = new Map<string, DecisionView[]>()
+  for (const d of v.decisions ?? []) if (d.orderId) decisionsOf.set(d.orderId, [...(decisionsOf.get(d.orderId) ?? []), d])
+  const waitsForPerson = (id: string) => gatesOf.has(id) || decisionsOf.has(id)
   // 하위 주문은 부모가 승인이나 진행 칸에 카드로 그려질 때만 그 카드 안에 줄로 넣는다.
   // 부모가 접힌 대기나 끝남 칸의 한 줄이면 하위 주문이 안 보이니 제 칸으로 올린다
   const byId = new Map(live.map((o) => [o.id, o]))
   const nested = (o: OrderView) => {
     const p = o.parentOrderId === undefined ? undefined : byId.get(o.parentOrderId)
-    return p !== undefined && (gatesOf.has(p.id) || laneOf(p) === 'running')
+    return p !== undefined && (waitsForPerson(p.id) || laneOf(p) === 'running')
   }
   const byRecent = (a: OrderView, b: OrderView) => (ms(b.updatedAt) ?? 0) - (ms(a.updatedAt) ?? 0)
   const byStatus = (a: OrderView, b: OrderView) =>
@@ -353,7 +373,7 @@ export function terminalModel(v: ConductorView, now: number, showPrivate = true)
       ...(review ? { review } : {}),
       ...(line ? { now: line } : {}),
       subagents: runningSubagents(o),
-      state: lane === 'ended' ? endedLine(o, now) : stateLine(o, v.gates, now, showPrivate),
+      state: lane === 'ended' ? endedLine(o, now) : stateLine(o, v.gates, now, showPrivate, v.decisions),
       ...(showPrivate && o.checkpoint?.next ? { next: o.checkpoint.next } : {}),
       ...(showPrivate && last ? { bypass: last.action } : {}),
       ...(stalled ? { stalled: duration(activity, now) } : {}),
@@ -374,32 +394,46 @@ export function terminalModel(v: ConductorView, now: number, showPrivate = true)
     }
   }
 
-  // 하위 주문이라도 게이트가 열려 있으면 승인 칸에 제 카드로 나온다. 부모 카드 안의 줄은 그대로 둔다
-  const gated = live.filter((o) => gatesOf.has(o.id))
-  const approval: ApprovalEntry[] = gated.map((o) => ({ card: toCard(o, 'approval'), gates: gatesOf.get(o.id)!.map(gateItem) }))
-  // 주문이 없거나 화면에 없는 주문의 게이트도 사람이 닫아야 해서 카드 없이 싣는다
-  // 화면에 없는 같은 주문의 게이트는 한 항목으로 묶고, 주문 없는 컨덕터 게이트는 서로 무관해서 따로 둔다
+  const decisionItem = (d: DecisionView): DecisionItem => ({
+    decision: d,
+    label: decisionKindLabel(d.kind),
+    waited: duration(ms(d.createdAt), now)
+  })
+
+  // 하위 주문이라도 게이트나 결정이 걸려 있으면 승인 칸에 제 카드로 나온다. 부모 카드 안의 줄은 그대로 둔다
+  const gated = live.filter((o) => waitsForPerson(o.id))
+  const approval: ApprovalEntry[] = gated.map((o) => ({
+    card: toCard(o, 'approval'),
+    gates: (gatesOf.get(o.id) ?? []).map(gateItem),
+    decisions: (decisionsOf.get(o.id) ?? []).map(decisionItem)
+  }))
+  // 주문이 없거나 화면에 없는 주문의 게이트와 결정도 사람이 답해야 해서 카드 없이 싣는다
+  // 화면에 없는 같은 주문의 것은 한 항목으로 묶고, 주문 없는 것은 서로 무관해서 따로 둔다
   const orphan = new Map<string, ApprovalEntry>()
-  for (const g of v.gates) {
-    if (g.orderId && liveIds.has(g.orderId)) continue
-    const same = g.orderId ? orphan.get(g.orderId) : undefined
-    if (same) {
-      same.gates.push(gateItem(g))
-      continue
-    }
-    const entry: ApprovalEntry = { gates: [gateItem(g)] }
-    if (g.orderId) orphan.set(g.orderId, entry)
+  const entryOf = (orderId: string | null): ApprovalEntry | undefined => {
+    if (orderId && liveIds.has(orderId)) return undefined
+    const same = orderId ? orphan.get(orderId) : undefined
+    if (same) return same
+    const entry: ApprovalEntry = { gates: [], decisions: [] }
+    if (orderId) orphan.set(orderId, entry)
     approval.push(entry)
+    return entry
   }
+  for (const g of v.gates) entryOf(g.orderId)?.gates.push(gateItem(g))
+  for (const d of v.decisions ?? []) entryOf(d.orderId)?.decisions.push(decisionItem(d))
   // 오래 기다린 순. 열린 시각을 모르는 게이트(옛 CLI)는 맨 뒤로 보낸다
-  const openedAt = (e: ApprovalEntry) => Math.min(...e.gates.map((g) => ms(g.gate.openedAt) ?? Infinity))
+  const openedAt = (e: ApprovalEntry) =>
+    Math.min(
+      ...e.gates.map((g) => ms(g.gate.openedAt) ?? Infinity),
+      ...e.decisions.map((d) => ms(d.decision.createdAt) ?? Infinity)
+    )
   approval.sort((a, b) => {
     const x = openedAt(a)
     const y = openedAt(b)
     return x === y ? 0 : x < y ? -1 : 1
   })
 
-  const roots = live.filter((o) => !nested(o) && !gatesOf.has(o.id))
+  const roots = live.filter((o) => !nested(o) && !waitsForPerson(o.id))
   const lane = (name: Exclude<Lane, 'approval'>, sort: (a: OrderView, b: OrderView) => number) =>
     roots.filter((o) => laneOf(o) === name).sort(sort).map((o) => toCard(o, name))
   const running = lane('running', byRecent)
@@ -426,6 +460,7 @@ export function terminalModel(v: ConductorView, now: number, showPrivate = true)
     ...(slots ? { slots } : {}),
     queued: info?.queuedOrders ?? live.filter((o) => o.status === 'queued').length,
     gates: v.gates,
+    ...(v.decisions ? { decisions: v.decisions } : {}),
     bypasses: live.reduce((n, o) => n + o.bypasses.length, 0),
     events: v.recentEvents ?? []
   }

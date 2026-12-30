@@ -9,6 +9,7 @@ import {
   type CheckpointView,
   type ConductorInfo,
   type ConductorView,
+  type DecisionView,
   type EventView,
   type GateView,
   type MonitorRun,
@@ -22,6 +23,7 @@ import {
   type WorkTool,
   type WorkView
 } from './protocol'
+import { waitingCount, waitingText } from './model'
 
 /** `gestalt conductor status --json`의 주문 한 줄. 옛 CLI에는 뒤쪽 필드가 없다 */
 export type RawOrder = {
@@ -60,6 +62,8 @@ export type RawStatus = {
   orders: RawOrder[]
   unassignedBypasses: Bypass[]
   gates: GateView[]
+  decisions?: DecisionView[]
+  decisionsError?: string
   conductor?: ConductorInfo
   recentEvents?: EventView[]
 }
@@ -297,6 +301,28 @@ function bypasses(v: unknown): Bypass[] {
   }))
 }
 
+/** 키가 없으면 결정을 모르는 옛 CLI라 undefined로 둔다. 빈 배열은 기다리는 결정이 없다는 뜻이다 */
+function decisionViews(v: unknown): DecisionView[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const out: DecisionView[] = []
+  for (const d of v) {
+    if (!isRecord(d) || !str(d['id'])) continue
+    const createdAt = str(d['createdAt'])
+    const orderTitle = str(d['orderTitle'])
+    const orderStatus = str(d['orderStatus'])
+    out.push({
+      id: str(d['id'])!,
+      kind: str(d['kind']) ?? 'unknown',
+      question: str(d['question']) ?? '',
+      orderId: str(d['owner']) ?? null,
+      ...(createdAt ? { createdAt } : {}),
+      ...(orderTitle ? { orderTitle } : {}),
+      ...(orderStatus ? { orderStatus } : {})
+    })
+  }
+  return out
+}
+
 /** 꼴이 틀린 필드는 버리고 읽는다. 주문 id나 게이트 id가 없는 줄만 뺀다 */
 export function parseStatus(value: unknown): RawStatus {
   if (!isRecord(value) || !Array.isArray(value['orders']) || !Array.isArray(value['gates']))
@@ -365,6 +391,8 @@ export function parseStatus(value: unknown): RawStatus {
   const lastSuccessfulTickAt = str(value['lastSuccessfulTickAt'])
   const info = conductorInfo(value['conductor'])
   const recent = events(value['recentEvents'])
+  const decisions = decisionViews(value['decisions'])
+  const decisionsError = str(value['decisionsError'])
   return {
     ...(stateDir ? { stateDir } : {}),
     lastTickAt: str(value['lastTickAt']) ?? null,
@@ -372,6 +400,8 @@ export function parseStatus(value: unknown): RawStatus {
     orders,
     unassignedBypasses: bypasses(value['unassignedBypasses']),
     gates,
+    ...(decisions ? { decisions } : {}),
+    ...(decisionsError ? { decisionsError } : {}),
     ...(info ? { conductor: info } : {}),
     ...(recent ? { recentEvents: recent } : {})
   }
@@ -477,6 +507,8 @@ export function toView(
       }
     }),
     gates: raw.gates,
+    ...(raw.decisions ? { decisions: raw.decisions } : {}),
+    ...(raw.decisionsError ? { decisionsError: raw.decisionsError } : {}),
     unassignedBypasses: raw.unassignedBypasses,
     ...(raw.conductor ? { conductor: raw.conductor } : {}),
     ...(raw.recentEvents ? { recentEvents: raw.recentEvents } : {}),
@@ -528,12 +560,13 @@ export function statusBarOf(view: ConductorView): StatusBarState {
   if (view.state === 'error')
     return { text: '컨덕터 오류', icon: 'error', tone: 'danger', tooltip: view.error ?? 'CLI가 실패했어요' }
   const orders = activeOrderCount(view)
-  const gates = view.gates.length
+  const attention = waitingCount(view) > 0 || view.decisionsError !== undefined
+  const decisions = view.decisions ? `, 게이트가 아닌 결정 ${view.decisions.length}개` : ''
   return {
-    text: `주문 ${orders} · 확인 대기 ${gates}`,
-    icon: gates > 0 ? 'warning' : 'activity',
-    tone: gates > 0 ? 'warning' : 'neutral',
-    tooltip: `진행 중인 주문 ${orders}개, 사람 확인을 기다리는 게이트 ${gates}개`
+    text: `주문 ${orders} · 확인 대기 ${waitingText(view)}`,
+    icon: attention ? 'warning' : 'activity',
+    tone: attention ? 'warning' : 'neutral',
+    tooltip: `진행 중인 주문 ${orders}개, 사람 확인을 기다리는 게이트 ${view.gates.length}개${decisions}${view.decisionsError ? `. ${view.decisionsError}` : ''}`
   }
 }
 
