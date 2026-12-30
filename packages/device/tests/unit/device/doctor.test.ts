@@ -66,6 +66,22 @@ describe('점검', () => {
     expect(adb.matching(/install|push|settings put/)).toEqual([]);
   });
 
+  it('기기를 지정하면 다른 기기에는 명령을 보내지 않는다', async () => {
+    const stdout = 'List of devices attached\nPHONE1 device\nPHONE2 device\n';
+    const adb = new FakeAdb([
+      [/^version$/, { stdout: 'adb' }],
+      [/^devices -l$/, { stdout }],
+      [/shell getprop/, { stdout: '15\nPhone X\n\n\n\n\n' }],
+      [HELPER_QUERY, installedApk(BUILT)],
+    ]);
+    const report = await runDoctor(
+      { platform: 'android', deviceId: 'PHONE1' },
+      { android: () => androidDoctorSteps({ adb, apk: () => join(dir, 'helper.apk') }) },
+    );
+    expect(report.exitCode).toBe(0);
+    expect(adb.matching(/PHONE2/)).toEqual([]);
+  });
+
   it('adb가 없으면 이유를 알리고 나머지는 건너뛴다', async () => {
     const adb = new FakeAdb([[/.*/, new DeviceError('tool_missing', 'adb를 못 찾았어요')]]);
     const report = await doctor(adb);

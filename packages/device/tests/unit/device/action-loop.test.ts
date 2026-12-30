@@ -138,6 +138,60 @@ describe('조작 루프', () => {
     expect(result.warnings[0]).toContain('화면이 움직여요');
   });
 
+  it('못 보냈으면 화면을 다시 읽지 않고 누른 자리도 싣지 않는다', async () => {
+    const failReason = { code: 'rejected', message: '거절했어요' } as const;
+    const driver = new FakeDriver({
+      screen: screenOf(element('다음')),
+      sendResult: { status: 'not_sent', failReason },
+    });
+    expect(await tapLabel(driver, '다음')).toEqual({
+      status: 'not_sent',
+      warnings: [],
+      failReason,
+    });
+    expect(driver.callCount('readScreen')).toBe(1);
+  });
+
+  it('보낸 직후에 중단하면 결과는 남기고 화면을 다시 읽지 않는다', async () => {
+    const driver = new FakeDriver();
+    const stop = new AbortController();
+    driver.back = async () => {
+      stop.abort();
+      return { status: 'done' };
+    };
+    const options = { ...FAST, signal: stop.signal };
+    const result = await runSendAction(driver, 'device-1', { type: 'back' }, options);
+    expect(result).toEqual({ status: 'done', warnings: [] });
+    expect(driver.callCount('readScreen')).toBe(0);
+  });
+
+  it('빈 라벨은 아무것도 누르지 않는다', async () => {
+    const driver = new FakeDriver({ screen: screenOf(element(''), element(' ')) });
+    const result = await tapLabel(driver, '  ');
+    expect(result).toMatchObject({ status: 'not_sent', failReason: { code: 'invalid_input' } });
+    expect(driver.callCount('tap')).toBe(0);
+  });
+
+  it('켜진 요소를 먼저 누르고 꺼진 요소뿐이면 경고를 붙인다', async () => {
+    const off = { ...element('다음', { y: 900 }), enabled: false };
+    const both = await tapLabel(new FakeDriver({ screen: screenOf(off, element('다음')) }), '다음');
+    expect(both.pressedTarget?.coordinates).toEqual({ x: 200, y: 250 });
+    expect(both.warnings.join()).not.toContain('꺼져 있는');
+
+    const only = await tapLabel(new FakeDriver({ screen: screenOf(off) }), '다음');
+    expect(only.pressedTarget?.coordinates).toEqual({ x: 200, y: 950 });
+    expect(only.warnings[0]).toContain('꺼져 있는 요소');
+  });
+
+  it('풀어 쓴 한글과 겹친 공백은 같은 라벨로 본다', async () => {
+    const label = '주소  찾기\n'.normalize('NFD');
+    const result = await tapLabel(
+      new FakeDriver({ screen: screenOf(element(label)) }),
+      '주소 찾기',
+    );
+    expect(result).toMatchObject({ status: 'done', pressedTarget: { label } });
+  });
+
   it('화면을 읽는 사이에 중단하면 누르지 않는다', async () => {
     const stop = new AbortController();
     const driver = new FakeDriver({ screen: screenOf(element('결제하기')) });

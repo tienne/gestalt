@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AndroidDriver,
   type AndroidHelper,
@@ -10,7 +10,8 @@ import {
 } from '#device/device/android/android-driver.js';
 import { CleanupScope, runWithCleanup } from '#device/device/cleanup.js';
 import { LocalTransportError } from '#device/device/local-transport.js';
-import { DeviceError } from '#device/device/types.js';
+import { DeviceService } from '#device/device/service.js';
+import { DeviceError, type Action } from '#device/device/types.js';
 import { ADDRESS_FORM_DUMP, ADDRESS_FORM_HELPER } from './android-fixtures.js';
 import { FakeAdb, type FakeAdbReply } from './fake-adb.js';
 
@@ -101,6 +102,97 @@ describe('Android 드라이버', () => {
 
     expect((await driver.readScreen(ID)).source).toBe('adb');
     expect(helper.closed).toBe(1);
+  });
+
+  it('한 번 못 쓴 보조 앱은 화면을 읽을 때마다 다시 연결하지 않는다', async () => {
+    const adb = new FakeAdb([[/uiautomator dump/, { stdout: DUMP_OUTPUT }]]);
+    const connect = vi.fn(NO_HELPER.connect);
+    const driver = new AndroidDriver({ adb, helper: { connect }, cleanup: new CleanupScope() });
+    await driver.readScreen(ID);
+    expect((await driver.readScreen(ID)).source).toBe('adb');
+    expect(connect).toHaveBeenCalledTimes(1);
+
+    // 입력은 보조 앱이 있어야 되는 글이 있어서 다시 연결해 본다. 붙으면 읽기도 다시 보조 앱으로 한다
+    connect.mockResolvedValue({ connected: true, helper: new FakeHelper() });
+    expect(await driver.inputText(ID, '서울시')).toEqual({ status: 'done' });
+    expect((await driver.readScreen(ID)).source).toBe('android-helper');
+  });
+
+  describe('보낼 준비를 하는 사이에 중단하면', () => {
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 20));
+    const list = { stdout: `List of devices attached\n${ID} device\n` };
+    const info = { stdout: '15\nPixel\n\n\n\n\n' };
+
+    async function runAborted(
+      action: Action,
+      adb: FakeAdb,
+      stop: AbortController,
+      connection: Awaited<ReturnType<AndroidHelperPort['connect']>>,
+    ) {
+      const helper: AndroidHelperPort = {
+        connect: async () => {
+          stop.abort();
+          await pause();
+          return connection;
+        },
+      };
+      const service = new DeviceService({
+        createDrivers: ({ cleanup, signal }) => [
+          new AndroidDriver({ adb, helper, cleanup, signal }),
+        ],
+        settleMs: 0,
+      });
+      return service.run(action, { target: { deviceId: ID }, signal: stop.signal });
+    }
+
+    const NOT_SENT = { status: 'not_sent', failReason: { message: '도중에 중단했어요' } };
+
+    it('보조 앱이 붙어도 글을 입력하지 않는다', async () => {
+      const helper = new FakeHelper();
+      const adb = new FakeAdb([
+        [/^devices -l$/, list],
+        [/getprop/, info],
+      ]);
+      const connection = { connected: true, helper } as const;
+      const action: Action = { type: 'input_text', text: '서울시' };
+      const result = await runAborted(action, adb, new AbortController(), connection);
+      expect(result).toMatchObject(NOT_SENT);
+      expect(helper.typed).toEqual([]);
+      expect(helper.closed).toBe(1);
+    });
+
+    it('보조 앱 없이 adb로 갈 때도 글을 입력하지 않는다', async () => {
+      const adb = new FakeAdb([
+        [/^devices -l$/, list],
+        [/getprop/, info],
+      ]);
+      const connection = { connected: false, reason: '안 깔려 있어요' } as const;
+      const action: Action = { type: 'input_text', text: 'hello' };
+      const result = await runAborted(action, adb, new AbortController(), connection);
+      expect(result).toMatchObject(NOT_SENT);
+      await pause();
+      expect(adb.stdins.filter((stdin) => stdin !== undefined)).toEqual([]);
+    });
+
+    it('앱을 찾았어도 열지 않는다', async () => {
+      const stop = new AbortController();
+      const adb = new FakeAdb([
+        [/^devices -l$/, list],
+        [/getprop/, info],
+        [
+          /query-activities/,
+          () => {
+            stop.abort();
+            return { stdout: 'com.example.shop/.Main\n' };
+          },
+        ],
+      ]);
+      const action: Action = { type: 'launch_app', appId: 'com.example.shop' };
+      const connection = { connected: false, reason: '' } as const;
+      expect(await runAborted(action, adb, stop, connection)).toMatchObject(NOT_SENT);
+      await pause();
+      expect(adb.matching(/'am' 'start'/)).toEqual([]);
+    });
   });
 
   it('끊긴 보조 앱 세션에는 입력을 보내지 않고 다시 연결한 세션에 보낸다', async () => {

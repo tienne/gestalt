@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { selectDriver } from '#device/device/driver-select.js';
 import { DeviceService, type RunActionOptions } from '#device/device/service.js';
-import type { Action, Device, ScreenTree } from '#device/device/types.js';
+import { DeviceError, type Action, type Device, type ScreenTree } from '#device/device/types.js';
 import { FakeDriver, type FakeDriverOptions } from './fake-driver.js';
 
 const DEVICE: Device = {
@@ -150,6 +150,26 @@ describe('공통 실행기', () => {
     expect(result).toMatchObject({ status: 'unknown', pressedTarget: { label: '다음' } });
   });
 
+  it('보낸 뒤 드라이버가 던지면 unknown이고 원래 이유를 싣는다', async () => {
+    const driver = fake();
+    driver.tap = async () => {
+      throw new Error('소켓이 끊겼어요');
+    };
+    const result = await run(driver, { type: 'tap', coordinates: { x: 1, y: 2 } });
+    expect(result).toMatchObject({
+      status: 'unknown',
+      failReason: { code: 'failed', message: '소켓이 끊겼어요' },
+    });
+  });
+
+  it('지정한 기기만 보고 그 기기가 없으면 다른 기기로 보내지 않는다', async () => {
+    const driver = fake();
+    const target = { deviceId: 'other' };
+    const result = await run(driver, { type: 'back' }, { target });
+    expect(result).toMatchObject({ status: 'not_sent', failReason: { code: 'device_not_found' } });
+    expect(driver.calls).toEqual([{ method: 'listDevices', args: ['other'] }]);
+  });
+
   it('방해 금지를 켜는 도중에 중단하면 끝나기를 기다리고 끄는 방법을 알린다', async () => {
     const stop = new AbortController();
     const driver = fake();
@@ -159,6 +179,45 @@ describe('공통 실행기', () => {
     expect(result.warnings.join()).toContain('dnd off');
     await run(driver, { type: 'dnd', mode: 'off' });
     expect(driver.dnd.on).toBe(false);
+  });
+});
+
+describe('기기 목록', () => {
+  const list = (drivers: FakeDriver[], options?: RunActionOptions) =>
+    new DeviceService({ createDrivers: () => drivers }).run({ type: 'list_devices' }, options);
+  const broken = (message: string) =>
+    Object.assign(fake(), {
+      listDevices: async () => {
+        throw new DeviceError('tool_missing', message);
+      },
+    });
+
+  it('종류를 주면 그 종류만 돌려준다', async () => {
+    const real: Device = { ...DEVICE, id: 'PHONE1', kind: 'real' };
+    const driver = fake({ devices: [DEVICE, real] });
+    expect((await list([driver], { target: { kind: 'real' } })).devices).toEqual([real]);
+    expect((await list([driver])).devices).toEqual([DEVICE, real]);
+  });
+
+  it('맡을 드라이버가 없는 플랫폼은 지원하지 않는다고 알린다', async () => {
+    const result = await list([fake()], { target: { platform: 'ios' } });
+    expect(result).toMatchObject({ status: 'not_sent', failReason: { code: 'unsupported' } });
+  });
+
+  it('드라이버가 다 실패하면 이유를 알리고 하나만 실패하면 경고로 남긴다', async () => {
+    expect(await list([broken('adb를 못 찾았어요')])).toMatchObject({
+      status: 'not_sent',
+      failReason: { code: 'tool_missing', message: 'adb를 못 찾았어요' },
+    });
+    const partial = await list([broken('adb를 못 찾았어요'), fake()]);
+    expect(partial).toMatchObject({ status: 'done', devices: [DEVICE] });
+    expect(partial.warnings).toEqual([expect.stringContaining('adb를 못 찾았어요')]);
+  });
+
+  it('같은 기기를 두 드라이버가 알리면 쓸 수 있다는 쪽을 싣는다', async () => {
+    const offline = fake({ devices: [{ ...DEVICE, state: 'unavailable' }] });
+    expect((await list([offline, fake()])).devices).toEqual([DEVICE]);
+    expect((await list([fake(), offline])).devices).toEqual([DEVICE]);
   });
 });
 

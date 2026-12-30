@@ -7,7 +7,7 @@ import {
   type Leftover,
   type WorkOutcome,
 } from './cleanup.js';
-import { createDefaultDrivers } from './default-drivers.js';
+import { createDefaultDrivers, type DefaultDriverOptions } from './default-drivers.js';
 import { readDndStatus, turnOffDnd, turnOnDnd, type DndResult } from './dnd.js';
 import type { DndState, Driver } from './driver.js';
 import { selectDriver } from './driver-select.js';
@@ -27,7 +27,7 @@ export type DeviceTarget = Partial<StepTarget>;
 
 export interface DeviceServiceOptions {
   /** 드라이버는 작업마다 새로 만든다. 만든 세션과 임시 파일을 그 작업의 cleanup에 등록해야 해서다 */
-  createDrivers?: (options: { cleanup: CleanupRegistrar }) => Driver[];
+  createDrivers?: (options: DefaultDriverOptions) => Driver[];
   /** 없으면 research 캡처를 하지 않는다 */
   redactor?: Redactor;
   settleMs?: number;
@@ -86,9 +86,14 @@ export class DeviceService {
   ): Promise<PartialResult> {
     const { cleanup, signal, progress } = context;
     const { createDrivers = createDefaultDrivers, redactor, settleMs } = this.options;
-    const drivers = createDrivers({ cleanup });
+    const drivers = createDrivers({ cleanup, signal });
     const found = await listDevices(drivers, target);
-    if (action.type === 'list_devices') return { status: 'done', ...found };
+    if (action.type === 'list_devices') {
+      const devices = found.devices.filter(
+        ({ kind }) => target.kind === undefined || kind === target.kind,
+      );
+      return { status: 'done', devices, warnings: found.warnings };
+    }
 
     const device = pickDevice(found.devices, target);
     const driver = selectDriver(drivers, device, action.type);
@@ -198,5 +203,5 @@ function failReasonOf(error: unknown): FailReason {
 }
 
 function leftoverWarning({ label, reason }: Leftover): string {
-  return `${label}을(를) 정리하지 못했어요 (${reason})`;
+  return `정리하지 못한 것이 있어요: ${label} (${reason})`;
 }
