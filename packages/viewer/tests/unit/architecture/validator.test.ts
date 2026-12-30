@@ -674,7 +674,7 @@ describe('옮겨진 근거 파일의 movedTo 후보', () => {
 
 describe('문서의 에러 코드 표', () => {
   it('docs/architecture-view.md 검증 규칙 표가 validator 에러 코드와 같다', () => {
-    const doc = readFileSync(packagePath('docs', 'architecture-view.md'), 'utf-8');
+    const doc = readFileSync(packagePath('docs', 'architecture-view', 'validation.md'), 'utf-8');
     const start = doc.indexOf('## 검증 규칙');
     const end = doc.indexOf('`checkFiles: false`', start);
     expect(start).toBeGreaterThan(-1);
