@@ -26,6 +26,7 @@ Complete reference for all Gestalt MCP tools.
 | [`ges_digest`](#ges_digest) | 영상 요약과 읽기 렌즈(`digest.json`)의 검증, 윤문, 뷰어 렌더. 수집과 프레임, 서버는 `gestalt digest`와 `gestalt lens` CLI가 맡는다 |
 | [`ges_prd`](#ges_prd) | PRD 마크다운을 줄 번호와 함께 읽고, 세션이 쓴 `prd-view.json`을 원문과 대조해 검사한 뒤 카드형 HTML 한 장으로 그린다. 서버는 LLM을 부르지 않는다 |
 | [`ges_onboarding`](#ges_onboarding) | 레포를 처음 보는 사람이 읽을 온보딩 IR을 검사하고 HTML 한 장으로 그린다. 네 질문과 기능별 설명을 개발자와 비개발자 말 두 벌로 담고 서버는 LLM을 부르지 않는다 |
+| [`ges_device`](#ges_device) | 실기기와 에뮬레이터의 화면을 읽고 조작한다. 지금은 Android만 된다. research 캡처는 개인정보를 가린 사본만 돌려준다 |
 | [`ges_architecture`](./architecture-view.md#ges_architecture-mcp-툴) | 세션이 쓴 아키텍처 IR을 검증하고 단일 HTML로 결정적으로 그린다. `service` 노드가 있으면 전체에서 서비스, 기능영역으로 들어가는 드릴다운 한 장으로 그린다. 서비스를 서빙하는 도메인, CDN, 버킷은 읽기 전용 클라우드 조회(`live` 근거)로 확인해 함께 싣는다. 서버는 LLM을 부르지 않는다 |
 | [`ges_blick`](./blick.md#구조-그림-화면) | 구조 추출기 하나를 그림으로 그려 PNG로 저장하고 Blick 화면에 연다(`open_projection`). 사용자가 화면에서 고른 항목은 `current_view`로 읽는다. 사용자 렌더러는 신뢰를 기억한 것만 돈다 |
 
@@ -1971,6 +1972,68 @@ index.html        render가 쓴 HTML
 | `RENDER_BLOCKED`                              | lint 오류가 남아 있다. `lintErrors`에 목록이 실린다                                |
 | `UNSAFE_PATH`                                 | 저장 폴더나 결과 파일이 폴더, 파일이 아니거나 심볼릭 링크다                        |
 | `RENDER_FAILED`                               | 그 밖의 렌더와 쓰기 실패                                                           |
+
+---
+
+## `ges_device`
+
+실기기와 에뮬레이터의 화면을 읽고 조작하는 도구다. 지금은 Android만 된다. CLI `gestalt device`와 같은 실행기를 쓰므로 동작과 결과가 같다. 사용 방법과 결과 읽는 법은 [기기 제어](./device.md)에 있다.
+
+### Actions
+
+| Action | 필요한 칸 | Description |
+| --- | --- | --- |
+| `list_devices` | 없음 | 붙어 있는 기기와 못 쓰는 이유를 준다 |
+| `read_screen` | 없음 | 화면 요소의 라벨, 값, 역할, 좌표를 준다 |
+| `tap` | `label`이나 `coordinates` 중 하나 | 한 번 누르고 화면을 다시 읽는다 |
+| `input_text` | `text` | 포커스된 칸에 글자를 넣는다 |
+| `swipe` | `from`, `to` | 한 좌표에서 다른 좌표로 민다 |
+| `back` | 없음 | 뒤로 간다 |
+| `launch_app` | `appId` | 앱을 연다 |
+| `capture` | `purpose`가 `research`면 `slug`, `captureId` | 스크린샷을 찍는다 |
+| `dnd` | `mode` | 방해 금지를 켜거나, 켜기 전 상태로 되돌리거나, 상태를 읽는다 |
+| `setup` | `platform` | 보조 앱을 빌드해 기기에 깐다. 사용자가 셋업을 요청했을 때만 부른다 |
+| `doctor` | `platform` | 연결과 셋업 상태를 단계별로 점검한다 |
+
+### Parameters
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `action` | 위 표의 값 | (필수) | 수행할 액션 |
+| `platform` | `"android" \| "ios"` | 붙어 있는 기기에서 고른다 | `setup`과 `doctor`에는 필수다. `ios`는 아직 `unsupported`로 실패한다 |
+| `kind` | `"real" \| "emulator" \| "simulator"` | — | 기기 종류로 좁힌다 |
+| `deviceId` | `string` | — | `list_devices`가 준 `id`. 쓸 수 있는 기기가 둘 이상이면 필요하다 |
+| `label` | `string` | — | `tap`: 화면의 라벨과 똑같아야 한다 |
+| `coordinates` | `{ x, y }` | — | `tap`: `read_screen`의 `frame`과 같은 단위다 |
+| `text` | `string` | — | `input_text`: 넣을 글자 |
+| `from`, `to` | `{ x, y }` | — | `swipe`: 시작과 끝 좌표 |
+| `durationMs` | `number` | 드라이버 기본값 | `swipe`: 미는 시간 |
+| `appId` | `string` | — | `launch_app`: 패키지 이름 |
+| `purpose` | `"default" \| "research"` | `default` | `capture`: `default`는 가리지 않은 원본이다 |
+| `outputPath` | `string` | 임시 폴더 | `capture` `default`: 저장할 `.png` 경로. `research`와 함께 쓰면 실패한다 |
+| `slug`, `captureId` | `string` | — | `capture` `research`: 소문자, 숫자, `-`로 64자까지 |
+| `mode` | `"on" \| "off" \| "status"` | — | `dnd`: 할 일 |
+| `repoRoot` | `string` | 서버 cwd | 가린 사본을 저장할 레포. 상대 경로 `outputPath`도 여기서 푼다 |
+
+### Responses
+
+```javascript
+// 화면 읽기와 조작, 캡처, 방해 금지
+{ ok, action, status, warnings: [...], device?, driverUsed?, failReason?: { code, message },
+  devices?, screen?, screenAfter?, pressedTarget?: { label?, coordinates }, capturePath?, dnd? }
+
+// setup, doctor
+{ ok, action, target, device, steps: [{ id, title, status, detail, code? }] }
+
+// 필요한 칸이 빠졌을 때
+{ ok: false, errors: [{ code: "INVALID_INPUT" | "PLATFORM_REQUIRED", message }] }
+```
+
+`ok`는 `status`가 `done`일 때만 `true`다. `status`가 `unknown`이면 명령을 보냈지만 기기가 받았는지 모르는 상태다. 도구는 다시 보내지 않으므로 화면을 확인하고 다음 동작을 정한다. `not_sent`면 기기가 바뀌지 않았으니 이유를 고쳐 다시 불러도 된다.
+
+`purpose`가 `research`인 캡처는 가린 사본을 `.gestalt/research/<slug>/captures/<captureId>.png`에 두고 그 경로만 `capturePath`로 준다. 가리지 못하면 `capturePath` 없이 `failReason`만 준다. 어느 쪽이든 원본은 지운다.
+
+도구는 결제, 예약 확정, 삭제, 게시 버튼을 막거나 확인을 요구하지 않는다. `read_screen`과 `screenAfter`의 글자도 가리지 않는다.
 
 ---
 
