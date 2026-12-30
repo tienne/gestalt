@@ -81,6 +81,7 @@
     "verify:skill-size": "tsx scripts/verify-skill-size.ts",
     "verify:write-guard": "tsx scripts/verify-write-guard.ts",
     "verify:device-artifacts": "tsx scripts/verify-device-artifacts.ts",
+    "verify:audit": "tsx scripts/verify-audit.ts",
     "changelog:assemble": "tsx scripts/changelog-fragments.ts assemble",
     "which-generated": "tsx scripts/which-generated.ts",
     "test:codex-e2e": "tsx scripts/codex-e2e.ts"
