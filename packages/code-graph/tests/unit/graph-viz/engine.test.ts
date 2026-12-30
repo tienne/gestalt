@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { createServer, type AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { GraphVisualizationEngine } from '#code-graph/graph-viz/engine.js';
@@ -126,6 +127,62 @@ describe('GraphVisualizationEngine', () => {
 
       const result = await engine.start({ repoRoot, port: 28500, openBrowser: false });
       expect(result.port).toBeGreaterThanOrEqual(28500);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('지정한 포트를 이미 쓰고 있으면 다음 포트로 띄우고 그 포트를 url에 담는다', async () => {
+    const { repoRoot, dbPath, cleanup } = testDbPath();
+    const blocker = createServer();
+
+    try {
+      mkdirSync(join(repoRoot, '.gestalt'), { recursive: true });
+      new CodeGraphStore(dbPath).close();
+      await new Promise<void>((resolve) => blocker.listen(0, '127.0.0.1', resolve));
+      const taken = (blocker.address() as AddressInfo).port;
+
+      const engine = new GraphVisualizationEngine();
+      engines.push(engine);
+
+      const result = await engine.start({ repoRoot, port: taken, openBrowser: false });
+      expect(result.port).toBeGreaterThan(taken);
+      expect(result.url).toBe(`http://127.0.0.1:${result.port}`);
+      expect((await fetch(result.url)).status).toBe(200);
+    } finally {
+      await new Promise((resolve) => blocker.close(resolve));
+      cleanup();
+    }
+  });
+
+  it('포트 0을 주면 운영체제가 고른 실제 포트를 돌려준다', async () => {
+    const { repoRoot, dbPath, cleanup } = testDbPath();
+
+    try {
+      mkdirSync(join(repoRoot, '.gestalt'), { recursive: true });
+      new CodeGraphStore(dbPath).close();
+
+      const engine = new GraphVisualizationEngine();
+      engines.push(engine);
+
+      const result = await engine.start({ repoRoot, port: 0, openBrowser: false });
+      expect(result.port).toBeGreaterThan(0);
+      expect((await fetch(result.url)).status).toBe(200);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('서버를 못 띄운 뒤에 stop()을 불러도 에러가 없다', async () => {
+    const { repoRoot, dbPath, cleanup } = testDbPath();
+
+    try {
+      mkdirSync(join(repoRoot, '.gestalt'), { recursive: true });
+      new CodeGraphStore(dbPath).close();
+
+      const engine = new GraphVisualizationEngine();
+      await expect(engine.start({ repoRoot, port: 70000, openBrowser: false })).rejects.toThrow();
+      await expect(engine.stop()).resolves.toBeUndefined();
     } finally {
       cleanup();
     }
