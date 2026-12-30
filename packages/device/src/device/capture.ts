@@ -54,6 +54,7 @@ function openTempDir(cleanup: CleanupRegistrar): TempDir {
     try {
       await rm(path, { recursive: true, force: true, maxRetries: 3 });
     } catch (e) {
+      // eslint-disable-next-line preserve-caught-error -- cause를 실으면 원본 폴더 경로가 함께 나간다
       throw new Error(hide(errorMessage(e)));
     }
   });
