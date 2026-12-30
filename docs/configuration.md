@@ -206,7 +206,7 @@ interface GestaltConfig {
 
 | `taskBaseline` | 동작 |
 | --- | --- |
-| `per_task` (기본) | 태스크가 처음 착수 가능해진 때의 작업 트리와 견준다. 보고나 계획에 없는 파일이 바뀌었으면 이유를 요구한다 |
+| `per_task` (기본) | 태스크가 처음 착수 가능해진 때의 작업 트리와 견준다. 워크트리를 나눴으면 결과를 낸 워크트리의 것과 견준다. 보고나 계획에 없는 파일이 바뀌었으면 이유를 요구한다 |
 | `session` | 실행 시작 시점 하나와만 견주고 이유를 요구하지 않는다. 앞 태스크가 바꾼 파일을 적어도 통과한다. `evolve_re_execute`도 이 기준으로 견줘서 `noCodeChange: true` 없이 빈 `artifacts`를 내면 돌려보낸다 |
 
 `changeCheckIgnore`에는 바뀐 파일을 셀 때 뺄 경로를 적는다. 생성물처럼 명령이 알아서 고치는 파일을 넣는 자리다.
@@ -216,7 +216,7 @@ interface GestaltConfig {
 ```
 
 - 레포 루트 기준 경로다. `/`로 끝나면 그 폴더 아래 전부고 아니면 그 파일 하나다. 글롭은 안 된다.
-- 실행을 시작한 커밋의 레포 루트 `gestalt.json`에서 읽는다. 커밋해 두어야 적용되고 실행 도중 고쳐도 적용되지 않는다. 환경변수는 없다.
+- 처음 `execute_start`를 부른 커밋의 레포 루트 `gestalt.json`에서 읽는다. 뒤에 더한 워크트리에도 이 목록을 쓴다. 커밋해 두어야 적용되고 실행 도중 고쳐도 적용되지 않는다. 환경변수는 없다.
 - 적지 않아도 늘 빠지는 것이 있다. 잠금 파일(`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `bun.lockb`, `bun.lock`), `.gestalt/` 아래, 서버가 쓰는 규칙 파일(`AGENTS.md`는 gestalt 구간만), gitignore에 걸린 파일이다. `package.json`은 빠지지 않는다.
 
 ---
