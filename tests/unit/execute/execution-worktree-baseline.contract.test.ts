@@ -27,11 +27,12 @@ interface StartReply {
   nextTaskIds?: string[];
   nextAction?: string;
   nextActionParams?: { sessionId: string; cwd?: string };
+  message?: string;
+  hint?: string;
 }
 
 interface TaskReply extends Omit<StartReply, 'artifactCheck'> {
   recorded?: boolean;
-  message?: string;
   artifactCheck?: string;
   baselineScope?: string;
   problems?: Array<{ path: string; status: string }>;
@@ -107,6 +108,15 @@ describe('워크트리마다 잡는 execute_start 기준', { timeout: 30_000 }, 
       ...(cwd ? { cwd } : {}),
       taskResult: { status: 'completed', output: '끝', artifacts: [], ...taskResult },
     });
+
+  /** rev-parse는 되고 git status만 실패하게 만든다 */
+  const breakIndex = (name: string) =>
+    writeFileSync(join(first, '.git', 'worktrees', name, 'index'), 'broken');
+
+  const repairIndex = (name: string) => {
+    rmSync(join(first, '.git', 'worktrees', name, 'index'));
+    gitAt(join(dir, name), 'reset', '-q');
+  };
 
   const session = () => fx.engine.getSession(sessionId);
 
@@ -330,6 +340,63 @@ describe('워크트리마다 잡는 execute_start 기준', { timeout: 30_000 }, 
     );
   });
 
+  it('git 밖에서 시작한 세션에는 서로 다른 레포의 워크트리도 더하고 저마다 대조한다', async () => {
+    const outside = join(dir, 'plain');
+    const other = join(dir, 'other');
+    mkdirSync(outside);
+    mkdirSync(other);
+    initRepo(other);
+    sessionId = fx.plannedSession([
+      makeTask('task-0', [], 0),
+      makeTask('task-1', [], 0),
+      makeTask('task-2', [], 0),
+    ]).sessionId;
+    await start(outside);
+
+    for (const [taskId, root] of [
+      ['task-0', second],
+      ['task-1', other],
+    ] as const) {
+      expect((await start(root)).artifactCheck).toEqual({ repoRoot: root, baseline: 'captured' });
+      expect(await submit({ taskId, artifacts: ['app.ts'] }, root)).toMatchObject({
+        status: 'verification_failed',
+        problems: [{ path: 'app.ts', status: 'unchanged' }],
+      });
+      write(root, 'app.ts', 2);
+      expect((await submit({ taskId, artifacts: ['app.ts'] }, root)).artifactCheck).toBe(
+        'verified',
+      );
+    }
+
+    const last = await submit({ taskId: 'task-2', artifacts: ['app.ts'] }, outside);
+    expect(last.status).toBe('all_tasks_completed');
+  });
+
+  it('시작할 때 기준을 못 잡은 워크트리의 완료 보고는 대조하지 않고 받는다', async () => {
+    sessionId = fx.plannedSession(TASKS).sessionId;
+    breakIndex('second');
+    expect((await start(second)).artifactCheck?.baseline).toBe('baseline_failed');
+    expect(worktrees()).toEqual([second]);
+
+    repairIndex('second');
+    const again = await start(second);
+    expect(again.artifactCheck?.baseline).toBe('baseline_failed');
+    expect(again.message).toContain('without comparison');
+    expect(again.hint).toContain('대조하지 않고 받습니다');
+
+    const reply = await submit({ taskId: 'task-0', artifacts: ['app.ts'] }, second);
+    expect(reply).toMatchObject({ status: 'executing', artifactCheck: 'baseline_failed' });
+  });
+
+  it('더하는 도중에 git이 실패하면 등록하지 않아서 다시 부르면 기준을 잡는다', async () => {
+    breakIndex('second');
+    expect((await start(second)).error).toContain('Call execute_start again');
+    expect(worktrees()).toEqual([first]);
+
+    repairIndex('second');
+    expect((await start(second)).artifactCheck?.baseline).toBe('captured');
+  });
+
   describe('더할 수 있는 워크트리', () => {
     it.each([
       ['따로 만든 레포', (root: string) => initRepo(root)],
@@ -455,6 +522,25 @@ describe('워크트리마다 잡는 execute_start 기준', { timeout: 30_000 }, 
         status: 'verification_failed',
         baselineScope: 'task',
         reasonRequired: [{ path: 'lib.ts', cause: 'unreported' }],
+      });
+    });
+
+    it('태스크가 열린 뒤에 더한 워크트리는 시작 기준을 그 태스크의 기준점으로 쓴다', async () => {
+      await restart([
+        planned('task-0', [], ['app.ts']),
+        planned('task-1', ['task-0'], ['lib.ts']),
+        planned('task-2', ['task-1'], ['new.ts']),
+      ]);
+      write(first, 'app.ts', 2);
+      await submit({ taskId: 'task-0', artifacts: ['app.ts'] }, first);
+      await start(second);
+      write(second, 'lib.ts', 2);
+      write(second, 'new.ts', 1);
+
+      expect(await submit({ taskId: 'task-1', artifacts: ['lib.ts'] }, second)).toMatchObject({
+        status: 'verification_failed',
+        baselineScope: 'task',
+        reasonRequired: [{ path: 'new.ts', cause: 'unreported' }],
       });
     });
 
