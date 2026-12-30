@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   conductorAllowEditsCommand,
   conductorTickCommand,
+  conductorWaitCommand,
 } from '../../../src/cli/commands/conductor.js';
 import { recordHandoff, registerSession } from '#conductor/conductor/handoff.js';
 import { supersedeOthers } from '#conductor/conductor/session-owner.js';
@@ -33,10 +34,12 @@ let sid: string;
 let fakeBin: string;
 let nodeMarker: string;
 
-/** 임시 폴더는 허용 자리라 /tmp 아래에서는 거절을 못 본다. 레포 안에 만들고 공백과 한글을 섞는다 */
+/**
+ * /tmp와 TMPDIR은 허용 자리라 거기서는 거절을 못 본다. 이 레포 안에서는 심링크가 가리키는 자리도 레포
+ * 안이라 통과를 못 본다. 둘 다 아닌 /var/tmp에 만들고 경로에 공백과 한글을 섞는다
+ */
 beforeEach(() => {
-  mkdirSync('.gestalt-test', { recursive: true });
-  base = mkdtempSync(resolve('.gestalt-test', 'write guard 편집-'));
+  base = mkdtempSync('/var/tmp/gestalt write guard 편집-');
   home = join(base, 'home');
   repo = join(base, 'repo');
   state = join(home, '.gestalt', 'conductor');
@@ -140,29 +143,39 @@ describe('conductor-write-guard-hook.sh', () => {
     const env = {
       CLAUDE_CONFIG_DIR: claude,
       ORCA_CHAT_SCRATCH_DIR: join(base, 'scratch'),
+      CLAUDE_CODE_TMPDIR: join(base, 'cc-tmp'),
       CLAUDE_JOB_DIR: join(base, 'job'),
     };
+    mkdirSync(join(claude, 'projects'), { recursive: true });
+    mkdirSync(join(home, '.claude', 'projects'), { recursive: true });
+    writeFileSync(
+      join(home, '.claude', 'settings.json'),
+      JSON.stringify({ autoMemoryDirectory: '~/mem' }),
+    );
     for (const file of [
       join(home, '.gestalt', 'handoffs', '새 폴더', 'brief.md'),
       join(state, 'context', 'acme', 'app.md'),
       join(base, 'tmp', 'x', 'order.md'),
       '/tmp/gestalt-write-guard/order.md',
       join(base, 'scratch', 'a.html'),
+      join(base, 'cc-tmp', 'a.md'),
       join(base, 'job', 'tmp', 'a.md'),
       join(claude, 'projects', '-work-app', 'memory', 'MEMORY.md'),
       join(home, '.claude', 'projects', '-work-app', 'memory', 'MEMORY.md'),
       join(base, 'my-memory', 'a.md'),
-    ]) {
-      mkdirSync(join(claude, 'projects'), { recursive: true });
-      mkdirSync(join(home, '.claude', 'projects'), { recursive: true });
+      join(home, 'mem', 'a.md'),
+    ])
       expect(edit(file, env), file).toEqual(PASS);
-    }
+    expect(
+      runHook(payload(join(base, 'tmp', 'n.ipynb'), {}, 'NotebookEdit', 'notebook_path')),
+    ).toEqual(PASS);
     const scratchpad = { scratchpad_dir: join(base, 'pad') };
     expect(runHook(payload(join(base, 'pad', 'a.md'), scratchpad))).toEqual(PASS);
 
     for (const file of [
       join(claude, 'settings.json'),
       join(claude, 'projects', '-work-app', 'a.md'),
+      join(claude, 'projects', '-work-app', 'sessions', 'a.md'),
       join(repo, 'memory', 'a.md'),
       join(home, '.gestalt-other', 'a.md'),
       join(base, 'job', 'a.md'),
@@ -171,10 +184,89 @@ describe('conductor-write-guard-hook.sh', () => {
       expectDenied(edit(file, env));
   });
 
+  it('Claude 설정 디렉토리에서는 계획 폴더만 열고 나머지 설정 파일은 거절한다', () => {
+    register();
+    const claude = join(base, 'claude 설정');
+    const homeClaude = join(home, '.claude');
+    const dirs: [string, Record<string, string>][] = [
+      [homeClaude, {}],
+      [claude, { CLAUDE_CONFIG_DIR: claude }],
+    ];
+    for (const [dir, env] of dirs) {
+      expect(edit(join(dir, 'plans', 'a.md'), env), dir).toEqual(PASS);
+      mkdirSync(join(dir, 'plans'), { recursive: true });
+      expect(edit(join(dir, 'plans', 'a.md'), env), dir).toEqual(PASS);
+      symlinkSync(join(repo, 'src'), join(dir, 'plans', 'lk'));
+      for (const file of [
+        'settings.json',
+        'CLAUDE.md',
+        join('skills', 'x', 'SKILL.md'),
+        join('plans', 'lk', 'a.ts'),
+      ])
+        expectDenied(edit(join(dir, file), env));
+    }
+    // CLAUDE_CONFIG_DIR이 없으면 그 폴더는 설정 디렉토리가 아니다
+    expectDenied(edit(join(claude, 'plans', 'a.md')));
+    expectDenied(edit(join(repo, 'plans', 'a.md')));
+
+    const env = { CLAUDE_CONFIG_DIR: claude };
+    rmSync(join(claude, 'plans'), { recursive: true });
+    symlinkSync(join(homeClaude, 'plans'), join(claude, 'plans'));
+    expect(edit(join(claude, 'plans', 'a.md'), env)).toEqual(PASS);
+    for (const target of [repo, join(repo, 'src')]) {
+      rmSync(join(claude, 'plans'));
+      symlinkSync(target, join(claude, 'plans'));
+      expectDenied(edit(join(claude, 'plans', 'a.ts'), env));
+    }
+  });
+
+  it('메모리와 스크래치 폴더 자체가 심링크면 쓸 수 있고 레포를 가리키거나 그 안의 심링크를 거치면 거절한다', () => {
+    register();
+    const project = join(home, '.claude', 'projects', 'p');
+    const memory = join(project, 'memory');
+    mkdirSync(project, { recursive: true });
+    mkdirSync(join(base, 'shared'));
+    symlinkSync(join(repo, 'src'), join(base, 'shared', 'lk'));
+    symlinkSync(join(base, 'shared'), memory);
+    expect(edit(join(memory, 'a.md'))).toEqual(PASS);
+    expect(edit(join(memory, '새 폴더', 'a.md'))).toEqual(PASS);
+    expectDenied(edit(join(memory, 'lk', 'a.ts')));
+    for (const target of [repo, join(repo, 'src')]) {
+      rmSync(memory);
+      symlinkSync(target, memory);
+      expectDenied(edit(join(memory, 'a.ts')));
+    }
+    rmSync(memory);
+    mkdirSync(memory);
+    symlinkSync(join(repo, 'src'), join(memory, 'lk'));
+    expectDenied(edit(join(memory, 'lk', 'a.ts')));
+
+    // 아직 안 만든 스크래치 폴더의 앞쪽 경로에 심링크가 있는 경우
+    mkdirSync(join(base, 'real'));
+    symlinkSync(join(base, 'real'), join(base, 'sym'));
+    const env = {
+      ORCA_CHAT_SCRATCH_DIR: join(base, 'sym', 'scratch'),
+      CLAUDE_JOB_DIR: join(base, 'sym', 'job'),
+    };
+    expect(edit(join(base, 'sym', 'scratch', 'a.md'), env)).toEqual(PASS);
+    expect(edit(join(base, 'sym', 'job', 'tmp', 'a.md'), env)).toEqual(PASS);
+    expectDenied(edit(join(base, 'sym', 'a.md'), env));
+    symlinkSync(join(base, 'shared'), join(base, 'pad'));
+    const pad = { ORCA_CHAT_SCRATCH_DIR: join(base, 'pad') };
+    expect(edit(join(base, 'pad', 'a.md'), pad)).toEqual(PASS);
+    expectDenied(edit(join(base, 'pad', 'lk', 'a.ts'), pad));
+  });
+
+  it('GESTALT_HOME 아래 상태 저장소에 등록한 세션도 막는다', () => {
+    register(sid, join(base, 'gh', '.gestalt', 'conductor'));
+    expectDenied(edit(join(repo, 'src', 'a.ts'), { GESTALT_HOME: join(base, 'gh') }));
+  });
+
   it('..이나 심링크로 허용 폴더를 빌려도, 허용 폴더 안의 레포 체크아웃이어도 거절한다', () => {
     register();
     const gh = join(home, '.gestalt');
     symlinkSync(repo, join(gh, 'link-dir'));
+    symlinkSync(join(repo, 'src'), join(gh, 'link-src'));
     symlinkSync(join(repo, 'src', 'a.ts'), join(gh, 'link-file.ts'));
     symlinkSync(join(repo, 'missing'), join(gh, 'dangling'));
     const worktree = join(state, 'worktrees', 'o-1');
@@ -185,6 +277,8 @@ describe('conductor-write-guard-hook.sh', () => {
       `${gh}/none/../../../repo/src/a.ts`,
       join(gh, 'link-dir', 'src', 'a.ts'),
       join(gh, 'link-dir', 'new', 'b.ts'),
+      join(gh, 'link-src', 'a.ts'),
+      join(gh, 'link-src', 'new', 'b.ts'),
       join(gh, 'link-file.ts'),
       join(gh, 'dangling', 'b.ts'),
       join(worktree, 'src', 'new', 'b.ts'),
@@ -342,5 +436,43 @@ describe('conductor allow-edits', () => {
     conductorAllowEditsCommand({ stateDir: state, json: true });
     expect(JSON.parse(out.at(-1)!)).toEqual({ sessionId: sid, wasGuarded: false });
     expect(existsSync(join(state, 'sessions', sid))).toBe(false);
+  });
+
+  it.each([
+    [
+      '인계를 마친',
+      () => recordHandoff(state, sid, { at: 'x', file: 'f', launched: false, detail: '' }),
+    ],
+    ['다른 세션이 넘겨받은', () => supersedeOthers(state, randomUUID(), new Date())],
+  ])('%s 세션이면 표시 파일을 안 쓴다', (_name, release) => {
+    const out = stub();
+    register();
+    release();
+    conductorAllowEditsCommand({ stateDir: state, json: true });
+    expect(JSON.parse(out.at(-1)!)).toEqual({ sessionId: sid, wasGuarded: false });
+    expect(existsSync(join(state, 'sessions', sid, 'edits-allowed'))).toBe(false);
+  });
+
+  it('떠 있는 wait가 안에서 돌리는 tick은 풀어 둔 차단을 되살리지 않는다', async () => {
+    register();
+    stub();
+    let clock = Date.now();
+    let sleeps = 0;
+    const seen: boolean[] = [];
+    await conductorWaitCommand(
+      { stateDir: state, json: true, maxWaitSec: 1500, queue: false, prWatch: false },
+      {
+        archiveSettleMs: 5,
+        now: () => clock,
+        sleep: async (ms) => {
+          if (++sleeps === 1) conductorAllowEditsCommand({ stateDir: state, json: true });
+          else seen.push(existsSync(join(state, 'sessions', sid, 'edits-allowed')));
+          clock += ms;
+        },
+      },
+    );
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen).not.toContain(false);
+    expect(guarded()).toEqual(PASS);
   });
 });

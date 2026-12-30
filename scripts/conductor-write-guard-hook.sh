@@ -59,9 +59,39 @@ CLAUDE_DIRS=()
 [[ "${CLAUDE_CONFIG_DIR:-}" == /* ]] && CLAUDE_DIRS+=("$CLAUDE_CONFIG_DIR")
 [[ "${HOME:-}" == /* ]] && CLAUDE_DIRS+=("$HOME/.claude")
 
+# real_dir <절대경로 폴더>
+#   심링크를 푼 자리를 REAL에 넣는다. 아직 없는 폴더는 있는 조상까지만 풀고 나머지를 붙인다.
+real_dir() {
+  local dir="$1" tail=""
+  while [[ ! -d "${dir:-/}" ]]; do
+    [[ -e "$dir" || -L "$dir" ]] && return 1
+    tail="/${dir##*/}$tail"
+    dir="${dir%/*}"
+  done
+  cd -P -- "${dir:-/}" 2>/dev/null || return 1
+  REAL="${PWD%/}$tail"
+}
+
 ROOTS=(/tmp)
 add_root() {
-  [[ "$1" == /*[!/]* ]] && ROOTS+=("$1")
+  [[ "$1" == /*[!/]* ]] || return 0
+  if [[ -d "$1" ]]; then
+    ROOTS+=("$1")
+  elif real_dir "$1"; then
+    # 아직 없는 폴더는 -ef로 못 견주므로 푼 경로를 문자열로 견준다
+    ROOTS+=("$REAL")
+  fi
+}
+# 허용 폴더 자체가 심링크면 가리키는 자리를 더한다. 레포 안을 가리키면 레포 파일이 열리므로 안 더한다
+add_link_target() {
+  local dir
+  real_dir "$1" || return 0
+  dir="$REAL"
+  while [[ -n "$dir" ]]; do
+    [[ -e "$dir/.git" ]] && return 0
+    dir="${dir%/*}"
+  done
+  add_root "$REAL"
 }
 add_root "$GHOME"
 add_root "$STATE"
@@ -73,6 +103,8 @@ SCRATCH_RE='"scratchpad_dir"[[:space:]]*:[[:space:]]*"(/[^"\\]*)"'
 [[ "$INPUT" =~ $SCRATCH_RE ]] && add_root "${BASH_REMATCH[1]}"
 MEMORY_RE='"autoMemoryDirectory"[[:space:]]*:[[:space:]]*"(~?/[^"\\]*)"'
 for D in ${CLAUDE_DIRS[@]+"${CLAUDE_DIRS[@]}"}; do
+  # plan 모드의 계획 파일 자리
+  if [[ -L "$D/plans" ]]; then add_link_target "$D/plans"; else add_root "$D/plans"; fi
   [[ -f "$D/settings.json" ]] || continue
   [[ "$(cat "$D/settings.json" 2>/dev/null)" =~ $MEMORY_RE ]] || continue
   MEMORY="${BASH_REMATCH[1]}"
@@ -95,20 +127,18 @@ is_memory_dir() {
 #   심링크를 푼 실제 자리에서 위로 올라가며 허용 자리를 만나면 0을 돌려준다. 그 전에 .git을 만나면
 #   허용 폴더 안에 둔 레포 체크아웃(<상태 저장소>/worktrees, 임시 폴더의 클론)이라 1을 돌려준다.
 allowed() {
-  local dir="${1%/*}" tail="" root
+  local dir="${1%/*}" root
   case "$1" in */ | */.. | */../*) return 1 ;; esac
   # 파일 자체가 심링크면 고쳐지는 건 링크가 가리키는 파일이다
   [[ -L "$1" ]] && return 1
-  while [[ ! -d "${dir:-/}" ]]; do
-    [[ -e "$dir" || -L "$dir" ]] && return 1
-    tail="/${dir##*/}$tail"
+  while [[ -n "$dir" ]]; do
+    [[ -L "$dir" ]] && is_memory_dir "$dir" && add_link_target "$dir"
     dir="${dir%/*}"
   done
-  cd -P -- "${dir:-/}" 2>/dev/null || return 1
-  dir="${PWD%/}$tail"
+  real_dir "${1%/*}" || return 1
+  dir="$REAL"
   while [[ -n "$dir" ]]; do
     for root in "${ROOTS[@]}"; do
-      # 아직 안 만든 폴더는 -ef로 못 견준다
       [[ "$dir" -ef "$root" || "$dir" == "${root%/}" ]] && return 0
     done
     is_memory_dir "$dir" && return 0
@@ -123,6 +153,6 @@ allowed() {
 PATH_RE='"(file_path|notebook_path)"[[:space:]]*:[[:space:]]*"(/[^"\\]*)"'
 [[ "$INPUT" =~ $PATH_RE ]] && allowed "${BASH_REMATCH[2]}" && exit 0
 
-REASON='이 세션은 gestalt 컨덕터 세션이라 파일을 직접 고치지 않아요. 코드 수정은 워커가 맡아요. gestalt conductor order add --repo <owner/name> --title <제목> --description-file <파일>로 주문을 넣어 주세요. 주문 설명 파일은 임시 폴더나 ~/.gestalt 아래에 쓰면 안 막혀요. 사용자가 이 세션에서 직접 고치라고 말했을 때만 gestalt conductor allow-edits로 풀 수 있어요. 사용자 말 없이 스스로 풀거나 Bash로 돌려서 고치지 마세요.'
+REASON='이 세션은 gestalt 컨덕터 세션이라 파일을 직접 고치지 않아요. 코드 수정은 워커가 맡아요. gestalt conductor order add --repo <owner/name> --title <제목> --description-file <파일>로 주문을 넣어 주세요. 주문 설명 파일은 임시 폴더나 ~/.gestalt 아래에 쓰면 안 막혀요. 사용자가 이 세션에서 직접 고치라고 말했을 때만 gestalt conductor allow-edits로 풀 수 있어요. 사용자 말 없이 스스로 풀거나 Bash나 Agent 서브에이전트로 대신 고치지 마세요.'
 printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$REASON"
 exit 0
