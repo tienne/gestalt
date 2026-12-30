@@ -377,11 +377,11 @@ ges_status()  →  { reasoningModel: "fable", reasoningModelFallback: "opus", ..
 
 - `captured`: 시작 시점 상태를 잡았다. 이후 `completed` 보고를 대조한다
 - `no_baseline`: git 레포가 아니라 대조하지 않는다
-- `baseline_failed`: git 호출이 실패해 대조하지 않는다. 실패 내용은 `error`에 담긴다
+- `baseline_failed`: git 호출이 실패해 대조하지 않는다. 실패 내용은 `error`에 담긴다. 실행 중에 같은 워크트리로 다시 부르면 `error` 없이 같은 값이 오고 여전히 대조하지 않는다
 - `already_captured`: 실행 중에 다시 부른 워크트리에 기준이 이미 있다. 처음 기준을 그대로 쓴다
 - `baseline_truncated`: 이미 등록된 워크트리로 다시 불렀는데 이 서버 프로세스가 기준을 불러오지 못했다. 그 워크트리는 대조하지 않는다
 
-**워크트리를 나눠 일하면** 워크트리마다 고치기 전에 그 경로를 `cwd`로 넣어 `execute_start`를 한 번씩 부른다. 그곳에서 낸 `execute_task`에도 같은 `cwd`를 넣는다. 실행 중에 부르면 기준만 더한다. `cwd`가 없거나 처음 시작한 레포의 워크트리가 아니면 오류가 온다.
+**워크트리를 나눠 일하면** 워크트리마다 고치기 전에 그 경로를 `cwd`로 넣어 `execute_start`를 한 번씩 부른다. 그곳에서 낸 `execute_task`에도 같은 `cwd`를 넣는다. 실행 중에 부르면 기준만 더한다. `cwd`가 없거나 처음 시작한 레포의 워크트리나 그 하위 모듈이 아니면 오류가 온다. git이 실패해도 오류가 온다. 그때는 다시 부르고 계속 실패하면 사용자에게 알린다.
 
 ---
 
@@ -612,7 +612,7 @@ role_match/role_consensus로 얻은 `roleGuidance`를 참조해 태스크를 수
 
 `reasonRequired`의 파일이 이 태스크에 필요한 변경이면 `path`를 그대로 `artifacts`에 넣고 `fileReasons`에 파일마다 이유를 한 줄씩 적어 다시 낸다. 둘 중 하나만 하면 다시 돌아온다. 사람 승인은 필요 없다. 내가 바꿨는데 필요 없는 변경이면 되돌리고 낸다. 옆에서 도는 태스크나 사람이 바꾼 파일은 되돌리지 않고 같은 방법으로 내되 이유에 내가 바꾸지 않았다고 적는다. 누가 바꿨는지 모르면 되돌리기 전에 확인한다. 목록은 200개까지 실리고 넘으면 `reasonRequiredTruncated: true`가 붙는다.
 
-**`worktree_not_started`를 받으면.** `cwd`의 워크트리에 시작 기준이 없어 기록하지 않은 것이다. 연속 실패로는 안 센다. 응답의 `nextActionParams`대로 `execute_start`를 부르고 다시 낸다. 기준은 부른 때의 작업 트리라 이미 고친 파일은 `unchanged`로 돌아온다. 이미 고쳤으면 변경을 WIP 커밋으로 옮기고 고치기 전 커밋으로 돌아가 `execute_start`를 부른 다음 그 커밋을 되살려 낸다. `git stash`는 워크트리끼리 함께 써서 쓰지 않는다.
+**`worktree_not_started`를 받으면.** `cwd`의 워크트리에 시작 기준이 없어 기록하지 않은 것이다. 연속 실패로는 안 센다. 응답의 `nextActionParams`대로 `execute_start`를 부르고 다시 낸다. 기준은 부른 때의 작업 트리라 이미 고친 파일은 `unchanged`로 돌아온다. 이미 고쳤으면 변경을 WIP 커밋으로 옮기고 고치기 전 커밋으로 돌아가 `execute_start`를 부른 다음 WIP 커밋을 다시 가져와 제출한다. stash 목록은 워크트리끼리 공유하니 `git stash`는 쓰지 않는다.
 
 응답에 `serverError: true`가 있으면 보고 내용 문제가 아니라 서버 쪽 git 호출이 실패한 것이다. 이때는 고칠 것이 없으니 잠시 뒤 같은 결과를 그대로 다시 낸다. 계속 실패하면 `status: "failed"`로 내지 말고 오류 내용을 사람에게 알린다. `failed`로 내면 태스크의 연속 실패로 센다.
 
