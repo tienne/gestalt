@@ -58,6 +58,15 @@ describe('배포 전 검사', () => {
         "const developmentTeam = '';",
       ].join('\n'),
     );
+    write(
+      'dist/Team.swift',
+      [
+        'let teamIdentifier: String',
+        'var developmentTeam: String?',
+        'let teamID: String = teamFromEnv',
+        'var teamId: String = ""',
+      ].join('\n'),
+    );
     write('dist/project.yml', 'teamID: ${TEAM_ID}\ndevelopmentTeam: ""\n');
     write(
       'dist/Runner.entitlements',
@@ -132,6 +141,8 @@ describe('배포 전 검사', () => {
     ['dist/b/project.yml', `teamID: ${TEAM}`],
     ['dist/letters.yaml', `teamID: ${LETTER_TEAM}`],
     ['dist/letters.js', `const teamId = '${LETTER_TEAM}';`],
+    ['dist/Team.swift', `static let teamIdentifier: String = "${TEAM}"`],
+    ['dist/Optional.swift', `var developmentTeam: String? = "${TEAM}"`],
     ['dist/env.sh', `TEAM_ID=${TEAM}`],
     ['dist/prefixed.sh', `export APPLE_TEAM_ID=${TEAM}`],
     ['dist/camel.js', `const appleTeamId = "${TEAM}";`],
@@ -152,6 +163,8 @@ describe('배포 전 검사', () => {
       `<key>keychain-access-groups</key>\n<array>\n<string>$(AppIdentifierPrefix)a</string>\n<string>${TEAM}.b</string>\n</array>`,
     ],
     ['dist/notarize.sh', `xcrun notarytool submit app.zip --team-id ${TEAM}`],
+    ['dist/notarize-quoted.sh', `xcrun notarytool submit app.zip --team-id "${TEAM}"`],
+    ['dist/notarize-single.sh', `xcrun notarytool submit app.zip --team-id '${TEAM}'`],
     ['dist/fastlane/Appfile', `team_id("${TEAM}")`],
     ['dist/other/Appfile', `team_id "${TEAM}"`],
     ['dist/identifier.py', `team_identifier="${TEAM}"`],
