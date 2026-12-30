@@ -1,5 +1,5 @@
 /**
- * 컨덕터 세션의 파일 편집 차단 — PreToolUse 훅(scripts/conductor-write-guard-hook.sh), allow-edits 명령,
+ * 컨덕터 세션의 파일 편집 차단 — PreToolUse 훅(plugin/write-guard/write-guard.sh), allow-edits 명령,
  * tick이 차단을 되살리는 연결.
  */
 import { randomUUID } from 'node:crypto';
@@ -23,7 +23,7 @@ import {
 import { recordHandoff, registerSession } from '#conductor/conductor/handoff.js';
 import { supersedeOthers } from '#conductor/conductor/session-owner.js';
 
-const SCRIPT = resolve('scripts/conductor-write-guard-hook.sh');
+const SCRIPT = resolve('plugin/write-guard/write-guard.sh');
 const PASS = { status: 0, stdout: '' };
 
 let base: string;
@@ -108,7 +108,7 @@ function expectDenied(r: { status: number | null; stdout: string }): void {
   expect(reason).toContain('사용자가 이 세션에서 직접 고치라고 말했을 때만');
 }
 
-describe('conductor-write-guard-hook.sh', () => {
+describe('write-guard.sh', () => {
   it('등록된 세션의 편집 도구를 거절하고 등록 안 된 세션은 통과시킨다. Node는 안 띄운다', () => {
     const file = join(repo, 'src', 'a.ts');
     // 컨덕터를 안 돌린 사용자: sessions 디렉토리가 없다
@@ -410,7 +410,7 @@ describe('conductor-write-guard-hook.sh', () => {
       hooks: { PreToolUse: { matcher: string; hooks: { command: string }[] }[] };
     };
     const entry = hooks.hooks.PreToolUse.find((h) =>
-      h.hooks.some((x) => x.command.endsWith('/scripts/conductor-write-guard-hook.sh')),
+      h.hooks.some((x) => x.command.endsWith('/plugin/write-guard/write-guard.sh')),
     );
     expect(entry?.matcher).toBe('Edit|Write|MultiEdit|NotebookEdit');
   });
