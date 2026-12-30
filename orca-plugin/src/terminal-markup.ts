@@ -206,7 +206,7 @@ function detail(c: Card, v: ConductorView, opts: TerminalMarkupOptions): string 
   const body = join(
     o.worker && dkv('워커', [o.worker, o.workerKind, o.workerStatus].filter(Boolean).join(' · ')),
     o.modelRequest && dkv('요청한 모델', modelRequestText(o.modelRequest)),
-    opts.private && o.modelRequest?.reason && dkv('모델 이유', o.modelRequest.reason),
+    opts.private && o.modelRequest?.reason && dkv('고른 이유', o.modelRequest.reason),
     cp && dkv('체크포인트', `${cp.skill}${cp.phase ? ` → ${cp.phase}` : ''}${cp.round ? ` r${cp.round}` : ''}${cp.savedAt ? ` · ${clock(cp.savedAt)} 저장` : ''}`),
     opts.private && cp?.next && dkv('다음', cp.next),
     o.waiting && dkv('대기', `${orderWaitText(o.waiting, opts.private)} · ${clock(o.waiting.since)}부터`),
