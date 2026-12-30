@@ -41,7 +41,11 @@ export interface Driver {
   readonly priority: number;
   readonly capabilities: ReadonlySet<Capability>;
 
-  listDevices(): Promise<Device[]>;
+  /** 이 기기를 맡을 수 있는지. 없으면 platform이 같은 기기를 모두 맡는다 */
+  supports?(device: Device): boolean;
+
+  /** deviceId를 주면 그 기기만 본다. 지정하지 않은 기기에는 명령을 보내지 않는다 */
+  listDevices(deviceId?: string): Promise<Device[]>;
   readScreen(deviceId: string): Promise<ScreenTree>;
   tap(deviceId: string, point: Point): Promise<SendResult>;
   inputText(deviceId: string, text: string): Promise<SendResult>;

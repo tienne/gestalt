@@ -120,9 +120,12 @@ export class AndroidDriver implements Driver {
     this.cleanup = options.cleanup;
   }
 
-  async listDevices(): Promise<Device[]> {
+  async listDevices(deviceId?: string): Promise<Device[]> {
     const output = readOutput(await this.adb.run(['devices', '-l']), '기기 목록을 읽다가');
-    return Promise.all(parseDeviceList(output).map((line) => this.describe(line)));
+    const lines = parseDeviceList(output).filter(
+      ({ serial }) => deviceId === undefined || serial === deviceId,
+    );
+    return Promise.all(lines.map((line) => this.describe(line)));
   }
 
   async readScreen(deviceId: string): Promise<ScreenTree> {

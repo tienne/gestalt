@@ -328,6 +328,14 @@ describe('Android 드라이버', () => {
     expect(adb.matching(/SERIAL1/)).toEqual([]);
   });
 
+  it('기기를 지정하면 다른 기기에는 명령을 보내지 않는다', async () => {
+    const list = `List of devices attached\n${ID} device\nSERIAL2 device usb:1-2\n`;
+    const adb = new FakeAdb([[/^devices -l$/, { stdout: list }]]);
+    const devices = await new AndroidDriver({ adb }).listDevices(ID);
+    expect(devices.map(({ id }) => id)).toEqual([ID]);
+    expect(adb.matching(/SERIAL2/)).toEqual([]);
+  });
+
   describe('캡처', () => {
     const output = join(tmpdir(), `gestalt-capture-${randomUUID()}.png`);
     afterEach(() => rmSync(output, { force: true }));

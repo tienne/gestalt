@@ -82,10 +82,10 @@ export async function runSteps(target: StepTarget, catalog: StepCatalog): Promis
 }
 
 /** 고른 기기를 돌려준다. 여럿이면 아무거나 고르지 않고 어느 것인지 묻는다 */
-export function pickDevice(devices: readonly Device[], target: StepTarget): Device {
+export function pickDevice(devices: readonly Device[], target: Partial<StepTarget>): Device {
   const matching = devices.filter(
     (device) =>
-      device.platform === target.platform &&
+      (target.platform === undefined || device.platform === target.platform) &&
       (target.kind === undefined || device.kind === target.kind) &&
       (target.deviceId === undefined || device.id === target.deviceId),
   );
