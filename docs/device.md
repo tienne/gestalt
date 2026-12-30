@@ -1,0 +1,142 @@
+# 기기 제어 (`gestalt device`)
+
+실기기와 에뮬레이터의 화면을 읽고 누르는 도구다. 같은 일을 터미널에서는 CLI `gestalt device`로, 에이전트는 MCP 도구 [`ges_device`](./mcp-reference.md#ges_device)로 한다. 지금은 Android만 된다. iOS는 다음 단계에서 붙는다. 그때까지는 [device 스킬](../plugin/skills/device/SKILL.md)이 고르는 다른 도구를 쓴다.
+
+직접 만든 이유와 정한 것은 [설계 문서](./proposals/device-control.md)에 있다.
+
+- 화면을 이미지가 아니라 요소 목록(라벨, 값, 역할, 좌표)으로 읽는다.
+- 누른 뒤에는 화면을 다시 읽어 결과에 같이 싣는다.
+- 남의 앱을 조사할 때는 개인정보를 가짜 값으로 바꾼 캡처만 남긴다.
+- 사용 통계를 보내지 않는다. 기기와 이 컴퓨터 밖으로 나가는 통신이 없다.
+
+## 도구는 버튼을 막지 않는다
+
+결제, 예약 확정, 삭제, 게시 버튼도 확인 없이 바로 누른다. 시키지 않은 버튼을 누르지 않는 규칙은 device 스킬에만 있고 도구가 강제하지 않는다. 에이전트가 지시를 잘못 알아들으면 눌릴 수 있으므로 실제 돈이 나가는 계정은 붙이지 않는 편이 안전하다. 무엇을 눌렀는지는 결과에 라벨과 좌표로 남는다.
+
+## 준비
+
+| 필요한 것 | 언제 필요한가 |
+| --- | --- |
+| `adb`(Android SDK `platform-tools`) | 항상. `ANDROID_HOME`, `ANDROID_SDK_ROOT`, 기본 설치 위치, `PATH`에서 찾는다 |
+| USB 디버깅을 켠 기기나 떠 있는 에뮬레이터 | 항상 |
+| build-tools 30 이상, platforms `android-26` 이상, JDK 11 이상 | 보조 앱을 깔 때 |
+| macOS와 `swift` | 개인정보를 가린 캡처를 찍을 때 |
+
+연결을 점검한다.
+
+```bash
+gestalt device list
+gestalt device doctor --platform android
+```
+
+### 보조 앱
+
+보조 앱은 화면을 빠르게 읽고 한글을 넣어 주는 작은 앱이다. 아래 명령이 이 컴퓨터에서 소스를 빌드해 기기에 깐다.
+
+```bash
+gestalt device setup --platform android
+```
+
+보조 앱이 없어도 읽고 누르고 캡처할 수 있다. 화면을 느리게 읽고 한글 입력이 `helper_required`로 실패할 뿐이다. 컴퓨터를 바꾸면 셋업을 다시 한다. 빌드 순서와 통신 방식은 [네이티브 소스 안내](../packages/device/native/README.md)에 있다.
+
+## 명령
+
+| 명령 | 하는 일 |
+| --- | --- |
+| `list` | 붙어 있는 기기와 못 쓰는 이유를 보여준다 |
+| `read` | 화면 요소를 읽는다 |
+| `tap [label]`, `tap --at x,y` | 라벨이나 좌표로 한 번 누른다 |
+| `input <text>` | 포커스된 칸에 글자를 넣는다 |
+| `swipe --from x,y --to x,y` | 민다. `--duration <ms>`로 시간을 정한다 |
+| `back` | 뒤로 간다 |
+| `launch <appId>` | 패키지 이름으로 앱을 연다 |
+| `capture` | 스크린샷을 찍는다. `--out <path>`가 없으면 임시 폴더에 남긴다 |
+| `dnd <on\|off\|status>` | 방해 금지 켜기, 켜기 전 상태로 되돌리기, 상태 읽기 |
+| `setup --platform android` | 보조 앱을 깐다 |
+| `doctor --platform android` | 연결과 셋업 상태를 점검한다 |
+
+모든 명령에 아래 옵션을 붙일 수 있다.
+
+| 옵션 | 뜻 |
+| --- | --- |
+| `--device <id>` | `list`가 보여준 기기 id. 쓸 수 있는 기기가 둘 이상이면 꼭 필요하다 |
+| `--platform <android\|ios>` | 플랫폼으로 좁힌다. `ios`는 아직 `unsupported`로 실패한다 |
+| `--target <real\|emulator\|simulator>` | 기기 종류로 좁힌다 |
+| `--json` | 결과를 JSON으로 낸다 |
+
+기기가 하나뿐이면 지정하지 않아도 그 기기로 간다. 실기기를 꽂아 둔 채 에뮬레이터를 쓰려면 `--device`를 붙인다.
+
+### 예시
+
+```bash
+gestalt device launch com.android.settings --device emulator-5590
+gestalt device tap "Search settings" --device emulator-5590
+gestalt device input "한글 wifi" --device emulator-5590
+```
+
+화면은 요소마다 한 줄로 나온다. 앞에서부터 가운데 좌표, 역할, 라벨, 값이다. 이 좌표를 `tap --at`에 그대로 쓴다.
+
+```text
+com.google.android.settings.intelligence  1080x2400 portrait  요소 23개
+63,213  button  "Back"
+530,213  text_field  "Search settings"  값 "한글 wifi"
+```
+
+라벨은 화면의 라벨과 똑같아야 한다. 같은 라벨이 떨어진 자리에 여러 개 있으면 누르지 않고 좌표를 알려준다.
+
+## 결과 읽는 법
+
+| `status` | 뜻 | 다음에 할 일 | CLI 종료값 |
+| --- | --- | --- | --- |
+| `done` | 기기가 동작을 받았다 | 다시 읽은 화면에서 기대한 대로 바뀌었는지 본다 | 0 |
+| `not_sent` | 기기에 안 보냈거나 기기가 거절했다 | 이유를 고쳐 다시 부른다 | 1 |
+| `unknown` | 보냈는데 기기가 받았는지 모른다 | 다시 보내기 전에 `read`로 화면을 확인한다 | 2 |
+
+도구는 어떤 경우에도 같은 조작을 스스로 다시 보내지 않는다. 라벨로 누른 뒤 화면이 그대로면 몇 번 더 읽는다. 그래도 같으면 경고를 붙인다. 좌표로 누르거나 밀 때는 한 번만 다시 읽는다.
+
+Ctrl+C를 누르면 원본 캡처와 띄운 세션을 치운 뒤 130으로 끝난다. 그 전에 보낸 조작은 취소되지 않는다. `setup`과 `doctor`는 바로 끝난다.
+
+### 자주 나오는 실패
+
+| `failReason.code` | 원인 | 고치는 방법 |
+| --- | --- | --- |
+| `tool_missing` | `adb`나 빌드 도구를 못 찾았다 | Android SDK를 깔고 `ANDROID_HOME`이나 `PATH`를 맞춘다 |
+| `device_not_found` | 조건에 맞는 기기가 없다 | `list`로 id와 연결을 확인한다 |
+| `device_unavailable` | 기기가 있지만 못 쓰는 상태다 | `list`가 보여주는 이유를 본다. 디버깅 허용 창이 떠 있을 때가 많다 |
+| `helper_required` | 보조 앱 없이 한글을 넣으려 했다 | `setup`을 한다 |
+| `invalid_input` | 라벨이 없거나 여러 곳에 있다. 기기를 골라야 할 때도 나온다 | 메시지에 나온 라벨이나 좌표, 기기 id로 다시 부른다 |
+| `unsupported` | 이 기기나 환경에서 안 되는 동작이다 | 메시지의 안내를 따른다 |
+
+## research 캡처
+
+남의 앱을 조사할 때 쓰는 캡처다. 이름과 전화번호, 주소 같은 개인정보를 같은 꼴의 가짜 값으로 바꾼 사본만 남긴다.
+
+```bash
+gestalt device capture --research --slug coupon-box --capture-id home
+```
+
+- 사본은 `.gestalt/research/<slug>/captures/<captureId>.png`에 저장된다. `slug`와 `captureId`는 소문자와 숫자, `-`로 64자까지다. 다른 레포에 두려면 `--repo-root`를 준다.
+- 원본은 성공하든 실패하든 지우고 결과에도 원본 경로를 싣지 않는다.
+- 가리지 못하면 이미지를 남기지 않고 이유만 알린다. macOS가 아니거나 `swift`가 없을 때도 그렇다.
+- 가짜 값은 프로세스마다 새로 정한다. 같은 사람을 여러 캡처에서 같은 이름으로 보려면 서버가 계속 떠 있는 `ges_device`를 쓴다.
+
+개인정보가 다 가려진다는 보증은 아니다.
+
+- 라벨 없는 이름처럼 못 찾는 것이 있다. 공유하기 전에 사본을 눈으로 확인한다.
+- `read`와 조작 결과에 실리는 화면 글자는 바꾸지 않는다. 에이전트가 쓰면 그대로 LLM에 넘어간다.
+- `--research` 없이 찍은 캡처는 가리지 않은 원본이다.
+
+## 방해 금지
+
+알림이 화면 위에 뜨면 엉뚱한 곳을 누를 수 있다. 작업을 시작할 때 켜고 끝나면 되돌린다.
+
+```bash
+gestalt device dnd on
+gestalt device dnd off
+```
+
+`off`는 무조건 끄는 것이 아니라 켜기 전 상태로 되돌린다. 원래 켜져 있었으면 켜진 채로 둔다. 되돌릴 상태는 파일에 적어 두므로 터미널을 새로 열어도 된다. 자동으로 꺼지지 않으니 작업이 끝나면 꼭 `off`를 부른다. 지원하지 못하는 기기면 직접 켜 달라는 안내가 나온다.
+
+## 고칠 때
+
+코드는 `packages/device`에 있다. CLI와 MCP는 `DeviceService` 하나를 같이 쓴다. 개인정보를 가리는 코드는 `packages/viewer`에 있다. `packages/device`는 이 코드를 직접 부르지 못하므로 `src/mcp/tools/device-redactor.ts`가 이어 준다([모듈 경계](./module-boundaries.md)).
