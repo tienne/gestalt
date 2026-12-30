@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.207.0] - 2026-12-30
+
+### Added
+
+- **게이트가 아닌 결정도 `conductor status`와 `browse`, 오르카 플러그인에서 보여요.** 명령 승인, 사람 확인, 막힌 태스크는 tick과 wait 출력에만 나와서 화면에는 "확인 대기 0"인데 답을 기다리는 일이 있을 수 있었어요.
+  - `status --json`은 기다리는 결정을 최상위 `decisions`에 tick과 같은 꼴로 싣고 올라온 시각과 이어진 주문의 제목, 상태를 더 실어요. 결정이 없으면 텍스트 출력은 전과 같아요.
+  - 대기 목록을 못 읽어도 status는 실패하지 않아요. `decisionsError`와 `경고:` 줄에 남기고 플러그인은 확인 대기 수를 `모름`이나 `3+`로 적어요.
+  - `browse` 목록은 결정이 걸린 주문을 "사람 판단 대기"에 두고 목록 위에는 기다리는 결정 수를 한 줄로 보여 줘요. 그 줄을 펼치면 종류와 이어진 주문이 나오고 주문에 안 이어진 결정도 함께 나와요.
+  - 오르카 플러그인은 상태 표시줄과 패널, 보드, 터미널 화면, 폰 페이지의 확인 대기에 결정을 넣어요. 답은 `gestalt conductor decision resolve <id>`로 해요. 폰 페이지에는 종류와 개수, 이어진 주문만 나와요.
+
+### Fixed
+
+- **`gestalt conductor browse`에서 주문 목록이 길 때 페이지 오른쪽 끝에 생기던 스크롤바를 없앴어요.** 이제 목록 안에서만 스크롤돼요. 목록 안의 스크린 리더용 숨김 글자가 페이지 높이를 늘리던 문제였어요.
+
 ## [0.206.2] - 2026-12-30
 
 ### Fixed
