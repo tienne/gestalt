@@ -13,3 +13,5 @@ export * from './android/tree-normalize.js';
 export * from './android/helper-build.js';
 export * from './android/helper-client.js';
 export * from './default-drivers.js';
+export * from './doctor.js';
+export * from './setup.js';
