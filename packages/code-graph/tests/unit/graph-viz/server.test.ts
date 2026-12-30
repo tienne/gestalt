@@ -42,9 +42,10 @@ function rawRequest(
   });
 }
 
-// 랜덤 포트 범위 (충돌 최소화)
-function randomPort(): number {
-  return 30000 + Math.floor(Math.random() * 10000);
+// 포트 번호를 직접 고르면 이미 쓰이는 포트와 겹칠 수 있어서 0을 넘겨 운영체제가 빈 포트를 고르게 한다
+async function startOnFreePort(server: GraphVisualizationServer): Promise<number> {
+  await server.start(0);
+  return server.port!;
 }
 
 describe('GraphVisualizationServer', () => {
@@ -59,10 +60,11 @@ describe('GraphVisualizationServer', () => {
     const server = new GraphVisualizationServer([], []);
     servers.push(server);
 
-    const port = randomPort();
-    await server.start(port);
+    expect(server.port).toBeUndefined();
+    await server.start(0);
 
-    expect(server.port).toBe(port);
+    expect(server.port).toBeGreaterThan(0);
+    expect((await rawRequest(server.port!, '/')).status).toBe(200);
   });
 
   it('GET / 요청에 HTML을 반환한다', async () => {
@@ -71,8 +73,7 @@ describe('GraphVisualizationServer', () => {
     const server = new GraphVisualizationServer(nodes, edges);
     servers.push(server);
 
-    const port = randomPort();
-    await server.start(port);
+    const port = await startOnFreePort(server);
 
     const res = await fetch(`http://127.0.0.1:${port}/`);
     expect(res.status).toBe(200);
@@ -88,8 +89,7 @@ describe('GraphVisualizationServer', () => {
     const server = new GraphVisualizationServer([node], [edge]);
     servers.push(server);
 
-    const port = randomPort();
-    await server.start(port);
+    const port = await startOnFreePort(server);
 
     const res = await fetch(`http://127.0.0.1:${port}/api/graph`);
     expect(res.status).toBe(200);
@@ -104,8 +104,7 @@ describe('GraphVisualizationServer', () => {
     const server = new GraphVisualizationServer([], []);
     servers.push(server);
 
-    const port = randomPort();
-    await server.start(port);
+    const port = await startOnFreePort(server);
 
     const res = await fetch(`http://127.0.0.1:${port}/unknown`);
     expect(res.status).toBe(404);
@@ -115,8 +114,7 @@ describe('GraphVisualizationServer', () => {
     const server = new GraphVisualizationServer([], []);
     servers.pop(); // afterEach에 두면 already stopped이므로 수동 관리
 
-    const port = randomPort();
-    await server.start(port);
+    const port = await startOnFreePort(server);
     await server.stop();
 
     await expect(fetch(`http://127.0.0.1:${port}/`)).rejects.toThrow();
@@ -131,8 +129,7 @@ describe('GraphVisualizationServer', () => {
     const server = new GraphVisualizationServer([], []);
     servers.push(server);
 
-    const port = randomPort();
-    await server.start(port);
+    const port = await startOnFreePort(server);
 
     for (const path of ['/', '/api/graph']) {
       const res = await fetch(`http://127.0.0.1:${port}${path}`);
@@ -147,8 +144,7 @@ describe('GraphVisualizationServer', () => {
     const server = new GraphVisualizationServer([], []);
     servers.push(server);
 
-    const port = randomPort();
-    await server.start(port);
+    const port = await startOnFreePort(server);
 
     expect(await rawRequest(port, '/api/graph', { method: 'POST' })).toEqual({
       status: 405,
@@ -160,8 +156,7 @@ describe('GraphVisualizationServer', () => {
     const server = new GraphVisualizationServer([], []);
     servers.push(server);
 
-    const port = randomPort();
-    await server.start(port);
+    const port = await startOnFreePort(server);
 
     expect((await rawRequest(port, '/', { host: 'evil.example:80' })).status).toBe(403);
     expect((await rawRequest(port, '/', { host: `localhost:${port}` })).status).toBe(200);
@@ -171,8 +166,7 @@ describe('GraphVisualizationServer', () => {
     const server = new GraphVisualizationServer([], []);
     servers.push(server);
 
-    const port = randomPort();
-    await server.start(port);
+    const port = await startOnFreePort(server);
 
     const send = (site: string) =>
       fetch(`http://127.0.0.1:${port}/api/graph`, { headers: { 'Sec-Fetch-Site': site } });
@@ -185,8 +179,7 @@ describe('GraphVisualizationServer', () => {
     const server = new GraphVisualizationServer([], []);
     servers.push(server);
 
-    const port = randomPort();
-    await server.start(port);
+    const port = await startOnFreePort(server);
 
     const spy = vi
       .spyOn(GraphVisualizationServer.prototype as any, 'handleRequest')
