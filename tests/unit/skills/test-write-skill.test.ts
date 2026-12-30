@@ -63,6 +63,8 @@ describe('test-write 스킬', () => {
     expect(approval).toContain('쓰다가 새 케이스가 필요해지면 그 케이스만 다시 승인받는다');
     expect(approval).toContain('구현에서 베끼지 않고 사용자에게 묻는다');
     expect(approval).toContain('바뀐 코드가 지금 그렇게 돈다는 사실은 출처가 아니다');
+    expect(approval).toContain('코드가 하는 일을 말로 옮긴 주석은 출처가 아니다');
+    expect(approval).toContain('출처와 지금 구현이 어긋나 보이는 자리도 여기 적는다');
     expect(approval).toContain('(../_shared/approval-gate.md)');
     expect(approval).toMatch(/사람이 답할 수 없는 세션이면 목록을 결과로 내고 멈춘다/);
     expect(part('## 4. 작성')).toContain('승인받은 케이스만 쓴다');
