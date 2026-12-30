@@ -43,7 +43,7 @@ routing:
 - **워커 생성은 컨덕터만 한다.** 워커가 하위 워커를 원하면 보고의 `spawnRequest`로 올라오고 다음 tick이 새 주문으로 받는다. 주문 하나에 하위 주문은 여섯 개까지고 하위 주문의 워커는 더 못 늘린다. 넘치면 만들지 않고 그 워커에 이유를 보낸다. 확정 계획을 쪼갠 자식 주문은 이 수와 따로 세고 그 워커도 `spawnRequest`를 못 낸다.
 - **이 스킬 자신은 워커 안에서 돌지 않는다.** `tick`과 `gate resolve`, `decision resolve`, `order add`, `order remove`, `order take-over`, `order cancel`, `order mark-merged`, `queue add`, `deploy report`, `wait`는 살아 있는 워커의 워크트리 안이거나 `GESTALT_CONDUCTOR_WORKER_ID`가 있는 세션이면 거절한다. 서브에이전트 워커는 컨덕터와 같은 자리에서 돌아서 이 검사에 안 걸리므로 지시서 규칙에만 기댄다.
 - **워커는 자기 id로만 보고한다.** `worker report`와 `checkpoint save`는 `GESTALT_CONDUCTOR_WORKER_ID`와 `--worker`가 다르면 거절한다. 이 환경 변수는 git 워크트리 워커에만 있어서 오르카와 서브에이전트 워커가 남의 id를 적는 건 못 막는다.
-- **파일 편집 도구가 거절되면 주문으로 넣는다.** Claude Code에서는 tick을 돌린 세션의 `Edit`, `Write`, `NotebookEdit`를 훅이 막는다. gestalt 홈과 임시 폴더, 스크래치 폴더, 자동 메모리, 계획 폴더에는 쓸 수 있다. 거절됐다고 Bash나 서브에이전트로 대신 고치지 않는다. `gestalt conductor allow-edits`는 사용자가 이 세션에서 직접 고치라고 말했을 때만 부르고 스스로 풀지 않는다. tick이나 wait를 새로 부르면 다시 막힌다.
+- **파일 편집 도구가 거절되면 주문으로 넣는다.** Claude Code에서는 tick을 돌린 세션의 `Edit`, `Write`, `NotebookEdit`를 훅이 막는다. 운영 중인 Orca 봇 채팅은 첫 tick 전부터 막고 Codex의 `apply_patch`도 막는다(Codex는 사용자가 훅을 승인한 뒤부터). gestalt 홈과 임시 폴더, 스크래치 폴더, 자동 메모리, 계획 폴더에는 쓸 수 있다. 거절됐다고 Bash나 서브에이전트로 대신 고치지 않는다. `gestalt conductor allow-edits`는 사용자가 이 세션이나 채팅에서 직접 고치라고 말했을 때만 부르고 스스로 풀지 않는다. tick이나 wait를 새로 부르면 다시 막힌다.
 
 ### 깨어날 때마다
 

@@ -150,7 +150,7 @@ interface GestaltConfig {
 | `GESTALT_NOTIFICATIONS`                   | boolean                                              | `false`                     | 완료/실패 시 OS 알림 전송 여부 (`"true"` 문자열로 설정)                                                                                                                                                                                       |
 | `GESTALT_CODE_GRAPH_HOOKS`                | `"1"` \| `"true"` \| `"0"` \| `"false"`              | —                           | Claude Code 플러그인 훅의 코드 그래프 자동 주입을 켜고 끈다. `0`/`false`는 `gestalt.json` 설정보다 우선해서 끈다. 앞뒤 공백과 대소문자는 따지지 않는다. 동작은 [Claude Code 훅 (자동 주입)](./code-graph.md#claude-code-훅-자동-주입)                         |
 | `GESTALT_WEBFETCH_CACHE`                  | `"1"` \| `"true"` \| `"0"` \| `"false"`              | —                           | WebFetch 디스크 캐시 훅을 켜고 끈다. `0`/`false`는 `gestalt.json` 설정보다 우선해서 끈다. 앞뒤 공백과 대소문자는 따지지 않는다. 동작은 [WebFetch 디스크 캐시](./webfetch-cache.md)                                                                            |
-| `GESTALT_CONDUCTOR_WRITE_GUARD` | `"1"` \| `"true"` \| `"0"` \| `"false"` | — | 컨덕터 세션의 파일 편집 차단 훅을 켜고 끈다. 기본은 켜짐이고 `~/.gestalt/conductor.json`의 `writeGuard`보다 우선한다. 앞뒤 공백과 대소문자는 따지지 않는다. 동작은 [컨덕터 세션의 파일 편집 차단](./conductor.md#컨덕터-세션의-파일-편집-차단) |
+| `GESTALT_CONDUCTOR_WRITE_GUARD` | `"1"` \| `"true"` \| `"0"` \| `"false"` | — | 컨덕터 세션과 봇 채팅의 파일 편집 차단 훅을 켜고 끈다. 기본은 켜짐이고 `~/.gestalt/conductor.json`의 `writeGuard`보다 우선한다. 앞뒤 공백과 대소문자는 따지지 않는다. 동작은 [컨덕터 세션의 파일 편집 차단](./conductor.md#컨덕터-세션의-파일-편집-차단) |
 | `GESTALT_CONDUCTOR_MAX_WORKERS`           | number                                               | —                           | 옛 동시 워커 상한. 받아 두기만 하고 스케줄러는 안 본다. 유형별 상한은 `conductor.workerLimits`로 정한다                                                                                                                                       |
 | `GESTALT_DB_PATH`                         | string                                               | `"~/.gestalt/events.db"`    | SQLite 이벤트 스토어 파일 경로                                                                                                                                                                                                                |
 | `GESTALT_SKILLS_DIR`                      | string                                               | `"skills"`                  | 스킬 SKILL.md 파일들이 위치한 디렉터리                                                                                                                                                                                                        |
@@ -420,7 +420,7 @@ Desktop/IDE의 이름은 캡처하지 않았다.
 }
 ```
 
-머지 승인 범위와 워커 에이전트, 상태 저장소, 계정, 레포 경로, PR 감시 대상, 오르카 워크트리 삭제 여부, 인계 세션의 모델과 추론 수준, 이전 지휘자 탭을 닫는 시간, 배포 신호 대기와 오르카 release 재시도 상한, tick의 자동 보관(`archive.enabled`), 컨덕터 세션의 파일 편집 차단(`writeGuard`)은 사용자 전역 `~/.gestalt/conductor.json`에만 적는다. `GESTALT_HOME`을 바꿨으면 그 아래 `.gestalt/conductor.json`이다. 이 파일은 `conductor` 블록 없이 칸을 바로 적고 조율 값도 함께 둘 수 있다. 같은 칸이 두 파일에 다 있으면 이 파일이 앞선다.
+머지 승인 범위와 워커 에이전트, 상태 저장소, 계정, 레포 경로, PR 감시 대상, 오르카 워크트리 삭제 여부, 인계 세션의 모델과 추론 수준, 이전 지휘자 탭을 닫는 시간, 배포 신호 대기와 오르카 release 재시도 상한, tick의 자동 보관(`archive.enabled`), 컨덕터 세션과 봇 채팅의 파일 편집 차단(`writeGuard`)은 사용자 전역 `~/.gestalt/conductor.json`에만 적는다. `GESTALT_HOME`을 바꿨으면 그 아래 `.gestalt/conductor.json`이다. 이 파일은 `conductor` 블록 없이 칸을 바로 적고 조율 값도 함께 둘 수 있다. 같은 칸이 두 파일에 다 있으면 이 파일이 앞선다.
 
 ```json
 {
@@ -464,7 +464,7 @@ Desktop/IDE의 이름은 캡처하지 않았다.
 - `handoffContextPercent`(기본 70)는 컨덕터 세션이 컴팩트를 한 번 거친 뒤 컨텍스트를 이 비율 이상 쓰면 다음 tick을 마친 자리에서 새 세션으로 인계하는 기준이다. `contextWindowTokens`를 비우면 Claude settings의 `autoCompactWindow`를 창으로 쓰고(모델 창보다 크면 모델 창) 그것도 없으면 모델 id와 사용량으로 200k나 1M 창을 고른다. 새 지휘자에 `[1m]`을 붙일지는 이 창과 따로 모델 창으로만 가른다. 자세한 흐름은 [세션 인계](./conductor.md#세션-인계)에 있다
 - `handoffEffort`(기본 `high`)는 인계로 띄우는 새 지휘자 세션의 추론 수준이고 `low`, `medium`, `high`, `xhigh`, `max`를 받는다. 오르카가 `--effort`를 `--model`과 함께만 받아서 `handoffModel`을 같이 싣는다. `handoffModel`은 적힌 그대로 쓰므로 1M 창이 필요하면 `opus[1m]`처럼 접미까지 적는다. 비우면 이전 세션 트랜스크립트의 모델을 잇고 그것도 모르면 effort 없이 띄운 뒤 직접 맞추라고 알린다. 새 세션 에이전트가 claude일 때만 싣는다. 쓰는 모델이 비용을 정하므로 레포 `gestalt.json`으로는 못 바꾼다
 - `handoffCloseAfterSec`(기본 600, 0~86400)는 인계로 새 세션을 띄운 뒤 이전 지휘자 탭을 닫기까지 기다리는 초다. 새 세션이 이 시간 안에 첫 tick을 돌렸을 때만 기한 뒤 tick이 이전 터미널 탭을 닫는다. 0이면 닫지 않는다. 채팅 탭은 오르카 CLI로 닫을 수 없어 경고만 남긴다. 남의 레포가 탭을 닫게 하면 안 돼서 레포 `gestalt.json`으로는 못 바꾼다. 자세한 조건은 [세션 인계](./conductor.md#세션-인계)의 6번에 있다
-- `writeGuard`(기본 `true`)를 끄면 컨덕터 세션이 파일 편집 도구로 코드를 고치려 해도 막지 않는다. 훅 런처가 이 파일을 직접 읽으므로 `true`나 `false`를 따옴표 없이 적는다. 환경변수 `GESTALT_CONDUCTOR_WRITE_GUARD`가 있으면 그 값이 앞선다. 한 세션에서만 풀 때는 `gestalt conductor allow-edits`를 쓴다. 자세한 동작은 [컨덕터 세션의 파일 편집 차단](./conductor.md#컨덕터-세션의-파일-편집-차단)에 있다
+- `writeGuard`(기본 `true`)를 끄면 컨덕터 세션이나 봇 채팅이 파일 편집 도구로 코드를 고치려 해도 막지 않는다. 훅 런처가 이 파일을 직접 읽으므로 `true`나 `false`를 따옴표 없이 적는다. 환경변수 `GESTALT_CONDUCTOR_WRITE_GUARD`가 있으면 그 값이 앞선다. 한 세션이나 채팅에서만 풀 때는 `gestalt conductor allow-edits`를 쓴다. 자세한 동작은 [컨덕터 세션의 파일 편집 차단](./conductor.md#컨덕터-세션의-파일-편집-차단)에 있다
 - `resultMaxChars`를 넘는 결과 요약이나 diff, 스택 트레이스가 섞인 결과는 받지 않고 요약을 다시 달라고 돌려보낸다
 
 동작 전체는 [컨덕터](./conductor.md)에 있다.

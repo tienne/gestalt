@@ -281,7 +281,7 @@ gestalt conductor bot bind --bot Conductor --chat <채팅-ID>
 gestalt conductor status --json
 ```
 
-`conductor.botOwner`에 봇과 채팅 ID가 표시된다. 등록된 채팅만 같은 저장소의 tick과 wait를 돌릴 수 있다. 운영을 넘기려면 인계 메모를 받은 새 채팅이 준비됐는지 확인한 뒤 터미널에서 `gestalt conductor bot bind --bot Conductor --chat <새-ID> --from-chat <기존-ID>`를 호출한다. 대상 확인, tick 잠금 또는 기존 ID 비교에서 실패하면 운영권은 그대로다. 성공하면 기존 채팅의 감시를 끈다. 터미널 운영으로 복귀하려면 `gestalt conductor bot release --from-chat <현재-ID>`로 등록을 해제한다. 운영 채팅에서 사람이 요청하면 같은 일을 항목 승인을 받아 할 수도 있다([운영 봇 항목으로 운영권 작업](#운영-봇-항목으로-운영권-작업)).
+`conductor.botOwner`에 봇과 채팅 ID가 표시된다. 등록된 채팅만 같은 저장소의 tick과 wait를 돌릴 수 있다. 등록한 때부터 이 채팅의 파일 편집도 막힌다([봇 채팅의 파일 편집 차단](#봇-채팅의-파일-편집-차단)). 운영을 넘기려면 인계 메모를 받은 새 채팅이 준비됐는지 확인한 뒤 터미널에서 `gestalt conductor bot bind --bot Conductor --chat <새-ID> --from-chat <기존-ID>`를 호출한다. 대상 확인, tick 잠금 또는 기존 ID 비교에서 실패하면 운영권은 그대로다. 성공하면 기존 채팅의 감시를 끈다. 터미널 운영으로 복귀하려면 `gestalt conductor bot release --from-chat <현재-ID>`로 등록을 해제한다. 운영 채팅에서 사람이 요청하면 같은 일을 항목 승인을 받아 할 수도 있다([운영 봇 항목으로 운영권 작업](#운영-봇-항목으로-운영권-작업)).
 
 Orca의 `bot new-chat`은 기존 홈을 닫는다. 운영을 이어가면서 홈을 교체하려면 별도 채팅으로 먼저 운영권을 넘긴다. 새 홈이 열려 준비된 뒤 별도 채팅에서 다시 운영권을 넘긴다.
 
@@ -626,7 +626,7 @@ Orca GitHub 커넥터가 연결된 팀 접수 봇은 운영 봇과 별도로 둔
 
 ### 컨덕터 세션의 파일 편집 차단
 
-컨덕터는 코드를 직접 고치지 않고 워커에 맡긴다. 이걸 스킬 지시로만 두면 급할 때 컨덕터가 파일을 바로 고쳐 버리는 일이 생긴다. 그래서 Claude Code에서는 플러그인 훅 `scripts/conductor-write-guard-hook.sh`가 `PreToolUse`에서 `Edit`, `Write`, `MultiEdit`, `NotebookEdit`를 보고 등록된 컨덕터 세션이면 거절한다. 거절 문구에는 주문으로 넣는 방법과 푸는 명령을 적는다. 실수를 막는 장치이고 보안 경계는 아니다.
+컨덕터는 코드를 직접 고치지 않고 워커에 맡긴다. 이걸 스킬 지시로만 두면 급할 때 컨덕터가 파일을 바로 고쳐 버리는 일이 생긴다. 그래서 Claude Code에서는 플러그인 훅 `plugin/write-guard/write-guard.sh`가 `PreToolUse`에서 `Edit`, `Write`, `MultiEdit`, `NotebookEdit`를 보고 등록된 컨덕터 세션이면 거절한다. 운영권을 가진 Orca 봇 채팅도 같은 훅이 거절한다([봇 채팅의 파일 편집 차단](#봇-채팅의-파일-편집-차단)). 거절 문구에는 주문으로 넣는 방법과 푸는 명령을 적는다. 실수를 막는 장치이고 보안 경계는 아니다.
 
 **쓸 수 있는 자리.** 아래 폴더 안의 파일은 컨덕터 세션에서도 쓸 수 있다.
 
@@ -656,8 +656,20 @@ gestalt conductor allow-edits
 - Bash로 고치는 것. `sed -i`, 리다이렉트, `git commit`은 훅이 보지 않는다
 - 첫 tick 전의 편집. 세션은 첫 `tick`이나 `wait`에서 등록되므로 스킬을 부르고 tick을 돌리기 전에는 막지 않는다
 - `--state-dir`로 다른 저장소를 쓰는 세션. 훅이 그 자리를 모른다
-- Orca 봇 운영 채팅. 운영권으로 관리하고 세션으로 등록하지 않는다
-- Claude Code 밖의 호스트
+- Claude Code와 Codex 밖의 호스트. Codex는 봇 채팅만 막고 따로 설치해서 승인해야 한다
+
+#### 봇 채팅의 파일 편집 차단
+
+봇 채팅은 세션으로 등록하지 않으므로 훅이 상태 저장소의 `bot-owner.json`을 읽는다. 지금 채팅(`ORCA_AGENT_SESSION_ID`)이 `active`에 적힌 채팅이면 거절한다. `bot bind`나 인계가 끝난 때부터 막고 첫 tick을 기다리지 않는다. 운영권을 넘긴 옛 채팅과 등록 안 된 채팅은 안 막는다.
+
+Claude Code로 도는 봇은 gestalt 플러그인만 있으면 막힌다. Codex로 도는 봇은 `apply_patch`를 막는 `gestalt-write-guard` 플러그인을 따로 설치하고 `/hooks`에서 승인해야 한다. **승인하기 전에는 막지 않는다.** 설치와 승인, 업데이트하는 법은 [Codex 훅 지원 범위](./codex-hooks.md#컨덕터-봇의-파일-편집-차단)에 있다.
+
+- 쓸 수 있는 자리는 위와 같다. 패치 하나가 여러 파일을 고치면 모두 허용 자리일 때만 통과시킨다. 이름을 바꾸면 도착 경로도 본다. 상대 경로는 훅 입력의 `cwd`에서 푼다. 다른 기기의 파일을 고치는 패치는 거절한다
+- 봇이 띄운 서브에이전트와 워커는 안 막는다. 워커는 자기 채팅 id를 받아서 봇 채팅과 구분된다
+- 봇이 셸에서 직접 돌린 `codex exec`와 `claude -p`는 봇의 채팅 id를 물려받는다. 그래서 훅 환경에 부모 셸이 넣은 변수(`CODEX_THREAD_ID`, `CLAUDECODE`, `CLAUDE_CODE_EXECPATH`)가 남아 있는지로 가려 통과시킨다. Codex 0.180.0과 Claude Code 2.1.358에서 확인했다. `CLAUDE_CODE_EXECPATH`는 공식 문서에 없는 변수라 Claude Code 버전이 바뀌면 다르게 동작할 수 있다
+- `gestalt conductor allow-edits`는 봇 채팅에서도 듣는다. 상태 저장소의 `bot-edits-allowed`에 채팅 id를 적어 그 채팅만 푼다. 그 채팅이 `tick`이나 `wait`를 새로 부르면 지워서 다시 막는다. 운영권이 다른 채팅으로 넘어가면 옛 표시는 듣지 않는다
+- 끄는 설정(`GESTALT_CONDUCTOR_WRITE_GUARD`, `writeGuard`)도 같다. Orca 밖의 셸에만 둔 환경변수는 봇의 훅에 안 닿는다
+- 운영권 파일이 없거나 깨졌으면 통과시킨다. 패치에서 경로를 못 읽었으면 거절한다
 
 ### 사람이 답할 자리
 
