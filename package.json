@@ -21,7 +21,8 @@
     "#peer/*": "./packages/peer/src/*",
     "#code-graph/*": "./packages/code-graph/src/*",
     "#conductor/*": "./packages/conductor/src/*",
-    "#viewer/*": "./packages/viewer/src/*"
+    "#viewer/*": "./packages/viewer/src/*",
+    "#device/*": "./packages/device/src/*"
   },
   "engines": {
     "node": ">=22.0.0"
@@ -137,7 +138,8 @@
       "@gestalt/peer",
       "@gestalt/code-graph",
       "@gestalt/conductor",
-      "@gestalt/viewer"
+      "@gestalt/viewer",
+      "@gestalt/device"
     ]
   }
 }

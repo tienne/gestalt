@@ -1,6 +1,6 @@
 # 모듈 경계
 
-소스 최상위 디렉토리를 패키지 단위(그룹)로 묶고 묶음 사이 import 방향을 lint로 막는다. 경계를 먼저 지켜 두면 그룹을 `packages/` 아래로 옮기기만 해도 패키지가 나뉜다. 지금은 core, design-system, engine, code-graph, conductor, peer, local-pr, viewer 그룹을 같은 이름의 `packages/<그룹>`으로 떼어냈고 apps만 루트 `src`에 있다.
+소스 최상위 디렉토리를 패키지 단위(그룹)로 묶고 묶음 사이 import 방향을 lint로 막는다. 경계를 먼저 지켜 두면 그룹을 `packages/` 아래로 옮기기만 해도 패키지가 나뉜다. 지금은 core, design-system, engine, code-graph, conductor, peer, local-pr, viewer, device 그룹을 같은 이름의 `packages/<그룹>`으로 떼어냈고 apps만 루트 `src`에 있다.
 
 ## 그룹
 
@@ -14,6 +14,7 @@
 | peer          | 3   | `packages/peer/src` 아래 peer                                                                                                                |
 | local-pr      | 3   | `packages/local-pr/src` 아래 local-pr, local-pr-web                                                                                          |
 | viewer        | 3   | `packages/viewer/src` 아래 digest, lens, visual-system, architecture, research, blick, explain-view, onboarding, shared                      |
+| device        | 3   | `packages/device/src` 아래 device                                                                                                            |
 | apps          | 4   | cli, mcp, `src/index.ts`                                                                                                                     |
 
 apps는 루트 `src` 아래 디렉토리다. graph-viz는 코드 그래프를 그리는 뷰어라 code-graph 그룹에 넣었다. `bin/`은 `src` 밖이라 규칙이 보지 않지만 apps처럼 아무 그룹이나 import해도 된다.
@@ -21,17 +22,17 @@ apps는 루트 `src` 아래 디렉토리다. graph-viz는 코드 그래프를 �
 ## 방향
 
 ```
-core ← design-system ← engine ← 기능 그룹(code-graph, conductor, peer, local-pr, viewer) ← apps
+core ← design-system ← engine ← 기능 그룹(code-graph, conductor, peer, local-pr, viewer, device) ← apps
 ```
 
 - 층이 낮은 그룹만 import할 수 있다. engine이 code-graph를 부르거나 core가 engine을 부르면 걸린다.
 - 같은 층의 기능 그룹끼리는 서로 import하지 않는다. conductor가 local-pr을 부르면 걸린다.
 - 같은 그룹 안에서는 디렉토리끼리 자유롭게 import한다.
-- design-system은 테마 토큰(theme)과 공통 시각화 렌더러(visual), 세 화면이 같이 쓰는 일반 UI(ui)다. 기능 그룹 다섯이 다 같이 쓰므로 기능 그룹보다 아래에 둔다. engine과 apps도 필요하면 부를 수 있게 engine보다 아래 층이다. core는 design-system을 모른다.
+- design-system은 테마 토큰(theme)과 공통 시각화 렌더러(visual), 세 화면이 같이 쓰는 일반 UI(ui)다. 화면을 그리는 기능 그룹 다섯(code-graph, conductor, peer, local-pr, viewer)이 다 같이 쓰므로 기능 그룹보다 아래에 둔다. engine과 apps도 필요하면 부를 수 있게 engine보다 아래 층이다. core는 design-system을 모른다.
 
 ## 떼어낸 패키지
 
-아래 여덟은 pnpm 워크스페이스 패키지이고 전부 private이다. npm에는 따로 안 나가고 `@tienne/gestalt` 하나에 함께 실린다.
+아래 아홉은 pnpm 워크스페이스 패키지이고 전부 private이다. npm에는 따로 안 나가고 `@tienne/gestalt` 하나에 함께 실린다.
 
 | 패키지                   | 이름                     | 접두어            | 루트 `imports`                   |
 | ------------------------ | ------------------------ | ----------------- | -------------------------------- |
@@ -43,6 +44,7 @@ core ← design-system ← engine ← 기능 그룹(code-graph, conductor, peer,
 | `packages/code-graph`    | `@gestalt/code-graph`    | `#code-graph/`    | `./packages/code-graph/src/*`    |
 | `packages/conductor`     | `@gestalt/conductor`     | `#conductor/`     | `./packages/conductor/src/*`     |
 | `packages/viewer`        | `@gestalt/viewer`        | `#viewer/`        | `./packages/viewer/src/*`        |
+| `packages/device`        | `@gestalt/device`        | `#device/`        | `./packages/device/src/*`        |
 
 - 패키지 밖에서는 접두어로 부른다. `import { getVersion } from '#core/core/version.js'`처럼 쓴다. 루트 `package.json`의 `imports`가 접두어를 위 표의 경로로 잇는다.
 - 패키지 밖에서 `../packages/core/src/...` 같은 상대 경로로 부르면 lint에 걸린다. 패키지 `src` 안에서는 지금처럼 상대 경로를 쓴다. 패키지 `tests`는 `../src/...` 대신 접두어로 부른다. 그래서 패키지마다 자기 접두어를 `./src/*`로 잇는 매핑을 `imports`에 둔다(core는 `#core/*`, peer는 `#peer/*`).

@@ -6,7 +6,7 @@
 
 `nx` 24.x를 devDependency로만 넣었다. `@nx/*` 플러그인 패키지와 `nx.json`의 `plugins` 추론은 쓰지 않는다. `project.json`도 없다.
 
-프로젝트는 루트 패키지(`@tienne/gestalt`)와 `packages/` 아래 워크스페이스 패키지 여덟(`@gestalt/core`, `@gestalt/design-system`, `@gestalt/engine`, `@gestalt/local-pr`, `@gestalt/peer`, `@gestalt/code-graph`, `@gestalt/conductor`, `@gestalt/viewer`)을 더해 아홉이고 태스크는 각 `package.json` 스크립트 그대로다. Nx가 스크립트마다 `nx:run-script` 타깃을 만든다. 타깃 이름은 스크립트 이름과 같고 프로젝트 이름을 붙이면 `@tienne/gestalt:build` 꼴이 된다.
+프로젝트는 루트 패키지(`@tienne/gestalt`)와 `packages/` 아래 워크스페이스 패키지 아홉(`@gestalt/core`, `@gestalt/design-system`, `@gestalt/engine`, `@gestalt/local-pr`, `@gestalt/peer`, `@gestalt/code-graph`, `@gestalt/conductor`, `@gestalt/viewer`, `@gestalt/device`)을 더해 열이고 태스크는 각 `package.json` 스크립트 그대로다. Nx가 스크립트마다 `nx:run-script` 타깃을 만든다. 타깃 이름은 스크립트 이름과 같고 프로젝트 이름을 붙이면 `@tienne/gestalt:build` 꼴이 된다.
 
 설정은 전부 루트 `nx.json`에 있다. 루트 `package.json`에는 Nx가 이 패키지를 프로젝트로 알아보는 데 필요한 빈 선언만 넣었다.
 
@@ -34,7 +34,7 @@ NX_LOAD_DOT_ENV_FILES=false FORCE_COLOR=0 GESTALT_TESTS_AT_ROOT=1 nx run-many -t
 - 이 둘은 다른 태스크와 같이 돌지 않고 혼자 돈다(`parallelism: false`). 하위 프로세스를 띄우는 테스트와 시간에 민감한 테스트가 있어서다.
 - gate의 test는 루트 프로젝트 하나가 `packages/*/tests`까지 한 번에 돈다. 패키지 test 타깃은 Nx가 부르지만 `GESTALT_TESTS_AT_ROOT=1`을 보고 테스트 없이 0으로 끝난다. 까닭은 [테스트를 루트에서 한 번에 도는 이유](#테스트를-루트에서-한-번에-도는-이유)에 있다.
 - 로컬 gate의 test는 vitest 워커를 3개까지만 띄운다. CI에서는 줄이지 않는다. 다른 값으로 돌리려면 `VITEST_MAX_FORKS=5 pnpm gate`처럼 준다. 까닭은 [로컬 gate의 워커 수](#로컬-gate의-워커-수)에 있다.
-- gate 밖에서 `pnpm exec nx run-many -t test`를 부르면 test는 프로젝트마다 따로 돈다. 패키지는 각자 `vitest.config.ts`로 자기 테스트만 돌고 루트는 Nx가 부를 때(`NX_TASK_TARGET_PROJECT`) `packages/*/tests`를 뺀다. 패키지 디렉토리에서 `pnpm test`를 불러도 그 패키지 테스트만 돈다. 패키지 `vitest.config.ts` 여덟 개는 설정을 직접 적지 않고 루트 `vitest.package.ts`의 `definePackageConfig()`를 부른다. 설정을 바꿀 때는 이 파일 하나만 고친다.
+- gate 밖에서 `pnpm exec nx run-many -t test`를 부르면 test는 프로젝트마다 따로 돈다. 패키지는 각자 `vitest.config.ts`로 자기 테스트만 돌고 루트는 Nx가 부를 때(`NX_TASK_TARGET_PROJECT`) `packages/*/tests`를 뺀다. 패키지 디렉토리에서 `pnpm test`를 불러도 그 패키지 테스트만 돈다. 패키지 `vitest.config.ts` 아홉 개는 설정을 직접 적지 않고 루트 `vitest.package.ts`의 `definePackageConfig()`를 부른다. 설정을 바꿀 때는 이 파일 하나만 고친다.
 - Nx 없이 루트에서 `pnpm test`를 부르면(CI가 이렇게 돈다) 패키지 테스트까지 한 번에 돈다.
 - `--nxBail`은 하나가 실패하면 아직 시작 안 한 태스크를 건너뛴다. 같이 돌던 태스크는 끝까지 돈다. 종료 코드는 0이 아니다.
 - `--output-style=static`은 태스크가 끝날 때마다 출력을 한 덩어리로 찍는다. 그래서 test가 도는 몇 분 동안은 화면이 조용하다.
