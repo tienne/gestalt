@@ -3,7 +3,7 @@ import { log } from '#core/core/log.js';
 import { DeviceError } from './types.js';
 
 /** 끊긴 기기에 보낸 정리 명령이 안 끝나도 작업이 붙잡히지 않게 하는 상한 */
-const RELEASE_TIMEOUT_MS = 10_000;
+export const RELEASE_TIMEOUT_MS = 10_000;
 /**
  * 보조 앱이 뜨고 첫 확인에 답하는 시간(android/helper-client.ts의 START_TIMEOUT_MS와 HELLO_TIMEOUT_MS)보다 길어야 한다.
  * adb가 느려 이 시간을 넘기면 남은 것으로 알리고 늦게 등록된 것은 track이 바로 치운다.

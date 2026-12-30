@@ -1,12 +1,22 @@
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { gestaltPath } from '#core/core/home.js';
-import { CleanupScope, runWithCleanup } from '#device/device/cleanup.js';
-import { readDndStatus, turnOffDnd, turnOnDnd, type DndResult } from '#device/device/dnd.js';
+import { AndroidDriver } from '#device/device/android/android-driver.js';
+import { CleanupScope, RELEASE_TIMEOUT_MS, runWithCleanup } from '#device/device/cleanup.js';
+import { COMMAND_TIMEOUT_MS } from '#device/device/command.js';
+import {
+  readDndStatus,
+  TURN_STALE_MS,
+  TURN_WAIT_MS,
+  turnOffDnd,
+  turnOnDnd,
+  type DndResult,
+} from '#device/device/dnd.js';
 import type { SendResult } from '#device/device/driver.js';
+import { FakeAdb } from './fake-adb.js';
 import { FakeDriver } from './fake-driver.js';
 
 const newId = (): string => `test-${randomUUID()}`;
@@ -17,6 +27,21 @@ const NOT_SENT: SendResult = {
   status: 'not_sent',
   failReason: { code: 'device_unavailable', message: '기기가 끊겼어요.' },
 };
+
+/** 다른 프로세스가 이 기기의 차례를 쥐고 있는 상태로 만든다. 차례를 놓게 하는 함수를 돌려준다 */
+function holdTurn(id: string, { pid = process.pid, startedAt = Date.now() } = {}): () => void {
+  const path = `${recordPathOf(id)}.turn`;
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify({ id: 'other', pid, startedAt }));
+  return () => rmSync(path);
+}
+
+/** 차례를 기다리기 시작한 호출이 기다리는 시간을 다 쓴 것으로 만든다 */
+async function runOutOfTurnWait<T>(waiting: Promise<T>): Promise<T> {
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  vi.setSystemTime(Date.now() + TURN_WAIT_MS + 1_000);
+  return waiting;
+}
 
 /** 드라이버가 명령을 처리하는 사이에 다른 호출을 시작한다. 그 호출의 결과를 기다리는 함수를 돌려준다 */
 function during(
@@ -37,6 +62,10 @@ function during(
 }
 
 describe('방해 금지', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('방해 금지를 켜기 전 상태로 되돌린다', async () => {
     const id = newId();
     const wasOff = new FakeDriver({ dnd: { on: false } });
@@ -215,10 +244,68 @@ describe('방해 금지', () => {
 
     it('바꾸다 죽은 프로세스의 차례는 기다리지 않는다', async () => {
       const id = newId();
-      const turn = { id: 'dead', pid: deadPid(), startedAt: Date.now() };
-      mkdirSync(dirname(recordPathOf(id)), { recursive: true });
-      writeFileSync(`${recordPathOf(id)}.turn`, JSON.stringify(turn));
+      holdTurn(id, { pid: deadPid() });
       expect((await turnOnDnd(new FakeDriver(), id)).status).toBe('done');
+    });
+
+    it('너무 오래된 차례는 pid가 살아 있어도 이어받는다', async () => {
+      const id = newId();
+      holdTurn(id, { startedAt: Date.now() - TURN_STALE_MS - 1 });
+      expect((await turnOnDnd(new FakeDriver(), id)).status).toBe('done');
+    });
+
+    it('차례가 안 오면 아무것도 보내지 않고 알린다', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const driver = new FakeDriver();
+      const id = newId();
+      holdTurn(id);
+      expect(await runOutOfTurnWait(turnOnDnd(driver, id))).toMatchObject({
+        status: 'not_sent',
+        failReason: { code: 'failed' },
+      });
+      expect(driver.calls).toEqual([]);
+    });
+
+    it('차례를 못 얻고 끝난 작업의 몫도 다음에 끝나는 작업이 되돌린다', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const driver = new FakeDriver();
+      const id = newId();
+      const [a, b] = [new CleanupScope(), new CleanupScope()];
+      await turnOnDnd(driver, id, { cleanup: a });
+      const release = holdTurn(id);
+      expect(await runOutOfTurnWait(a.close())).toHaveLength(1);
+      expect(driver.dnd.on).toBe(true);
+
+      release();
+      await turnOnDnd(driver, id, { cleanup: b });
+      expect(await b.close()).toEqual([]);
+      expect(driver.dnd.on).toBe(false);
+    });
+
+    it('차례를 기다리는 시간은 정리에 주어진 시간보다 짧다', () => {
+      expect(TURN_WAIT_MS).toBeLessThan(RELEASE_TIMEOUT_MS);
+    });
+
+    it('한 차례의 adb 명령이 모두 시간을 다 써도 차례를 빼앗기지 않는다', async () => {
+      let zen = '0';
+      const setZen = (value: string) => () => {
+        zen = value;
+        return {};
+      };
+      const adb = new FakeAdb([
+        [/notification help/, { stdout: 'set_dnd\n' }],
+        [/zen_mode/, () => ({ stdout: `${zen}\n` })],
+        [/'priority'/, setZen('1')],
+        [/'off'/, setZen('0')],
+      ]);
+      const driver = new AndroidDriver({ adb });
+      const id = newId();
+      for (const change of [turnOnDnd, turnOffDnd]) {
+        adb.commands.length = 0;
+        expect((await change(driver, id)).status).toBe('done');
+        expect(adb.commands.length).toBeGreaterThan(0);
+        expect(TURN_STALE_MS).toBeGreaterThan(adb.commands.length * COMMAND_TIMEOUT_MS);
+      }
     });
 
     it('켜는 사이에 들어온 다른 작업은 앞 작업이 실패해도 켜고 되돌린다', async () => {

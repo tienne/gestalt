@@ -12,9 +12,9 @@ import { DeviceError, type ActionStatus, type FailReason } from './types.js';
 
 const TURN_POLL_MS = 50;
 /** 정리에 주어진 시간(cleanup.ts의 RELEASE_TIMEOUT_MS) 안에 이유를 알릴 수 있게 그보다 짧다 */
-const TURN_WAIT_MS = 8_000;
+export const TURN_WAIT_MS = 8_000;
 /** 한 차례에 부르는 adb 명령이 모두 시간을 다 쓴 경우보다 길다. 죽은 프로세스의 pid를 남이 물려받았을 때만 쓰인다 */
-const TURN_STALE_MS = 150_000;
+export const TURN_STALE_MS = 150_000;
 
 export interface DndResult {
   status: ActionStatus;

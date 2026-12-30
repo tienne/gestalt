@@ -4,7 +4,7 @@ import { basename } from 'node:path';
 import { errorMessage } from '#core/core/errors.js';
 import { DeviceError } from './types.js';
 
-const DEFAULT_TIMEOUT_MS = 20_000;
+export const COMMAND_TIMEOUT_MS = 20_000;
 
 export interface CommandResult {
   stdout: Buffer;
@@ -32,7 +32,7 @@ export type CommandRunner = (
 export const runCommand: CommandRunner = (
   file,
   args,
-  { timeoutMs = DEFAULT_TIMEOUT_MS, stdin, cwd } = {},
+  { timeoutMs = COMMAND_TIMEOUT_MS, stdin, cwd } = {},
 ) =>
   new Promise((resolve, reject) => {
     const name = basename(file);
