@@ -1,4 +1,4 @@
-import { Command, Option } from 'commander';
+import { Argument, Command, Option } from 'commander';
 import type { ClientType } from '#engine/execute/rule-writer.js';
 import { DEFAULT_ARCHIVE_DAYS } from '#conductor/conductor/archive.js';
 import { interviewCommand } from './commands/interview.js';
@@ -156,6 +156,14 @@ import {
   lensNotesCommand,
   lensPanelsCommand,
 } from './commands/lens.js';
+import {
+  deviceActionCommand,
+  deviceCaptureCommand,
+  deviceStepsCommand,
+  deviceTapCommand,
+  parseDuration,
+  parsePoint,
+} from './commands/device.js';
 import { blickCommand, holdBlickServer } from './commands/blick.js';
 import { dropLegacyPort, legacyPortOption } from './commands/legacy-flags.js';
 import { getVersion } from '#core/core/version.js';
@@ -815,6 +823,80 @@ export function createCli(): Command {
     // 옛 플래그. 주문 링크가 같은 페이지 주문 탭으로 가서 값은 쓰지 않고 받기만 한다
     .addOption(legacyPortOption('blick'))
     .action((o) => blickCommand(dropLegacyPort('blick', o)));
+
+  const device = program
+    .command('device')
+    .description('실기기와 에뮬레이터 화면을 읽고 조작한다 (지금은 Android만)');
+
+  const deviceCommand = (nameAndArgs: string, description: string, platformRequired = false) => {
+    const platform = new Option('--platform <platform>', '기기 플랫폼').choices(['android', 'ios']);
+    return device
+      .command(nameAndArgs)
+      .description(description)
+      .addOption(platformRequired ? platform.makeOptionMandatory() : platform)
+      .addOption(
+        new Option('--target <kind>', '기기 종류로 좁힌다').choices([
+          'real',
+          'emulator',
+          'simulator',
+        ]),
+      )
+      .option('--device <id>', 'list가 보여준 기기 id. 쓸 수 있는 기기가 둘 이상이면 필요하다')
+      .option('--json', '에이전트가 파싱할 JSON으로');
+  };
+
+  deviceCommand('list', '붙어 있는 기기 목록').action((o) =>
+    deviceActionCommand({ type: 'list_devices' }, o),
+  );
+
+  deviceCommand('read', '화면 요소의 가운데 좌표, 역할, 라벨, 값을 읽는다').action((o) =>
+    deviceActionCommand({ type: 'read_screen' }, o),
+  );
+
+  deviceCommand('tap [label]', '라벨이나 좌표로 한 번 누르고 화면을 다시 읽는다')
+    .option('--at <x,y>', '라벨 대신 누를 좌표', parsePoint)
+    .action((label, o) => deviceTapCommand(label, o));
+
+  deviceCommand('input <text>', '포커스된 칸에 글자를 넣는다').action((text, o) =>
+    deviceActionCommand({ type: 'input_text', text }, o),
+  );
+
+  deviceCommand('swipe', '한 좌표에서 다른 좌표로 민다')
+    .requiredOption('--from <x,y>', '시작 좌표', parsePoint)
+    .requiredOption('--to <x,y>', '끝 좌표', parsePoint)
+    .option('--duration <ms>', '미는 시간(밀리초)', parseDuration)
+    .action(({ from, to, duration, ...o }) =>
+      deviceActionCommand(
+        { type: 'swipe', from, to, ...(duration !== undefined && { durationMs: duration }) },
+        o,
+      ),
+    );
+
+  deviceCommand('back', '뒤로 간다').action((o) => deviceActionCommand({ type: 'back' }, o));
+
+  deviceCommand('launch <appId>', '앱을 연다. appId는 패키지 이름이다').action((appId, o) =>
+    deviceActionCommand({ type: 'launch_app', appId }, o),
+  );
+
+  deviceCommand('capture', '스크린샷을 찍는다. --research면 개인정보를 가린 사본만 남긴다')
+    .option('--out <path>', '저장할 png 경로 (기본은 임시 폴더). 가리지 않은 원본이다')
+    .option('--research', '개인정보를 가린 사본만 .gestalt/research에 남긴다')
+    .option('--slug <slug>', '--research: .gestalt/research 아래 폴더 이름')
+    .option('--capture-id <id>', '--research: 사본의 파일 이름(확장자 제외)')
+    .option('--repo-root <path>', '--research: 사본을 저장할 레포 (기본은 cwd)')
+    .action((o) => deviceCaptureCommand(o));
+
+  deviceCommand('dnd', '방해 금지를 켜거나 켜기 전 상태로 되돌린다')
+    .addArgument(new Argument('<mode>', '할 일').choices(['on', 'off', 'status']))
+    .action((mode, o) => deviceActionCommand({ type: 'dnd', mode }, o));
+
+  deviceCommand('setup', '보조 앱을 이 컴퓨터에서 빌드해 기기에 깐다', true).action((o) =>
+    deviceStepsCommand('setup', o),
+  );
+
+  deviceCommand('doctor', '기기 연결과 셋업 상태를 점검한다', true).action((o) =>
+    deviceStepsCommand('doctor', o),
+  );
 
   const lens = program
     .command('lens')

@@ -37,6 +37,22 @@ vi.mock('#core/memory/outcome/collect.js', async (importOriginal) => ({
   collectOutcomes,
 }));
 
+const deviceService = vi.hoisted(() => vi.fn());
+vi.mock('#device/device/service.js', () => ({
+  DeviceService: class {
+    constructor(options: unknown) {
+      deviceService(options);
+    }
+    run = async () => ({ action: 'capture', status: 'done', warnings: [] });
+  },
+}));
+
+const createRedactor = vi.hoisted(() => vi.fn());
+vi.mock('../../../src/mcp/tools/device-redactor.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/mcp/tools/device-redactor.js')>()),
+  createDeviceRedactor: createRedactor,
+}));
+
 afterEach(() => {
   vi.clearAllMocks();
   vi.restoreAllMocks();
@@ -103,5 +119,29 @@ describe('apps가 아래 층 포트에 구현을 넣는 자리', () => {
       count: 'ended',
       deadline,
     });
+  });
+
+  it('device 캡처에 가리는 구현을 cli와 mcp가 넘긴다', async () => {
+    const redactor = vi.fn();
+    createRedactor.mockReturnValue(redactor);
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { deviceCaptureCommand } = await import('../../../src/cli/commands/device.js');
+    const { handleDevice } = await import('../../../src/mcp/tools/device.js');
+    const capture = { slug: 'demo', captureId: 'home', repoRoot: '/repo' };
+
+    await deviceCaptureCommand({ research: true, ...capture });
+    await handleDevice({ action: 'capture', purpose: 'research', ...capture }, '/', {
+      visionScript: '/skills/research/scripts/pii-vision.swift',
+    });
+    process.exitCode = undefined;
+
+    expect(deviceService).toHaveBeenCalledTimes(2);
+    for (const [options] of deviceService.mock.calls) expect(options).toEqual({ redactor });
+    for (const [options] of createRedactor.mock.calls) {
+      expect(options).toEqual({
+        repoRoot: '/repo',
+        visionScript: expect.stringMatching(/research\/scripts\/pii-vision\.swift$/),
+      });
+    }
   });
 });
