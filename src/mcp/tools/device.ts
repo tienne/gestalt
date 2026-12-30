@@ -110,6 +110,9 @@ function toCapture(
     }
     return { type: 'capture', purpose, slug, captureId };
   }
+  if (slug !== undefined || captureId !== undefined) {
+    return 'slug와 captureId는 purpose: "research"와 함께 써요';
+  }
   return {
     type: 'capture',
     purpose,

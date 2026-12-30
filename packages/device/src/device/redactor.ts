@@ -7,8 +7,12 @@ export interface RedactRequest {
   captureId: string;
 }
 
+/** replaced면 찾은 개인정보를 바꿨고 none이면 바꿀 것을 못 찾았다. none이어도 개인정보가 없다는 보증은 아니다 */
+export type RedactedPii = 'replaced' | 'none';
+
 export interface RedactedCopy {
   path: string;
+  pii: RedactedPii;
   warnings: string[];
 }
 

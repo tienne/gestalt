@@ -120,6 +120,8 @@ describe('ges_device', () => {
       [{ action: 'launch_app' }, 'appId'],
       [{ action: 'dnd' }, 'mode'],
       [{ action: 'capture', purpose: 'research', outputPath: 'a.png' }, 'outputPath'],
+      [{ action: 'capture', slug: 'demo', captureId: 'home' }, 'purpose: "research"'],
+      [{ action: 'capture', captureId: 'home' }, 'purpose: "research"'],
       [{ action: 'setup' }, 'platform'],
     ];
     for (const [input, message] of cases) {
@@ -210,14 +212,35 @@ describe('device 캡처의 가리기 어댑터', () => {
       writeFileSync(output!, 'redacted');
       return '';
     });
-    expect(copy).toEqual({ path: join(captures, 'home.png'), warnings: [] });
+    expect(copy).toEqual({ path: join(captures, 'home.png'), pii: 'replaced', warnings: [] });
     expect(readFileSync(copy.path, 'utf8')).toBe('redacted');
   });
 
   it('가릴 것이 없으면 보증이 아니라고 알린다', async () => {
     const { redact } = fixture();
     const copy = await redact(async () => ocr('다음'));
+    expect(copy.pii).toBe('none');
     expect(copy.warnings.join()).toContain('보증은 아니에요');
+  });
+
+  it('같은 captureId로 다시 찍으면 거절하고 앞서 찍은 사본을 그대로 둔다', async () => {
+    const { captures, redact } = fixture();
+    const first = vi.fn(async () => ocr('첫 화면'));
+    const { path } = await redact(first);
+    writeFileSync(path, '첫 화면');
+    const second = vi.fn(async () => ocr('둘째 화면'));
+    await expect(redact(second)).rejects.toThrow('다른 captureId로');
+    expect(second).not.toHaveBeenCalled();
+    expect(readFileSync(path, 'utf8')).toBe('첫 화면');
+
+    // 글자를 찾는 사이에 다른 작업이 같은 이름으로 저장한 경우
+    const raced = join(captures, 'raced.png');
+    const run = async () => {
+      writeFileSync(raced, '먼저 온 것');
+      return ocr('늦게 온 것');
+    };
+    await expect(redact(run, { slug: 'demo', captureId: 'raced' })).rejects.toThrow('captureId로');
+    expect(readFileSync(raced, 'utf8')).toBe('먼저 온 것');
   });
 
   it('글자 인식이나 그리기가 실패하면 원본을 옮기지 않고 경로도 알리지 않는다', async () => {
@@ -237,6 +260,8 @@ describe('device 캡처의 가리기 어댑터', () => {
         (e: Error) => e,
       );
       expect(error?.message).toContain('가리지 못해');
+      expect(error?.message).toContain('swift --version');
+      expect(error?.message).not.toContain(PHONE);
       expect(error?.message).not.toContain(inputPath);
       expect(existsSync(captures)).toBe(false);
     }

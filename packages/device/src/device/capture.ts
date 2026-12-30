@@ -5,7 +5,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import { errorMessage } from '#core/core/errors.js';
 import type { CleanupRegistrar, TrackedResource } from './cleanup.js';
 import type { Driver } from './driver.js';
-import type { RedactedCopy, Redactor } from './redactor.js';
+import type { RedactedCopy, RedactedPii, Redactor } from './redactor.js';
 import { DeviceError, type Action } from './types.js';
 
 /** device 스킬의 지우기 가드가 이 접두어로 임시 폴더를 확인한다 */
@@ -21,6 +21,8 @@ export interface CaptureContext {
 export interface CaptureResult {
   /** research면 가린 사본이고 그 밖에는 가리지 않은 캡처다 */
   path: string;
+  /** research에만 있다 */
+  pii?: RedactedPii;
   warnings: string[];
 }
 
@@ -119,7 +121,7 @@ async function captureRedacted(
   const warnings = copy.warnings.map((warning) => temp.hide(warning));
   // 여기서 못 지우면 작업이 끝날 때 한 번 더 시도하고 그래도 남으면 결과의 경고로 알린다
   await temp.resource.release().catch(() => {});
-  return { path: copy.path, warnings };
+  return { path: copy.path, pii: copy.pii, warnings };
 }
 
 function realPathOf(path: string): string {

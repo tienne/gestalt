@@ -1,6 +1,5 @@
 import { resolve } from 'node:path';
 import { InvalidArgumentError } from 'commander';
-import { loadConfig } from '#core/core/config.js';
 import { DeviceService, type DeviceActionResult } from '#device/device/service.js';
 import { runDoctor } from '#device/device/doctor.js';
 import { runSetup } from '#device/device/setup.js';
@@ -14,7 +13,7 @@ import type {
   Point,
   ScreenTree,
 } from '#device/device/types.js';
-import { createDeviceRedactor, visionScriptIn } from '../../mcp/tools/device-redactor.js';
+import { createDeviceRedactor, visionScriptPath } from '../../mcp/tools/device-redactor.js';
 
 export interface DeviceCommonOptions {
   platform?: Platform;
@@ -55,7 +54,7 @@ export async function deviceActionCommand(
   const service = new DeviceService({
     redactor: createDeviceRedactor({
       repoRoot: resolve(options.repoRoot ?? process.cwd()),
-      visionScript: visionScriptIn(loadConfig({}, { skipDotEnv: true }).skillsDir),
+      visionScript: visionScriptPath(),
     }),
   });
   const controller = new AbortController();
@@ -165,7 +164,7 @@ function printResult(result: DeviceActionResult): void {
 }
 
 function printDevices(devices: readonly Device[]): void {
-  if (devices.length === 0) console.log('붙어 있는 기기가 없어요');
+  if (devices.length === 0) console.log('찾는 기기가 없어요. 연결과 고른 조건을 확인해 주세요');
   for (const { id, platform, kind, osVersion, name, state, stateDetail } of devices) {
     const detail = state === 'ready' ? '' : `  못 씀: ${stateDetail ?? '이유 모름'}`;
     console.log(`${id}  ${platform} ${osVersion ?? '?'}  ${kind}  ${name}${detail}`);

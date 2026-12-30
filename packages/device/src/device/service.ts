@@ -11,7 +11,7 @@ import { createDefaultDrivers, type DefaultDriverOptions } from './default-drive
 import { readDndStatus, turnOffDnd, turnOnDnd, type DndResult } from './dnd.js';
 import type { DndState, Driver } from './driver.js';
 import { selectDriver } from './driver-select.js';
-import type { Redactor } from './redactor.js';
+import type { RedactedPii, Redactor } from './redactor.js';
 import { pickDevice, type StepTarget } from './steps.js';
 import {
   DeviceError,
@@ -45,6 +45,8 @@ export interface DeviceActionResult extends ActionResult {
   devices?: Device[];
   screen?: ScreenTree;
   capturePath?: string;
+  /** research 캡처에만 싣는다 */
+  pii?: RedactedPii;
   dnd?: DndState;
 }
 
@@ -109,6 +111,7 @@ export class DeviceService {
           status: 'done',
           ...used,
           capturePath: captured.path,
+          ...(captured.pii && { pii: captured.pii }),
           warnings: captured.warnings,
         };
       }

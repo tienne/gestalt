@@ -1816,11 +1816,13 @@ export const deviceInputSchema = guardObject(
     slug: z
       .string()
       .optional()
-      .describe('capture research: .gestalt/research 아래 폴더 이름. 소문자, 숫자, -'),
+      .describe('capture research 전용: .gestalt/research 아래 폴더 이름. 소문자, 숫자, -'),
     captureId: z
       .string()
       .optional()
-      .describe('capture research: 사본의 파일 이름(확장자 제외). 소문자, 숫자, -'),
+      .describe(
+        'capture research 전용: 사본의 파일 이름(확장자 제외). 소문자, 숫자, -. 같은 slug에 이미 있는 이름이면 거절한다. 다시 찍을 때도 새 이름을 준다',
+      ),
     mode: z
       .enum(['on', 'off', 'status'])
       .optional()

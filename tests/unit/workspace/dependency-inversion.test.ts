@@ -3,6 +3,7 @@ import { readLocalPrForShip } from '#local-pr/local-pr/ship-lookup.js';
 import { readLocalPrsForOutcome } from '#local-pr/local-pr/outcome-lookup.js';
 import { openCoChangeReader } from '#code-graph/code-graph/co-change-reader.js';
 import { codeGraphEngine } from '#code-graph/code-graph/index.js';
+import { visionScriptPath } from '../../../src/mcp/tools/device-redactor.js';
 
 // 아래 층의 포트는 대부분 선택 인자라 구현을 안 넣어도 타입이 안 막고 그 기능만 조용히 빠진다.
 // 그래서 apps가 구현을 넣는 자리마다 실제로 넘기는지 여기서 본다. 표는 docs/module-boundaries.md에 있다
@@ -131,7 +132,7 @@ describe('apps가 아래 층 포트에 구현을 넣는 자리', () => {
 
     await deviceCaptureCommand({ research: true, ...capture });
     await handleDevice({ action: 'capture', purpose: 'research', ...capture }, '/', {
-      visionScript: '/skills/research/scripts/pii-vision.swift',
+      visionScript: visionScriptPath(),
     });
     process.exitCode = undefined;
 
@@ -140,7 +141,7 @@ describe('apps가 아래 층 포트에 구현을 넣는 자리', () => {
     for (const [options] of createRedactor.mock.calls) {
       expect(options).toEqual({
         repoRoot: '/repo',
-        visionScript: expect.stringMatching(/research\/scripts\/pii-vision\.swift$/),
+        visionScript: visionScriptPath(),
       });
     }
   });

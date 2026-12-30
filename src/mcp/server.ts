@@ -21,7 +21,7 @@ import { acceptanceCriterionInputSchema } from '#engine/spec/acceptance-criteria
 import { SkillRegistry } from '#engine/skills/registry.js';
 import { AgentRegistry } from '#engine/agent/registry.js';
 import { handleDevice, stopDeviceWork } from './tools/device.js';
-import { visionScriptIn } from './tools/device-redactor.js';
+import { visionScriptPath } from './tools/device-redactor.js';
 import { handleInterview } from './tools/interview.js';
 import { handleInterviewPassthrough } from './tools/interview-passthrough.js';
 import { handleSpec } from './tools/spec.js';
@@ -559,7 +559,7 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
       const input = researchInputSchema.parse(params);
       const result = await handleResearchPassthrough(input, process.cwd(), {
         builtinDir: config.researchSourcesDir,
-        visionScript: visionScriptIn(config.skillsDir),
+        visionScript: visionScriptPath(),
       });
       return toolReply(JSON.stringify(result, null, 2));
     },
@@ -682,7 +682,7 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
     async (params, { signal }) => {
       const input = deviceInputSchema.parse(params);
       const result = await handleDevice(input, process.cwd(), {
-        visionScript: visionScriptIn(config.skillsDir),
+        visionScript: visionScriptPath(),
         signal,
       });
       // 화면 트리는 요소가 수백 개라 들여쓰기만으로 응답이 크게 늘어난다
