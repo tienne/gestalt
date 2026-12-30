@@ -27,6 +27,7 @@
     "tests": ["{workspaceRoot}/tests/**/*", "{workspaceRoot}/packages/*/tests/**/*"],
     "pluginAssets": ["{workspaceRoot}/plugin/**/*"],
     "schemas": ["{workspaceRoot}/schemas/**/*"],
+    "nativeSources": ["{workspaceRoot}/packages/device/native/**/*"],
     "generatedAgents": ["{workspaceRoot}/agents/**/*"],
     "docs": [
       "{workspaceRoot}/docs/**/*",
@@ -85,6 +86,7 @@
         "tests",
         "pluginAssets",
         "schemas",
+        "nativeSources",
         "generatedAgents",
         "docs",
         "lintConfig",

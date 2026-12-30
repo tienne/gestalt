@@ -123,8 +123,8 @@ describe('pnpm gate의 Nx 타깃', () => {
     const globs = inputGlobs('build');
     const missing = copied.filter((path) => {
       const top = path.split('/')[0]!;
-      return (
-        !globs.includes(`{workspaceRoot}/${path}`) && !globs.includes(`{workspaceRoot}/${top}/**/*`)
+      return ![path, `${path}/**/*`, `${top}/**/*`].some((glob) =>
+        globs.includes(`{workspaceRoot}/${glob}`),
       );
     });
 
