@@ -15,6 +15,10 @@ import {
 
 /** 화면 전환이 시작되기 전에 읽으면 누르기 전 화면이 나온다 */
 export const SETTLE_MS = 500;
+/** 앱이 느리면 SETTLE_MS 뒤에도 누르기 전 화면이 나온다. 그대로면 이만큼 더 읽는다 */
+const SAME_SCREEN_REREADS = 3;
+const SAME_SCREEN_WARNING =
+  '누른 뒤에도 화면이 그대로예요. 늦게 바뀔 수 있으니 또 누르지 말고 화면을 다시 읽어 주세요';
 const SUGGESTION_LIMIT = 5;
 
 export type SendAction = Extract<
@@ -52,10 +56,11 @@ export async function runSendAction(
 ): Promise<ActionResult> {
   const warnings: string[] = [];
   let pressedTarget: PressedTarget | undefined;
+  let before: ScreenTree | undefined;
   if (action.type === 'tap') {
     if ('targetLabel' in action) {
-      const screen = await driver.readScreen(deviceId);
-      const found = findByLabel(screen, action.targetLabel);
+      before = await driver.readScreen(deviceId);
+      const found = findByLabel(before, action.targetLabel);
       if ('failReason' in found) {
         return { status: 'not_sent', warnings, failReason: found.failReason };
       }
@@ -85,9 +90,14 @@ export async function runSendAction(
   if (pressedTarget) result.pressedTarget = pressedTarget;
   if (signal?.aborted) return result;
 
-  await sleep(settleMs);
   try {
-    result.screenAfter = await driver.readScreen(deviceId);
+    for (let reads = 0; reads <= SAME_SCREEN_REREADS; reads++) {
+      await sleep(settleMs);
+      if (reads > 0 && signal?.aborted) break;
+      result.screenAfter = await driver.readScreen(deviceId);
+      if (!before || !sameScreen(before, result.screenAfter)) return result;
+    }
+    warnings.push(SAME_SCREEN_WARNING);
   } catch (e) {
     warnings.push(`조작한 뒤 화면을 다시 못 읽었어요 (${errorMessage(e)})`);
   }
@@ -114,6 +124,13 @@ function send(
     case 'launch_app':
       return driver.launchApp(deviceId, action.appId);
   }
+}
+
+function sameScreen(before: ScreenTree, after: ScreenTree): boolean {
+  return (
+    before.foregroundApp === after.foregroundApp &&
+    JSON.stringify(before.elements) === JSON.stringify(after.elements)
+  );
 }
 
 function normalized(label: string): string {

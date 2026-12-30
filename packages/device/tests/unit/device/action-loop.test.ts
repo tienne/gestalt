@@ -49,6 +49,29 @@ describe('조작 루프', () => {
     expect(driver.calls.map(({ method }) => method)).toEqual(['readScreen', 'tap', 'readScreen']);
   });
 
+  it('탭한 뒤 화면이 늦게 바뀌면 바뀐 화면이 나올 때까지 다시 읽는다', async () => {
+    const before = screenOf(element('다음'));
+    const after = screenOf(element('완료'));
+    const screens = [before, before, before, after];
+    const driver = new FakeDriver({ screen: before });
+    const read = driver.readScreen.bind(driver);
+    driver.readScreen = async (deviceId) => {
+      driver.screen = screens.shift()!;
+      return read(deviceId);
+    };
+    const result = await tapLabel(driver, '다음');
+    expect(result).toMatchObject({ status: 'done', warnings: [], screenAfter: after });
+    expect(driver.callCount('tap')).toBe(1);
+  });
+
+  it('탭한 뒤에도 화면이 그대로면 다시 누르지 않고 경고를 남긴다', async () => {
+    const driver = new FakeDriver({ screen: screenOf(element('다음')) });
+    const result = await tapLabel(driver, '다음');
+    expect(result.status).toBe('done');
+    expect(result.warnings).toEqual([expect.stringContaining('또 누르지 말고')]);
+    expect(driver.callCount('tap')).toBe(1);
+  });
+
   it('unknown이면 다시 보내지 않는다', async () => {
     const failReason = { code: 'timeout' as const, message: '답이 없어요' };
     const driver = new FakeDriver({
@@ -68,7 +91,6 @@ describe('조작 루프', () => {
       expect(result).toMatchObject({
         status: 'done',
         pressedTarget: { label, coordinates: { x: 200, y: 250 } },
-        warnings: [],
       });
       expect(driver.callCount('tap')).toBe(1);
     }

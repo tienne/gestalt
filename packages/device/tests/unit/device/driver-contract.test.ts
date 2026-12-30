@@ -65,6 +65,7 @@ describe('공통 실행기', () => {
       ...base,
       action: 'tap',
       pressedTarget: { label: '다음', coordinates: { x: 50, y: 50 } },
+      warnings: [expect.stringContaining('화면이 그대로예요')],
       screenAfter: SCREEN,
     });
 
