@@ -378,6 +378,32 @@ describe('배포 뒤 확인이 승인을 기다리는 시간', { timeout: 60_000
     expect(t.dev('ord-a')).toMatchObject({ state: 'watching', checks: 1 });
   });
 
+  it('승인만 기다리는 tick은 idle로 센다', async () => {
+    const t = setup({ config: checksFor(DEV) });
+    for (const id of ['ord-a', 'ord-b']) {
+      t.merged(id);
+      t.deployed(id, RUN1, 'dev');
+    }
+    expect((await t.run()).idleTicks).toBe(0);
+    expect((await t.after(5 * MIN)).idleTicks).toBe(1);
+    expect((await t.after(5 * MIN)).idleTicks).toBe(2);
+    approve(t, DEV);
+    expect((await t.after(5 * MIN)).idleTicks).toBe(0);
+    expect((await t.after(5 * MIN)).idleTicks).toBe(0);
+  });
+
+  it('다른 확인이 도는 tick은 승인을 기다리는 확인이 있어도 idle이 아니다', async () => {
+    const t = setup({ config: devAndProd(DEV_COMMAND, PROD) });
+    t.merged('ord-a');
+    t.merged('ord-b');
+    t.deployed('ord-a', RUN1, 'dev');
+    t.deployed('ord-b', RUN1, 'prod');
+    await t.run();
+    expect((await t.after(5 * MIN)).idleTicks).toBe(0);
+    expect(t.dev('ord-a')).toMatchObject({ checks: 2 });
+    expect(t.store.order('ord-b')!.postDeploy!.prod).toMatchObject({ reason: '명령 승인 대기' });
+  });
+
   it('한 번이라도 돌린 확인이 승인을 기다리게 되면 원래 시간에 끝낸다', async () => {
     const t = await deployedWaiting();
     approve(t, DEV);

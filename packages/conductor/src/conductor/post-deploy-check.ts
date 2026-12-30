@@ -440,28 +440,31 @@ function endReleasedChecks(ctx: PostDeployContext): void {
 /**
  * 확인 차례를 한 번 돈다. 같은 배포를 늦게 보고한 주문도 후속 주문에 들어가게 답보다 신호를 먼저 읽는다.
  * 알린 주문에 온 새 배포의 신호는 답을 반영해야 확인을 시작할 수 있어서 답 뒤에 한 번 더 읽는다.
- * 간격이 찬 묶음마다 명령을 한 번 돌리고 묶음끼리는 동시에 돌린다
+ * 간격이 찬 묶음마다 명령을 한 번 돌리고 묶음끼리는 동시에 돌린다.
+ * 승인을 기다리는 상태가 그대로여서 시각만 바꾼 기록 수를 준다
  */
 export async function runPostDeployChecks(
   store: ConductorStore,
   deps: EngineDeps,
   report: TickReport,
-): Promise<void> {
+): Promise<number> {
   const ctx = postDeployContext(store, deps, report);
   attachUnalertedOrders(ctx);
   endReleasedChecks(ctx);
   const left = await startLatePostDeployChecks(ctx);
   applyPostDeployDecisions(ctx);
   await startLeftChecks(ctx, left);
-  await Promise.all(
+  const unchanged = await Promise.all(
     postDeployGroups(store.orders()).map(async (group) => {
       try {
-        await runGroup(ctx, group);
+        return await runGroup(ctx, group);
       } catch (err) {
         report.errors.push(`${groupLabel(group)} 운영 상태 확인 실패: ${errorMessage(err)}`);
+        return 0;
       }
     }),
   );
+  return unchanged.reduce((sum, n) => sum + n, 0);
 }
 
 function isDue(record: PostDeployRecord, now: string): boolean {
@@ -501,30 +504,31 @@ function reachedThreshold(record: PostDeployRecord): boolean {
   );
 }
 
-async function runGroup(ctx: PostDeployContext, group: PostDeployGroup): Promise<void> {
+/** 승인을 기다리는 상태가 그대로여서 시각만 바꾼 기록 수를 준다 */
+async function runGroup(ctx: PostDeployContext, group: PostDeployGroup): Promise<number> {
   const { report } = ctx;
   const lead = groupLead(group).record;
-  if (lead.state === 'alerted') return;
+  if (lead.state === 'alerted') return 0;
   // 실패를 적고 게이트를 열기 전에 끊겼으면 명령을 다시 안 돌리고 알리기만 한다
   if (reachedThreshold(lead)) {
     openAlert(ctx, group, lead);
-    return;
+    return 0;
   }
-  if (!isDue(lead, report.at)) return;
+  if (!isDue(lead, report.at)) return 0;
 
   const turn = await prepareTurn(ctx, group, lead);
   if ('reason' in turn) {
     // 막힌 동안 tick마다 같은 경고를 되풀이하지 않게 이유가 바뀐 차례에만 알린다
     if (turn.failure && turn.reason !== lead.reason)
       warnConfigProblem(ctx, group.members[0]!.order.id, group.environment, turn.failure);
-    endBlockedTurn(ctx, group, lead, turn.reason);
-    return;
+    return endBlockedTurn(ctx, group, lead, turn.reason);
   }
   const outcome = await runCommand(ctx.deps, turn);
   if (outcome.failed) writeFailureLogs(ctx, group, outcome.output);
   const next = afterRun(lead, outcome, report.at);
   const saved = saveGroup(ctx, group, next);
   if (saved.members.length > 0 && reachedThreshold(next)) openAlert(ctx, saved, next);
+  return 0;
 }
 
 interface Turn {
@@ -592,14 +596,15 @@ function judgeTurn(
 /**
  * 못 돌린 차례는 실패로 세지 않는다. 확인 시간이 끝날 때까지 못 돌리면 확인하지 않은 것으로 끝낸다.
  * 명령을 한 번도 안 돌린 채 승인을 기다리면 확인 시간 대신 승인을 기다리는 상한까지 watching으로 둔다.
- * 승인받은 뒤 첫 차례가 다른 이유로 막히면 그 차례부터 확인 시간을 센다
+ * 승인받은 뒤 첫 차례가 다른 이유로 막히면 그 차례부터 확인 시간을 센다.
+ * 승인을 기다리는 상태가 그대로여서 시각만 바꾼 기록 수를 준다
  */
 function endBlockedTurn(
   ctx: PostDeployContext,
   group: PostDeployGroup,
   lead: PostDeployRecord,
   reason: string,
-): void {
+): number {
   const { report } = ctx;
   const { waitingApproval, rejected } = REASONS;
   const waited = lead.checks === 0 && lead.reason === waitingApproval;
@@ -612,8 +617,9 @@ function endBlockedTurn(
   };
   const over = isBlockedOver(blocked, report.at);
   const saved = saveGroup(ctx, group, over ? { ...blocked, state: 'not-checked' } : blocked);
-  if (!over) return;
+  if (!over) return waited && reason === waitingApproval ? saved.members.length : 0;
   for (const { order } of saved.members) noteNotChecked(ctx, order.id, group.environment, reason);
+  return 0;
 }
 
 interface CommandOutcome {

@@ -569,14 +569,15 @@ async function runTick(
   await step(report, () => deliverPendingDecisions(store, deps, report));
   await step(report, async () => cancelStrandedOrders(store, report));
   await step(report, () => launchQueued(store, deps, report));
-  // 사람이 넘겨받은 주문의 PR을 확인만 하고 바뀐 게 없으면 prCheckedAt 기록만 남는다. 이건 idle 판정에서 뺀다
-  let prCheckEvents = 0;
+  // 확인만 하고 바뀐 게 없는 기록의 수. 사람이 넘겨받은 주문의 prCheckedAt과 승인을 기다리는 배포 뒤 확인의
+  // lastCheckAt이 그렇다. 이건 idle 판정에서 뺀다
+  let unchangedEvents = 0;
   await step(report, async () => {
     const before = store.snapshot.eventCount;
     const changesBefore = report.humanOwned.length;
     await watchHumanPrs(store, deps, report);
     if (report.humanOwned.length === changesBefore)
-      prCheckEvents = store.snapshot.eventCount - before;
+      unchangedEvents += store.snapshot.eventCount - before;
   });
   // 게이트 정리가 머지된 주문을 escalated로 올리기 전에 배포 뒤 확인 명령을 승인 대기 목록에 올린다
   await step(report, () => registerPostDeployApprovals(store, deps, report));
@@ -594,7 +595,9 @@ async function runTick(
   await step(report, () => recordDeployTargets(store, deps, report));
   await step(report, () => settleMerged(store, deps, report));
   // 정산이 방금 시작한 확인의 첫 차례도 같은 tick에서 돈다
-  await step(report, () => runPostDeployChecks(store, deps, report));
+  await step(report, async () => {
+    unchangedEvents += await runPostDeployChecks(store, deps, report);
+  });
   await step(report, () => reconcileDeployments(store, deps.deploymentEvidence, report));
   await step(report, () => recordPlanMetrics(store, deps, report));
   if (deps.slack) {
@@ -609,7 +612,7 @@ async function runTick(
   report.rateLimited = rateLimitEntries(store);
   const idle = isIdleTick(
     report,
-    quietSinceLastTick && store.snapshot.eventCount - prCheckEvents === eventsBefore,
+    quietSinceLastTick && store.snapshot.eventCount - unchangedEvents === eventsBefore,
   );
   store.append({
     type: 'tick',
