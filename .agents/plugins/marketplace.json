@@ -15,6 +15,18 @@
         "authentication": "ON_USE"
       },
       "category": "Developer Tools"
+    },
+    {
+      "name": "gestalt-write-guard",
+      "source": {
+        "source": "local",
+        "path": "./plugin/write-guard"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_USE"
+      },
+      "category": "Developer Tools"
     }
   ]
 }

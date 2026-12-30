@@ -1,0 +1,19 @@
+{
+  "name": "gestalt-write-guard",
+  "version": "1.0.0",
+  "description": "Denies direct file edits in the Orca bot chat that runs the Gestalt conductor and points it to conductor orders.",
+  "author": {
+    "name": "tienne"
+  },
+  "homepage": "https://github.com/tienne/gestalt",
+  "repository": "https://github.com/tienne/gestalt",
+  "license": "MIT",
+  "hooks": "./codex-hooks.json",
+  "interface": {
+    "displayName": "Gestalt Write Guard",
+    "shortDescription": "Keeps the conductor bot chat from editing code directly",
+    "developerName": "tienne",
+    "category": "Developer Tools",
+    "websiteURL": "https://github.com/tienne/gestalt"
+  }
+}
