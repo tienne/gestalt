@@ -35,6 +35,7 @@ export const MODULE_GROUPS = {
     'onboarding',
     'shared',
   ],
+  device: ['device'],
   apps: ['cli', 'mcp'],
 };
 
@@ -48,6 +49,7 @@ const LAYER = {
   peer: 3,
   'local-pr': 3,
   viewer: 3,
+  device: 3,
   apps: 4,
 };
 

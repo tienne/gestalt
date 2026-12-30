@@ -1,0 +1,11 @@
+# 산출물은 사용자 캐시에 만든다. 손으로 빌드하다 여기 생겨도 커밋되지 않게 한다
+build/
+.gradle/
+*.apk
+*.aab
+*.dex
+*.class
+*.idsig
+*.jks
+*.keystore
+local.properties

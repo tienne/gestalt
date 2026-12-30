@@ -21,7 +21,8 @@
     "#peer/*": "./packages/peer/src/*",
     "#code-graph/*": "./packages/code-graph/src/*",
     "#conductor/*": "./packages/conductor/src/*",
-    "#viewer/*": "./packages/viewer/src/*"
+    "#viewer/*": "./packages/viewer/src/*",
+    "#device/*": "./packages/device/src/*"
   },
   "engines": {
     "node": ">=22.0.0"
@@ -39,7 +40,7 @@
   "scripts": {
     "dev": "tsx bin/gestalt.ts",
     "build": "tsc -p tsconfig.build.json",
-    "postbuild": "rm -rf dist/plugin && mkdir -p dist/plugin && cp -r plugin/agents plugin/role-agents plugin/review-agents plugin/personas plugin/research-sources plugin/skills plugin/scripts plugin/.codex-plugin dist/plugin/ && cp -r schemas dist/ && cp package.json dist/ && chmod +x dist/bin/gestalt.js dist/bin/gestalt-hook.js && pnpm run verify:plugin && pnpm run verify:rules && pnpm run verify:rule-overlap && pnpm run verify:output-style && pnpm run verify:routing && pnpm run verify:agents && pnpm run verify:design-tokens && pnpm run verify:design-hardcode && pnpm run verify:silent-catch && pnpm run verify:lint-hygiene && pnpm run verify:changelog && pnpm run verify:skill-size && pnpm run verify:write-guard",
+    "postbuild": "rm -rf dist/plugin dist/packages/device/native && mkdir -p dist/plugin dist/packages/device && cp -r plugin/agents plugin/role-agents plugin/review-agents plugin/personas plugin/research-sources plugin/skills plugin/scripts plugin/.codex-plugin dist/plugin/ && cp -r packages/device/native dist/packages/device/ && cp -r schemas dist/ && cp package.json dist/ && chmod +x dist/bin/gestalt.js dist/bin/gestalt-hook.js && pnpm run verify:plugin && pnpm run verify:rules && pnpm run verify:rule-overlap && pnpm run verify:output-style && pnpm run verify:routing && pnpm run verify:agents && pnpm run verify:design-tokens && pnpm run verify:design-hardcode && pnpm run verify:silent-catch && pnpm run verify:lint-hygiene && pnpm run verify:changelog && pnpm run verify:skill-size && pnpm run verify:write-guard && pnpm run verify:device-artifacts",
     "verify:plugin": "tsx scripts/verify-plugin-assets.ts",
     "prepublishOnly": "pnpm build",
     "test": "vitest run",
@@ -79,6 +80,7 @@
     "verify:changelog": "tsx scripts/changelog-fragments.ts check",
     "verify:skill-size": "tsx scripts/verify-skill-size.ts",
     "verify:write-guard": "tsx scripts/verify-write-guard.ts",
+    "verify:device-artifacts": "tsx scripts/verify-device-artifacts.ts",
     "changelog:assemble": "tsx scripts/changelog-fragments.ts assemble",
     "which-generated": "tsx scripts/which-generated.ts",
     "test:codex-e2e": "tsx scripts/codex-e2e.ts"
@@ -138,7 +140,8 @@
       "@gestalt/peer",
       "@gestalt/code-graph",
       "@gestalt/conductor",
-      "@gestalt/viewer"
+      "@gestalt/viewer",
+      "@gestalt/device"
     ]
   }
 }

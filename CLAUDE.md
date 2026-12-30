@@ -16,7 +16,7 @@ pnpm gate          # 커밋 전 게이트 — 검사 목록은 CI가 도는 것�
                    # Nx(nx run-many)를 거쳐 돈다. typecheck, verify:skill-confusion, lint, format:check, build는 .nx/cache에 캐시되고 test와 test:plugin-install은 매번 돈다
                    # 캐시를 지우려면 pnpm exec nx reset
                    # 로컬에서는 test의 vitest 워커를 3개로 줄여 돈다(CI는 그대로). 바꾸려면 VITEST_MAX_FORKS=5 pnpm gate (docs/nx.md의 "로컬 gate의 워커 수")
-                   # verify:rules, verify:rule-overlap, verify:routing, verify:agents, verify:design-tokens, verify:design-hardcode, verify:silent-catch, verify:lint-hygiene, verify:changelog, verify:skill-size, verify:write-guard는 build의 postbuild가 돈다. 목록은 scripts/verify-gate-targets.ts의 POSTBUILD_VERIFY와 맞춘다
+                   # verify:rules, verify:rule-overlap, verify:routing, verify:agents, verify:design-tokens, verify:design-hardcode, verify:silent-catch, verify:lint-hygiene, verify:changelog, verify:skill-size, verify:write-guard, verify:device-artifacts는 build의 postbuild가 돈다. 목록은 scripts/verify-gate-targets.ts의 POSTBUILD_VERIFY와 맞춘다
                    # verify:design-tokens는 design-system 밖의 하드코딩 색을 scripts/design-tokens-allowlist.json과 대조한다. 색을 토큰으로 옮겼으면 목록 count도 같이 줄인다
                    # verify:design-hardcode는 글자 크기, 굵기, 모서리, 그림자, 모션을 토큰 없이 적은 곳과 옛 토큰 이름을 파일별로 세어 scripts/design-hardcode-ratchet.json과 대조한다. 늘면 실패하고 줄면 기록도 내려야 통과한다(docs/design-system.md)
                    # verify:silent-catch는 packages/conductor에서 에러를 아무 처리 없이 넘기는 catch를, verify:lint-hygiene은 중첩 삼항과 이름 없는 큰 숫자, 상태 칸에 문자열을 바로 넣는 대입을 파일별로 세어 허용 목록(scripts/*-allowlist.json)과 대조한다
@@ -27,6 +27,7 @@ pnpm gate          # 커밋 전 게이트 — 검사 목록은 CI가 도는 것�
                    # 넘으면 기록을 올리지 말고 조건이 맞을 때만 읽는 절을 그 스킬의 references/로 옮긴다. 넘게 줄었으면 기록을 내린다
                    # 기록을 origin/main(PR이면 base)보다 올려도 실패한다. 기준에 없던 스킬의 기록은 기록 합계가 안 늘었을 때만 받는다
                    # verify:write-guard는 plugin/write-guard의 버전을 검사한다. 내용이 origin/main과 갈라진 자리에서 바뀌었으면 그 플러그인 version이 갈라진 자리와 지금 origin/main 둘 다보다 높아야 통과한다
+                   # verify:device-artifacts는 npm 패키지에 실릴 파일에 서명된 앱, 인증서와 키, 프로비저닝 프로파일, 팀 ID가 섞였는지 본다. 허용 목록도 끄는 방법도 없다. 걸린 파일을 빼거나 고친다
                    # 강제하는 훅은 없다. 커밋 전에 사람이 부른다
                    # PR CI는 scripts/ci-plan.ts가 바뀐 파일과 nx affected로 검사와 테스트 범위를 좁힌다. 애매하면 전체를 돈다(docs/nx.md의 "PR CI의 affected")
                    # gate는 늘 전체를 돈다. main push와 nightly, 릴리스도 전체다
@@ -73,9 +74,9 @@ Nx 태스크 러너 → [`docs/nx.md`](./docs/nx.md)
 ## Project Structure
 디렉토리 구성은 `ls src packages/*/src plugin`으로 본다. 코드만 봐선 헷갈리는 자리만 적는다.
 - core 그룹(core, utils, events, resilience, llm, memory, registry, gestalt)은 워크스페이스 패키지 `packages/core`에 있고 밖에서는 `#core/` 접두어로 import한다. 따로 배포하지 않고 `@tienne/gestalt`에 함께 실린다. core 테스트는 `packages/core/tests`에 있고 core가 쓰는 의존성은 루트와 core `package.json` 양쪽에 같은 범위로 적는다. 그룹과 방향 규칙은 [`docs/module-boundaries.md`](./docs/module-boundaries.md)에 있다.
-- design-system 그룹(theme, visual, ui)은 테마 토큰과 공통 시각화 렌더러, 일반 UI로 `packages/design-system`에 있고 밖에서는 `#design-system/` 접두어로 import한다. 패키지 구성과 배포는 core와 같다. core 위, engine과 기능 그룹 아래 층이라 기능 그룹 다섯이 다 같이 쓴다. 문서 사이트와 이행표처럼 digest 렌더러를 부르는 코드는 viewer의 `visual-system/`에 남아 있다.
+- design-system 그룹(theme, visual, ui)은 테마 토큰과 공통 시각화 렌더러, 일반 UI로 `packages/design-system`에 있고 밖에서는 `#design-system/` 접두어로 import한다. 패키지 구성과 배포는 core와 같다. core 위, engine과 기능 그룹 아래 층이라 device를 뺀 기능 그룹 다섯이 다 같이 쓴다. 문서 사이트와 이행표처럼 digest 렌더러를 부르는 코드는 viewer의 `visual-system/`에 남아 있다.
 - engine 그룹(interview, spec, execute, agent, skills, review, review-loop, ship, humanize, explain, harness-review, agent-sync)은 `packages/engine`에 있고 밖에서는 `#engine/` 접두어로 import한다. 패키지 구성은 core와 같다. engine 안에서 core는 `packages/engine/package.json`의 `imports`가 `@gestalt/core/src/*`로 잇는다. 패키지 `src` 안에서는 상대 경로를, 패키지 `tests`에서는 접두어를 쓴다.
-- 기능 그룹 다섯은 같은 방식으로 떼어낸 패키지다. local-pr(local-pr, local-pr-web)은 `packages/local-pr`, peer는 `packages/peer`, code-graph(code-graph, knowledge-base, graph-viz, structure)는 `packages/code-graph`, conductor(conductor, conductor-web)는 `packages/conductor`, viewer(digest, lens, visual-system, architecture, research, blick, explain-view, onboarding, shared)는 `packages/viewer`에 있고 밖에서는 그룹 이름 접두어(`#local-pr/`, `#peer/`, `#code-graph/`, `#conductor/`, `#viewer/`)로 import한다. 기능 그룹끼리는 서로 부르지 않고 루트 `src`도 부르지 않는다. 루트 `src`에는 apps(cli, mcp)만 남아 있다.
+- 기능 그룹 여섯은 같은 방식으로 떼어낸 패키지다. local-pr(local-pr, local-pr-web)은 `packages/local-pr`, peer는 `packages/peer`, code-graph(code-graph, knowledge-base, graph-viz, structure)는 `packages/code-graph`, conductor(conductor, conductor-web)는 `packages/conductor`, viewer(digest, lens, visual-system, architecture, research, blick, explain-view, onboarding, shared)는 `packages/viewer`, device는 `packages/device`에 있고 밖에서는 그룹 이름 접두어(`#local-pr/`, `#peer/`, `#code-graph/`, `#conductor/`, `#viewer/`, `#device/`)로 import한다. 기능 그룹끼리는 서로 부르지 않고 루트 `src`도 부르지 않는다. 루트 `src`에는 apps(cli, mcp)만 남아 있다.
 - `packages/engine/src/skills/`는 Skill System 엔진(SKILL.md 파서와 실행기)이고 최상위 `skills/`와는 별개다.
 - `packages/engine/src/agent/`의 레지스트리는 tier→모델 해석을 하지 않는다. 그건 MCP 핸들러가 담당한다.
 - `packages/engine/src/explain/`은 판정 구조만 humanize에서 빌려 쓴다.

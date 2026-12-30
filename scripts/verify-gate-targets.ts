@@ -42,6 +42,7 @@ export const POSTBUILD_VERIFY = [
   'verify:changelog',
   'verify:skill-size',
   'verify:write-guard',
+  'verify:device-artifacts',
 ];
 
 /** gate 스크립트에서 `nx run-many`를 부르는 마지막 명령만 떼어낸다 */

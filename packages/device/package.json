@@ -1,0 +1,38 @@
+{
+  "name": "@gestalt/device",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Gestalt 모바일 기기 제어(드라이버 계약, Android adb와 보조 앱, 셋업과 점검). 따로 배포하지 않고 @tienne/gestalt 빌드에 함께 실린다",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "imports": {
+    "#core/*": "@gestalt/core/src/*",
+    "#device/*": "./src/*"
+  },
+  "dependencies": {
+    "@gestalt/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.9"
+  },
+  "nx": {
+    "targets": {
+      "typecheck": {
+        "inputs": [
+          "{projectRoot}/src/**/*",
+          "{projectRoot}/tsconfig.json",
+          "{projectRoot}/package.json",
+          "{workspaceRoot}/tsconfig.json",
+          "{workspaceRoot}/packages/core/src/**/*",
+          "{workspaceRoot}/packages/core/package.json",
+          "sharedGlobals"
+        ]
+      }
+    }
+  }
+}
