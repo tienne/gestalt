@@ -930,6 +930,25 @@ describe('gestalt conductor', () => {
     expect(saved).not.toHaveProperty('issueType');
   });
 
+  it('allow-edits는 지금 세션의 파일 편집 차단을 푼다', async () => {
+    const stateDir = tempStateDir();
+    const sessionId = randomUUID();
+    registerSession(stateDir, sessionId, '/w', new Date());
+    vi.stubEnv('CLAUDE_CODE_SESSION_ID', sessionId);
+    try {
+      await createCli().parseAsync(
+        ['conductor', 'allow-edits', '--state-dir', stateDir, '--json'],
+        {
+          from: 'user',
+        },
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(last()).toEqual({ sessionId, wasGuarded: true });
+    expect(existsSync(join(stateDir, 'sessions', sessionId, 'edits-allowed'))).toBe(true);
+  });
+
   it('--skills는 repoPaths의 레포에 있는 repo:<이름> 스킬만 받는다', () => {
     const home = mkdtempSync(join(tmpdir(), 'gestalt-conductor-home-'));
     const repoDir = join(home, 'app');

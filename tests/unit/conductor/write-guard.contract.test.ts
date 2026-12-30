@@ -322,7 +322,7 @@ describe('conductor allow-edits', () => {
     const out = stub();
     expectDenied(guarded());
     conductorAllowEditsCommand({ stateDir: state, json: true });
-    expect(JSON.parse(out.at(-1)!)).toEqual({ sessionId: sid, guarded: true });
+    expect(JSON.parse(out.at(-1)!)).toEqual({ sessionId: sid, wasGuarded: true });
     expect(guarded()).toEqual(PASS);
     expect(existsSync(join(state, 'sessions', sid, 'session.json'))).toBe(true);
     expectDenied(runHook(payload(join(repo, 'src', 'a.ts'), { session_id: other })));
@@ -340,7 +340,7 @@ describe('conductor allow-edits', () => {
   it('등록 안 된 세션이면 아무것도 안 쓰고 막혀 있지 않다고 알린다', () => {
     const out = stub();
     conductorAllowEditsCommand({ stateDir: state, json: true });
-    expect(JSON.parse(out.at(-1)!)).toEqual({ sessionId: sid, guarded: false });
+    expect(JSON.parse(out.at(-1)!)).toEqual({ sessionId: sid, wasGuarded: false });
     expect(existsSync(join(state, 'sessions', sid))).toBe(false);
   });
 });
