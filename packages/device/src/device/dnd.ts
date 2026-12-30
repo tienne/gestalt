@@ -62,7 +62,7 @@ function unsupported(reason: string): DndResult {
     warnings: [],
     failReason: {
       code: 'unsupported',
-      message: `${reason} 기기 설정에서 방해 금지를 직접 켜 주세요.`,
+      message: `${reason}. 기기 설정에서 방해 금지를 직접 켜 주세요`,
     },
   };
 }

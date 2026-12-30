@@ -1,32 +1,26 @@
-import { spawn } from 'node:child_process';
-import { accessSync, constants, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { errorMessage } from '#core/core/errors.js';
+import {
+  isExecutableFile,
+  runCommand,
+  startCommand,
+  type CommandOptions,
+  type CommandResult,
+  type RunningCommand,
+} from '../command.js';
 import type { SendResult } from '../driver.js';
 import { DeviceError, type FailCode, type FailReason } from '../types.js';
 
-const DEFAULT_TIMEOUT_MS = 20_000;
 const ADB_FILE = process.platform === 'win32' ? 'adb.exe' : 'adb';
 
-export interface AdbResult {
-  stdout: Buffer;
-  stderr: string;
-  code: number;
-}
+export type AdbResult = CommandResult;
+export type AdbRunOptions = Pick<CommandOptions, 'timeoutMs' | 'stdin'>;
 
-export interface AdbRunOptions {
-  timeoutMs?: number;
-  /** 명령줄에 남기면 안 되는 값을 넘길 때 쓴다 */
-  stdin?: string;
-}
-
+/** adb가 없으면 둘 다 tool_missing으로 DeviceError를 던진다 */
 export interface AdbRunner {
-  /**
-   * 명령이 0이 아닌 값으로 끝나도 던지지 않는다. adb가 없으면 tool_missing,
-   * 제때 안 끝나면 timeout으로 DeviceError를 던진다.
-   */
   run(args: readonly string[], options?: AdbRunOptions): Promise<AdbResult>;
+  /** 세션 내내 떠 있어야 하는 명령 */
+  start(args: readonly string[], options?: Pick<AdbRunOptions, 'stdin'>): RunningCommand;
 }
 
 /** Android SDK가 있을 만한 자리. 환경변수로 정한 곳이 먼저다 */
@@ -41,15 +35,6 @@ export function sdkRootCandidates(env: NodeJS.ProcessEnv = process.env): string[
   ].filter((path): path is string => Boolean(path));
 }
 
-export function isExecutableFile(path: string): boolean {
-  try {
-    accessSync(path, constants.X_OK);
-    return statSync(path).isFile();
-  } catch {
-    return false;
-  }
-}
-
 export function findAdb(env: NodeJS.ProcessEnv = process.env): string | null {
   const candidates = [
     ...sdkRootCandidates(env).map((root) => join(root, 'platform-tools', ADB_FILE)),
@@ -62,61 +47,18 @@ export function findAdb(env: NodeJS.ProcessEnv = process.env): string | null {
 }
 
 export function createAdbRunner(locate: () => string | null = findAdb): AdbRunner {
-  return {
-    run(args, options = {}) {
-      const adb = locate();
-      if (adb === null) {
-        return Promise.reject(
-          new DeviceError(
-            'tool_missing',
-            'adb를 못 찾았어요. Android SDK의 platform-tools를 깔고 ANDROID_HOME이나 PATH를 맞춰 주세요',
-          ),
-        );
-      }
-      return runProcess(adb, args, options);
-    },
+  const adbPath = (): string => {
+    const adb = locate();
+    if (adb !== null) return adb;
+    throw new DeviceError(
+      'tool_missing',
+      'adb를 못 찾았어요. Android SDK의 platform-tools를 깔고 ANDROID_HOME이나 PATH를 맞춰 주세요',
+    );
   };
-}
-
-function runProcess(
-  file: string,
-  args: readonly string[],
-  { timeoutMs = DEFAULT_TIMEOUT_MS, stdin }: AdbRunOptions,
-): Promise<AdbResult> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(file, args, {
-      stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
-    });
-    const stdout: Buffer[] = [];
-    const stderr: Buffer[] = [];
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill('SIGKILL');
-    }, timeoutMs);
-
-    child.stdout!.on('data', (chunk: Buffer) => stdout.push(chunk));
-    child.stderr!.on('data', (chunk: Buffer) => stderr.push(chunk));
-    child.on('error', (e) => {
-      clearTimeout(timer);
-      reject(new DeviceError('tool_missing', `adb를 실행하지 못했어요 (${errorMessage(e)})`));
-    });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      if (timedOut) {
-        reject(new DeviceError('timeout', `adb가 ${timeoutMs}ms 안에 안 끝났어요`));
-        return;
-      }
-      resolve({
-        stdout: Buffer.concat(stdout),
-        stderr: Buffer.concat(stderr).toString('utf8'),
-        code: code ?? -1,
-      });
-    });
-    // 명령이 입력을 다 읽기 전에 끝나면 EPIPE가 난다. 결과는 종료값으로 판단한다
-    child.stdin?.on('error', () => {});
-    child.stdin?.end(stdin);
-  });
+  return {
+    run: async (args, options) => runCommand(adbPath(), args, options),
+    start: (args, options) => startCommand(adbPath(), args, options),
+  };
 }
 
 /** 기기 셸이 글자를 해석하지 않게 묶는다. adb shell은 인자를 이어 붙여 셸에 넘긴다 */

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.tienne.gestalt.devicehelper">
+
+    <!-- 권한을 하나도 요청하지 않는다. INTERNET이 없어서 네트워크 소켓을 열 수 없다 -->
+
+    <application
+        android:allowBackup="false"
+        android:label="Gestalt Device Helper" />
+
+    <instrumentation
+        android:name=".HelperInstrumentation"
+        android:label="Gestalt Device Helper"
+        android:targetPackage="io.github.tienne.gestalt.devicehelper" />
+</manifest>

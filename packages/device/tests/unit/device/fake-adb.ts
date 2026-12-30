@@ -1,4 +1,5 @@
 import type { AdbResult, AdbRunner } from '#device/device/android/adb.js';
+import type { RunningCommand } from '#device/device/command.js';
 
 export interface FakeAdbReply {
   stdout?: string | Buffer;
@@ -12,6 +13,7 @@ type Rule = [pattern: RegExp, reply: FakeAdbReply | Error | (() => FakeAdbReply)
 export class FakeAdb implements AdbRunner {
   readonly commands: string[] = [];
   readonly stdins: (string | undefined)[] = [];
+  stopped = 0;
 
   constructor(private readonly rules: Rule[] = []) {}
 
@@ -23,6 +25,18 @@ export class FakeAdb implements AdbRunner {
     if (reply instanceof Error) throw reply;
     const { stdout = '', stderr = '', code = 0 } = typeof reply === 'function' ? reply() : reply;
     return { stdout: Buffer.from(stdout), stderr, code };
+  }
+
+  /** 떠 있는 명령은 바로 준비된 것으로 친다. 멈췄는지는 stopped로 본다 */
+  start(args: readonly string[], options: { stdin?: string } = {}): RunningCommand {
+    this.commands.push(args.join(' '));
+    this.stdins.push(options.stdin);
+    return {
+      waitForOutput: async () => {},
+      stop: async () => {
+        this.stopped += 1;
+      },
+    };
   }
 
   matching(pattern: RegExp): string[] {
