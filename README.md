@@ -253,9 +253,11 @@ current Claude Code hook integrations are optional; they do not gate Codex execu
 Gestalt has not integrated its code graph injection, WebFetch cache, or peer
 watching hooks with Codex. Codex desktop supports hooks in manually installed
 plugins, subject to explicit trust; plugins containing hooks are ineligible for
-the public directory. The one exception is `gestalt-write-guard`, a separate plugin
-that stops an Orca bot running the conductor from editing files directly. It is
-optional and does nothing until you approve it in `/hooks`:
+the public directory.
+
+Gestalt does ship one Codex hook, `gestalt-write-guard`, as a separate plugin. It
+stops an Orca bot running the conductor from editing files directly. It is optional
+and does nothing until you approve it in `/hooks`:
 
 ```bash
 codex plugin add gestalt-write-guard@gestalt

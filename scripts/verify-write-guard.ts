@@ -69,7 +69,7 @@ function comparePoint(root: string, ref: string): string {
 export function run(root: string = ROOT, ref: string = baselineRef()): number {
   const problems: string[] = [];
   try {
-    // 기준 ref가 없으면 여기서 받아 온다. main이 먼저 올린 버전과 같으면 합친 뒤 내용만 바뀌므로 이 버전보다도 높아야 한다
+    // 기준 ref가 없으면 여기서 받아 온다. 이 브랜치의 버전이 main이 먼저 올린 버전과 같으면 합친 뒤 내용만 바뀌므로 이 버전보다도 높아야 한다
     const latest = readBaselineList(root, ref, GUARD_MANIFEST, '차단 훅 플러그인의 기준 버전');
     const base = comparePoint(root, ref);
     const changed = [
