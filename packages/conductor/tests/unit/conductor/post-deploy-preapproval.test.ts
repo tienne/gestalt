@@ -1,4 +1,6 @@
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { openOrReuse } from '#conductor/conductor/gates.js';
 import { execRunner, type CommandRunner } from '#conductor/conductor/launcher.js';
 import {
   approvePendingCommand,
@@ -46,12 +48,13 @@ function reject(t: Setup, command: string): void {
   rejectPendingCommand(pendingOf(t).find((p) => p.command === command)!.id, { home: t.home });
 }
 
-/** git 호출을 세면서 진짜 git을 부른다. broken이면 모든 호출이 실패한다 */
+/** git 호출을 세면서 진짜 git을 부른다. broken이면 모든 호출이, unreadable이면 파일 읽기만 실패한다 */
 function watchGit(t: Setup) {
-  const git = { fetches: 0, broken: false };
+  const git = { fetches: 0, broken: false, unreadable: false };
   const runner: CommandRunner = async (cmd, args, opts) => {
     if (args.includes('fetch')) git.fetches += 1;
-    return git.broken ? fail : execRunner(cmd, args, opts);
+    const fails = git.broken || (git.unreadable && args.includes('show'));
+    return fails ? fail : execRunner(cmd, args, opts);
   };
   t.deps.gitRunner = runner;
   return git;
@@ -175,6 +178,51 @@ describe('배포 뒤 확인 명령을 배포 전에 올리기', { timeout: 60_00
     expect(t.store.order('ord-a')!.postDeployPreparedAt).toBeDefined();
   });
 
+  it('커밋은 구했는데 파일을 못 읽어도 다음 tick에 다시 한다', async () => {
+    const t = setup({ config: devAndProd() });
+    const calls = watchGit(t);
+    calls.unreadable = true;
+    t.merged('ord-a');
+    expect(await t.run()).toMatchObject({ errors: [], warnings: [] });
+    expect(calls.fetches).toBe(1);
+    expect(t.store.order('ord-a')).not.toHaveProperty('postDeployPreparedAt');
+
+    calls.unreadable = false;
+    await t.after(5 * MIN);
+    expect(pendingCommands(t)).toEqual([DEV, PROD]);
+    expect(t.store.order('ord-a')!.postDeployPreparedAt).toBeDefined();
+  });
+
+  it('승인 대기 목록에 못 올리면 경고만 하고 정산은 그대로 한다', async () => {
+    const t = setup({ config: devAndProd() });
+    // 폴더 자리에 파일이 있어서 승인 기록과 대기 목록을 쓰지 못한다
+    t.deps.commandStore = { home: join(t.root, 'gestalt.json') };
+    t.merged('ord-a');
+    t.merged('ord-b');
+    t.deployed('ord-b', RUN1, 'dev');
+
+    const r = await t.run();
+
+    expect(r.errors).toEqual([]);
+    expect(r.warnings).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^ord-a, ord-b: .*배포한 뒤에 다시 판정해요/)]),
+    );
+    expect(t.moves).toEqual([{ key: 'APP-ord-b', to: 'In-QA' }]);
+    expect(t.store.order('ord-a')!.postDeployPreparedAt).toBeDefined();
+  });
+
+  it('남은 게이트 때문에 escalated로 올라가는 주문의 명령도 올린다', async () => {
+    const t = setup({ config: devAndProd() });
+    t.merged('ord-a');
+    openOrReuse(t.store, { type: 'interview', orderId: 'ord-a', reason: '질문' });
+    t.store.updateOrder('ord-a', { status: 'merged' });
+
+    await t.run();
+
+    expect(t.store.order('ord-a')!.status).toBe('escalated');
+    expect(pendingCommands(t)).toEqual([DEV, PROD]);
+  });
+
   it('배포 전에 기본 브랜치의 명령이 바뀌면 배포 때 새 명령을 다시 판정한다', async () => {
     const t = setup({ config: devAndProd() });
     t.merged('ord-a');
@@ -296,7 +344,54 @@ describe('배포 뒤 확인이 승인을 기다리는 시간', { timeout: 60_000
     expect(t.dev('ord-a')).toMatchObject({ state: 'passed', checks: 2 });
   });
 
-  it('한 번이라도 돌린 확인이 승인에 막히면 원래 시간에 끝낸다', async () => {
+  it('확인 시간과 간격이 같아도 승인 뒤 첫 차례의 읽기 실패로 끝내지 않는다', async () => {
+    const t = await deployedWaiting(checksFor(DEV, { durationSec: 300, intervalSec: 300 }));
+    approve(t, DEV);
+    const calls = watchGit(t);
+    calls.broken = true;
+    await t.after(5 * MIN);
+    expect(t.dev('ord-a')).toMatchObject({ state: 'watching', reason: '커밋을 못 읽음' });
+    calls.broken = false;
+    await t.after(5 * MIN);
+    expect(t.dev('ord-a')).toMatchObject({ state: 'watching', checks: 1 });
+  });
+
+  it('승인받은 뒤 계속 못 읽으면 첫 실패부터 확인 시간을 세어 끝낸다', async () => {
+    const t = await deployedWaiting();
+    await t.after(2 * HOUR);
+    approve(t, DEV);
+    watchGit(t).broken = true;
+    await t.after(5 * MIN);
+    await t.after(25 * MIN);
+    expect(t.dev('ord-a')).toMatchObject({ state: 'watching', reason: '커밋을 못 읽음' });
+    await t.after(5 * MIN);
+    expect(t.dev('ord-a')).toMatchObject({ state: 'not-checked', reason: '커밋을 못 읽음' });
+  });
+
+  it('durationFrom이 없던 옛 기록도 승인을 기다린 시간을 뺀다', async () => {
+    const t = await deployedWaiting();
+    const { durationFrom, ...old } = t.dev('ord-a')!;
+    expect(durationFrom).toBeDefined();
+    t.store.updateOrder('ord-a', { postDeploy: { dev: old } });
+    approve(t, DEV);
+    await t.after(2 * HOUR);
+    expect(t.dev('ord-a')).toMatchObject({ state: 'watching', checks: 1 });
+  });
+
+  it('한 번이라도 돌린 확인이 승인을 기다리게 되면 원래 시간에 끝낸다', async () => {
+    const t = await deployedWaiting();
+    approve(t, DEV);
+    await t.after(5 * MIN);
+    expect(t.dev('ord-a')).toMatchObject({ checks: 1 });
+    t.deps.commandStore = { home: `${t.home}-empty` };
+    await t.after(5 * MIN);
+    const waiting = { checks: 1, reason: '명령 승인 대기' };
+    expect(t.dev('ord-a')).toMatchObject({ state: 'watching', ...waiting });
+    await t.after(25 * MIN);
+    expect(t.dev('ord-a')).toMatchObject({ state: 'not-checked', ...waiting });
+  });
+
+  it('한 번이라도 돌린 확인의 명령을 거절하면 원래 시간에 끝낸다', async () => {
     const t = setup();
     t.merged('ord-a');
     t.deployed('ord-a', RUN1, 'dev');

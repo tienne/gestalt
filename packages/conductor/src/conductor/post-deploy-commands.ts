@@ -5,7 +5,7 @@ import { resolveDefaultBranchCommit } from './post-deploy-config.js';
 import type { PostDeployContext } from './post-deploy-record.js';
 import type { PostDeployEnvironment } from './types.js';
 
-/** 확인 명령을 읽을 커밋을 정하고 명령을 판정하는 자리. 배포 전에 미리 올릴 때와 확인을 돌릴 때가 같이 쓴다 */
+/** 확인 명령을 읽을 커밋을 정하고 명령을 판정하는 자리. 배포 전에 미리 올릴 때도 확인을 돌릴 때도 이 함수들을 쓴다 */
 
 /** 승인 대기 목록에서 평가의 수용 기준 id 자리에 적는 접두어 */
 const POST_DEPLOY_PENDING_PREFIX = 'post-deploy:';

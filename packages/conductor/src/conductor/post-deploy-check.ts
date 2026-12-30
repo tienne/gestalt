@@ -62,7 +62,7 @@ const LOG_DIR_MODE = 0o700;
 /** 신호 파일의 배포 주소가 이보다 길면 주소로 보지 않는다. 자르면 다른 배포끼리 한 묶음이 될 수 있다 */
 const REF_STORE_MAX = 2 * 1024;
 const MS_PER_SEC = 1000;
-/** 명령을 한 번도 안 돌린 확인이 승인을 기다리는 상한. durationSec이 더 길면 그만큼 기다린다 */
+/** 명령을 한 번도 안 돌린 확인이 승인을 기다리는 상한 */
 const APPROVAL_WAIT_MAX_SEC = 24 * 60 * 60;
 /** 멈추라는 신호를 무시하는 명령을 강제로 끝내기까지 기다리는 시간 */
 const KILL_GRACE_SEC = 5;
@@ -477,7 +477,10 @@ function isDurationOver(record: PostDeployRecord, now: string): boolean {
   return hasElapsed(record.durationFrom ?? record.startedAt, now, record.durationSec ?? 0);
 }
 
-/** 명령을 한 번도 안 돌린 채 승인을 기다리던 확인인지. 이때까지 지난 시간은 확인 시간에서 뺀다 */
+/**
+ * 명령을 한 번도 안 돌린 채 승인을 기다리던 확인인지. 이때까지 지난 시간은 확인 시간에서 뺀다.
+ * durationFrom이 생기기 전에 저장한 기록도 있어서 reason을 함께 본다
+ */
 function isAwaitingFirstApproval({ checks, durationFrom, reason }: PostDeployRecord): boolean {
   return checks === 0 && (durationFrom !== undefined || reason === REASONS.waitingApproval);
 }
@@ -486,8 +489,7 @@ function isAwaitingFirstApproval({ checks, durationFrom, reason }: PostDeployRec
 function isBlockedOver(blocked: PostDeployRecord, now: string): boolean {
   const { checks, reason, startedAt, durationSec = 0 } = blocked;
   if (checks > 0) return isDurationOver(blocked, now);
-  if (reason === REASONS.waitingApproval)
-    return hasElapsed(startedAt, now, Math.max(APPROVAL_WAIT_MAX_SEC, durationSec));
+  if (reason === REASONS.waitingApproval) return hasElapsed(startedAt, now, APPROVAL_WAIT_MAX_SEC);
   // 거절은 사람이 이미 답한 것이라 승인을 기다린 시간을 빼 주지 않는다
   if (reason === REASONS.rejected) return hasElapsed(startedAt, now, durationSec);
   return isDurationOver(blocked, now);
@@ -589,7 +591,8 @@ function judgeTurn(
 
 /**
  * 못 돌린 차례는 실패로 세지 않는다. 확인 시간이 끝날 때까지 못 돌리면 확인하지 않은 것으로 끝낸다.
- * 명령을 한 번도 안 돌린 채 승인을 기다리면 확인 시간 대신 승인을 기다리는 상한까지 둔다
+ * 명령을 한 번도 안 돌린 채 승인을 기다리면 확인 시간 대신 승인을 기다리는 상한까지 watching으로 둔다.
+ * 승인받은 뒤 첫 차례가 다른 이유로 막히면 그 차례부터 확인 시간을 센다
  */
 function endBlockedTurn(
   ctx: PostDeployContext,
@@ -598,7 +601,10 @@ function endBlockedTurn(
   reason: string,
 ): void {
   const { report } = ctx;
-  const waits = lead.checks === 0 && reason === REASONS.waitingApproval;
+  const { waitingApproval, rejected } = REASONS;
+  const waited = lead.checks === 0 && lead.reason === waitingApproval;
+  const waits =
+    lead.checks === 0 && (reason === waitingApproval || (waited && reason !== rejected));
   const blocked: PostDeployRecord = {
     ...finishRecord(lead, 'watching', reason),
     lastCheckAt: report.at,
