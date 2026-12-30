@@ -199,16 +199,20 @@ function parseStatusPaths(raw: string): string[] {
   return paths;
 }
 
+/** 폴더가 든 워크트리의 최상위. 폴더가 없거나 git 작업 트리가 아니면 null이다 */
+export async function worktreeRootOf(cwd: string): Promise<string | null> {
+  if (!existsSync(cwd)) return null;
+  return (await tryGit(cwd, ['rev-parse', '--show-toplevel']))?.trim() ?? null;
+}
+
 /**
  * 지금 작업 트리를 기준점으로 잡아둔다. git 레포가 아니면 null이다.
  * 레포인데 git 호출이 실패하면 예외를 던진다. 부르는 쪽이 두 경우를 나눠 응답에 드러낸다.
  */
 export async function captureWorkingTreeBaseline(cwd: string): Promise<WorkingTreeBaseline | null> {
-  if (!existsSync(cwd)) return null;
-  const top = await tryGit(cwd, ['rev-parse', '--show-toplevel']);
-  if (top === null) return null;
+  const repoRoot = await worktreeRootOf(cwd);
+  if (repoRoot === null) return null;
 
-  const repoRoot = top.trim();
   const head = (await tryGit(repoRoot, ['rev-parse', '--verify', '-q', 'HEAD']))?.trim() || null;
   const dirtyPaths = parseStatusPaths(
     await git(repoRoot, ['status', '--porcelain=v1', '-z', '--untracked-files=all']),

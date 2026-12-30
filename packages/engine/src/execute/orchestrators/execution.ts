@@ -32,7 +32,7 @@ import {
   refusedSubmission,
   sessionNextTask,
 } from '../task-breaker.js';
-import { captureWorkingTreeBaseline } from '../artifact-verifier.js';
+import { captureWorkingTreeBaseline, worktreeRootOf } from '../artifact-verifier.js';
 import { acceptedResult, verificationFailureRecord, verifyCompletion } from '../change-audit.js';
 import { recordWithCheckpoint } from '../task-checkpoint.js';
 import { log } from '#core/core/log.js';
@@ -89,6 +89,7 @@ export class ExecutionOrchestrator {
   ) {}
 
   /**
+   * 이미 실행 중인 세션이면 capture의 워크트리 기준만 더한다.
    * @param capture captureBaseline이 잡은 기준 트리. 없으면 완료 보고를 대조하지 않는다
    */
   startExecution(
@@ -97,6 +98,8 @@ export class ExecutionOrchestrator {
   ): Result<PassthroughExecutionStartResult, ExecuteError> {
     try {
       const session = this.sessionManager.get(sessionId);
+
+      if (session.status === 'executing' && capture) return this.joinWorktree(sessionId, capture);
 
       if (session.status !== 'plan_complete') {
         return err(
@@ -141,11 +144,41 @@ export class ExecutionOrchestrator {
     }
   }
 
+  private joinWorktree(
+    sessionId: string,
+    { repoRoot, baseline, error }: BaselineCapture,
+  ): Result<PassthroughExecutionStartResult, ExecuteError> {
+    this.sessionManager.assertPlanRepository(sessionId, repoRoot);
+    if (!baseline) {
+      return err(
+        new TaskExecutionError(
+          error
+            ? `Cannot add a worktree baseline at ${repoRoot}: ${error}`
+            : `Cannot add a worktree baseline: ${repoRoot} is not a git work tree`,
+        ),
+      );
+    }
+    const added = this.sessionManager.addWorktreeBaseline(sessionId, baseline);
+    const session = this.sessionManager.get(sessionId);
+    const taskContext = this.buildNextTaskContext(session);
+    return ok({
+      session,
+      taskContext,
+      allTasksCompleted: taskContext === null,
+      joinedWorktree: { repoRoot: baseline.repoRoot, added },
+    });
+  }
+
+  /**
+   * @param cwd 결과를 만든 워크트리의 폴더. 있으면 그 워크트리의 기준으로만 대조하고 없으면 처음 기준으로 대조한다
+   */
   async submitTaskResult(
     sessionId: string,
     taskResult: TaskExecutionResult,
+    cwd?: string,
   ): Promise<Result<PassthroughTaskSubmitResult, ExecuteError>> {
     try {
+      const worktree = cwd ? ((await worktreeRootOf(cwd)) ?? undefined) : undefined;
       const session = this.sessionManager.get(sessionId);
 
       if (session.status !== 'executing') {
@@ -164,7 +197,19 @@ export class ExecutionOrchestrator {
       if (!found.ok) return found;
       const task = found.value;
 
-      const verification = await verifyCompletion(session, taskResult);
+      const unregistered = worktree !== undefined && !session.worktreeBaselines?.[worktree];
+      if (unregistered && taskResult.status === 'completed') {
+        const blocked = refusedSubmission(session, taskResult.taskId);
+        if (blocked) return err(new TaskExecutionError(blocked));
+        return ok({
+          session,
+          taskContext: null,
+          allTasksCompleted: false,
+          unregisteredWorktree: worktree,
+        });
+      }
+
+      const verification = await verifyCompletion(session, taskResult, worktree);
       // git을 기다리는 사이에 막히거나 사람이 답했을 수 있어 대조 뒤의 세션으로 본다
       const refused = refusedSubmission(this.sessionManager.get(sessionId), taskResult.taskId);
       if (refused) return err(new TaskExecutionError(refused));
@@ -186,9 +231,13 @@ export class ExecutionOrchestrator {
         });
       }
 
-      const accepted = acceptedResult(session, taskResult, verification);
-      await recordWithCheckpoint(this.sessionManager, sessionId, taskResult.taskId, () =>
-        this.sessionManager.addTaskResult(sessionId, accepted),
+      const accepted = acceptedResult(session, taskResult, verification, worktree);
+      await recordWithCheckpoint(
+        this.sessionManager,
+        sessionId,
+        taskResult.taskId,
+        () => this.sessionManager.addTaskResult(sessionId, accepted),
+        worktree,
       );
 
       // Clear role state from previous role_match/role_consensus cycle
@@ -408,14 +457,18 @@ export class ExecutionOrchestrator {
   /**
    * startExecution에 넘길 기준 트리를 잡는다. git을 기다리는 동안 다른 도구 호출을 막지 않으려고
    * startExecution과 따로 둔다.
-   * 기준 디렉토리는 cwd, 세션의 codeGraphRepoRoot, 서버 프로세스 cwd 순으로 정한다.
+   * 실행 중인 세션이면 부른 쪽이 준 cwd가 배정된 워크트리보다 먼저다. 다른 워크트리의 기준을 더하는 호출이고
+   * 배정과 어긋나는지는 startExecution이 본다.
+   * 그 밖의 기준 디렉토리는 배정된 워크트리, cwd, 세션의 codeGraphRepoRoot, 서버 프로세스 cwd 순으로 정한다.
    * 서버는 호스트 프로젝트 디렉토리에서 뜨므로 마지막 자리도 대개 호스트 레포다.
    */
   async captureBaseline(sessionId: string, cwd?: string): Promise<BaselineCapture> {
     let repoRoot = cwd ?? process.cwd();
     try {
       const session = this.sessionManager.get(sessionId);
-      repoRoot = session.assignedWorktree ?? cwd ?? session.codeGraphRepoRoot ?? process.cwd();
+      const joining = session.status === 'executing' ? cwd : undefined;
+      repoRoot =
+        joining ?? session.assignedWorktree ?? cwd ?? session.codeGraphRepoRoot ?? process.cwd();
       const baseline = await captureWorkingTreeBaseline(repoRoot);
       if (baseline) return { repoRoot, baseline };
       log(`execute: ${repoRoot} is not a git work tree — completion claims will not be verified`);

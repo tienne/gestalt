@@ -6,6 +6,7 @@ import type {
   TaskCheckpoint,
   TaskCheckpointReason,
   WorkingTreeBaseline,
+  WorktreeBaseline,
 } from '#core/core/types.js';
 import { log } from '#core/core/log.js';
 import { errorMessage } from '#core/core/errors.js';
@@ -87,16 +88,31 @@ export interface TaskBaseline {
   scope: BaselineScope;
 }
 
-/** 태스크를 견줄 기준점. 배정된 기준점을 못 쓰면 세션 기준점이고 그것도 없으면 null이다 */
-export function taskBaselineOf(session: ExecuteSession, taskId: string): TaskBaseline | null {
-  const sessionBaseline = session.workingTreeBaseline;
-  if (!sessionBaseline) return null;
-  if (!usesTaskBaseline(session)) return { baseline: sessionBaseline, scope: 'session' };
+/** 워크트리의 시작 기준. worktree가 없으면 처음 execute_start가 잡은 기준이다 */
+export function startBaselineOf(session: ExecuteSession, worktree?: string): WorktreeBaseline {
+  if (worktree) return session.worktreeBaselines?.[worktree] ?? {};
+  return { baseline: session.workingTreeBaseline, skipped: session.workingTreeBaselineSkipped };
+}
+
+/**
+ * 태스크를 견줄 기준점. 배정된 기준점을 못 쓰면 워크트리의 시작 기준이고 그것도 없으면 null이다.
+ * 다른 워크트리에서 잡은 기준점은 커밋과 파일 해시가 이 워크트리와 달라서 안 쓴다
+ */
+export function taskBaselineOf(
+  session: ExecuteSession,
+  taskId: string,
+  worktree?: string,
+): TaskBaseline | null {
+  const start = startBaselineOf(session, worktree).baseline;
+  if (!start) return null;
+  if (!usesTaskBaseline(session)) return { baseline: start, scope: 'session' };
   const checkpoint = session.taskCheckpoints?.[assignedIndex(session, taskId)];
-  if (checkpoint?.reason === 'execution_start') return { baseline: sessionBaseline, scope: 'task' };
-  return checkpoint?.baseline
+  const checkpointAt = checkpoint?.worktree ?? session.workingTreeBaseline?.repoRoot;
+  if (!checkpoint || checkpointAt !== start.repoRoot) return { baseline: start, scope: 'session' };
+  if (checkpoint.reason === 'execution_start') return { baseline: start, scope: 'task' };
+  return checkpoint.baseline
     ? { baseline: checkpoint.baseline, scope: 'task' }
-    : { baseline: sessionBaseline, scope: 'session' };
+    : { baseline: start, scope: 'session' };
 }
 
 /**
@@ -149,25 +165,29 @@ async function captureAt(
   return { baselineSkipped: 'baseline_failed' };
 }
 
-/** 지금 작업 트리를 기준점으로 쌓고 taskIds에 배정한다. 세션 기준점이 없으면 견줄 폴더를 몰라 아무것도 안 한다 */
+/**
+ * 지금 작업 트리를 기준점으로 쌓고 taskIds에 배정한다. worktree의 시작 기준이 없으면 처음 워크트리에서 잡고
+ * 그것도 없으면 견줄 폴더를 몰라 아무것도 안 한다
+ */
 export async function stackTaskCheckpoint(
   store: CheckpointStore,
   sessionId: string,
-  input: { reason: TaskCheckpointReason; taskIds: string[]; taskId?: string },
+  input: { reason: TaskCheckpointReason; taskIds: string[]; taskId?: string; worktree?: string },
 ): Promise<void> {
   const session = store.get(sessionId);
-  const cwd = session.workingTreeBaseline?.cwd;
-  if (!cwd || !usesTaskBaseline(session)) return;
+  const start = startBaselineOf(session, input.worktree).baseline ?? session.workingTreeBaseline;
+  if (!start || !usesTaskBaseline(session)) return;
 
   // git을 기다리는 사이에 끝나거나 열린 태스크도 이 기준점과 겹친다. 앞뒤 목록을 합쳐 둔다
   const before = activeTaskIds(session);
   // 받을 태스크가 없으면 견줄 일도 없어 git을 안 부른다. 형제를 가리는 데 쓸 목록만 남긴다
-  const captured = input.taskIds.length > 0 ? await captureAt(cwd) : {};
+  const captured = input.taskIds.length > 0 ? await captureAt(start.cwd) : {};
   store.addTaskCheckpoint(sessionId, {
     checkpoint: {
       checkpointId: checkpointId(),
       reason: input.reason,
       ...(input.taskId ? { taskId: input.taskId } : {}),
+      worktree: start.repoRoot,
       ...captured,
       activeTaskIds: [...new Set([...before, ...activeTaskIds(store.get(sessionId))])],
     },
@@ -181,6 +201,7 @@ export async function recordWithCheckpoint(
   sessionId: string,
   taskId: string,
   record: () => void,
+  worktree?: string,
 ): Promise<void> {
   const before = new Set(startableTaskIds(store.get(sessionId)));
   record();
@@ -188,6 +209,7 @@ export async function recordWithCheckpoint(
   await stackTaskCheckpoint(store, sessionId, {
     reason: 'task_recorded',
     taskId,
+    worktree,
     taskIds: startableTaskIds(session).filter(
       (id) => !before.has(id) && !hasBeenActive(session, id),
     ),

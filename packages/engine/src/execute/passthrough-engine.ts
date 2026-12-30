@@ -237,8 +237,9 @@ export class PassthroughExecuteEngine {
   submitTaskResult(
     sessionId: string,
     taskResult: TaskExecutionResult,
+    cwd?: string,
   ): Promise<Result<PassthroughTaskSubmitResult, ExecuteError>> {
-    return this.executionOrch.submitTaskResult(sessionId, taskResult);
+    return this.executionOrch.submitTaskResult(sessionId, taskResult, cwd);
   }
 
   roleMatch(

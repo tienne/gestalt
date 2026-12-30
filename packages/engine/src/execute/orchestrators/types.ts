@@ -122,6 +122,14 @@ export interface PassthroughExecutionStartResult {
   session: ExecuteSession;
   taskContext: TaskExecutionContext | null; // null if no executable tasks
   allTasksCompleted: boolean;
+  /** 이미 실행 중인 세션에 워크트리를 더하려고 다시 부른 경우에만 있다 */
+  joinedWorktree?: JoinedWorktree;
+}
+
+export interface JoinedWorktree {
+  repoRoot: string;
+  /** 이미 기준이 있던 워크트리면 false다. 그때는 처음 잡은 기준을 그대로 쓴다 */
+  added: boolean;
 }
 
 export interface PassthroughTaskSubmitResult {
@@ -132,6 +140,8 @@ export interface PassthroughTaskSubmitResult {
   driftScore?: DriftScore;
   /** completed 보고를 작업 트리와 대조한 결과. verified가 false면 결과를 기록하지 않았다 */
   verification?: ArtifactVerification;
+  /** 시작 기준이 없는 워크트리에서 온 completed 보고라 기록하지 않았다. 그 워크트리의 최상위 폴더다 */
+  unregisteredWorktree?: string;
 }
 
 export interface StructuralEvaluateContext {
