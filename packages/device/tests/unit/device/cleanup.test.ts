@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CleanupScope, runWithCleanup, type CleanupRegistrar } from '#device/device/cleanup.js';
 
-/** 띄운 세션과 남긴 임시 파일을 흉내 낸다. 정리하면 목록에서 빠진다 */
+/** 띄운 세션과 남긴 임시 파일을 흉내 낸다. 치우면 목록에서 빠진다 */
 function world() {
   const alive = new Set(['사용자가 띄운 세션']);
   const open = (scope: CleanupRegistrar, name: string): void => {
@@ -83,7 +83,7 @@ describe('작업이 끝날 때 정리', () => {
     expect(order).toEqual(['세션', '포트']);
   });
 
-  it('직접 치운 것은 다시 치우지 않고, 실패했으면 끝날 때 한 번 더 한다', async () => {
+  it('직접 치운 것은 다시 치우지 않고 실패했으면 끝날 때 한 번 더 한다', async () => {
     const scope = new CleanupScope();
     const once = vi.fn(async () => {});
     await scope.track('파일', once).release();
