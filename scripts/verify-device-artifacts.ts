@@ -19,11 +19,22 @@ const ALWAYS_SHIPPED = /^(?:package\.json|readme|licen[cs]e|changelog)/i;
 const FORBIDDEN_NAMES: [RegExp, string][] = [
   [/\.(?:app|ipa|apk|apks|aab|dex|xctestrun|xctest|xcarchive|xcresult|idsig)$/i, '빌드한 앱'],
   [/^(?:_CodeSignature|DerivedData)$/, '빌드한 앱'],
+  [/\.(?:so|dylib|a|o)$/i, '빌드한 라이브러리'],
+  [/\.(?:zip|jar|aar|tar|tgz|gz|bz2|xz|7z)$/i, '압축 파일'],
   [/\.(?:jks|keystore|p12|pfx|p8|pem|cer|crt|der|certSigningRequest)$/i, '인증서나 키'],
   [/\.(?:mobileprovision|provisionprofile)$/i, '프로비저닝 프로파일'],
 ];
 
 const TEAM_ID = '[A-Z0-9]{10}(?![A-Za-z0-9])';
+/** APPLE_TEAM_ID, appleTeamId처럼 앞에 다른 말이 붙은 이름도 본다 */
+const TEAM_ID_NAME = '(?:\\b|_|(?<=[a-z])(?=T))(?:[Tt]eam_?(?:I[Dd]|id|Identifier)|TEAM_?ID)';
+/** JSON을 문자열에 넣으면 따옴표 앞에 역슬래시가 붙는다 */
+const QUOTE = '\\\\?["\'`]';
+const ASSIGN = `(?:${QUOTE})?\\s*[:=]\\s*`;
+
+/** 따옴표 없이 값을 적는 형식이라 글자만으로 된 팀 ID도 변수 이름과 헷갈리지 않는다 */
+const UNQUOTED_CONFIG = /\.(?:ya?ml|xcconfig|pbxproj)$/i;
+const UNQUOTED_TEAM_ID = new RegExp(`${TEAM_ID_NAME}${ASSIGN}${TEAM_ID}`);
 
 const FORBIDDEN_TEXT: [RegExp, string][] = [
   // 코드가 머리말만 언급하는 것과 가르려고 뒤에 내용이 이어질 때만 잡는다
@@ -32,8 +43,16 @@ const FORBIDDEN_TEXT: [RegExp, string][] = [
     '인증서나 키',
   ],
   [/<key>(?:ProvisionedDevices|DeveloperCertificates)<\/key>/, '프로비저닝 프로파일'],
-  [new RegExp(`DEVELOPMENT_TEAM["']?\\s*[:=]\\s*["']?${TEAM_ID}`), '팀 ID'],
-  [new RegExp(`\\b[Tt]eam_?(?:I[Dd]|id|Identifier)["']?\\s*[:=]\\s*["'\`]${TEAM_ID}`), '팀 ID'],
+  // xcconfig는 DEVELOPMENT_TEAM[sdk=iphoneos*]처럼 조건을 붙여 적는다
+  [
+    new RegExp(
+      `(?:DEVELOPMENT_TEAM(?:\\[[^\\]\\n]*\\])*|[Dd]evelopmentTeam)${ASSIGN}(?:${QUOTE})?${TEAM_ID}`,
+    ),
+    '팀 ID',
+  ],
+  [new RegExp(`${TEAM_ID_NAME}${ASSIGN}${QUOTE}${TEAM_ID}`), '팀 ID'],
+  // 따옴표가 없으면 teamId: DEVELOPMENT 같은 상수 이름과 가르려고 숫자가 있을 때만 잡는다
+  [new RegExp(`${TEAM_ID_NAME}${ASSIGN}(?=[A-Z]*\\d)${TEAM_ID}`), '팀 ID'],
   [
     new RegExp(
       `<key>(?:teamID|TeamIdentifier|ApplicationIdentifierPrefix|com\\.apple\\.developer\\.team-identifier)</key>\\s*(?:<array>\\s*)?<string>${TEAM_ID}`,
@@ -50,17 +69,20 @@ const FORBIDDEN_TEXT: [RegExp, string][] = [
 
 /** 확장자를 바꿔 실어도 내용으로 잡는다 */
 function binaryKind(content: Buffer): string | null {
-  const head = content.subarray(0, 8).toString('hex');
+  const head = content.subarray(0, 16).toString('hex');
   if (head.startsWith('6465780a')) return '빌드한 앱'; // dex
   if (/^(?:cffaedfe|cefaedfe|cafebabe|cafed00d)/.test(head)) return '빌드한 앱'; // Mach-O, Java class
+  if (/^(?:7f454c46|213c617263683e)/.test(head)) return '빌드한 라이브러리'; // ELF, ar
   if (/^(?:feedfeed|cececece)/.test(head)) return '인증서나 키'; // JKS, JCEKS
-  // DER로 적은 PKCS12와 X.509, 그리고 CMS로 감싼 프로파일
-  if (/^3082....(?:020103|3082)/.test(head)) return '인증서나 키';
-  if (/^3082....0609/.test(head)) return '프로비저닝 프로파일';
-  const isZip = head.startsWith('504b0304');
-  if (isZip && /AndroidManifest\.xml|classes\.dex|Payload\//.test(content.toString('latin1'))) {
-    return '빌드한 앱';
+  // DER로 적은 것. 앞은 RSA 개인 키와 PKCS12, X.509이고 뒤는 길이가 짧은 EC와 Ed25519 개인 키다
+  if (/^3082....(?:0201(?:00|03)|3082)/.test(head)) return '인증서나 키';
+  if (/^30(?:81)?..0201(?:010420|00301306|00300506)/.test(head)) return '인증서나 키';
+  if (/^3082....0609/.test(head)) return '프로비저닝 프로파일'; // CMS로 감싼 프로파일
+  // zip, gzip, bzip2, xz, 7z. 안을 다 풀어 보지 않으므로 압축 파일은 싣지 못하게 한다
+  if (/^(?:504b0304|504b0506|1f8b08|425a68|fd377a585a00|377abcaf271c)/.test(head)) {
+    return '압축 파일';
   }
+  if (content.subarray(257, 262).toString('latin1') === 'ustar') return '압축 파일'; // tar
   return null;
 }
 
@@ -95,6 +117,7 @@ export function artifactKind(path: string, read: () => Buffer): string | null {
   if (named) return named[1];
   const content = read();
   const text = content.toString('latin1');
+  if (UNQUOTED_CONFIG.test(path) && UNQUOTED_TEAM_ID.test(text)) return '팀 ID';
   return binaryKind(content) ?? FORBIDDEN_TEXT.find(([pattern]) => pattern.test(text))?.[1] ?? null;
 }
 

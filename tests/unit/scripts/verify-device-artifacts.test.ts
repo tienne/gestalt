@@ -7,6 +7,7 @@ import { verifyDeviceArtifacts } from '../../../scripts/verify-device-artifacts.
 
 // 레포에 진짜 비밀처럼 보이는 글자를 두지 않으려고 이어 붙여 만든다
 const TEAM = ['ABCDE', '12345'].join('');
+const LETTER_TEAM = ['ABCDE', 'FGHIJ'].join('');
 const PEM = ['-----BEGIN PRIVATE', 'KEY-----'].join(' ');
 
 describe('배포 전 검사', () => {
@@ -41,6 +42,28 @@ describe('배포 전 검사', () => {
     expect(errors).toEqual([]);
   });
 
+  it('팀 ID를 다루는 평범한 코드와 타입 선언은 통과한다', () => {
+    write(
+      'dist/team.d.ts',
+      'export interface Team { teamId: string; teamID?: TeamId; TEAM_ID: string }\n',
+    );
+    write(
+      'dist/team.js',
+      [
+        'const teamId = config.teamId;',
+        'const teamID = readTeamId();',
+        'const options = { teamId: DEVELOPMENT, team_id: teamIdentifier };',
+        'const TEAM_ID = process.env.APPLE_TEAM_ID;',
+        "const steamId = 'ABCDE12345';",
+        "const developmentTeam = '';",
+      ].join('\n'),
+    );
+    write('dist/project.yml', 'teamID: ${TEAM_ID}\ndevelopmentTeam: ""\n');
+    write('dist/Config.xcconfig', 'DEVELOPMENT_TEAM[sdk=iphoneos*] = $(TEAM_ID)\n');
+    expect(verifyDeviceArtifacts(root)).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
   describe.each<[string, string | Buffer]>([
     ['dist/Runner.app/Info.plist', '<plist/>'],
     ['dist/Runner.ipa', 'x'],
@@ -60,6 +83,27 @@ describe('배포 전 검사', () => {
     ],
     ['dist/classes.bin', Buffer.from('6465780a30333500', 'hex')],
     ['dist/runner', Buffer.from('cffaedfe0c000001', 'hex')],
+    ['dist/libhelper.so', 'x'],
+    ['dist/Helper.dylib', 'x'],
+    ['dist/libhelper.a', 'x'],
+    ['dist/helper.o', 'x'],
+    ['dist/helper.jar', 'x'],
+    ['dist/helper.aar', 'x'],
+    ['dist/bundle.zip', 'x'],
+    ['dist/bundle.tar', 'x'],
+    ['dist/bundle.tar.gz', 'x'],
+    ['dist/bundle.tgz', 'x'],
+    ['dist/elf.dat', Buffer.from('7f454c4602010100', 'hex')],
+    ['dist/ar.dat', Buffer.from('213c617263683e0a', 'hex')],
+    ['dist/gzip.dat', Buffer.from('1f8b080000000000', 'hex')],
+    ['dist/tar.dat', Buffer.concat([Buffer.alloc(257), Buffer.from('ustar')])],
+    ['dist/zip.dat', Buffer.from('504b030414000000', 'hex')],
+    ['dist/profile.dat', Buffer.from('3082300006092a864886f70d010702', 'hex')],
+    ['dist/jks.dat', Buffer.from('feedfeed00000002', 'hex')],
+    ['dist/pkcs1.dat', Buffer.from('308204a40201000282010100', 'hex')],
+    ['dist/pkcs8.dat', Buffer.from('308204bd020100300d06092a', 'hex')],
+    ['dist/ec-pkcs8.dat', Buffer.from('308187020100301306072a8648ce3d', 'hex')],
+    ['dist/ec-sec1.dat', Buffer.from('30770201010420ffffffff', 'hex')],
     ['dist/profile.txt', '<key>ProvisionedDevices</key><array/>'],
     ['dist/project.pbxproj', `DEVELOPMENT_TEAM = ${TEAM};`],
     ['dist/project.yml', `DEVELOPMENT_TEAM: ${TEAM}`],
@@ -67,6 +111,19 @@ describe('배포 전 검사', () => {
     ['dist/config.json', JSON.stringify({ team_id: TEAM })],
     ['dist/export.plist', `<key>teamID</key>\n<string>${TEAM}</string>`],
     ['dist/build.log', `Signing Identity: "Apple Development: Someone (${TEAM})"`],
+    ['dist/a.xcconfig', `DEVELOPMENT_TEAM[sdk=iphoneos*] = ${TEAM}`],
+    ['dist/a/project.pbxproj', `DevelopmentTeam = ${TEAM};`],
+    ['dist/a/project.yml', `developmentTeam: ${TEAM}`],
+    ['dist/b/project.yml', `teamID: ${TEAM}`],
+    ['dist/letters.yaml', `teamID: ${LETTER_TEAM}`],
+    ['dist/letters.js', `const teamId = '${LETTER_TEAM}';`],
+    ['dist/env.sh', `TEAM_ID=${TEAM}`],
+    ['dist/prefixed.sh', `export APPLE_TEAM_ID=${TEAM}`],
+    ['dist/camel.js', `const appleTeamId = "${TEAM}";`],
+    ['dist/args.md', `teamID=${TEAM}`],
+    ['dist/colon.md', `teamId: ${TEAM}`],
+    ['dist/dev.json', JSON.stringify({ developmentTeam: TEAM })],
+    ['dist/escaped.js', JSON.stringify(JSON.stringify({ teamId: TEAM }))],
     ['CLAUDE.md', `DEVELOPMENT_TEAM=${TEAM}`],
     ['README.md', `DEVELOPMENT_TEAM=${TEAM}`],
   ])('%s', (path, content) => {
