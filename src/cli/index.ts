@@ -1726,6 +1726,10 @@ export function createCli(): Command {
       'lookup(조회), review(리뷰), work(작업) 중 하나. 스킬 체인이 고른 유형보다 클 때만 쓴다(구현 체인은 늘 작업)',
     )
     .option('--agent <id>', '이 주문의 오르카 워커 에이전트')
+    .option('--model <id>', '워커에 요청할 모델 별칭이나 전체 id. claude 워커만 받는다')
+    .option('--effort <level>', 'low, medium, high, xhigh 중 하나. --model과 함께 쓴다')
+    .option('--model-source <source>', '사용자가 정했으면 user(기본값), 추천이면 recommended')
+    .option('--model-reason <text>', '모델과 effort를 고른 이유 한 줄. 추천이면 꼭 적는다')
     .option(
       '--parent-worktree <path|selector>',
       '오르카 워커를 이 워크트리 아래 하위로 띄운다. 경로나 오르카 선택자(branch:x 등). 레포가 다르면 거절한다',
@@ -1752,6 +1756,8 @@ export function createCli(): Command {
       if (o.preparedPlan) {
         if (o.commentOnly) throw new Error('--comment-only는 --prepared-plan과 함께 쓸 수 없어요');
         if (o.after) throw new Error('--after는 --prepared-plan과 함께 쓸 수 없어요');
+        if ([o.model, o.effort, o.modelSource, o.modelReason].some((v) => v !== undefined))
+          throw new Error('모델과 effort는 --prepared-plan과 함께 정할 수 없어요');
         return conductorAcceptPreparedPlan(o.preparedPlan, o);
       }
       if (!o.repo || !o.title) throw new Error('--repo와 --title을 주세요');

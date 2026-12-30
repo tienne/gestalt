@@ -22,6 +22,23 @@ export type IssueType = (typeof ISSUE_TYPES)[number];
 export const WORKER_KINDS = ['subagent', 'orca-worktree', 'git-worktree'] as const;
 export type WorkerKind = (typeof WORKER_KINDS)[number];
 
+/** 주문이 고를 수 있는 effort. `agent-model.md`의 표가 쓰는 네 값이다 */
+export const ORDER_EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const;
+export type OrderEffort = (typeof ORDER_EFFORTS)[number];
+
+export const MODEL_REQUEST_SOURCES = ['user', 'recommended'] as const;
+export type ModelRequestSource = (typeof MODEL_REQUEST_SOURCES)[number];
+
+/** 주문이 워커에 요청한 모델. 워커가 실제로 이 모델로 도는지는 확인하지 않은 값이다 */
+export interface ModelRequest {
+  model: string;
+  effort?: OrderEffort;
+  /** 사용자가 정했는지 컨덕터 세션이 추천했는지 */
+  source: ModelRequestSource;
+  /** 고른 이유 한 줄. 추천이면 늘 있다 */
+  reason?: string;
+}
+
 export const ORDER_STATUSES = [
   'queued',
   'running',
@@ -106,6 +123,8 @@ export interface Order {
   /** 사용자가 워커 종류를 직접 정했을 때. 비우면 런처가 handoff 표로 고른다 */
   workerKind?: WorkerKind;
   agent?: string;
+  /** 비우면 모델 인자 없이 띄운다. 이 칸이 생기기 전 주문과 코드가 만드는 주문은 비어 있다 */
+  modelRequest?: ModelRequest;
   /**
    * 동시 실행 슬롯을 셀 작업 유형. 접수 때 남긴다. 이 칸이 생기기 전 주문은 비어 있고
    * `orderWorkClass`가 스킬 체인으로 다시 고른다
