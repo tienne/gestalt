@@ -1,4 +1,4 @@
-import { findAvailablePort } from '#core/utils/port-finder.js';
+import { PORT_ATTEMPTS } from '#core/utils/local-server.js';
 import { openInBrowser as openUrlInBrowser } from '#core/utils/open-browser.js';
 import { LocalPrEngine } from '../local-pr/engine.js';
 import { listRepos, registerRepo } from '../local-pr/registry.js';
@@ -7,8 +7,8 @@ import { PrWebServer } from './server.js';
 import type { PrWebServerOptions, PrWebServerResult } from './types.js';
 
 /**
- * 로컬 PR 웹 UI 파이프라인을 조립한다: LocalPrEngine 생성 → 빈 포트 탐색 →
- * PrWebServer 기동 → (선택) 브라우저 열기.
+ * 로컬 PR 웹 UI 파이프라인을 조립한다: LocalPrEngine 생성 →
+ * 비어 있는 포트에 PrWebServer 기동 → (선택) 브라우저 열기.
  *
  * graph-viz/engine.ts와 같은 자리다. graph-viz는 정적 그래프 스냅샷을 한 번 굳혀
  * 넘기지만 여기는 PrWebServer가 매 요청마다 LocalPrEngine을 다시 읽으므로
@@ -56,25 +56,20 @@ export class PrWebEngine {
     if (!held) throw new Error(`이 레포를 못 열었어요: ${repoRoot}`);
     const count = held.engine.list().length;
 
-    // 0은 "아무 빈 포트나"라는 뜻이라 탐색할 게 없다. 탐색을 태우면 isPortAvailable(0)이
-    // 늘 통과해 0을 그대로 돌려준다. 그 0이 URL에 박혀 죽은 주소가 나간다
-    const requested = preferredPort ?? 7892;
-
     // 여기서부터는 이미 sqlite 핸들이 레포 수만큼 열려 있다. 포트를 못 잡거나 listen이
     // 거부하면 그것들이 참조만 남고 안 닫힌다 — 같은 인스턴스로 재시도하면 누적된다
     let port: number;
     try {
-      port = requested === 0 ? 0 : await findAvailablePort(requested);
-      this.server = new PrWebServer(this.engines, primary.key);
-      await this.server.start(port);
+      const server = new PrWebServer(this.engines, primary.key);
+      port = await server.start(preferredPort ?? 7892, PORT_ATTEMPTS);
+      // 못 뜬 서버를 담아 두면 아래 stop()이 닫다가 던져서 핸들 정리까지 못 간다
+      this.server = server;
     } catch (e) {
       await this.stop();
       throw e;
     }
 
-    // listen(0)이면 실제 포트는 OS가 정한다. 요청값이 아니라 뜬 자리를 알려준다
-    const actualPort = this.server.port ?? port;
-    const url = `http://127.0.0.1:${actualPort}`;
+    const url = `http://127.0.0.1:${port}`;
     process.stderr.write(`[local-pr-web] server running at ${url}\n`);
 
     if (openBrowser) {
@@ -83,7 +78,7 @@ export class PrWebEngine {
 
     return {
       url,
-      port: actualPort,
+      port,
       message: `로컬 PR 웹 UI가 ${url}에서 돈다 (PR ${count}개)`,
     };
   }

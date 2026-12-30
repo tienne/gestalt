@@ -7,19 +7,20 @@ import { fileURLToPath } from 'node:url';
 import {
   JSON_TYPE,
   LOCAL_SECURITY_HEADERS,
+  PORT_ATTEMPTS,
   TEXT_TYPE,
   createLocalServer,
   injectHeadMeta,
   isLocalHost,
   isLocalOrigin,
   listenLocal,
+  listenLocalInRange,
   readLocalJsonBody,
   safeDecode,
   sendLocal,
   sendRewrittenHtmlFile,
   type HtmlHeadCache,
 } from '#core/utils/local-server.js';
-import { findAvailablePort } from '#core/utils/port-finder.js';
 import { openInBrowser as openUrlInBrowser } from '#core/utils/open-browser.js';
 import { LIBRARY_CSP, renderDigestLibrary } from './library.js';
 import { SLIDE_VIEWER_JS } from './render-slides.js';
@@ -40,6 +41,7 @@ import { UI_MARK } from './ui-doc/render-ui.js';
 import { RUNNER_CSP, RUNNER_HTML, RUNNER_PATH } from './ui-doc/runner.js';
 import { VIEWER_JS } from './viewer-js.js';
 
+/** graph-viz는 7891, pr serve는 7892를 쓴다. 겹치지 않게 7893부터 찾는다 */
 export const DEFAULT_DIGEST_PORT = 7893;
 
 const MIME: Record<string, string> = {
@@ -181,11 +183,6 @@ export const isAllowableHost = (name: string): boolean =>
 
 const sha256 = (s: string) => createHash('sha256').update(s, 'utf8').digest();
 
-/** graph-viz는 7891, pr serve는 7892를 쓴다. 겹치지 않게 7893부터 찾는다 */
-export function findDigestPort(start = DEFAULT_DIGEST_PORT, attempts = 20): Promise<number> {
-  return findAvailablePort(start, attempts);
-}
-
 /**
  * `.gestalt/digest/` 아래 렌더 결과만 내주는 읽기 전용 서버.
  * 뷰어가 유튜브 IFrame API를 쓰려면 file://이 아니라 http 출처가 있어야 해서 둔다.
@@ -224,6 +221,12 @@ export class DigestServer {
   async start(port: number): Promise<void> {
     this.server = createLocalServer('digest', (req, res) => this.handle(req, res));
     await listenLocal(this.server, port);
+  }
+
+  /** start부터 처음 붙는 포트로 띄운다. 사람이 포트를 정했으면 옮기지 않는 start()를 쓴다 */
+  async startInRange(start = DEFAULT_DIGEST_PORT, attempts = PORT_ATTEMPTS): Promise<void> {
+    this.server = createLocalServer('digest', (req, res) => this.handle(req, res));
+    await listenLocalInRange(this.server, start, attempts);
   }
 
   stop(): Promise<void> {
