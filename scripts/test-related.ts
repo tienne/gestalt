@@ -29,13 +29,16 @@ export const spawnRunner: CommandRunner = (command, args) => {
 
 const UNIT_ONLY = ['--project', 'unit'];
 
-/** dist/plugin을 plugin/과 대조하는 검사라 빌드 없이 돌리면 늘 실패한다. build의 postbuild가 돈다 */
-const BUILD_OUTPUT_VERIFY = new Set(['verify:plugin']);
+/**
+ * verify:plugin은 dist/plugin을 plugin/과 대조하는 검사라 빌드 없이 돌리면 늘 실패한다. build의 postbuild가 돈다.
+ * verify:audit은 레지스트리를 조회해서 새 권고나 장애가 상관없는 수정을 막는다. audit 워크플로가 하루 한 번 돈다
+ */
+const SKIPPED_VERIFY = new Set(['verify:plugin', 'verify:audit']);
 
-/** package.json scripts에서 verify:로 시작하는 이름을 적힌 순서대로 고른다. 빌드 산출물을 보는 검사는 뺀다 */
+/** package.json scripts에서 verify:로 시작하는 이름을 적힌 순서대로 고른다. SKIPPED_VERIFY에 든 검사는 뺀다 */
 export function verifyScriptNames(scripts: Readonly<Record<string, string>>): string[] {
   return Object.keys(scripts).filter(
-    (name) => name.startsWith('verify:') && !BUILD_OUTPUT_VERIFY.has(name),
+    (name) => name.startsWith('verify:') && !SKIPPED_VERIFY.has(name),
   );
 }
 
