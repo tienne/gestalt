@@ -40,6 +40,8 @@ export class FakeDriver implements Driver {
   screen: ScreenTree;
   dnd: DndState;
   sendResult: SendResult;
+  /** 방해 금지를 바꾸는 명령이 도는 사이에 일어나는 일 */
+  beforeSetDnd: (() => Promise<void>) | undefined;
 
   constructor(private readonly options: FakeDriverOptions = {}) {
     this.screen = options.screen ?? EMPTY_SCREEN;
@@ -50,7 +52,6 @@ export class FakeDriver implements Driver {
       'read_screen',
       'tap',
       'input_text',
-      'unicode_text',
       'swipe',
       'back',
       'launch_app',
@@ -108,6 +109,7 @@ export class FakeDriver implements Driver {
 
   async setDnd(deviceId: string, state: DndState): Promise<SendResult> {
     const result = this.send('setDnd', deviceId, state);
+    await this.beforeSetDnd?.();
     if (result.status === 'done') this.dnd = { ...state };
     return result;
   }
