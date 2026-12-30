@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -41,6 +41,7 @@ describe('test-write 스킬', () => {
     expect(target).toMatch(/^- 값을 그대로 넘기는 코드\./m);
     expect(target).toMatch(/^- 기존 테스트가 이미 지키는 동작\. 이유에 그 테스트 이름을 적는다$/m);
     expect(target).toMatch(/테스트를 억지로 만들지 않고/);
+    expect(target).toContain('대상 코드가 지금 체크아웃에 없으면 브랜치를 바꾸지 않고 알린다');
   });
 
   it('기존 테스트 관례를 따르고 mock은 외부 경계에만 쓴다', () => {
@@ -61,6 +62,9 @@ describe('test-write 스킬', () => {
     expect(approval).toMatch(/^2\. 근거 없는 기대값:.*질문으로 적는다/m);
     expect(approval).toMatch(/^3\. 뺀 코드와 이유$/m);
     expect(approval).toMatch(/^4\. 만들거나 고칠 테스트 파일 경로와 돌릴 명령$/m);
+    expect(approval).toContain('일부만 승인하면 그 케이스만 쓴다');
+    expect(approval).toContain('수정 요청이 오면 목록을 고쳐 다시 보여주고 승인받는다');
+    expect(approval).toContain('답이 안 온 기대값은 쓰지 않고 보고의 "안 쓴 케이스"로 넘긴다');
     expect(approval).toContain('쓰다가 새 케이스가 필요해지면 그 케이스만 다시 승인받는다');
     expect(approval).toContain('구현에서 베끼지 않고 사용자에게 묻는다');
     expect(approval).toContain('바뀐 코드가 지금 그렇게 돈다는 사실은 출처가 아니다');
@@ -74,7 +78,9 @@ describe('test-write 스킬', () => {
   it('승인받기 전에 대상이 밖으로 내는 것마다 케이스가 있는지 대조한다', () => {
     const approval = part('## 3. 케이스 승인');
     const rule = lineWith(approval, '대상이 밖으로 내는 것을 하나씩 짚으며');
-    expect(rule).toMatch(/돌려주는 값의 칸마다, 요청에 싣는 인자마다, 실패했을 때 남기는 기록마다/);
+    expect(rule).toMatch(
+      /돌려주는 값의 필드마다, 요청에 싣는 인자마다, 실패했을 때 남기는 기록마다/,
+    );
     expect(rule).toContain('없으면 케이스로 더하거나 아래 3번에 이유를 적는다');
     expect(approval.indexOf(rule)).toBeLessThan(approval.indexOf('아래 내용을 한 화면에'));
     expect(section(unit, '## 훅과 순수 함수')).toContain(
@@ -90,6 +96,7 @@ describe('test-write 스킬', () => {
     expect(writing).toMatch(/값과 개수까지 단언한다.*예외는 타입이나 메시지를, 호출은 인자를 본다/);
     expect(writing).toContain('비동기 단언이 실제로 실행되고 기다려지는지 본다');
     expect(writing).toContain('스냅샷 갱신 옵션을 쓰지 않는다');
+    expect(writing).toMatch(/테스트 값은 합성 데이터를 쓴다.*모양만 따르고 값은 옮기지 않는다/);
   });
 
   it('두 번 돌리고 한 군데씩 깨서 실패를 본다', () => {
@@ -97,21 +104,32 @@ describe('test-write 스킬', () => {
     const headings = [...check.matchAll(/^### (.+)$/gm)].map((m) => m[1]);
     expect(headings).toEqual(['두 번 실행', '깨보기', '원복']);
 
-    expect(part('### 두 번 실행')).toContain('새 테스트 파일만 따로 두 번 돌린다');
+    expect(part('### 두 번 실행')).toContain('만들거나 고친 테스트 파일만 따로 두 번 돌린다');
     expect(part('### 두 번 실행')).toContain('다시 돌려 통과시키지 않고');
-    expect(part('### 두 번 실행')).toContain('새 파일에서 난 것만 본다');
+    expect(part('### 두 번 실행')).toContain('이번에 쓴 테스트 때문에 난 것만 본다');
+
+    expect(part('### 두 번 실행')).toContain('깨보지 않고 "못 깸"에 제품 버그라고 적는다');
 
     const breaking = part('### 깨보기');
     expect(breaking).toContain('한 군데씩 깨서 해당 테스트가 실패하는지 본다');
     expect(breaking).toContain('여러 군데를 한꺼번에 깨지 않는다');
     expect(breaking).toContain('패치와 사본은 레포 밖 임시 폴더에 둔다');
-    expect(lineWith(breaking, '- **잡음**')).toContain('import 실패로 멈춘 것은 잡은 것이 아니니');
+    expect(breaking).toContain('제품 파일은 편집 도구로 고치지 않고 패치로만 바꾼다');
+    expect(breaking).toMatch(
+      /명령을 돌릴 때마다 맨 앞에서 `ROOT`, `TMP`, `F`를 작은따옴표로 대입한다/,
+    );
+    expect(breaking).toMatch(/첫 자리를 깨기 전에 .*`\$TMP\/status\.before`에 적어 둔다/);
+    expect(breaking).toMatch(/적용하기 직전에는.*깨기 전 해시, 깬 사본 해시, 원복 명령을 적는다/);
+    expect(lineWith(breaking, '- **잡힘**')).toContain('import 실패로 멈춘 것은 잡힌 것이 아니니');
     expect(lineWith(breaking, '- **안 잡힘**')).toMatch(
       /단언을 고쳐 두 번 실행부터 다시 한다\. 고쳐도 안 잡히면 이유를 보고한다/,
     );
-    expect(lineWith(breaking, '- **시간 제한**')).toContain('잡음으로 세지 않고');
-    expect(lineWith(breaking, '- **못 깸**')).toContain('그 호출이 mock일 때만 깬다');
-    expect(breaking).toMatch(/^4\. 해시가 1과 달라졌는지 보고.*시간 제한을 건다/m);
+    expect(lineWith(breaking, '- **시간 제한**')).toContain('잡힘으로 세지 않고');
+    const skipped = lineWith(breaking, '- **못 깸**');
+    expect(skipped).toContain('제품 버그로 이미 실패하는 케이스');
+    expect(skipped).toContain('그 호출이 mock일 때만 깬다');
+    expect(skipped).toContain('check-attr ident filter working-tree-encoding eol');
+    expect(breaking).toMatch(/^4\. 제품 파일 해시가 깬 사본 해시와 같은지 보고.*시간 제한을 건다/m);
     expect(breaking).toMatch(/^5\. 바로 아래 \[원복\]\(#원복\)을 하고 나서 결과를 판정한다/m);
   });
 
@@ -121,9 +139,13 @@ describe('test-write 스킬', () => {
     expect(revert).toContain('테스트가 실패하거나 시간 제한에 걸려도 원복은 한다');
     expect(revert).toMatch(/내가 띄운 프로세스인지 확인하고 PID로 끝낸다/);
     expect(revert).toMatch(/안 맞거나 `--check`가 실패하면 그 자리에서 멈추고/);
+    expect(revert).toMatch(/깨기 전 원본 사본 `\$TMP\/a\/\$F`의 경로를 알린다/);
+    expect(revert).toMatch(/다음 \S+로 넘어가지 않고 다른 방법으로 되돌리지도 않는다/);
+    expect(revert).toMatch(/이어갈 때는.*깬 사본 해시와 같을 때만 원복 명령을 돌린다/);
     expect(revert).toMatch(
-      /새 테스트를 한 번 더 돌려.*`git status --porcelain`이 깨기 전과 같은지/,
+      /테스트를 한 번 더 돌려.*`git status --porcelain`이 깨기 전과 같은지 `\$TMP\/status\.before`와/,
     );
+    expect(revert).toMatch(/모두 맞으면 `mktemp -d`로 만든 그 폴더만 지운다/);
 
     const banned = lineWith(revert, '통째로 되돌리는 명령은 쓰지 않는다');
     for (const command of ['git checkout', 'git restore', 'git stash', 'git reset --hard']) {
@@ -133,13 +155,20 @@ describe('test-write 스킬', () => {
 
     const blocks = [...skill.body.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1]!).join('\n');
     expect(blocks).not.toMatch(/git [^\n]*\b(checkout|restore|stash|reset)\b/);
+
+    const commands = revert.match(/```bash\n([\s\S]*?)```/)![1]!;
+    expect(commands).toMatch(/apply -R --whitespace=nowarn "\$TMP\/m1\.patch"/);
+    expect(commands).not.toMatch(/\b(cp|mv|tee|rsync)\b|>\s*"?\$ROOT/);
+    const applies = blocks.split('\n').filter((line) => /\bapply\b/.test(line));
+    expect(applies).toHaveLength(4);
+    for (const line of applies) expect(line).toContain('-c core.autocrlf=false apply');
   });
 
   it('보고에 출처와 테스트 이름, 깨본 결과, 안 쓴 케이스를 싣는다', () => {
     const report = part('## 6. 보고');
     expect(report).toContain('| 케이스 | 출처 | 테스트 이름 | 깨본 자리와 바꾼 내용 | 깨본 결과 |');
     expect(report).toMatch(/^- 안 쓴 케이스와 이유\..*쓴 뒤에 찾은 빠진 케이스가 여기 든다$/m);
-    expect(report).toMatch(/^- 안 잡힌 변이, 시간 제한에 걸린 변이, 못 깬 케이스와 이유$/m);
+    expect(report).toMatch(/^- 안 잡힌 자리, 시간 제한에 걸린 자리, 못 깬 케이스와 이유$/m);
     expect(report).toMatch(/^- 제품 버그로 보이는 동작\./m);
     expect(report).toContain('원복 전후 해시가 같은지');
     expect(report).toContain('안 돌린 것을 돌렸다고 적지 않는다');
@@ -180,8 +209,9 @@ describe('test-write 스킬', () => {
 
 /** 문서의 명령을 세션이 그대로 돌리므로 여기서도 뽑아서 돌린다 */
 describe('깨보기와 원복 명령', () => {
-  const FILE = 'src/한 글/price.ts';
-  // 줄바꿈 변환이 켜진 레포의 CRLF 파일이라야 autocrlf를 끄는 옵션이 빠진 걸 잡는다
+  const FILE = 'src/한 글/users.$userId.ts';
+  // 전역 autocrlf가 input일 때 CRLF 파일이라야 diff의 autocrlf 끄기 옵션이 빠진 걸 잡는다.
+  // apply 쪽 옵션 누락은 이 테스트가 못 잡아 위에서 문자열로 본다
   const CONTENT = 'export const free = (n: number) =>\r\n  n < 3;  \r\n\r\n// 미커밋 수정  ';
   let root: string;
   let tmp: string;
@@ -189,39 +219,65 @@ describe('깨보기와 원복 명령', () => {
   const run = (script: string) =>
     execFileSync('bash', ['-ec', script], {
       cwd: tmpdir(),
-      env: { ...process.env, ROOT: root, TMP: tmp, F: FILE },
+      env: {
+        ...process.env,
+        GIT_CONFIG_GLOBAL: join(tmp, 'gitconfig'),
+        GIT_CONFIG_NOSYSTEM: '1',
+        ROOT: root,
+        TMP: tmp,
+        F: FILE,
+      },
       encoding: 'utf-8',
       stdio: ['ignore', 'pipe', 'pipe'],
     });
   const blockOf = (heading: string) => part(heading).match(/```bash\n([\s\S]*?)```/)![1]!;
   const product = () => readFileSync(join(root, FILE), 'utf-8');
 
-  beforeAll(() => {
+  beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'test-write-root-'));
     tmp = mkdtempSync(join(tmpdir(), 'test-write-tmp-'));
     execFileSync('git', ['init', '-q', root]);
-    execFileSync('git', ['-C', root, 'config', 'core.autocrlf', 'input']);
+    writeFileSync(join(tmp, 'gitconfig'), '[core]\n\tautocrlf = input\n');
     execFileSync('git', ['-C', root, 'config', 'apply.whitespace', 'fix']);
     mkdirSync(join(root, dirname(FILE)), { recursive: true });
     writeFileSync(join(root, FILE), CONTENT);
   });
 
-  afterAll(() => {
+  afterEach(() => {
     rmSync(root, { recursive: true, force: true });
     rmSync(tmp, { recursive: true, force: true });
   });
 
-  it('적힌 대로 돌리면 한 군데만 깨지고 되돌리면 줄바꿈과 미커밋 수정까지 그대로다', () => {
+  /** 적힌 명령으로 `n < 3`을 깨고 깨기 전 해시와 깬 내용을 돌려준다 */
+  const breakOnce = (content: string) => {
+    writeFileSync(join(root, FILE), content);
     const [prepare, patch, apply] = blockOf('### 깨보기').split(/\n(?=# [23]\. )/);
-
     const before = run(prepare!).trim();
-    const broken = CONTENT.replace('n < 3', 'n <= 3');
+    const broken = content.replace('n < 3', 'n <= 3');
     writeFileSync(join(tmp, 'b', FILE), broken);
     run(`${patch!.trimEnd()} || [ $? -eq 1 ]`);
     run(apply!);
+    return { before, broken };
+  };
+
+  it('적힌 대로 돌리면 한 군데만 깨지고 되돌리면 줄바꿈과 미커밋 수정까지 그대로다', () => {
+    const { before, broken } = breakOnce(CONTENT);
     expect(product()).toBe(broken);
+    const hashCopy = part('### 깨보기').match(/`(git [^`]*"\$TMP\/b\/\$F")`/)![1]!;
+    const hashProduct = 'git -C "$ROOT" hash-object --no-filters -- "$F"';
+    expect(run(hashCopy)).toBe(run(hashProduct));
 
     expect(run(blockOf('### 원복')).trim()).toBe(before);
     expect(product()).toBe(CONTENT);
+  });
+
+  it('깨본 사이에 사용자가 덧붙인 줄은 원복해도 남는다', () => {
+    const content = `${CONTENT}\r\n${'// 채움\r\n'.repeat(8)}`;
+    const { broken } = breakOnce(content);
+    const added = '// 깨본 사이에 덧붙인 줄\r\n';
+    writeFileSync(join(root, FILE), broken + added);
+
+    run(blockOf('### 원복'));
+    expect(product()).toBe(content + added);
   });
 });
