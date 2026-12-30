@@ -1025,6 +1025,31 @@ gestalt conductor order add --repo acme/app --title "배너 문구 고치기" --
 
 이 선택은 `orca-worktree`에만 적용한다. `subagent`는 호스트 세션 안에서 뜨므로 agent를 무시한다. `git-worktree`의 `open-session`도 agent를 싣지 않고 호스트의 세션 여는 방식을 따른다. 호스트마다 에이전트 CLI 실행법이 달라 컨덕터가 특정 실행법을 가정하지 않기 때문이다.
 
+### 주문별 모델과 effort
+
+주문마다 워커의 모델과 effort를 정할 수 있다.
+
+```bash
+gestalt conductor order add --repo acme/app --title "결제 흐름 정리" --model opus --effort high \
+  --model-source recommended --model-reason "여러 파일에 걸치고 해석이 갈리는 구현"
+```
+
+| 옵션             | 받는 값                                                                                                    |
+| ---------------- | ---------------------------------------------------------------------------------------------------------- |
+| `--model`        | 영문자나 숫자로 시작하고 영문자, 숫자, `.`, `_`, `:`, `-`만 쓴 100자 이하 이름. 끝에 `[1m]`은 붙일 수 있다 |
+| `--effort`       | `low`, `medium`, `high`, `xhigh`. `--model` 없이 주거나 haiku에 주면 거절한다. 오르카도 이 조합을 거절한다 |
+| `--model-source` | `user`(사용자가 정함, 기본값)나 `recommended`(컨덕터 세션이 고름)                                          |
+| `--model-reason` | 고른 이유 한 줄. 200자에서 자른다. `recommended`면 꼭 적는다                                               |
+
+사용자가 모델을 말하지 않으면 컨덕터 세션이 주문을 읽고 난이도를 판단해 고른다. 묻지 않고 적용한 뒤 이유를 남긴다. 고르는 기준은 [`agent-model.md`](../plugin/skills/_shared/agent-model.md#작업별-model과-effort-세트)의 표이고 코드에는 난이도 판정이 없다. 전역 설정으로 기본 모델을 정하는 칸도 없다.
+
+- **값이 실리는 자리**: 오르카 워커는 `worker-start`의 `--model`과 `--effort`로 받는다. 부모 워크트리나 지라 브랜치를 쓰는 주문도 같다. `git-worktree`와 `subagent`는 `hostActions`의 `open-session`과 `spawn-subagent`에 `model`과 `effort`로 실리고 호스트 세션이 넘긴다. 호스트의 도구가 못 받는 값이면 그 값만 빼고 띄운 뒤 사용자에게 알린다. 값이 주문에 남아서 재개하거나 새로 띄울 때도 똑같이 실린다.
+- **claude만 된다**: 에이전트마다 모델 이름과 effort 체계가 달라 확인한 claude만 받는다. 오르카 워크트리로 뜰 주문의 에이전트가 `--agent`나 전역 설정 때문에 claude가 아니면 접수에서 거절한다. 접수한 뒤 설정이 바뀌어 다른 에이전트로 뜨게 되면 값을 빼고 띄우면서 tick 경고에 남긴다.
+- **오르카가 거절하면**: 접수 때 못 거른 모델과 effort 조합을 오르카가 `invalid_argument`로 거절하면 `no-procedure` 확인 자리를 하나 열고 오르카가 준 이유와 실으려던 값을 적는다. 답하기 전에는 다시 띄우지 않는다. 승인하면 같은 값으로 다시 띄우므로 모델이 문제면 주문을 취소하고 값을 바꿔 새로 넣는다. 주문의 모델을 나중에 바꾸는 명령은 없다.
+- **받는 출처**: 컨덕터 세션이 `order add`로 넣은 주문만 받는다. 외부 큐 메시지의 `model`과 `effort` 칸, 지라 티켓 본문에 적힌 모델 이름은 읽지 않는다. PR 감시와 `spawnRequest`, 배포 후속처럼 코드가 만드는 주문에도 값을 넣지 않는다.
+- **계획 주문**: `--prepared-plan`과 함께 못 쓴다. 계획의 부모와 자식 주문은 `agent`처럼 비워 둔다.
+- **보이는 자리**: `status`와 `order show`, `browse`의 목록과 상세, 오르카 플러그인에 `요청한 모델`로 나온다. 주문에 적은 값일 뿐이고 워커가 실제로 그 모델로 도는지는 확인하지 않는다. `status --json`에는 `modelRequest: { model, effort, source, reason }`이 실린다. 값을 안 정한 주문에는 이 칸이 없고 워커도 전처럼 뜬다. 고른 이유는 업무 내용이 섞일 수 있어서 인증 없는 폰 페이지에는 싣지 않는다.
+
 ### 지라 주문의 브랜치와 참조
 
 주문에 지라 키(`issueKey`)가 있으면 워커 브랜치 이름을 컨덕터가 정한다.
