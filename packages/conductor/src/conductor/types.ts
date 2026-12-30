@@ -231,6 +231,11 @@ export interface PostDeployRecord {
   failureThreshold?: number;
   timeoutSec?: number;
   startedAt: string;
+  /**
+   * durationSec을 세기 시작하는 시각. 명령을 한 번도 안 돌린 채 승인을 기다린 확인에만 있다. 기다리는 차례마다
+   * 옮기고 승인된 뒤 첫 차례에서 멈춘다. 없으면 startedAt부터 센다
+   */
+  durationFrom?: string;
   /** 마지막 차례의 시각. 명령이 막혀 못 돌린 차례도 센다 */
   lastCheckAt?: string;
   /** 명령을 실제로 돌린 횟수 */

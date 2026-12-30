@@ -3,6 +3,7 @@ import { execRunner, type CommandRunner } from '#conductor/conductor/launcher.js
 import {
   approvePendingCommand,
   listPendingCommands,
+  rejectPendingCommand,
 } from '#engine/execute/command-trust/pending.js';
 import { rejectCommand } from '#engine/execute/command-trust/approvals.js';
 import { cleanupStateDirs } from './fixtures.js';
@@ -13,6 +14,7 @@ import {
   checksFor,
   fail,
   git,
+  notCheckedLines,
   publish,
   setup,
 } from './post-deploy-fixtures.js';
@@ -20,6 +22,7 @@ import {
 afterEach(cleanupStateDirs);
 
 const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
 const DEV = 'curl -fsS https://example.com/dev';
 const PROD = 'curl -fsS https://example.com/prod';
 const devAndProd = (dev = DEV, prod = PROD) => ({
@@ -37,6 +40,10 @@ const ranCommands = (t: Setup) => t.shell.calls.map((c) => c.args[1]);
 
 function approve(t: Setup, command: string): void {
   approvePendingCommand(pendingOf(t).find((p) => p.command === command)!.id, { home: t.home });
+}
+
+function reject(t: Setup, command: string): void {
+  rejectPendingCommand(pendingOf(t).find((p) => p.command === command)!.id, { home: t.home });
 }
 
 /** git 호출을 세면서 진짜 git을 부른다. broken이면 모든 호출이 실패한다 */
@@ -216,5 +223,87 @@ describe('배포 뒤 확인 명령을 배포 전에 올리기', { timeout: 60_00
     await t.run();
     expect(calls.fetches).toBe(0);
     expect(pendingOf(t)).toEqual([]);
+  });
+});
+
+describe('배포 뒤 확인이 승인을 기다리는 시간', { timeout: 60_000 }, () => {
+  async function deployedWaiting(config: unknown = checksFor(DEV)) {
+    const t = setup({ config });
+    t.merged('ord-a');
+    t.deployed('ord-a', RUN1, 'dev');
+    await t.run();
+    expect(t.dev('ord-a')).toMatchObject({ state: 'watching', reason: '명령 승인 대기' });
+    return t;
+  }
+
+  it('승인이 확인 시간을 넘겨 와도 그때부터 정해진 시간만큼 확인한다', async () => {
+    const t = await deployedWaiting();
+    const { startedAt } = t.dev('ord-a')!;
+    await t.after(2 * HOUR);
+    expect(t.dev('ord-a')).toMatchObject({ state: 'watching', checks: 0 });
+    approve(t, DEV);
+
+    await t.after(3 * HOUR);
+    expect(t.dev('ord-a')).toMatchObject({ state: 'watching', checks: 1, startedAt });
+    await t.after(25 * MIN);
+    expect(t.dev('ord-a')).toMatchObject({ state: 'watching', checks: 2 });
+    await t.after(5 * MIN);
+    expect(t.dev('ord-a')).toMatchObject({ state: 'passed', checks: 3, startedAt });
+    expect(t.store.order('ord-a')!.status).toBe('done');
+  });
+
+  it('24시간이 지나도 답이 없으면 확인하지 않은 것으로 끝낸다', async () => {
+    const t = await deployedWaiting();
+    await t.after(DAY - MIN);
+    expect(t.dev('ord-a')).toMatchObject({ state: 'watching', checks: 0 });
+
+    const ended = await t.after(MIN + 5 * MIN);
+
+    expect(t.dev('ord-a')).toMatchObject({ state: 'not-checked', reason: '명령 승인 대기' });
+    expect(t.store.order('ord-a')!.status).toBe('done');
+    expect(t.store.openGates()).toEqual([]);
+    expect(t.shell.calls).toEqual([]);
+    expect(notCheckedLines(ended)).toEqual(['운영 상태 확인 안 함: ord-a dev (명령 승인 대기)']);
+  });
+
+  it('기다리다 거절하면 승인을 기다린 시간을 빼지 않고 끝낸다', async () => {
+    const t = await deployedWaiting();
+    await t.after(10 * MIN);
+    reject(t, DEV);
+    await t.after(10 * MIN);
+    expect(t.dev('ord-a')).toMatchObject({ state: 'watching', reason: '거절한 명령' });
+    expect(pendingOf(t)).toEqual([]);
+
+    await t.after(10 * MIN);
+
+    expect(t.dev('ord-a')).toMatchObject({ state: 'not-checked', reason: '거절한 명령' });
+    expect(pendingOf(t)).toEqual([]);
+    expect(t.shell.calls).toEqual([]);
+  });
+
+  it('승인을 오래 기다린 뒤 커밋을 한 번 못 읽어도 바로 끝내지 않는다', async () => {
+    const t = await deployedWaiting();
+    await t.after(2 * HOUR);
+    approve(t, DEV);
+    const calls = watchGit(t);
+    calls.broken = true;
+    await t.after(5 * MIN);
+    expect(t.dev('ord-a')).toMatchObject({ state: 'watching', checks: 0 });
+    calls.broken = false;
+    await t.after(5 * MIN);
+    expect(t.dev('ord-a')).toMatchObject({ state: 'watching', checks: 1 });
+    await t.after(30 * MIN);
+    expect(t.dev('ord-a')).toMatchObject({ state: 'passed', checks: 2 });
+  });
+
+  it('한 번이라도 돌린 확인이 승인에 막히면 원래 시간에 끝낸다', async () => {
+    const t = setup();
+    t.merged('ord-a');
+    t.deployed('ord-a', RUN1, 'dev');
+    await t.run();
+    expect(t.dev('ord-a')).toMatchObject({ checks: 1 });
+    rejectCommand(t.root, DEV_COMMAND, { home: t.home });
+    await t.after(30 * MIN);
+    expect(t.dev('ord-a')).toMatchObject({ state: 'not-checked', checks: 1 });
   });
 });

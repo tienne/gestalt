@@ -648,16 +648,6 @@ describe('배포 뒤 운영 상태 확인', { timeout: 60_000 }, () => {
       expect(t.dev('ord-a'), command).not.toHaveProperty('reason');
     }
 
-    const waiting = setup({ config: checksFor('curl -fsS https://example.com/health') });
-    waiting.merged('ord-a');
-    waiting.deployed('ord-a', RUN1, 'dev');
-    await waiting.run();
-    const ended = await waiting.after(30 * MIN);
-    expect(waiting.dev('ord-a')).toMatchObject({ state: 'not-checked', reason: '명령 승인 대기' });
-    expect(waiting.store.order('ord-a')!.status).toBe('done');
-    expect(waiting.store.openGates()).toEqual([]);
-    expect(notCheckedLines(ended)).toEqual(['운영 상태 확인 안 함: ord-a dev (명령 승인 대기)']);
-
     const rejected = setup();
     rejectCommand(rejected.root, DEV_COMMAND, { home: rejected.home });
     rejected.merged('ord-a');

@@ -62,6 +62,8 @@ const LOG_DIR_MODE = 0o700;
 /** 신호 파일의 배포 주소가 이보다 길면 주소로 보지 않는다. 자르면 다른 배포끼리 한 묶음이 될 수 있다 */
 const REF_STORE_MAX = 2 * 1024;
 const MS_PER_SEC = 1000;
+/** 명령을 한 번도 안 돌린 확인이 승인을 기다리는 상한. durationSec이 더 길면 그만큼 기다린다 */
+const APPROVAL_WAIT_MAX_SEC = 24 * 60 * 60;
 /** 멈추라는 신호를 무시하는 명령을 강제로 끝내기까지 기다리는 시간 */
 const KILL_GRACE_SEC = 5;
 
@@ -467,9 +469,28 @@ function isDue(record: PostDeployRecord, now: string): boolean {
   return Date.parse(now) - Date.parse(record.lastCheckAt) >= record.intervalSec * MS_PER_SEC;
 }
 
+function hasElapsed(from: string, now: string, sec: number): boolean {
+  return Date.parse(now) - Date.parse(from) >= sec * MS_PER_SEC;
+}
+
 function isDurationOver(record: PostDeployRecord, now: string): boolean {
-  const durationMs = (record.durationSec ?? 0) * MS_PER_SEC;
-  return Date.parse(now) - Date.parse(record.startedAt) >= durationMs;
+  return hasElapsed(record.durationFrom ?? record.startedAt, now, record.durationSec ?? 0);
+}
+
+/** 명령을 한 번도 안 돌린 채 승인을 기다리던 확인인지. 이때까지 지난 시간은 확인 시간에서 뺀다 */
+function isAwaitingFirstApproval({ checks, durationFrom, reason }: PostDeployRecord): boolean {
+  return checks === 0 && (durationFrom !== undefined || reason === REASONS.waitingApproval);
+}
+
+/** 막힌 확인을 끝낼 때가 됐는지. blocked는 이번 차례에 막힌 이유까지 적은 기록이다 */
+function isBlockedOver(blocked: PostDeployRecord, now: string): boolean {
+  const { checks, reason, startedAt, durationSec = 0 } = blocked;
+  if (checks > 0) return isDurationOver(blocked, now);
+  if (reason === REASONS.waitingApproval)
+    return hasElapsed(startedAt, now, Math.max(APPROVAL_WAIT_MAX_SEC, durationSec));
+  // 거절은 사람이 이미 답한 것이라 승인을 기다린 시간을 빼 주지 않는다
+  if (reason === REASONS.rejected) return hasElapsed(startedAt, now, durationSec);
+  return isDurationOver(blocked, now);
 }
 
 function reachedThreshold(record: PostDeployRecord): boolean {
@@ -566,7 +587,10 @@ function judgeTurn(
   }
 }
 
-/** 못 돌린 차례는 실패로 세지 않는다. 확인 시간이 끝날 때까지 못 돌리면 확인하지 않은 것으로 끝낸다 */
+/**
+ * 못 돌린 차례는 실패로 세지 않는다. 확인 시간이 끝날 때까지 못 돌리면 확인하지 않은 것으로 끝낸다.
+ * 명령을 한 번도 안 돌린 채 승인을 기다리면 확인 시간 대신 승인을 기다리는 상한까지 둔다
+ */
 function endBlockedTurn(
   ctx: PostDeployContext,
   group: PostDeployGroup,
@@ -574,11 +598,14 @@ function endBlockedTurn(
   reason: string,
 ): void {
   const { report } = ctx;
-  const over = isDurationOver(lead, report.at);
-  const saved = saveGroup(ctx, group, {
-    ...finishRecord(lead, over ? 'not-checked' : 'watching', reason),
+  const waits = lead.checks === 0 && reason === REASONS.waitingApproval;
+  const blocked: PostDeployRecord = {
+    ...finishRecord(lead, 'watching', reason),
     lastCheckAt: report.at,
-  });
+    ...(waits ? { durationFrom: report.at } : {}),
+  };
+  const over = isBlockedOver(blocked, report.at);
+  const saved = saveGroup(ctx, group, over ? { ...blocked, state: 'not-checked' } : blocked);
   if (!over) return;
   for (const { order } of saved.members) noteNotChecked(ctx, order.id, group.environment, reason);
 }
@@ -614,7 +641,12 @@ async function runCommand(deps: EngineDeps, turn: Turn): Promise<CommandOutcome>
   };
 }
 
-function afterRun(lead: PostDeployRecord, outcome: CommandOutcome, now: string): PostDeployRecord {
+function afterRun(
+  before: PostDeployRecord,
+  outcome: CommandOutcome,
+  now: string,
+): PostDeployRecord {
+  const lead = isAwaitingFirstApproval(before) ? { ...before, durationFrom: now } : before;
   const next: PostDeployRecord = {
     ...lead,
     state: !outcome.failed && isDurationOver(lead, now) ? 'passed' : 'watching',
