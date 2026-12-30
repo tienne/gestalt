@@ -538,16 +538,44 @@ describe('ExecuteSessionManager — 같은 DB를 쓰는 두 인스턴스', () =>
     expect(comparable(restored)).toEqual(comparable(a.get(sessionId)));
   });
 
-  it('기준을 못 실은 옛 실행 시작 이벤트는 사유만 되살린다', () => {
-    const { sessionId } = a.create(spec());
+  it.each(['baseline_truncated', 'baseline_failed'] as const)(
+    '워크트리를 안 적은 옛 실행 시작 이벤트(%s)는 세션이 시작한 워크트리에 사유를 남긴다',
+    (skipped) => {
+      const { sessionId } = a.create(spec(), { cwd: process.cwd() });
+      storeA.append('execute', sessionId, EventType.EXECUTE_EXECUTION_STARTED, {
+        workingTreeBaselineSkipped: skipped,
+      });
+
+      const restored = b.get(sessionId);
+      expect(restored.workingTreeBaseline).toBeUndefined();
+      expect(restored.workingTreeBaselineSkipped).toBe(skipped);
+      const started = restored.origin?.worktreePath;
+      expect(started).toBeDefined();
+      expect(restored.worktreeBaselines).toEqual({ [started!]: { skipped } });
+    },
+  );
+
+  it('git 밖에서 시작한 옛 실행은 워크트리를 등록하지 않는다', () => {
+    const { sessionId } = a.create(spec(), { cwd: process.cwd() });
     storeA.append('execute', sessionId, EventType.EXECUTE_EXECUTION_STARTED, {
-      workingTreeBaselineSkipped: 'baseline_truncated',
+      workingTreeBaselineSkipped: 'no_baseline',
     });
 
-    const restored = b.get(sessionId);
-    expect(restored.workingTreeBaseline).toBeUndefined();
-    expect(restored.workingTreeBaselineSkipped).toBe('baseline_truncated');
-    expect(restored.worktreeBaselines).toBeUndefined();
+    expect(b.get(sessionId).worktreeBaselines).toBeUndefined();
+  });
+
+  it('시작할 때 기준을 못 잡은 워크트리도 어디인지 이벤트에 남긴다', () => {
+    const { sessionId } = a.create(spec());
+    a.startExecution(sessionId, {
+      repoRoot: '/repo/src',
+      worktree: '/repo',
+      skipped: 'baseline_failed',
+      error: 'git 호출 실패',
+    });
+
+    const expected = { '/repo': { skipped: 'baseline_failed' } };
+    expect(a.get(sessionId).worktreeBaselines).toEqual(expected);
+    expect(b.get(sessionId).worktreeBaselines).toEqual(expected);
   });
 
   it('이벤트에 못 실은 큰 기준은 잡은 인스턴스에만 있고 다른 인스턴스는 워크트리와 사유만 안다', () => {

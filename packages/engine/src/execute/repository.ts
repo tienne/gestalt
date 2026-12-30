@@ -58,7 +58,7 @@ import { restorePlanAcIds, restoreTaskAcIds, withAcId } from '#core/core/ac-refs
 export interface ExecutionStartRecord {
   workingTreeBaseline?: WorkingTreeBaseline;
   workingTreeBaselineSkipped?: BaselineSkipReason;
-  /** 기준이 커서 이벤트에 못 실었을 때 그 기준의 워크트리. 이 칸이 생기기 전 이벤트에는 없다 */
+  /** 기준을 못 잡았거나 커서 이벤트에 못 실었을 때 그 워크트리. 이 칸이 생기기 전 이벤트에는 없다 */
   baselineRepoRoot?: string;
 }
 
@@ -78,13 +78,19 @@ export function applyWorktreeBaseline(
   };
 }
 
+/** 워크트리를 안 적은 이벤트의 처음 워크트리. 비워 두면 처음 워크트리의 완료 보고까지 기준이 없다고 거절한다 */
+function unnamedRepoRoot(session: ExecuteSession): string | undefined {
+  const skipped = session.workingTreeBaselineSkipped;
+  return skipped && skipped !== 'no_baseline' ? session.origin?.worktreePath : undefined;
+}
+
 /** 실행 시작과 처음 잡은 기준을 반영한다. 라이브와 replay가 같이 쓴다 */
 export function applyExecutionStarted(session: ExecuteSession, record: ExecutionStartRecord): void {
   const { workingTreeBaseline: baseline, workingTreeBaselineSkipped: skipped } = record;
   session.status = 'executing';
   session.workingTreeBaseline = baseline;
   session.workingTreeBaselineSkipped = skipped;
-  const repoRoot = baseline?.repoRoot ?? record.baselineRepoRoot;
+  const repoRoot = baseline?.repoRoot ?? record.baselineRepoRoot ?? unnamedRepoRoot(session);
   if (repoRoot) applyWorktreeBaseline(session, { repoRoot, baseline, skipped });
 }
 

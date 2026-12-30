@@ -440,6 +440,7 @@ export class ExecuteSessionManager {
     applyExecutionStarted(session, {
       workingTreeBaseline: baseline,
       workingTreeBaselineSkipped: baseline ? undefined : capture?.skipped,
+      baselineRepoRoot: capture?.worktree,
     });
     session.updatedAt = new Date().toISOString();
 
@@ -458,6 +459,7 @@ export class ExecuteSessionManager {
       ...(dirtyCount
         ? { baselineRepoRoot: baseline?.repoRoot, baselineDirtyCount: dirtyCount }
         : {}),
+      ...(!baseline && capture?.worktree ? { baselineRepoRoot: capture.worktree } : {}),
     });
     const start = executionStartCheckpoint(this.get(sessionId));
     if (start) this.addTaskCheckpoint(sessionId, start);

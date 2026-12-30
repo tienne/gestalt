@@ -475,9 +475,9 @@ export interface TaskCheckpoint {
   taskId?: string;
   /** 기준점을 잡은 워크트리(git 최상위 폴더). 없으면 처음 시작한 워크트리다 */
   worktree?: string;
-  /** execution_start는 세션의 workingTreeBaseline을 그대로 쓰고 배정할 태스크가 없는 기준점은 견줄 일이 없어 비어 있다 */
+  /** execution_start는 결과를 낸 워크트리의 시작 기준을 쓰고 배정할 태스크가 없는 기준점은 견줄 일이 없어 비어 있다 */
   baseline?: WorkingTreeBaseline;
-  /** baseline을 못 쓰는 이유. 있으면 세션 기준점으로 견준다 */
+  /** baseline을 못 쓰는 이유. 있으면 결과를 낸 워크트리의 시작 기준으로 견준다 */
   baselineSkipped?: BaselineSkipReason;
   /** 이때 착수할 수 있었거나 막혀 있던 태스크. 형제 태스크를 가릴 때 쓴다 */
   activeTaskIds: string[];
@@ -542,6 +542,8 @@ export type BaselineSkipReason = 'no_baseline' | 'baseline_failed' | 'baseline_t
 /** execute_start가 잡은 기준 트리. baseline이 없으면 skipped에 이유가 있다 */
 export interface BaselineCapture {
   repoRoot: string;
+  /** 기준을 못 잡았을 때 그 워크트리(git 최상위 폴더). git이 최상위도 못 알려주면 없다 */
+  worktree?: string;
   baseline?: WorkingTreeBaseline;
   skipped?: BaselineSkipReason;
   error?: string;

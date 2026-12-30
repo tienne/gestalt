@@ -132,6 +132,9 @@ export interface JoinedWorktree {
   added: boolean;
 }
 
+/** not_started는 시작 기준이 없는 워크트리, not_worktree는 git 작업 트리로 확인되지 않은 폴더다 */
+export type UnmatchedWorktree = 'not_started' | 'not_worktree';
+
 export interface PassthroughTaskSubmitResult {
   session: ExecuteSession;
   taskContext: TaskExecutionContext | null;
@@ -140,8 +143,8 @@ export interface PassthroughTaskSubmitResult {
   driftScore?: DriftScore;
   /** completed 보고를 작업 트리와 대조한 결과. verified가 false면 결과를 기록하지 않았다 */
   verification?: ArtifactVerification;
-  /** 시작 기준이 없는 워크트리에서 온 completed 보고라 기록하지 않았다. 그 워크트리의 최상위 폴더다 */
-  unregisteredWorktree?: string;
+  /** 견줄 워크트리를 못 정한 completed 보고라 기록하지 않았다 */
+  unmatchedWorktree?: UnmatchedWorktree;
 }
 
 export interface StructuralEvaluateContext {

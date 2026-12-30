@@ -32,7 +32,11 @@ import {
   refusedSubmission,
   sessionNextTask,
 } from '../task-breaker.js';
-import { captureWorkingTreeBaseline, worktreeRootOf } from '../artifact-verifier.js';
+import {
+  captureWorkingTreeBaseline,
+  sharesRepository,
+  worktreeRootOf,
+} from '../artifact-verifier.js';
 import { acceptedResult, verificationFailureRecord, verifyCompletion } from '../change-audit.js';
 import { recordWithCheckpoint } from '../task-checkpoint.js';
 import { log } from '#core/core/log.js';
@@ -49,9 +53,36 @@ import type {
   PassthroughRoleConsensusResult,
   PassthroughExecutionStartResult,
   PassthroughTaskSubmitResult,
+  UnmatchedWorktree,
 } from './types.js';
 
 // ─── Helpers ─────────────────────────────────────────────────────
+
+/** 넘긴 cwd로 견줄 워크트리를 못 정한 이유. root는 cwd의 git 최상위이고 null이면 못 구한 것이다 */
+function unmatchedWorktree(
+  session: ExecuteSession,
+  root: string | null,
+): UnmatchedWorktree | undefined {
+  if (!session.worktreeBaselines) {
+    // 기준을 기록하지 않던 때의 세션과 git 밖에서 시작한 세션. 앞의 것은 cwd를 줘도 대조하지 않는다
+    return root && session.workingTreeBaselineSkipped ? 'not_started' : undefined;
+  }
+  if (!root) return 'not_worktree';
+  return session.worktreeBaselines[root] ? undefined : 'not_started';
+}
+
+/** 실행 중에 더하려는 워크트리가 이 세션의 레포가 아니면 그 이유 */
+async function foreignWorktreeError(
+  session: ExecuteSession,
+  root: string,
+): Promise<string | undefined> {
+  const started = Object.keys(session.worktreeBaselines ?? {});
+  if (started.length === 0) return undefined;
+  const same = await Promise.all(started.map((dir) => sharesRepository(dir, root)));
+  return same.some(Boolean)
+    ? undefined
+    : `it is not a worktree of the repository this session started in (${started[0]!})`;
+}
 
 function extractKeywords(text: string): string[] {
   const stopWords = new Set([
@@ -170,7 +201,8 @@ export class ExecutionOrchestrator {
   }
 
   /**
-   * @param cwd 결과를 만든 워크트리의 폴더. 있으면 그 워크트리의 기준으로만 대조하고 없으면 처음 기준으로 대조한다
+   * @param cwd 결과를 만든 워크트리의 폴더. 없으면 처음 기준으로 대조하고 있으면 그 워크트리의 기준으로만 대조한다.
+   * 그 워크트리에 기준이 없거나 git 작업 트리로 확인되지 않으면 completed를 기록하지 않는다
    */
   async submitTaskResult(
     sessionId: string,
@@ -178,7 +210,8 @@ export class ExecutionOrchestrator {
     cwd?: string,
   ): Promise<Result<PassthroughTaskSubmitResult, ExecuteError>> {
     try {
-      const worktree = cwd ? ((await worktreeRootOf(cwd)) ?? undefined) : undefined;
+      const root = cwd ? await worktreeRootOf(cwd) : undefined;
+      const worktree = root ?? undefined;
       const session = this.sessionManager.get(sessionId);
 
       if (session.status !== 'executing') {
@@ -197,15 +230,15 @@ export class ExecutionOrchestrator {
       if (!found.ok) return found;
       const task = found.value;
 
-      const unregistered = worktree !== undefined && !session.worktreeBaselines?.[worktree];
-      if (unregistered && taskResult.status === 'completed') {
+      const unmatched = root === undefined ? undefined : unmatchedWorktree(session, root);
+      if (unmatched && taskResult.status === 'completed') {
         const blocked = refusedSubmission(session, taskResult.taskId);
         if (blocked) return err(new TaskExecutionError(blocked));
         return ok({
           session,
           taskContext: null,
           allTasksCompleted: false,
-          unregisteredWorktree: worktree,
+          unmatchedWorktree: unmatched,
         });
       }
 
@@ -457,8 +490,8 @@ export class ExecutionOrchestrator {
   /**
    * startExecution에 넘길 기준 트리를 잡는다. git을 기다리는 동안 다른 도구 호출을 막지 않으려고
    * startExecution과 따로 둔다.
-   * 실행 중인 세션이면 부른 쪽이 준 cwd가 배정된 워크트리보다 먼저다. 다른 워크트리의 기준을 더하는 호출이고
-   * 배정과 어긋나는지는 startExecution이 본다.
+   * 실행 중인 세션이면 다른 워크트리의 기준을 더하는 호출이라 부른 쪽이 준 cwd가 배정된 워크트리보다 먼저다.
+   * 그 워크트리가 세션의 레포인지는 여기서 보고 배정과 어긋나는지는 startExecution이 본다.
    * 그 밖의 기준 디렉토리는 배정된 워크트리, cwd, 세션의 codeGraphRepoRoot, 서버 프로세스 cwd 순으로 정한다.
    * 서버는 호스트 프로젝트 디렉토리에서 뜨므로 마지막 자리도 대개 호스트 레포다.
    */
@@ -470,13 +503,18 @@ export class ExecutionOrchestrator {
       repoRoot =
         joining ?? session.assignedWorktree ?? cwd ?? session.codeGraphRepoRoot ?? process.cwd();
       const baseline = await captureWorkingTreeBaseline(repoRoot);
+      const foreign =
+        joining && baseline && (await foreignWorktreeError(session, baseline.repoRoot));
+      if (foreign) return { repoRoot, skipped: 'baseline_failed', error: foreign };
       if (baseline) return { repoRoot, baseline };
       log(`execute: ${repoRoot} is not a git work tree — completion claims will not be verified`);
       return { repoRoot, skipped: 'no_baseline' };
     } catch (e) {
       log(`execute: failed to capture working tree baseline for ${sessionId}:`, e);
+      const worktree = await worktreeRootOf(repoRoot);
       return {
         repoRoot,
+        ...(worktree ? { worktree } : {}),
         skipped: 'baseline_failed',
         error: errorMessage(e),
       };
