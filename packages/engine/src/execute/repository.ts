@@ -23,6 +23,7 @@ import type {
   SubTask,
   StructuralCommand,
   WorkingTreeBaseline,
+  WorktreeBaseline,
   BaselineSkipReason,
   HumanGate,
   HumanGateResolution,
@@ -53,6 +54,39 @@ import { originField, readSessionOrigin } from '#core/utils/session-origin.js';
 import type { TaskBaselineMode } from '#core/core/config.js';
 import { normalizeSpec } from '#core/core/acceptance-criteria.js';
 import { restorePlanAcIds, restoreTaskAcIds, withAcId } from '#core/core/ac-refs.js';
+
+export interface ExecutionStartRecord {
+  workingTreeBaseline?: WorkingTreeBaseline;
+  workingTreeBaselineSkipped?: BaselineSkipReason;
+  /** 기준이 커서 이벤트에 못 실었을 때 그 기준의 워크트리. 이 칸이 생기기 전 이벤트에는 없다 */
+  baselineRepoRoot?: string;
+}
+
+export interface WorktreeBaselineRecord extends WorktreeBaseline {
+  repoRoot: string;
+}
+
+/** 워크트리 하나의 시작 기준을 더한다. 이미 있으면 처음 것을 둔다. 라이브와 replay가 같이 쓴다 */
+export function applyWorktreeBaseline(
+  session: ExecuteSession,
+  { repoRoot, baseline, skipped }: WorktreeBaselineRecord,
+): void {
+  if (session.worktreeBaselines?.[repoRoot]) return;
+  session.worktreeBaselines = {
+    ...session.worktreeBaselines,
+    [repoRoot]: baseline ? { baseline } : { skipped },
+  };
+}
+
+/** 실행 시작과 처음 잡은 기준을 반영한다. 라이브와 replay가 같이 쓴다 */
+export function applyExecutionStarted(session: ExecuteSession, record: ExecutionStartRecord): void {
+  const { workingTreeBaseline: baseline, workingTreeBaselineSkipped: skipped } = record;
+  session.status = 'executing';
+  session.workingTreeBaseline = baseline;
+  session.workingTreeBaselineSkipped = skipped;
+  const repoRoot = baseline?.repoRoot ?? record.baselineRepoRoot;
+  if (repoRoot) applyWorktreeBaseline(session, { repoRoot, baseline, skipped });
+}
 
 /** 구조 평가가 실패해 맥락 평가를 건너뛸 때의 평가 결과. 라이브와 replay가 같이 쓴다. */
 export function buildShortCircuitEvaluation(spec: Spec, reason: string): EvaluationResult {
@@ -459,13 +493,11 @@ export class ExecuteSessionRepository extends EventSourcedSessionRepository<Exec
         break;
 
       case EventType.EXECUTE_EXECUTION_STARTED:
-        session.status = 'executing';
-        session.workingTreeBaseline = payload.workingTreeBaseline as
-          | WorkingTreeBaseline
-          | undefined;
-        session.workingTreeBaselineSkipped = payload.workingTreeBaselineSkipped as
-          | BaselineSkipReason
-          | undefined;
+        applyExecutionStarted(session, payload as unknown as ExecutionStartRecord);
+        break;
+
+      case EventType.EXECUTE_WORKTREE_BASELINE_ADDED:
+        applyWorktreeBaseline(session, payload as unknown as WorktreeBaselineRecord);
         break;
 
       case EventType.EXECUTE_TASK_COMPLETED: {

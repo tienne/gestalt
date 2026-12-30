@@ -22,6 +22,7 @@ export enum EventType {
   EXECUTE_REPOSITORY_CHECKED = 'execute.repository.checked',
   EXECUTE_SESSION_FAILED = 'execute.session.failed',
   EXECUTE_EXECUTION_STARTED = 'execute.execution.started',
+  EXECUTE_WORKTREE_BASELINE_ADDED = 'execute.worktree_baseline.added',
   EXECUTE_TASK_COMPLETED = 'execute.task.completed',
   EXECUTE_TASK_CHECKPOINT = 'execute.task.checkpoint',
   EXECUTE_TASK_VERIFICATION_FAILED = 'execute.task.verification_failed',

@@ -473,6 +473,8 @@ export interface TaskCheckpoint {
   reason: TaskCheckpointReason;
   /** 이 기준점을 잡게 한 결과의 태스크. task_recorded에만 있다 */
   taskId?: string;
+  /** 기준점을 잡은 워크트리(git 최상위 폴더). 없으면 처음 시작한 워크트리다 */
+  worktree?: string;
   /** execution_start는 세션의 workingTreeBaseline을 그대로 쓰고 배정할 태스크가 없는 기준점은 견줄 일이 없어 비어 있다 */
   baseline?: WorkingTreeBaseline;
   /** baseline을 못 쓰는 이유. 있으면 세션 기준점으로 견준다 */
@@ -543,6 +545,12 @@ export interface BaselineCapture {
   baseline?: WorkingTreeBaseline;
   skipped?: BaselineSkipReason;
   error?: string;
+}
+
+/** 워크트리 하나의 시작 기준. baseline이 없으면 skipped에 이유가 있다 */
+export interface WorktreeBaseline {
+  baseline?: WorkingTreeBaseline;
+  skipped?: BaselineSkipReason;
 }
 
 export interface ArtifactVerification {
@@ -981,8 +989,11 @@ export interface ExecuteSession {
   codeGraphRepoRoot?: string;
   /** 시작 이벤트에 남긴 레포 정보. 옛 세션에는 없다 */
   origin?: SessionOrigin;
+  /** 처음 execute_start가 잡은 기준. 다른 워크트리가 늘어도 안 바뀐다 */
   workingTreeBaseline?: WorkingTreeBaseline;
   workingTreeBaselineSkipped?: BaselineSkipReason;
+  /** 워크트리(git 최상위 폴더)별 시작 기준. 처음 잡은 기준도 들어 있다 */
+  worktreeBaselines?: Record<string, WorktreeBaseline>;
   /** 세션을 시작할 때의 execute.taskBaseline. 시작 이벤트에 없는 옛 세션은 읽는 쪽의 설정을 쓴다 */
   taskBaseline?: 'per_task' | 'session';
   /** 쌓은 순서대로다. 태스크별 기준점이 없던 옛 세션에는 없다 */
