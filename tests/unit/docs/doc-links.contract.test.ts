@@ -7,11 +7,13 @@ const DOC_DIRS = ['docs', 'plugin'];
 const ROOT_DOCS = ['CLAUDE.md', 'README.md'];
 
 const FENCE = /^\s*(?:>\s*)*(?:[-*+]\s+|\d+\.\s+)?(`{3,}(?=[^`]*$)|~{3,})(.*)$/;
-// 빈 줄을 넘지 않는 범위에서 여는 백틱과 같은 개수로 닫힌 것만 인라인 코드다
-const INLINE_CODE = /(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\1(?!`)/g;
+// 빈 줄, 목록 항목, 표 행, 제목을 넘지 않는 범위에서 여는 백틱과 같은 개수로 닫힌 것만 인라인 코드다
+const INLINE_CODE =
+  /(?<![`\\])(`+)(?!`)(?:(?!\n[ \t]*(?:\n|[-*+][ \t]|\d+\.[ \t]|\||#))[\s\S])*?(?<!`)\1(?!`)/g;
 const INLINE_LINK =
   /\]\(\s*(<[^<>\n]*>|(?:[^()\s]|\([^()\s]*\))+)(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/g;
 const REFERENCE_LINK = /^ {0,3}\[[^\]^\n]+\]:\s*(<[^<>\n]*>|\S+)/gm;
+const HTML_LINK = /<(?:a|img|source)\b[^<>]*?\s(?:href|src)=(?:"([^"\n]*)"|'([^'\n]*)')/gi;
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 
 function collectDocs(): string[] {
@@ -44,16 +46,25 @@ function repoPaths(): Set<string> {
   return paths;
 }
 
+/** 줄 번호가 밀리지 않게 줄바꿈만 남긴다 */
+function blankOut(text: string): string {
+  return text.replace(/[^\n]/g, ' ');
+}
+
 /** 코드 펜스 안의 줄을 비운다. 줄 번호는 그대로다 */
 function blankFences(markdown: string): string {
   let open: string | undefined;
+  let quoted = false;
   return markdown
     .split(/\r?\n/)
     .map((line) => {
+      // 인용문 안에서 연 펜스는 인용문이 끝나면 함께 닫힌다
+      if (open !== undefined && quoted && !/^\s*>/.test(line)) open = undefined;
       const match = FENCE.exec(line);
       if (open === undefined) {
         if (!match) return line;
         open = match[1]!;
+        quoted = /^\s*>/.test(line);
         return '';
       }
       if (match && match[1]!.startsWith(open) && match[2]!.trim() === '') open = undefined;
@@ -64,19 +75,26 @@ function blankFences(markdown: string): string {
 
 /** GitHub이 제목에 붙이는 앵커 */
 function slugify(heading: string): string {
-  return heading
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/<\/?[a-z][^>]*>(?=(?:[^`]*`[^`]*`)*[^`]*$)/gi, '')
-    .trim()
-    .toLowerCase()
-    .replace(/[^\p{L}\p{M}\p{N}\-_ ]/gu, '')
-    .replace(/ /g, '-');
+  return (
+    heading
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      // 코드 스팬 안의 <T> 같은 글자는 앵커에 남으므로 뒤에 남은 백틱이 짝수인 태그만 지운다
+      .replace(/<\/?[a-z][^>]*>(?=(?:[^`]*`[^`]*`)*[^`]*$)/gi, '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\- ]/gu, '')
+      .replace(/ /g, '-')
+  );
 }
 
 function anchorsOf(markdown: string): Set<string> {
   const anchors = new Set<string>();
   const seen = new Map<string, number>();
-  for (const line of blankFences(markdown).split('\n')) {
+  // frontmatter와 HTML 주석 안의 # 줄은 GitHub에서 제목이 아니다
+  const body = blankFences(markdown)
+    .replace(/^---\n[\s\S]*?\n---(?=\n|$)/, blankOut)
+    .replace(/^ {0,3}<!--[\s\S]*?-->/gm, blankOut);
+  for (const line of body.split('\n')) {
     const heading = /^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
     if (!heading) continue;
     const base = slugify(heading[1]!);
@@ -92,23 +110,31 @@ function anchorsOf(markdown: string): Set<string> {
 }
 
 function linksOf(markdown: string): { line: number; target: string }[] {
-  const text = blankFences(markdown).replace(INLINE_CODE, (code) => code.replace(/[^\n]/g, ' '));
-  return [INLINE_LINK, REFERENCE_LINK]
+  const text = blankFences(markdown).replace(INLINE_CODE, blankOut);
+  return [INLINE_LINK, REFERENCE_LINK, HTML_LINK]
     .flatMap((pattern) => [...text.matchAll(pattern)])
     .map((match) => ({
       line: text.slice(0, match.index).split('\n').length,
-      target: match[1]!.replace(/^<|>$/g, ''),
+      target: (match[1] ?? match[2]!).replace(/^<|>$/g, ''),
     }))
     .sort((a, b) => a.line - b.line);
 }
 
-it('문서의 상대 링크와 앵커가 모두 풀린다', () => {
-  const paths = repoPaths();
+// %를 인코딩 없이 적은 링크는 원문 그대로 판정해 파일과 줄 번호를 남긴다
+function decode(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
+function findBroken(docs: string[], read: (path: string) => string, paths: Set<string>) {
   const cache = new Map<string, Set<string>>();
   const anchorsIn = (path: string) => {
     let anchors = cache.get(path);
     if (!anchors) {
-      anchors = anchorsOf(readFileSync(join(ROOT, path), 'utf-8'));
+      anchors = anchorsOf(read(path));
       cache.set(path, anchors);
     }
     return anchors;
@@ -116,26 +142,88 @@ it('문서의 상대 링크와 앵커가 모두 풀린다', () => {
 
   const broken: string[] = [];
   let checked = 0;
-  for (const doc of collectDocs()) {
-    for (const { line, target } of linksOf(readFileSync(join(ROOT, doc), 'utf-8'))) {
+  for (const doc of docs) {
+    for (const { line, target } of linksOf(read(doc))) {
       if (EXTERNAL.test(target)) continue;
       checked += 1;
       const [rawPath = '', ...fragment] = target.split('#');
-      const path = decodeURIComponent(rawPath.split('?')[0]!);
+      const path = decode(rawPath.split('?')[0]!);
       const resolved =
         path === ''
           ? doc
           : posix
               .normalize(path.startsWith('/') ? `.${path}` : posix.join(posix.dirname(doc), path))
               .replace(/\/$/, '');
-      const anchor = decodeURIComponent(fragment.join('#'));
+      const anchor = decode(fragment.join('#'));
       if (!paths.has(resolved)) broken.push(`${doc}:${line} 파일 없음: ${target}`);
       else if (anchor && resolved.endsWith('.md') && !anchorsIn(resolved).has(anchor)) {
         broken.push(`${doc}:${line} 앵커 없음: ${target}`);
       }
     }
   }
+  return { broken, checked };
+}
+
+it('문서의 상대 링크와 앵커가 모두 풀린다', () => {
+  const read = (path: string) => readFileSync(join(ROOT, path), 'utf-8');
+  const { broken, checked } = findBroken(collectDocs(), read, repoPaths());
 
   expect(checked).toBeGreaterThan(0);
   expect(broken, `깨진 링크:\n${broken.join('\n')}`).toEqual([]);
+});
+
+it('일부러 깨뜨린 링크는 파일과 줄 번호를 대며 잡는다', () => {
+  const files: Record<string, string> = {
+    'docs/a.md': [
+      '[x](nope.md)',
+      '[y](#none)',
+      '[z](B.md)',
+      '<a href="gone.html">g</a> <img src=\'gone.svg\' alt="g" />',
+      '- 짝 없는 ` 백틱',
+      '- [s](stray.md) `code`',
+      '> ```',
+      '',
+      '[q](after-quote.md)',
+      '[p](100%.md)',
+      '[c](b.md#comment) [h](b.md#hidden)',
+      '[r]: ref.md',
+      '`[코드](skip.md)` <https://example.com> [w](https://example.com)',
+      '```',
+      '[펜스](skip.md)',
+      '```',
+      '[ok](b.md#단계-ⓐ--spec_gap과) [ok](b.md#제목-1) [ok](/docs/b.md) [ok](.)',
+    ].join('\n'),
+    'docs/b.md': [
+      '---',
+      '  # comment',
+      '---',
+      '<!--',
+      '## hidden',
+      '-->',
+      '## 단계 ⓐ — spec_gap③과',
+      '## 제목',
+      '## 제목',
+    ].join('\n'),
+  };
+  const paths = new Set(['.', 'docs', ...Object.keys(files)]);
+
+  expect(findBroken(['docs/a.md'], (path) => files[path]!, paths).broken).toEqual([
+    'docs/a.md:1 파일 없음: nope.md',
+    'docs/a.md:2 앵커 없음: #none',
+    'docs/a.md:3 파일 없음: B.md',
+    'docs/a.md:4 파일 없음: gone.html',
+    'docs/a.md:4 파일 없음: gone.svg',
+    'docs/a.md:6 파일 없음: stray.md',
+    'docs/a.md:9 파일 없음: after-quote.md',
+    'docs/a.md:10 파일 없음: 100%.md',
+    'docs/a.md:11 앵커 없음: b.md#comment',
+    'docs/a.md:11 앵커 없음: b.md#hidden',
+    'docs/a.md:12 파일 없음: ref.md',
+  ]);
+});
+
+it('CLAUDE.md, README.md와 docs, plugin의 문서를 모두 모은다', () => {
+  expect(collectDocs()).toEqual(
+    expect.arrayContaining(['CLAUDE.md', 'README.md', 'docs/nx.md', 'plugin/skills/ship/SKILL.md']),
+  );
 });
