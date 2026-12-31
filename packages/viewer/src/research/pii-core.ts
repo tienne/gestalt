@@ -154,6 +154,14 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   // 계좌번호는 라벨과 번호 사이에 은행 이름이나 예금주를 적는 일이 많다
   var BANK_ACCOUNT = new RegExp('(?:' + LABELS.account + ')' + NUMBER_MARK + '\\s*(?:[:：' + DASH + ']\\s*)?' + OPEN + '?(?:[가-힣A-Za-z]{2,12}(?:\\s*' + NOTE + ')?\\s*(?:[:：/,]\\s*)?){1,2}' + OPEN + '?'
     + NOT_NEXT_GROUP + '(' + VALUE_PATTERNS.account + '(?![\\d-]|\\s?원)|' + SPACED_NUMBER + ')', 'dg');
+  // 라벨 하나에 번호를 여럿 적으면 뒤 번호는 라벨과 떨어져 있다. 계좌번호는 은행마다 자릿수가 달라서 아홉 자리부터 보고
+  // 나머지는 앞 번호와 숫자와 글자의 배열이 같을 때만 같은 종류로 본다
+  var LIST_GAP = '[^\\S\\n]{0,3}';
+  var LIST_JOINER = '(?![A-Za-z0-9])' + CLOSE + '?(?:' + LIST_GAP + NOTE + ')?' + LIST_GAP + '(?:(?:[.,/|;&+' + DASH + ']|및|또는|[와과](?=\\s))' + LIST_GAP + ')';
+  var LISTED_ACCOUNT = '(?:[가-힣A-Za-z]{2,12}' + LIST_GAP + ')?' + OPEN + '?' + NOT_NEXT_GROUP
+    + '((?=(?:\\d[ .-]?){9})(?:\\d[\\d-]{7,24}\\d(?!-?\\d)|' + SPACED_NUMBER + '))';
+  // 값 정규식의 길이 상한에서 잘린 번호의 나머지
+  var REST = { account: sticky('[\\d-]*\\d'), order: sticky('[A-Za-z0-9-]*[A-Za-z0-9]'), biz: sticky('[\\d-]*\\d'), gift: sticky('[A-Za-z0-9-]*[A-Za-z0-9]') };
   // 점은 소수나 버전에도 쓰여서 맞춘 글에서 앞뒤에 숫자가 점으로 바로 붙어 있으면 보지 않는다.
   // 가운뎃점은 띄어 써도 맞춘 글에서 붙은 점이 된다
   var DOTTED_RRN = new RegExp('(?<!\\d|\\d\\.)\\d{6}' + DOT + '[1-8]\\d{6}(?!\\.?\\d)');
@@ -465,6 +473,32 @@ export const PII_CORE_SOURCE = String.raw`(function () {
       return kept;
     }
 
+    /** 라벨 옆에서 찾은 번호에 이어 같은 줄에 적은 번호들의 구간. seen에는 이미 이어 본 자리를 담는다 */
+    function listedAfter(kind, text, from, to, seen) {
+      var spans = [];
+      var end = REST[kind] ? matchEnd(REST[kind], text, to) : -1;
+      if (end > to) spans.push([to, end]);
+      else end = to;
+      while (!seen[end]) {
+        seen[end] = true;
+        var next = LISTED_ACCOUNT;
+        if (kind !== 'account') {
+          var shape = text.slice(from, end).replace(/[^]/g, function (c) {
+            return /\d/.test(c) ? '\\d' : /[A-Za-z]/.test(c) ? '[A-Za-z]' : /[가-힣]/.test(c) ? '[가-힣]' : '\\' + c;
+          });
+          next = OPEN + '?' + (kind === 'birth' ? '' : NOT_NEXT_GROUP) + '(' + shape + '(?![A-Za-z0-9]))';
+        }
+        var re = new RegExp(LIST_JOINER + (kind === 'birth' ? '' : '?') + next, 'dy');
+        re.lastIndex = end;
+        var found = re.exec(text);
+        if (!found) break;
+        from = found.indices[1][0];
+        end = found.indices[1][1];
+        spans.push([from, end]);
+      }
+      return spans;
+    }
+
     /** 글 한 덩어리에서 개인정보 구간을 찾는다. ctxKind가 있으면 글 전체를 그 종류의 값으로 본다 */
     function detect(text, ctxKind) {
       var found = [];
@@ -524,14 +558,21 @@ export const PII_CORE_SOURCE = String.raw`(function () {
         while ((m = again.exec(plain.text)) !== null) {
           var from = plain.at[m.indices[group][0]];
           var to = plain.at[m.indices[group][1] - 1] + 1;
-          visit(from, to, text.slice(from, to));
+          visit(from, to, text.slice(from, to), m.indices[group]);
         }
       }
       ['birth', 'account', 'order', 'biz', 'gift'].forEach(function (kind) {
+        var seen = {};
         [LABEL_INLINE[kind], SPACED_INLINE[kind], kind === 'account' && BANK_ACCOUNT].forEach(function (pattern) {
           if (!pattern) return;
-          eachPlain(pattern, 1, function (from, to, value) {
-            if (/\d/.test(value)) add(kind, from, to, REPLACERS[kind](value));
+          eachPlain(pattern, 1, function (from, to, value, at) {
+            if (!/\d/.test(value)) return;
+            add(kind, from, to, REPLACERS[kind](value));
+            listedAfter(kind, plain.text, at[0], at[1], seen).forEach(function (span) {
+              var start = plain.at[span[0]];
+              var end = plain.at[span[1] - 1] + 1;
+              add(kind, start, end, REPLACERS[kind](text.slice(start, end)));
+            });
           });
         });
       });
