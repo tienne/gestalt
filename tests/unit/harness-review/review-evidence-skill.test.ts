@@ -128,11 +128,46 @@ describe('review 스킬의 실행 증거 단계', () => {
     const verify = checkout.indexOf('echo CHECKOUT_OK');
     expect(verify).toBeGreaterThan(checkout.indexOf('gestalt pr checkout <id> --json'));
     expect(verify).toBeLessThan(checkout.indexOf('`path`로 옮겨 가 테스트를 돌리고'));
-    expect(checkout).toContain('`CHECKOUT_OK`가 안 나오면 테스트도 정리도 하지 않고');
+    expect(checkout).toContain('의존성을 설치하거나 테스트를 돌리기 전에 봅니다');
+    expect(checkout).toContain('설치할 때는 `--ignore-scripts`를 붙입니다');
+    expect(checkout.indexOf('3.8단계의 출처 확인')).toBeLessThan(verify);
+    expect(checkout).toContain('`CHECKOUT_OK`가 안 나오면 설치도 테스트도 정리도 하지 않고');
+    expect(checkout).toContain('execution-evidence.md#떼어-둔-워크트리가-다를-때');
+    expect(read('plugin/skills/review/references/execution-evidence.md')).toContain(
+      '\n## 떼어 둔 워크트리가 다를 때\n',
+    );
 
     const head = prompt.indexOf('git rev-parse HEAD를 돌린다. <headSha>와 다르면');
     expect(head).toBeGreaterThan(-1);
     expect(head).toBeLessThan(prompt.indexOf('의존성을 락파일 그대로 설치한다'));
+  });
+
+  it('설치 스크립트를 꺼서 못 돌린 테스트는 실패로 세지 않고 다시 켜지도 않는다', () => {
+    expect(step).toContain('문제의 재현이나 테스트 실패로 세지 않고 못 돌린 것으로 적습니다');
+    expect(step).toContain('스크립트를 다시 켜서 재시도하지 않습니다');
+    expect(prompt.replace(/\s+/g, ' ')).toContain(
+      '스크립트를 꺼서 테스트가 못 돌아도 unproven이고 스크립트를 다시 켜서 재시도하지 않는다',
+    );
+  });
+
+  it('리뷰한 커밋이 PR에 등록된 커밋과 같을 때만 실행한다', () => {
+    const compare = step.indexOf('echo REVIEWED_HEAD');
+    expect(compare).toBeGreaterThan(step.indexOf('^[0-9a-f]{40}$'));
+    expect(compare).toBeLessThan(step.indexOf('gh pr view'));
+    expect(compare).toBeLessThan(step.indexOf('for remote in $(git remote)'));
+    expect(step).toContain(
+      '`REVIEWED_HEAD`가 안 나오거나 어느 커밋을 리뷰했는지 확인하지 못하면 아래 확인으로 넘어가지 않고 `미증명`으로 둡니다',
+    );
+    expect(step).toContain('1.1단계의 확인 결과를 다시 쓸 때도 이 비교는 새로 합니다');
+    expect(shared).toContain('리뷰한 커밋과 PR에 등록된 커밋이 같을 때만 실행한다');
+    const fix = read('plugin/skills/review/references/fix.md');
+    expect(fix).toContain('PR을 다시 조회해 받습니다');
+    expect(fix).toContain('다르거나 조회하지 못하면 `미증명`으로 둡니다');
+  });
+
+  it('원격이 여럿이라 막힌 이유도 여럿이면 저장소마다 모두 적는다', () => {
+    expect(step).toContain('하나만 고르지 않고 나온 줄을 모두 적습니다');
+    expect(step).toContain('| `CHECK_FAILED`가 나옴 |');
   });
 
   it('고친 뒤에는 커밋하고 푸시해야 증거를 만든다고 안내한다', () => {

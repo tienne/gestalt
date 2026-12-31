@@ -399,13 +399,13 @@ git diff --name-only <baseSha>..<headSha>            # 점 두 개 — pr diff�
 gestalt pr checkout <id> --json   # { path, created, headSha }
 ```
 
-전에 떼어 둔 워크트리는 예전 커밋에 머물러 있을 수 있어 테스트를 처음 돌리기 직전에 봅니다.
+전에 떼어 둔 워크트리는 예전 커밋에 머물러 있을 수 있어 의존성을 설치하거나 테스트를 돌리기 전에 봅니다. 설치할 때는 `--ignore-scripts`를 붙입니다.
 
 ```bash
 [ "$(git -C '<path>' rev-parse HEAD)" = '<headSha>' ] && [ -z "$(git -C '<path>' status --porcelain -uall)" ] && echo CHECKOUT_OK
 ```
 
-`CHECKOUT_OK`가 안 나오면 테스트도 정리도 하지 않고 `path`를 알린 뒤 1.15단계로 갑니다.
+`CHECKOUT_OK`가 안 나오면 설치도 테스트도 정리도 하지 않고 [안내 문장](./references/execution-evidence.md#떼어-둔-워크트리가-다를-때)을 알린 뒤 1.15단계로 갑니다.
 
 `path`로 옮겨 가 테스트를 돌리고 핵심 줄을 일부러 깨봅니다. 같은 PR을 두 번 불러도 워크트리는
 하나이고 그 안의 변경은 살아남습니다. 끝나면 정리합니다.

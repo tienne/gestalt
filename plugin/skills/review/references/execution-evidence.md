@@ -10,6 +10,20 @@
 
 **워크트리를 만들기 전에 메인이 확인합니다.** 1.1단계에서 같은 `headSha`로 이미 확인했으면 그 결과를 씁니다. 처음이면 명령에 넣을 값의 형식부터 봅니다. `headSha`는 3.7단계 입력 준비 4번 표의 값이고 `baseSha`와 함께 `^[0-9a-f]{40}$`, PR 번호는 `^[0-9]+$`, 로컬 PR id는 `^[0-9a-f]{8}$`, 브랜치 이름은 `^[A-Za-z0-9._/-]+$`에 맞아야 합니다. `github`이거나 `baseRemote`를 URL로 채웠으면 owner와 repo도 `^[A-Za-z0-9._-]+$`에 맞아야 합니다. 포크 작성자가 정한 브랜치 이름에는 `$(...)`나 `;`가 들어갈 수 있습니다. 하나라도 안 맞으면 명령을 돌리지 않고 `미증명`으로 둡니다.
 
+그다음 리뷰한 커밋이 `headSha`와 같은지 봅니다. PR의 `headSha`는 PR에 등록된 커밋이라, 커밋만 하고 아직 PR에 안 올렸으면 리뷰한 커밋과 다릅니다. 그대로 돌리면 고치기 전 코드로 증거를 만듭니다.
+
+```bash
+reviewed="$(git rev-parse --verify '<리뷰한 리비전>^{commit}')" && [ "$reviewed" = '<headSha>' ] && echo REVIEWED_HEAD
+```
+
+| 1단계 diff를 모은 방법 | `<리뷰한 리비전>` |
+| --- | --- |
+| `main...HEAD`이거나 `review_fix` 뒤의 재리뷰 | `HEAD` |
+| `main...<branch>` | 그 브랜치 이름 |
+| 범위 `A..B`나 커밋 하나 | `B`나 그 커밋. `^[A-Za-z0-9._/~^-]+$`에 맞아야 합니다 |
+
+PR 번호나 URL, 로컬 PR id를 받아 그 PR의 `headSha` 값으로 diff를 모았으면 HEAD가 다른 브랜치여도 되므로 비교하지 않습니다. `review_fix` 뒤의 재리뷰는 이 경우에도 `HEAD`와 비교합니다. **`REVIEWED_HEAD`가 안 나오거나 어느 커밋을 리뷰했는지 확인하지 못하면 아래 확인으로 넘어가지 않고 `미증명`으로 둡니다.** 1.1단계의 확인 결과를 다시 쓸 때도 이 비교는 새로 합니다.
+
 | `prTarget` | 실행하는 조건 |
 | --- | --- |
 | `github` | PR 조회가 정확히 `false <headSha>`를 내고 이어서 저장소 확인이 `SAME_REPO`를 낼 때 |
@@ -27,6 +41,8 @@ gh pr view '<번호>' -R 'github.com/<owner>/<repo>' --json isCrossRepository,he
 저장소 확인은 원격마다 권한을 먼저 보고 통과한 저장소의 브랜치만 받아 `headSha`가 그 안에 있는지 봅니다. `local`과 `none`은 원격이 여럿이어도 커밋이 실제로 올라간 저장소로 판정하게 전부 봅니다. `github`이면 `$(git remote)`를 `'<baseRemote>'`로 바꿔 그 하나만 봅니다.
 
 ```bash
+# gh api는 실패해도 응답 본문을 출력하므로 그때는 계정을 비웁니다
+me="$(gh api user --hostname github.com --jq .login)" || me=
 for remote in $(git remote); do
   url="$(git ls-remote --get-url -- "$remote")"
   slug="$(printf '%s\n' "$url" | sed -nE 's#^((https|ssh)://)?([^@/]+@)?([A-Za-z0-9][A-Za-z0-9._-]*)(:[0-9]+)?[:/]([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/?$#\4 \6/\7#p')"
@@ -37,9 +53,9 @@ for remote in $(git remote); do
   case "$host" in github.com | ssh.github.com) ;; *) continue ;; esac
   case "$(gh repo view "github.com/$repo" --json isFork,viewerPermission --jq '"\(.isFork) \(.viewerPermission)"')" in
     'false WRITE' | 'false MAINTAIN' | 'false ADMIN') ;;
-    'false '*) echo "NO_WRITE $repo $(gh api user --hostname github.com --jq .login)"; continue ;;
+    'false '*) echo "NO_WRITE $repo $me"; continue ;;
     'true '*) echo "FORK $repo"; continue ;;
-    *) continue ;;
+    *) echo "CHECK_FAILED $repo $me"; continue ;;
   esac
   # 받는 명령은 실패해도 이어서 확인합니다
   git ls-remote -- "$remote" 'refs/heads/*' | awk '{ print $2 }' | git fetch -q --stdin -- "$remote"
@@ -53,21 +69,22 @@ for remote in $(git remote); do
 done
 ```
 
-권한은 `gh`의 활성 계정만 봅니다. 다른 계정을 찾아보거나 바꾸지 않습니다. `NO_WRITE` 줄 끝에는 그 계정 이름이 나옵니다. GitHub이 아닌 원격이거나 `gh` 조회가 실패하면 아무것도 안 나옵니다. 직접 쓴 커밋이어도 아직 푸시하지 않았으면 `NOT_PUSHED`입니다. 누가 쓴 커밋인지는 로컬 기록으로 가리지 않습니다. 작성자 이메일은 꾸밀 수 있고 squash나 cherry-pick으로 들여온 포크 코드는 reflog에 직접 쓴 커밋과 똑같이 남습니다. 추적 ref(`git branch -r`)와 upstream도 근거로 쓰지 않습니다. 포크 커밋을 `origin/pr/7`로 받아 두거나 `main`을 추적하는 브랜치에 pull하면 같은 레포 브랜치처럼 보입니다.
+권한은 `gh`의 활성 계정만 봅니다. 다른 계정을 찾아보거나 바꾸지 않습니다. `NO_WRITE`와 `CHECK_FAILED` 줄 끝에는 그 계정 이름이 나옵니다. `gh`에 로그인하지 않았으면 비어 있습니다. GitHub이 아닌 원격이면 아무것도 안 나옵니다. 직접 쓴 커밋이어도 아직 푸시하지 않았으면 `NOT_PUSHED`입니다. 누가 쓴 커밋인지는 로컬 기록으로 가리지 않습니다. 작성자 이메일은 꾸밀 수 있고 squash나 cherry-pick으로 들여온 포크 코드는 reflog에 직접 쓴 커밋과 똑같이 남습니다. 추적 ref(`git branch -r`)와 upstream도 근거로 쓰지 않습니다. 포크 커밋을 `origin/pr/7`로 받아 두거나 `main`을 추적하는 브랜치에 pull하면 같은 레포 브랜치처럼 보입니다.
 
 **이 확인을 통과하지 못하면 리뷰의 테스트를 하나도 돌리지 않습니다.** 워크트리를 만들지 않고 의존성도 설치하지 않습니다. 고른 이슈 전부에 `evidence: { status: "unproven", reason: "외부 포크 PR이라 코드를 실행하지 않았습니다." }`를 붙이고 4단계로 갑니다. 다른 이유로 막혔으면 `reason`을 그 이유로 바꿉니다.
 
 | 막힌 이유 | `reason` |
 | --- | --- |
 | GitHub PR 조회가 실패했거나 값이 빔 | 포크에서 온 PR인지 확인하지 못해 코드를 실행하지 않았습니다. |
-| `headRefOid`가 `headSha`와 다름 | PR에 올라간 커밋과 리뷰한 커밋이 달라 코드를 실행하지 않았습니다. |
-| `NOT_PUSHED`가 나옴 | 원격 브랜치에서 이 커밋을 확인하지 못해 코드를 실행하지 않았습니다. 아직 푸시하지 않은 커밋일 수 있습니다. |
+| `REVIEWED_HEAD`가 안 나오거나 `headRefOid`가 `headSha`와 다름 | PR에 등록된 커밋이 리뷰한 커밋과 같은지 확인하지 못해 코드를 실행하지 않았습니다. 아직 올리지 않은 커밋이 있으면 푸시하고, 로컬 PR이면 `gestalt pr update <id> --head "$(git rev-parse HEAD)"`까지 한 뒤 다시 리뷰해 주세요. |
+| `NOT_PUSHED`가 나옴 | <저장소>의 원격 브랜치에서 이 커밋을 확인하지 못해 코드를 실행하지 않았습니다. 아직 푸시하지 않은 커밋일 수 있습니다. |
 | `NO_WRITE`가 나옴 | `gh` 활성 계정 <계정>에 <저장소> 쓰기 권한이 없어 코드를 실행하지 않았습니다. `gh auth status`로 활성 계정을 확인해 주세요. |
-| `FORK`가 나옴 | 저장소가 포크라 코드를 실행하지 않았습니다. |
-| 저장소 확인이 아무것도 안 냄 | 저장소가 포크인지, 쓰기 권한이 있는지 확인하지 못해 코드를 실행하지 않았습니다. |
+| `FORK`가 나옴 | <저장소>가 포크라 코드를 실행하지 않았습니다. |
+| `CHECK_FAILED`가 나옴 | `gh` 활성 계정 <계정>으로 <저장소>를 조회하지 못해 코드를 실행하지 않았습니다. `gh auth status`로 로그인과 활성 계정을 확인해 주세요. |
+| 저장소 확인이 아무것도 안 냄 | GitHub 원격을 찾지 못해 코드를 실행하지 않았습니다. |
 | 값의 형식이 안 맞음 | 브랜치 이름이나 커밋 값의 형식이 맞지 않아 코드를 실행하지 않았습니다. |
 
-원격이 여럿이라 이유가 여러 줄 나오면 표에서 위에 있는 것을 적습니다. 1.1단계에서 막혔으면 같은 문장을 사용자에게 한 줄로 알립니다.
+`<저장소>`와 `<계정>`은 출력에 나온 값으로 채웁니다. 계정이 비었으면 "활성 계정 <계정>"을 빼고 씁니다. 원격이 여럿이라 여러 줄 나오면 하나만 고르지 않고 나온 줄을 모두 적습니다. 커밋을 올린 저장소와 권한이 없는 저장소가 다를 수 있기 때문입니다. 1.1단계에서 막혔으면 같은 내용을 사용자에게 알립니다.
 
 내 코드인데도 막히는 경우가 있습니다. 조건을 풀지 않고 `미증명`으로 둡니다.
 
@@ -75,6 +92,15 @@ done
 - 내가 관리하는 내 포크일 때
 - squash로 머지하고 브랜치를 지워 커밋이 어느 원격 브랜치에도 없을 때
 - 브랜치 이름에 한글이나 `#`처럼 형식 검사에 걸리는 글자가 있을 때
+
+## 떼어 둔 워크트리가 다를 때
+
+1.1단계에서 `CHECKOUT_OK`가 안 나오면 아래 문장을 알립니다. 남아 있는 변경은 누가 쓰던 것일 수 있어 자동으로 지우지 않습니다.
+
+> 전에 떼어 둔 워크트리가 리뷰할 커밋과 다르거나 변경이 남아 있어 테스트를 돌리지 않았어요: `<path>`
+> `gestalt pr checkout <id> --remove`로 지우고 다시 불러주세요. 안 지워지면 그 안의 변경을 확인하고 버려도 될 때만 `--force`를 붙여 주세요.
+
+1.1단계도 설치 스크립트를 끄고 설치합니다(npm과 pnpm은 `--ignore-scripts`). 그래서 테스트가 못 돌면 문제의 재현이나 테스트 실패로 세지 않고 못 돌린 것으로 적습니다. 스크립트를 다시 켜서 재시도하지 않습니다.
 
 ## 임시 워크트리
 
@@ -119,7 +145,8 @@ Agent {
        설치 스크립트는 끈다(npm과 pnpm은 --ignore-scripts). 워크트리는 원래 레포와
        git 설정과 훅을 같이 써서 prepare가 훅을 깔면 원래 체크아웃이 바뀐다. 네이티브
        모듈이 필요하면 그 패키지만 따로 빌드한다(pnpm rebuild <패키지>). 레포 자신의
-       prepare와 postinstall은 돌리지 않는다. 설치에 실패하면 전부 unproven이다.
+       prepare와 postinstall은 돌리지 않는다. 설치에 실패하면 전부 unproven이다. 스크립트를
+       꺼서 테스트가 못 돌아도 unproven이고 스크립트를 다시 켜서 재시도하지 않는다.
     2. critical부터 이슈마다 재현 테스트를 새 파일로 쓴다. 레포가 이미 쓰는 테스트
        러너와 파일 위치 관례를 따른다. 올바른 동작을 기대하는 단언을 써서 이슈가
        맞으면 실패하게 한다.

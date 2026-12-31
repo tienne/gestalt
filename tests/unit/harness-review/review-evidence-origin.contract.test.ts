@@ -80,7 +80,7 @@ describe('실행 증거 단계의 저장소 확인 명령', { timeout: 60_000 },
       writeFileSync(join(root, 'bin', name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
     stub(
       'gh',
-      `[ "$1 $2" = "api user" ] && { echo me; exit; }\necho "$3" >> '${root}/asked'\ncat "${root}/answers/$(echo "\${3#github.com/}" | tr / _)"`,
+      `[ "$1 $2" = "api user" ] && { [ -z "$GH_LOGGED_OUT" ] && echo me && exit; echo '{"message":"Bad credentials"}'; exit 1; }\necho "$3" >> '${root}/asked'\ncat "${root}/answers/$(echo "\${3#github.com/}" | tr / _)"`,
     );
     // -G는 별칭을 풀고 그 밖에는 github.com 접속을 로컬 bare 저장소로 돌린다
     stub(
@@ -148,15 +148,25 @@ describe('실행 증거 단계의 저장소 확인 명령', { timeout: 60_000 },
       ['false ', 'NO_WRITE acme/app me'],
       ['true READ', 'FORK acme/app'],
       ['true ADMIN', 'FORK acme/app'],
-      ['null null', ''],
-      ['', ''],
-      [null, ''],
+      ['null null', 'CHECK_FAILED acme/app me'],
+      ['', 'CHECK_FAILED acme/app me'],
+      [null, 'CHECK_FAILED acme/app me'],
     ];
     for (const [value, output] of expected) {
       answer('acme/app', value);
       expect(check('origin/feat/same')).toBe(output);
       expect(check('origin/feat/same', ACME)).toBe(output);
     }
+    answer('acme/app', 'false WRITE');
+  });
+
+  it('계정을 조회하지 못하면 오류 본문을 계정 이름으로 내지 않는다', () => {
+    stubbed.GH_LOGGED_OUT = '1';
+    answer('acme/app', null);
+    expect(check('origin/feat/same')).toBe('CHECK_FAILED acme/app');
+    answer('acme/app', 'false READ');
+    expect(check('origin/feat/same')).toBe('NO_WRITE acme/app');
+    delete stubbed.GH_LOGGED_OUT;
     answer('acme/app', 'false WRITE');
   });
 
@@ -179,8 +189,10 @@ describe('실행 증거 단계의 저장소 확인 명령', { timeout: 60_000 },
     expect(check('origin/feat/same').split('\n')).toEqual(['FORK someone/app', 'SAME_REPO']);
     // 포크가 아닌 새 저장소에 올린 코드도 쓰기 권한이 없으면 막힌다
     answer('someone/app', 'false READ');
-    expect(check('a-fork/feat')).toContain('NO_WRITE someone/app me');
-    expect(check('a-fork/feat')).not.toContain('SAME_REPO');
+    expect(check('a-fork/feat').split('\n')).toEqual([
+      'NO_WRITE someone/app me',
+      'NOT_PUSHED acme/app',
+    ]);
     expect(check('a-fork/feat', 'a-fork')).toBe('NO_WRITE someone/app me');
 
     git(clone, 'remote', 'rename', 'origin', 'upstream');
@@ -319,6 +331,50 @@ describe('실행 증거 단계의 저장소 확인 명령', { timeout: 60_000 },
       }).trim();
     expect(query(false)).toBe(`false ${'a'.repeat(40)}`);
     expect(query(true)).toBe(`true ${'a'.repeat(40)}`);
+  });
+});
+
+describe('리뷰한 커밋이 PR에 등록된 커밋인지 보는 명령', { timeout: 60_000 }, () => {
+  it('고친 커밋을 PR에 올리기 전에는 REVIEWED_HEAD가 안 나온다', () => {
+    const root = mkdtempSync(join(tmpdir(), 'evidence-reviewed-'));
+    const repo = join(root, 'repo');
+    const git = (...args: string[]): string =>
+      execFileSync('git', ['-C', repo, ...args], { env, encoding: 'utf8', stdio: 'pipe' }).trim();
+    const registered = (): string =>
+      git('ls-remote', join(root, 'server.git'), 'refs/heads/feat').split('\t')[0]!;
+    const check = (headSha: string, revision = 'HEAD'): string =>
+      execFileSync(
+        'sh',
+        [
+          '-c',
+          `${block('REVIEWED_HEAD')
+            .replaceAll('<리뷰한 리비전>', revision)
+            .replaceAll('<headSha>', headSha)}\n:`,
+        ],
+        { cwd: repo, env, encoding: 'utf8', stdio: 'pipe' },
+      ).trim();
+    try {
+      execFileSync('git', ['init', '-q', '--bare', join(root, 'server.git')], { env });
+      execFileSync('git', ['init', '-q', '-b', 'feat', repo], { env });
+      // 커밋이 없어 HEAD를 못 푸는데 headSha까지 비어도 같다고 보지 않는다
+      expect(check('')).toBe('');
+      git('commit', '-q', '--allow-empty', '-m', '고치기 전');
+      git('push', '-q', join(root, 'server.git'), 'feat');
+      expect(check(registered())).toBe('REVIEWED_HEAD');
+
+      git('commit', '-q', '--allow-empty', '-m', '고친 뒤');
+      expect(git('status', '--porcelain')).toBe('');
+      expect(check(registered())).toBe('');
+      expect(check(registered(), 'feat')).toBe('');
+      expect(check(registered(), 'feat~1')).toBe('REVIEWED_HEAD');
+      expect(check('')).toBe('');
+      expect(check(registered(), 'no-such-branch')).toBe('');
+
+      git('push', '-q', join(root, 'server.git'), 'feat');
+      expect(check(registered())).toBe('REVIEWED_HEAD');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
