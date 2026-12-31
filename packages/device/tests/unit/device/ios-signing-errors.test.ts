@@ -111,6 +111,12 @@ describe('iOS 서명 실패 분류', () => {
     expect(message).not.toContain('20번째');
   });
 
+  it('error 줄이 없으면 끝부분을 보여주고 앞에서 몇 줄을 뺐는지 알린다', () => {
+    const lines = Array.from({ length: 23 }, (_, index) => `${index}번째`);
+    const { message } = xcodebuildError(lines.join('\n'));
+    expect(message.split('\n').slice(1)).toEqual(['앞 3줄 생략', ...lines.slice(3)]);
+  });
+
   it('나누지 못한 실패는 원래 오류를 보여준다', () => {
     const error = "/tmp/Runner.swift:3:5: error: cannot find 'foo' in scope";
     const output = `CompileSwift normal arm64\n${error}\n${error}\n** BUILD FAILED **`;

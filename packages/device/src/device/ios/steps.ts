@@ -56,9 +56,13 @@ function fallBackToSimulators(
   simulators: readonly Device[],
   real: readonly Device[],
 ): FoundDevice | null {
-  const ready = [...simulators, ...real].some((device) => device.state === 'ready');
+  const ready = [...simulators, ...real].some(
+    (device) => device.state === 'ready' && runsRunner(device),
+  );
   if (ready || !simulators.some(runsRunner)) return null;
-  const blocked = real.map(({ name, stateDetail }) => `${name} (${stateDetail})`).join(', ');
+  const blocked = real
+    .map(({ name, stateDetail }) => `${name} (${stateDetail ?? `iOS ${MIN_IOS_VERSION} 미만`})`)
+    .join(', ');
   const detail = `시뮬레이터용으로 빌드해요. ${describeSimulators(simulators, false)}`;
   return {
     kind: 'simulator',

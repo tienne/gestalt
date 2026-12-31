@@ -465,6 +465,8 @@ describe('러너 빌드', () => {
     const kept = join(buildCacheDir, '..', 'older-source', 'simulator-old');
     for (const path of [...abandoned, running, kept]) mkdirSync(path, { recursive: true });
     for (const path of [...abandoned, kept]) utimesSync(path, new Date(0), new Date(0));
+    const almostTimedOut = new Date(Date.now() - 16 * 60_000);
+    utimesSync(running, almostTimedOut, almostTimedOut);
     const { run } = fakeRunner((call) => {
       produceRunner(call);
       return {};
@@ -474,12 +476,31 @@ describe('러너 빌드', () => {
     expect([running, kept].every((path) => existsSync(path))).toBe(true);
   });
 
+  it('빌드해 둔 러너를 다시 쓸 때도 꺼져 남은 폴더를 지운다', async () => {
+    const { run, calls } = fakeRunner((call) => {
+      produceRunner(call);
+      return {};
+    });
+    await buildIosRunner(xcode, simulator, { run });
+    const abandoned = join(resolveCompanion(RUNNER_NAME).buildCacheDir, 'build-old');
+    mkdirSync(abandoned);
+    utimesSync(abandoned, new Date(0), new Date(0));
+    await buildIosRunner(xcode, simulator, { run });
+    expect(existsSync(abandoned)).toBe(false);
+    expect(calls).toHaveLength(1);
+  });
+
   it.each([
     ['xctestrun', ({ xctestrun }: { xctestrun: string }) => xctestrun],
     [
       '러너 앱',
       ({ xctestrun }: { xctestrun: string }) =>
         join(dirname(xctestrun), 'Release', 'GestaltDeviceRunnerUITests-Runner.app'),
+    ],
+    [
+      '호스트 앱',
+      ({ xctestrun }: { xctestrun: string }) =>
+        join(dirname(xctestrun), 'Release', 'GestaltDeviceRunner.app'),
     ],
   ])('빌드해 둔 폴더에서 %s이 빠졌으면 다시 빌드해 채운다', async (_name, missing) => {
     const { run, calls } = fakeRunner((call) => {
@@ -585,7 +606,8 @@ describe('iOS 셋업과 점검', () => {
     expect(mac.tools()).not.toContain('devicectl');
     expect(existsSync(deviceSettingsPath())).toBe(false);
 
-    await mac.setup({ kind: 'simulator' });
+    const again = await mac.setup({ kind: 'simulator' });
+    expect(again.steps.at(-1)!.detail).toBe('이미 빌드해 뒀어요');
     expect(mac.builds()).toHaveLength(1);
   });
 
@@ -620,7 +642,9 @@ describe('iOS 셋업과 점검', () => {
     expect(mac.builds()).toHaveLength(0);
 
     write(deviceSettingsPath(), JSON.stringify({ ios: { teamId: TEAM } }));
-    expect((await mac.setup({ kind: 'real' })).exitCode).toBe(0);
+    const done = await mac.setup({ kind: 'real' });
+    expect(done.exitCode).toBe(0);
+    expect(done.steps[2]!.detail).toContain('이 기기가 팀에 등록');
     expect(mac.builds()[0]!.args).toEqual(
       expect.arrayContaining([`id=${PHONE}`, `DEVELOPMENT_TEAM=${TEAM}`]),
     );
@@ -653,6 +677,21 @@ describe('iOS 셋업과 점검', () => {
     expect(report.exitCode).toBe(0);
     expect(report.steps[1]!.detail).toMatch(/시뮬레이터용.*시험용 폰.*신뢰.*--target real/);
     expect(mac.builds()[0]!.args).toContain('CODE_SIGN_IDENTITY=-');
+  });
+
+  it('연결된 폰의 iOS가 낮아도 시뮬레이터용으로 빌드하면서 이유를 알린다', async () => {
+    const phones = [realDevice({ deviceProperties: { osVersionNumber: '9.3' } })];
+    const report = await computer('Shutdown', { phones }).setup({});
+    expect(report.exitCode).toBe(0);
+    expect(report.steps[1]!.detail).toContain('iOS 15.0 미만');
+  });
+
+  it('지정한 폰을 못 쓰면 시뮬레이터로 대신 빌드하지 않는다', async () => {
+    const phones = [realDevice({ connectionProperties: { pairingState: 'unpaired' } })];
+    const mac = computer('Shutdown', { phones });
+    const report = await mac.setup({ deviceId: PHONE });
+    expect(report.steps[1]).toMatchObject({ status: 'failed', code: 'device_unavailable' });
+    expect(mac.builds()).toHaveLength(0);
   });
 
   it('꺼진 시뮬레이터를 지정하면 셋업은 하고 점검은 켜라고 알린다', async () => {

@@ -56,9 +56,9 @@ export function iosSetupSteps(options: IosStepOptions = {}): DeviceStep[] {
       title: '러너 빌드',
       run: async () => {
         const { xcode, target } = findings as IosFindings;
-        if (readRunnerState(xcode, target) === 'current') return '이미 빌드해 뒀어요';
+        const reused = readRunnerState(xcode, target) === 'current';
         const { xctestrun } = await buildIosRunner(xcode, target, { run: options.run });
-        return `빌드했어요. ${xctestrun}`;
+        return reused ? '이미 빌드해 뒀어요' : `빌드했어요. ${xctestrun}`;
       },
     },
   ];

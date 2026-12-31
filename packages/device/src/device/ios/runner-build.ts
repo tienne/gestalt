@@ -172,11 +172,11 @@ export async function buildIosRunner(
     now = () => new Date(),
   } = options;
   const { outputDir, args } = planBuild(xcode, target, companion, arch);
+  mkdirSync(companion.buildCacheDir, { recursive: true, mode: PRIVATE_DIR_MODE });
+  removeAbandonedBuilds(dirname(companion.buildCacheDir), now());
   const existing = readBuilt(outputDir);
   if (existing !== null && stateOf(existing, now()) === 'current') return existing;
 
-  mkdirSync(companion.buildCacheDir, { recursive: true, mode: PRIVATE_DIR_MODE });
-  removeAbandonedBuilds(dirname(companion.buildCacheDir), now());
   const work = join(companion.buildCacheDir, `${WORK_PREFIX}${randomUUID()}`);
   try {
     const source = join(work, 'source');
