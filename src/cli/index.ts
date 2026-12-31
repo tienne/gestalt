@@ -894,9 +894,11 @@ export function createCli(): Command {
     .addArgument(new Argument('<mode>', '할 일').choices(['on', 'off', 'status']))
     .action((mode, o) => deviceActionCommand({ type: 'dnd', mode }, o));
 
-  deviceCommand('setup', '보조 앱을 이 컴퓨터에서 빌드해 기기에 깐다', true).action((o) =>
-    deviceStepsCommand('setup', o),
-  );
+  deviceCommand(
+    'setup',
+    'Android는 보조 앱을 빌드해 기기에 깔고 iOS는 러너를 빌드만 한다. iOS 실기기를 자동 서명으로 빌드하면 기기가 애플 개발 팀에 등록되고 앱 ID가 생긴다',
+    true,
+  ).action((o) => deviceStepsCommand('setup', o));
 
   deviceCommand('doctor', '기기 연결과 셋업 상태를 점검한다', true).action((o) =>
     deviceStepsCommand('doctor', o),

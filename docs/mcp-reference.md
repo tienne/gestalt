@@ -26,7 +26,7 @@ Complete reference for all Gestalt MCP tools.
 | [`ges_digest`](#ges_digest) | 영상 요약과 읽기 렌즈(`digest.json`)의 검증, 윤문, 뷰어 렌더. 수집과 프레임, 서버는 `gestalt digest`와 `gestalt lens` CLI가 맡는다 |
 | [`ges_prd`](#ges_prd) | PRD 마크다운을 줄 번호와 함께 읽고, 세션이 쓴 `prd-view.json`을 원문과 대조해 검사한 뒤 카드형 HTML 한 장으로 그린다. 서버는 LLM을 부르지 않는다 |
 | [`ges_onboarding`](#ges_onboarding) | 레포를 처음 보는 사람이 읽을 온보딩 IR을 검사하고 HTML 한 장으로 그린다. 네 질문과 기능별 설명을 개발자와 비개발자 말 두 벌로 담고 서버는 LLM을 부르지 않는다 |
-| [`ges_device`](#ges_device) | 실기기와 에뮬레이터의 화면을 읽고 조작한다. 지금은 Android만 된다. research 캡처는 개인정보를 가린 사본만 돌려준다 |
+| [`ges_device`](#ges_device) | 실기기와 에뮬레이터의 화면을 읽고 조작한다. 화면 읽기와 조작은 지금 Android만 된다. iOS는 `setup`과 `doctor`(러너 빌드와 점검)만 된다. research 캡처는 개인정보를 가린 사본만 돌려준다 |
 | [`ges_architecture`](./architecture-view.md#ges_architecture-mcp-툴) | 세션이 쓴 아키텍처 IR을 검증하고 단일 HTML로 결정적으로 그린다. `service` 노드가 있으면 전체에서 서비스, 기능영역으로 들어가는 드릴다운 한 장으로 그린다. 서비스를 서빙하는 도메인, CDN, 버킷은 읽기 전용 클라우드 조회(`live` 근거)로 확인해 함께 싣는다. 서버는 LLM을 부르지 않는다 |
 | [`ges_blick`](./blick.md#구조-그림-화면) | 구조 추출기 하나를 그림으로 그려 PNG로 저장하고 Blick 화면에 연다(`open_projection`). 사용자가 화면에서 고른 항목은 `current_view`로 읽는다. 사용자 렌더러는 신뢰를 기억한 것만 돈다 |
 
@@ -1977,7 +1977,7 @@ index.html        render가 쓴 HTML
 
 ## `ges_device`
 
-실기기와 에뮬레이터의 화면을 읽고 조작하는 도구다. 지금은 Android만 된다. CLI `gestalt device`와 같은 실행기를 쓰므로 동작과 결과가 같다. 사용 방법과 결과 읽는 법은 [기기 제어](./device.md)에 있다.
+실기기와 에뮬레이터의 화면을 읽고 조작하는 도구다. 화면 읽기와 조작은 지금 Android만 된다. iOS는 `setup`과 `doctor`(러너 빌드와 점검)만 된다. CLI `gestalt device`와 같은 실행기를 쓰므로 동작과 결과가 같다. 사용 방법과 결과 읽는 법은 [기기 제어](./device.md)에 있다.
 
 ### Actions
 
@@ -1992,7 +1992,7 @@ index.html        render가 쓴 HTML
 | `launch_app` | `appId` | 앱을 연다 |
 | `capture` | `purpose`가 `research`면 `slug`, `captureId` | 스크린샷을 찍는다 |
 | `dnd` | `mode` | 방해 금지를 켜거나, 켜기 전 상태로 되돌리거나, 상태를 읽는다 |
-| `setup` | `platform` | 보조 앱을 빌드해 기기에 깐다. 사용자가 셋업을 요청했을 때만 부른다 |
+| `setup` | `platform` | 사용자가 셋업을 요청했을 때만 부른다. Android는 보조 앱을 빌드해 기기에 깔고 iOS는 러너를 빌드만 한다. iOS 실기기를 자동 서명으로 빌드하면 그 기기가 애플 개발 팀에 등록되고 계정에 앱 ID가 생기므로 부르기 전에 사용자에게 알린다 |
 | `doctor` | `platform` | 연결과 셋업 상태를 단계별로 점검한다 |
 
 ### Parameters

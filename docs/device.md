@@ -1,13 +1,13 @@
 # 기기 제어 (`gestalt device`)
 
-실기기와 에뮬레이터의 화면을 읽고 누르는 도구다. 같은 일을 터미널에서는 CLI `gestalt device`로, 에이전트는 MCP 도구 [`ges_device`](./mcp-reference.md#ges_device)로 한다. 지금은 Android만 된다. iOS는 다음 단계에서 붙는다. 그때까지는 [device 스킬](../plugin/skills/device/SKILL.md)이 고르는 다른 도구를 쓴다.
+실기기와 에뮬레이터의 화면을 읽고 누르는 도구다. 같은 일을 터미널에서는 CLI `gestalt device`로, 에이전트는 MCP 도구 [`ges_device`](./mcp-reference.md#ges_device)로 한다. 화면 읽기와 조작은 지금 Android만 된다. iOS는 `setup`과 `doctor`(러너 빌드와 점검)만 된다. iOS 화면을 읽고 조작할 때는 아직 [device 스킬](../plugin/skills/device/SKILL.md)이 고르는 다른 도구를 쓴다.
 
 직접 만든 이유와 정한 것은 [설계 문서](./proposals/device-control.md)에 있다.
 
 - 화면을 이미지가 아니라 요소 목록(라벨, 값, 역할, 좌표)으로 읽는다.
 - 누른 뒤에는 화면을 다시 읽어 결과에 같이 싣는다.
 - 남의 앱을 조사할 때는 개인정보를 가짜 값으로 바꾼 캡처만 남긴다.
-- 사용 통계를 보내지 않는다. 기기와 이 컴퓨터 밖으로 나가는 통신이 없다. iPhone과 iPad 실기기용 러너를 빌드할 때만 Xcode가 서명하려고 애플 서버와 통신한다.
+- 사용 통계를 보내지 않는다. 기기와 이 컴퓨터 밖으로 나가는 통신이 없다. 다만 iPhone과 iPad 실기기용 러너를 빌드할 때는 Xcode가 서명하려고 애플 서버와 통신한다.
 
 ## 도구는 버튼을 막지 않는다
 
@@ -100,10 +100,10 @@ Ctrl+C를 누르거나 터미널을 닫으면 원본 캡처와 띄운 세션을 
 
 | `failReason.code` | 원인 | 고치는 방법 |
 | --- | --- | --- |
-| `tool_missing` | `adb`나 빌드 도구를 못 찾았다 | Android SDK를 깔고 `ANDROID_HOME`이나 `PATH`를 맞춘다 |
+| `tool_missing` | `adb`나 빌드 도구를 못 찾았다. iOS는 Xcode가 없거나 버전이 낮다 | Android는 SDK를 깔고 `ANDROID_HOME`이나 `PATH`를 맞춘다. iOS는 메시지에 나온 버전 이상의 Xcode를 깐다 |
 | `device_not_found` | 조건에 맞는 기기가 없다 | `list`로 id와 연결을 확인한다 |
 | `device_unavailable` | 기기가 있지만 못 쓰는 상태다 | `list`가 보여주는 이유를 본다. 디버깅 허용 창이 떠 있을 때가 많다 |
-| `helper_required` | 보조 앱 없이 한글을 넣으려 했다 | `setup`을 한다 |
+| `helper_required` | Android는 보조 앱 없이 한글을 넣으려 했다. iOS는 러너나 앱 ID가 없거나 러너의 서명이 만료됐다 | `setup`을 한다. 만료됐는데 프로파일을 직접 지정했으면 [`~/.gestalt/device.json`](./configuration.md#기기-제어-gestaltdevicejson)에서 새 프로파일로 바꾼 뒤에 한다 |
 | `invalid_input` | 라벨이 없거나 여러 곳에 있다. 기기를 골라야 할 때도 나온다 | 메시지에 나온 라벨이나 좌표, 기기 id로 다시 부른다 |
 | `unsupported` | 이 기기나 환경에서 안 되는 동작이다 | 메시지의 안내를 따른다 |
 
