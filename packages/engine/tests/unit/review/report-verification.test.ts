@@ -1,9 +1,11 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ReviewReportGenerator } from '#engine/review/report-generator.js';
 import type { DroppedReviewIssue, ReviewConsensusResult, ReviewIssue } from '#core/core/types.js';
+import { SECRET_MASK } from '#core/utils/secret-mask.js';
+import { evidenceMarkdown } from '#engine/review/evidence.js';
 
 /** 3.7단계 제안 검증 결과가 리포트 어디에 어떤 꼴로 실리는지 본다 */
 
@@ -372,5 +374,222 @@ describe('리포트: 검증을 거치지 않은 critical과 high', () => {
     );
 
     expect(unverifiedLine(report.markdown)).toBeUndefined();
+  });
+});
+
+describe('리포트: 실행 증거와 미증명', () => {
+  const run = { test: 'expect(f()).toBe(1)', command: 'pnpm vitest run a', output: 'FAIL' };
+
+  it('이슈마다 상태에 맞는 블록을 싣고 심각도 절은 그대로 둔다', () => {
+    const merged = [
+      issue({ id: 'a', evidence: { status: 'reproduced', ...run } }),
+      issue({ id: 'b', evidence: { status: 'not_reproduced', ...run } }),
+      issue({ id: 'c', evidence: { status: 'unproven', reason: '설치에 실패했습니다.' } }),
+    ];
+    const report = generator.generate(consensus(merged), 1);
+    const blockOf = (id: string) => report.markdown.split('### 문제 ')[' abc'.indexOf(id)]!;
+
+    expect(blockOf('a')).toContain('**실행 증거**');
+    expect(blockOf('a')).toContain('실행 결과 (판단에 쓴 부분만 발췌)');
+    expect(blockOf('a')).toContain('```text\n$ pnpm vitest run a\nFAIL\n```');
+    expect(blockOf('b')).toContain('**재현 안 됨**');
+    expect(blockOf('c')).toContain(
+      '**미증명**: 실행으로 확인하지 못했습니다. 설치에 실패했습니다.',
+    );
+    expect(report.markdown).toContain('| High | 3 |');
+  });
+
+  it('증거에 섞인 토큰을 모든 칸에서 가린다', () => {
+    const token = `ghp_${'a1B2c3D4e5'.repeat(4)}`;
+    const leaky = { test: `call('${token}')`, command: `run --key ${token}`, output: token };
+    const report = generator.generate(
+      consensus([
+        issue({ id: 'a', evidence: { status: 'reproduced', ...leaky } }),
+        issue({ id: 'b', evidence: { status: 'unproven', reason: token, attempted: token } }),
+      ]),
+      1,
+    );
+
+    expect(report.markdown).not.toContain(token);
+    expect(report.markdown.split(SECRET_MASK)).toHaveLength(6);
+  });
+
+  it('증거에 섞인 홈 경로와 쿠키 값만 가리고 나머지는 남긴다', () => {
+    const output = [
+      `at ${homedir()}/app/a.test.ts:3`,
+      'at apps/web/src/home/page.tsx:4',
+      `at /srv${homedir()}/b.ts:5`,
+      'Set-Cookie: session=abc; Path=/',
+      `curl -H "Cookie: session=abc" https://example.com/home/list`,
+      `fetch(url, { headers: { cookie: 'session=abc' } }); expect(status).toBe(200);`,
+    ].join('\n');
+    const report = generator.generate(
+      consensus([
+        issue({ id: 'a', evidence: { status: 'reproduced', test: 't', command: 'c', output } }),
+      ]),
+      1,
+    );
+
+    expect(report.markdown).toContain(
+      [
+        'at ~/app/a.test.ts:3',
+        'at apps/web/src/home/page.tsx:4',
+        `at /srv${homedir()}/b.ts:5`,
+        `Set-Cookie: ${SECRET_MASK}`,
+        `curl -H "Cookie: ${SECRET_MASK}" https://example.com/home/list`,
+        `fetch(url, { headers: { cookie: '${SECRET_MASK}' } }); expect(status).toBe(200);`,
+      ].join('\n'),
+    );
+  });
+
+  describe('쿠키와 홈 경로 마스킹의 경계', () => {
+    afterEach(() => vi.unstubAllEnvs());
+    const render = (output: string): string =>
+      evidenceMarkdown({ status: 'reproduced', test: 't', command: 'c', output });
+
+    it.each([
+      ['여러 줄 배열', '"set-cookie": [\n  "session=LEAK; Path=/",\n]'],
+      ['diff로 찍은 배열', '-   "set-cookie": [\n-     "session=LEAK",\n+   "x"'],
+      ['배열의 두 번째 값', `'set-cookie': ['a=1', 'session=LEAK']`],
+      ['토큰 값 뒤의 항목', `'set-cookie': ['token=LEAK', 'session=LEAK']`],
+      ['[ 뒤 공백', `cookie: [ 'session=LEAK' ]`],
+      ['쉼표로 넘긴 호출', `.set('Cookie', 'session=LEAK')`],
+      ['대입', `document.cookie = 'session=LEAK'`],
+      ['curl -b', `curl -b 'session=LEAK' https://example.com/a`],
+      ['curl --cookie', `curl --cookie "session=LEAK" https://example.com/a`],
+      ['따옴표 없는 curl 인자', 'curl -b session=LEAK https://example.com/a'],
+      ['이스케이프된 JSON', String.raw`{\"cookie\":\"session=LEAK\"}`],
+      ['따옴표 친 값 뒤쪽', 'Cookie: a="q"; session=LEAK'],
+      ['공백이 든 따옴표 값 뒤쪽', 'Cookie: a="q r"; session=LEAK'],
+      ['Map 출력', `Map(1) { 'cookie' => 'session=LEAK' }`],
+      ['Map 출력에 든 배열', `Map(1) { 'set-cookie' => ['a=1', 'session=LEAK'] }`],
+      ['rawHeaders', `rawHeaders: [\n  'Cookie',\n  'session=LEAK',\n]`],
+      ['줄을 나눈 호출', `.set(\n  'Cookie',\n  'session=LEAK')`],
+      ['줄을 나눈 속성', `cookie:\n  'session=LEAK'`],
+      ['배열을 감싼 호출', `'set-cookie': expect.arrayContaining(['session=LEAK'])`],
+      ['값에 ]가 든 배열', `'set-cookie': ['a=x]y', 'session=LEAK']`],
+      ['퍼센트 인코딩한 이름', 'Cookie: a%5Bb=1; session=LEAK'],
+      ['대괄호가 든 이름', 'Cookie: a[b]=1; session=LEAK'],
+      ['묶어 쓴 curl 옵션', `curl -sb 'session=LEAK' https://example.com/a`],
+      ['묶어 쓴 curl 옵션의 따옴표 없는 값', 'curl -sSb session=LEAK https://example.com/a'],
+      ['타입 이름이 붙은 배열', '"set-cookie": Array [\n  "session=LEAK; Path=/",\n]'],
+      ['개수가 붙은 배열', `'set-cookie': Array(2) [ 'a=1', 'session=LEAK' ]`],
+      ['환경 변수', `AUTH_COOKIE='session=LEAK' pnpm vitest`],
+      ['앞에 낱말이 붙은 변수', `const sessionCookie = 'session=LEAK'`],
+      ['따옴표 값 안의 ;', 'Cookie: a="q;r"; session=LEAK'],
+      ['값에 든 작은따옴표', `Cookie: a=it's; session=LEAK`],
+      [
+        'curl 헤더 값에 든 작은따옴표',
+        `curl -H "Cookie: a=it's; session=LEAK" https://example.com/a`,
+      ],
+      [
+        'curl 헤더 값에 든 큰따옴표',
+        `curl -H 'Cookie: a="q;r"; session=LEAK' https://example.com/a`,
+      ],
+      ['객체 속성의 따옴표 값 안의 ;', `headers: { cookie: 'a="q;r"; session=LEAK' }`],
+      ['값에 백슬래시가 든 속성', String.raw`headers: { cookie: 'a=x\073y; session=LEAK' }`],
+      ['감싼 따옴표를 이스케이프해 넣은 헤더', String.raw`"Cookie: a=\"q;r\"; session=LEAK"`],
+      [
+        '감싼 Set-Cookie 값에 든 작은따옴표',
+        `curl -H "Set-Cookie: a=it's; session=LEAK" https://example.com/a`,
+      ],
+      ['대괄호로 넣은 헤더', `headers['cookie'] = 'session=LEAK'`],
+      ['대괄호로 넣은 배열', `headers['set-cookie'] = ['a=1', 'session=LEAK']`],
+      ['백틱 문자열', 'headers: { cookie: `session=LEAK` }'],
+      ['큰따옴표 값에 ]가 든 배열', `'set-cookie': ["a=x]y", "session=LEAK"]`],
+      ['cookies 변수', `const cookies = 'session=LEAK'`],
+      ['cookies 속성', `cookies: 'session=LEAK'`],
+      ['cookieHeader 변수', `const cookieHeader = "session=LEAK"`],
+      ['cookieJar 변수', `const cookieJar = "session=LEAK"`],
+      ['COOKIE_HEADER 환경 변수', `COOKIE_HEADER='session=LEAK' pnpm vitest`],
+      ['속성 값에 든 JSON', `headers: { cookie: 'prefs={"a":1}; session=LEAK' }`],
+      ['호출 인자에 든 JSON', `.set('Cookie', 'prefs={"a":1}; session=LEAK')`],
+      ['배열 항목에 든 JSON', `'set-cookie': ['prefs={"a":1}; session=LEAK']`],
+      ['curl 인자에 든 JSON', `curl -b 'prefs={"a":1}; session=LEAK' https://example.com/a`],
+      ['따옴표 없는 대입의 뒤쪽', 'cookie=a=1; session=LEAK'],
+      ['이스케이프하지 않은 따옴표 값 뒤쪽', '"cookie": "a="q"; session=LEAK"'],
+      ['따옴표 없는 curl 인자의 뒤쪽', 'curl --cookie=a=1; session=LEAK'],
+      ['색 코드가 낀 헤더', 'Cookie: \u001b[32msession=LEAK\u001b[39m'],
+    ])('%s에 든 쿠키 값을 가린다', (_, output) => {
+      expect(render(output)).toContain(SECRET_MASK);
+      expect(render(output)).not.toContain('LEAK');
+    });
+
+    it.each([
+      'const h = { cookie: token }; expect(x).toBe(1);',
+      'function f(cookie, path=1) {}',
+      'curl -b cookies.txt https://example.com/a',
+      'mvn -Dbuild.version=1 test',
+      'gcc -Dbar=1 a.c',
+      `cookies.find(cookie => cookie.name === 'a')`,
+      `/srv${homedir()}/a.ts`,
+      `at ${homedir()}2/c.ts:6`,
+    ])('쿠키 값이나 홈 경로가 아니면 그대로 둔다: %s', (output) => {
+      expect(render(output)).toContain(output);
+    });
+
+    it('쿠키를 가려도 같은 줄의 URL과 단언은 남긴다', () => {
+      expect(render(`curl -b 'session=abc' https://example.com/a`)).toContain(
+        `curl -b '${SECRET_MASK}' https://example.com/a`,
+      );
+      expect(render('curl --cookie=session=abc https://example.com/a')).toContain(
+        `curl --cookie=${SECRET_MASK} https://example.com/a`,
+      );
+      expect(render(`f({ 'set-cookie': ['session=abc'] }); expect(x).toBe(1);`)).toContain(
+        `f({ 'set-cookie': ['${SECRET_MASK}'] }); expect(x).toBe(1);`,
+      );
+      expect(render('f({ cookie: [session=abc, b=2] }); expect(x).toBe(1);')).toContain(
+        `f({ cookie: [${SECRET_MASK}] }); expect(x).toBe(1);`,
+      );
+      expect(render('cookie="a=";x="1" y')).toContain(`cookie="${SECRET_MASK}";x="1" y`);
+      expect(render('curl -b "a=" -H "X: 1" https://example.com/a')).toContain(
+        `curl -b "${SECRET_MASK}" -H "X: 1" https://example.com/a`,
+      );
+      expect(render(`curl -H "Cookie: a=it's; b=2" https://example.com/a`)).toContain(
+        `curl -H "Cookie: ${SECRET_MASK}" https://example.com/a`,
+      );
+      expect(render(`curl -H 'Cookie: a="q;r"; b=2' https://example.com/a`)).toContain(
+        `curl -H 'Cookie: ${SECRET_MASK}' https://example.com/a`,
+      );
+    });
+
+    it.each([
+      ['글자로 찍힌 줄바꿈', String.raw`"Error\n${homedir()}/a.ts"`],
+      ['붙여 쓴 짧은 옵션', `cc -I${homedir()}/inc`],
+      ['색 코드', `\u001b[90m${homedir()}/a.ts\u001b[39m`],
+      ['글자로 찍힌 색 코드', String.raw`\u001b[90m${homedir()}/a.ts \x1B[36m${homedir()}/b.ts`],
+    ])('%s 바로 뒤의 홈 경로도 가린다', (_, output) => {
+      expect(render(output)).toContain('~/');
+      expect(render(output)).not.toContain(homedir());
+    });
+
+    it('긴 출력에서도 마스킹이 오래 걸리지 않는다', () => {
+      const started = performance.now();
+      for (const unit of [
+        'a=',
+        `cookie: ['a=`,
+        'cookie: a="',
+        '\\',
+        `cookie: [`,
+        '-b ',
+        '"cookie: a=',
+        'a-cookie ',
+        'cookie: Array ',
+        'cookies: "a=',
+        'cookie-',
+      ])
+        render(unit.repeat(Math.ceil(100_000 / unit.length)));
+      expect(performance.now() - started).toBeLessThan(5_000);
+    });
+
+    it('HOME 끝에 슬래시가 있어도 홈 경로를 가린다', () => {
+      vi.stubEnv('HOME', '/Users/someone/');
+      expect(render('at /Users/someone/app/a.ts:3')).toContain('at ~/app/a.ts:3');
+    });
+  });
+
+  it('evidence가 없는 이슈의 리포트에는 아무 표시도 붙지 않는다', () => {
+    const { markdown } = generator.generate(consensus([issue({ id: 'a' })]), 1);
+    expect(markdown).not.toMatch(/실행 증거|재현 안 됨|미증명/);
   });
 });

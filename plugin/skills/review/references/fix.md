@@ -7,7 +7,7 @@ ges_execute {
 }
 ```
 
-`fixContext.fixPrompt`에 따라 파일을 수정하고 구조 검사(lint·build·test)를 실행한 뒤, 2단계의 `review_start`부터 다시 반복해 재리뷰합니다. **재리뷰는 3단계(결함)와 3.5단계(정합)를 모두 다시 돌립니다** — 수정으로 결함과 정합성이 함께 해소됐는지 두 심급으로 새로 판정합니다. 새로 나온 이슈에는 3.7단계 제안 검증도 다시 돕니다.
+`fixContext.fixPrompt`에 따라 파일을 수정하고 구조 검사(lint·build·test)를 실행한 뒤, 2단계의 `review_start`부터 다시 반복해 재리뷰합니다. **재리뷰는 3단계(결함)와 3.5단계(정합)를 모두 다시 돌립니다** — 수정으로 결함과 정합성이 함께 해소됐는지 두 심급으로 새로 판정합니다. 새로 나온 이슈에는 3.7단계 제안 검증도 다시 돕니다. 3.8단계 실행 증거는 수정을 커밋하고 원격 브랜치에 푸시한 뒤에만 돕니다. 로컬 PR이면 `gestalt pr update <id> --head "$(git rev-parse HEAD)"`까지 해야 합니다. `headSha`는 앞에서 받아 둔 값을 쓰지 않고 PR을 다시 조회해 받습니다(GitHub PR은 `headRefOid`, 로컬 PR은 `show`의 `headSha`). PR이 없으면 `git rev-parse HEAD`입니다. 이 값이 `git rev-parse HEAD`와 다르거나 조회하지 못하면 `미증명`으로 둡니다.
 
 `fixContext.fixPrompt`의 이슈 목록에는 이슈마다 `alsoCheck`가 실릴 수 있습니다. 그 자리도 함께 고쳐야 재리뷰에서 같은 자리가 새 이슈로 돌아오지 않습니다.
 

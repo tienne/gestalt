@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { ReviewIssueEvidence } from '#core/core/types.js';
 import { EventStore } from '#core/events/store.js';
 import { PassthroughExecuteEngine } from '#engine/execute/passthrough-engine.js';
 import { PassthroughReviewEngine } from '#engine/review/passthrough-engine.js';
@@ -659,6 +660,7 @@ describe('리뷰 파이프라인 ↔ 로컬 PR', () => {
         originalSuggestion?: string;
         alsoCheck?: string[];
       };
+      evidence?: ReviewIssueEvidence;
     };
     type DroppedIssue = VerifiedIssue & { dropReason: string; dropEvidence: string };
 
@@ -791,6 +793,47 @@ describe('리뷰 파이프라인 ↔ 로컬 PR', () => {
       for (const comment of readPr().comments) {
         expect(comment.body).not.toContain('반영하실 때');
       }
+    });
+
+    it('실행 증거와 미증명 표시를 로컬 PR 코멘트에 싣는다', () => {
+      const reviewSessionId = open();
+      const run = {
+        test: "it('x', () => expect(f()).toBe('```'))",
+        command: 'pnpm vitest run repro.test.ts',
+        output: 'AssertionError: expected 2 to be 1\n',
+      };
+      consensusCall(reviewSessionId, [
+        {
+          ...base,
+          evidence: { status: 'reproduced', ...run },
+          verification: { verdict: 'keep', reason: '', alsoCheck: ['docs/api.md'] },
+        },
+        { ...base, id: 'v-2', evidence: { status: 'not_reproduced', ...run } },
+        {
+          ...base,
+          id: 'v-3',
+          evidence: { status: 'unproven', reason: '설치에 실패했습니다.', attempted: 'pnpm i' },
+        },
+        { ...base, id: 'v-4', severity: 'warning' },
+      ]);
+
+      const published = call({ action: 'review_publish', reviewSessionId });
+
+      const [reproduced, notReproduced, unproven, plain] = readPr().comments.map((c) => c.body);
+      expect(reproduced).toContain('**[high] quality**');
+      expect(reproduced!.indexOf('- docs/api.md')).toBeLessThan(reproduced!.indexOf('실행 증거'));
+      expect(reproduced).toContain(`\`\`\`\`text\n${run.test}\n\`\`\`\``);
+      expect(reproduced).toContain(
+        '```text\n$ pnpm vitest run repro.test.ts\nAssertionError: expected 2 to be 1\n```',
+      );
+      expect(notReproduced).toContain('**[high] quality**');
+      expect(notReproduced).toContain('**재현 안 됨**');
+      expect(notReproduced).not.toContain('**실행 증거**');
+      expect(unproven).toContain('**[high] quality**');
+      expect(unproven).toContain('**미증명**: 실행으로 확인하지 못했습니다. 설치에 실패했습니다.');
+      expect(unproven).toContain('시도한 내용: pnpm i');
+      expect(plain).not.toMatch(/실행 증거|재현 안 됨|미증명/);
+      expect(published.verdict).toBe('request_changes');
     });
 
     it('revise한 이슈는 고친 제안이 본문에 실린다', () => {
