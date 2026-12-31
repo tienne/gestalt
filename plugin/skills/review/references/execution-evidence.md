@@ -172,7 +172,7 @@ Agent {
 - **severity, message, suggestion, `verification`은 바꾸지 않습니다.** `not_reproduced`나 `unproven`이어도 이슈를 `droppedIssues`로 옮기지 않습니다.
 - 고른 이슈인데 응답에 없거나 `reproduced`, `not_reproduced`에 `test`, `command`, `output` 중 하나가 비었으면 `unproven`으로 붙이고 이유를 적습니다.
 - 서브에이전트가 실패하거나 JSON을 못 읽으면 고른 이슈 전부를 `unproven`으로 붙입니다. 리뷰는 멈추지 않습니다.
-- 가려야 할 값이 남았는지 메인이 한 번 더 봅니다.
+- 가려야 할 값이 남았는지 메인이 한 번 더 읽고 남았으면 `<가림>`으로 바꿉니다. 엔진도 증거를 내보낼 때 토큰, 쿠키, 홈 경로를 가리지만 **자주 쓰는 표기만 알아봅니다.** `cookies: { session: '...' }`처럼 이름과 값이 나뉜 쿠키는 못 가립니다. 확신이 없으면 그 줄을 빼고 옮깁니다.
 
 ## 뒤처리
 
