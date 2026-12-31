@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { codeBlockContaining, section } from '../../helpers/skill-section.js';
 
 const read = (path: string): string => readFileSync(resolve(process.cwd(), path), 'utf8');
@@ -158,6 +158,7 @@ describe('외부 포크 PR 확인 명령', { timeout: 60_000 }, () => {
 
   interface Answers {
     byHead?: string;
+    byBranch?: Record<string, string>;
     byCommit?: Record<string, string>;
   }
   // 정해 둔 답이 없는 조회는 실패로 다룬다
@@ -177,6 +178,9 @@ describe('외부 포크 PR 확인 명령', { timeout: 60_000 }, () => {
     if (answers.byHead !== undefined) writeFileSync(join(dir, 'head'), answers.byHead);
     for (const [sha, json] of Object.entries(answers.byCommit ?? {})) {
       writeFileSync(join(dir, sha), json);
+    }
+    for (const [name, json] of Object.entries(answers.byBranch ?? {})) {
+      writeFileSync(join(dir, `head-${name}`), json);
     }
     return execFileSync('sh', ['-c', script], {
       cwd,
@@ -200,7 +204,9 @@ describe('외부 포크 PR 확인 명령', { timeout: 60_000 }, () => {
         'limit=30',
         'while [ "$#" -gt 1 ]; do',
         '  case "$1" in',
-        '    --head) [ "$2" = "$EXPECTED_HEAD" ] || exit 1; answer=head ;;',
+        '    --head)',
+        '      case " $EXPECTED_HEAD " in *" $2 "*) ;; *) exit 1 ;; esac',
+        '      answer=head; [ ! -f "$GH_ANSWERS/head-$2" ] || answer="head-$2" ;;',
         '    --search) answer="$2" ;;',
         '    --limit) limit="$2" ;;',
         '    --jq) filter="$2" ;;',
@@ -234,6 +240,7 @@ describe('외부 포크 PR 확인 명령', { timeout: 60_000 }, () => {
     git(repo, 'remote', 'add', 'origin', 'https://github.com/acme/app.git');
     git(repo, 'remote', 'add', 'backup', 'https://gitlab.com/acme/other.git');
     const track = (branch: string, remote: string, merge: string): void => {
+      git(repo, 'branch', branch);
       git(repo, 'config', `branch.${branch}.remote`, remote);
       git(repo, 'config', `branch.${branch}.merge`, merge);
     };
@@ -279,33 +286,69 @@ describe('외부 포크 PR 확인 명령', { timeout: 60_000 }, () => {
     const other = mkdtempSync(join(root, 'remotes-'));
     git(root, 'clone', '-q', repo, other);
     git(other, 'remote', 'remove', 'origin');
+    git(other, 'branch', 'feat/mine');
     urls.forEach((url, index) => git(other, 'remote', 'add', `remote${index}`, url));
     expect(check('feat/mine', { byHead: prs() }, base, other)).toBe(expected);
   });
 
-  it('headRef에 커밋 해시가 남은 로컬 PR은 그 커밋이 든 브랜치 이름으로 확인한다', () => {
-    const moved = mkdtempSync(join(root, 'moved-'));
-    git(root, 'clone', '-q', repo, moved);
-    git(moved, 'remote', 'set-url', 'origin', 'https://github.com/acme/app.git');
-    git(moved, 'checkout', '-q', '-b', 'their-branch');
-    const head = commit(moved, 'change');
-    const byCommit = { [head]: prs() };
-    const checkHash = (byHead: string, hash = head): string =>
+  describe('headRef가 로컬 브랜치 이름이 아닌 로컬 PR', () => {
+    let moved: string;
+    let head: string;
+    const checkRef = (headRef: string, byBranch: Record<string, string> = {}): string =>
       check(
-        hash,
-        { byHead, byCommit: { ...byCommit, [hash]: prs() } },
-        hash,
+        headRef,
+        { byHead: prs(), byBranch, byCommit: { [head]: prs() } },
+        head,
         moved,
-        'their-branch',
+        `${headRef} their-branch z-fork`,
       );
 
-    expect(checkHash(prs())).toBe('');
-    expect(checkHash(prs(true))).toBe('EXTERNAL_FORK');
-    git(moved, 'config', 'branch.their-branch.merge', 'refs/pull/7/head');
-    expect(checkHash(prs())).toBe('EXTERNAL_FORK');
+    beforeEach(() => {
+      moved = mkdtempSync(join(root, 'moved-'));
+      git(root, 'clone', '-q', repo, moved);
+      git(moved, 'remote', 'set-url', 'origin', 'https://github.com/acme/app.git');
+      git(moved, 'checkout', '-q', '-b', 'their-branch');
+      head = commit(moved, 'change');
+      git(moved, 'tag', 'v1');
+      git(moved, 'update-ref', 'refs/remotes/origin/their-branch', head);
+    });
 
-    git(moved, 'checkout', '-q', '--detach');
-    expect(checkHash(prs(), commit(moved, 'detached'))).toBe('LOOKUP_FAILED 브랜치 이름');
+    it.each([
+      ['커밋 해시', () => head],
+      ['짧은 해시', () => head.slice(0, 8)],
+      ['대문자 해시', () => head.toUpperCase()],
+      ['HEAD', () => 'HEAD'],
+      ['태그', () => 'v1'],
+      ['전체 ref 이름', () => 'refs/heads/their-branch'],
+      ['원격 추적 브랜치', () => 'origin/their-branch'],
+    ])('%s여도 실행하려는 커밋이 든 브랜치로 확인한다', (_name, headRefOf) => {
+      const headRef = headRefOf();
+      expect(checkRef(headRef)).toBe('');
+      expect(checkRef(headRef, { 'their-branch': prs(true) })).toBe('EXTERNAL_FORK');
+      git(moved, 'config', 'branch.their-branch.merge', 'refs/pull/7/head');
+      expect(checkRef(headRef)).toBe('EXTERNAL_FORK');
+    });
+
+    it('로컬에서 지운 이름으로 열린 외부 포크 PR도 찾는다', () => {
+      expect(checkRef('old-name')).toBe('');
+      expect(checkRef('old-name', { 'old-name': prs(true) })).toBe('EXTERNAL_FORK');
+    });
+
+    it('커밋이 든 브랜치가 여럿이면 끝 커밋이 아니어도 모두 확인한다', () => {
+      git(moved, 'checkout', '-q', '-b', 'z-fork');
+      commit(moved, 'later');
+      expect(checkRef(head)).toBe('');
+      expect(checkRef(head, { 'z-fork': prs(true) })).toBe('EXTERNAL_FORK');
+      git(moved, 'config', 'branch.z-fork.remote', 'git@github.com:someone/app.git');
+      expect(checkRef(head)).toBe('EXTERNAL_FORK');
+    });
+
+    it('커밋이 든 브랜치가 없으면 LOOKUP_FAILED를 낸다', () => {
+      git(moved, 'checkout', '-q', '--detach', base);
+      head = commit(moved, 'detached');
+      expect(checkRef(head)).toBe('LOOKUP_FAILED 브랜치 이름');
+      expect(checkRef('HEAD')).toBe('LOOKUP_FAILED 브랜치 이름');
+    });
   });
 
   it('이름을 바꿔 받아 온 포크 커밋 위에 내 커밋을 얹어도 커밋으로 찾아낸다', () => {

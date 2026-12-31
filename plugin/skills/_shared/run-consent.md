@@ -47,14 +47,15 @@ gestalt run-consent reset  <대상>
 
 로컬 PR과 브랜치는 외부 포크 PR을 받아 온 것인지 아래로 본다. 브랜치 이름은 `^[A-Za-z0-9._/-]+$`, 커밋 둘은 `^[0-9a-f]{40}$`에 맞아야 한다. 하나라도 안 맞으면 돌리지 않고 `LOOKUP_FAILED`로 본다. `<base 커밋>`은 PR이 base에서 갈라진 커밋이다. GitHub 원격마다 이 브랜치와 PR의 커밋으로 포크에서 연 PR을 찾는다.
 
-`<소스 브랜치>`에는 로컬 PR이면 `headRef`를, 브랜치면 그 이름을 넣는다. `gestalt pr update --head <커밋>`을 부른 로컬 PR은 `headRef`에 이름 대신 커밋 해시가 남는다. 그 값도 그대로 넣으면 명령이 그 커밋이 든 로컬 브랜치를 찾아 모두 확인한다.
+`<소스 브랜치>`에는 로컬 PR이면 `headRef`를, 브랜치면 그 이름을 넣는다. 로컬 PR의 `headRef`에는 `--head`에 넘긴 값이 그대로 남아서 이름 대신 커밋 해시나 `HEAD`, 태그가 들어 있을 수 있다. 그 값도 그대로 넣으면 명령이 실행하려는 커밋이 든 로컬 브랜치를 찾아 모두 확인한다.
 
 ```bash
 branch='<소스 브랜치>'
 branches="$branch"
-if printf '%s\n' "$branch" | grep -qE '^[0-9a-f]{40}$'; then
-  branches="$(git for-each-ref --contains "$branch" --format='%(refname:lstrip=2)' refs/heads)"
-  [ -n "$branches" ] || echo 'LOOKUP_FAILED 브랜치 이름'
+if ! git show-ref --verify --quiet "refs/heads/$branch"; then
+  containing="$(git for-each-ref --contains '<실행하려는 커밋>' --format='%(refname:lstrip=2)' refs/heads)"
+  [ -n "$containing" ] || echo 'LOOKUP_FAILED 브랜치 이름'
+  branches="$(printf '%s\n' "$branch" "$containing")"
 fi
 for name in $(printf '%s\n' "$branches"); do
   case "$(git config --get "branch.$name.merge")" in refs/pull/*) echo EXTERNAL_FORK ;; esac
@@ -90,7 +91,7 @@ for repo in $(printf '%s\n' "$repos"); do
 done
 ```
 
-`EXTERNAL_FORK`가 나오면 묻지 않고 `미증명`으로 둔다. `LOOKUP_FAILED`만 나오면 물을 수 있지만 막힌 이유에 외부 포크 PR인지 확인하지 못했다고 적는다. 조회가 실패했을 때뿐 아니라 GitHub 원격이 없거나 원격 주소를 읽지 못했을 때, 커밋 해시가 든 로컬 브랜치가 없을 때도 나온다. 커밋마다 한 번씩 검색하므로 커밋이 많으면 GitHub의 요청 제한에 걸려 `LOOKUP_FAILED`가 나올 수 있다. PR로 열지 않은 포크 브랜치나 아직 검색에 안 잡힌 커밋은 이 확인으로 못 찾는다. 그래서 질문에 포크 코드가 섞였으면 아니요로 답해 달라고 적는다.
+`EXTERNAL_FORK`가 나오면 묻지 않고 `미증명`으로 둔다. `LOOKUP_FAILED`만 나오면 물을 수 있지만 막힌 이유에 외부 포크 PR인지 확인하지 못했다고 적는다. 조회가 실패했을 때뿐 아니라 GitHub 원격이 없거나 원격 주소를 읽지 못했을 때, `<소스 브랜치>`가 로컬 브랜치가 아니고 실행하려는 커밋이 든 로컬 브랜치도 없을 때도 나온다. 커밋마다 한 번씩 검색하므로 커밋이 많으면 GitHub의 요청 제한에 걸려 `LOOKUP_FAILED`가 나올 수 있다. PR로 열지 않은 포크 브랜치나 아직 검색에 안 잡힌 커밋은 이 확인으로 못 찾는다. 그래서 질문에 포크 코드가 섞였으면 아니요로 답해 달라고 적는다.
 
 ## 묻는 자리
 
