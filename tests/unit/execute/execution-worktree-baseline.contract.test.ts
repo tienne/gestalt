@@ -158,6 +158,8 @@ describe('워크트리마다 잡는 execute_start 기준', { timeout: 30_000 }, 
       nextAction: 'execute_task',
       nextActionParams: { sessionId, cwd: second },
     });
+    expect(joined.message).toContain('Worktree baseline is ready.');
+    expect(joined.hint).not.toContain('대조하지 않고 받습니다');
     expect(session().workingTreeBaseline).toEqual(firstBaseline);
     expect(worktrees()).toEqual([first, second]);
 
@@ -388,6 +390,26 @@ describe('워크트리마다 잡는 execute_start 기준', { timeout: 30_000 }, 
     expect(reply).toMatchObject({ status: 'executing', artifactCheck: 'baseline_failed' });
   });
 
+  it('git 안에서 시작했지만 기준을 못 잡은 세션은 git 밖에서 시작한 세션처럼 느슨해지지 않는다', async () => {
+    const outside = join(dir, 'plain');
+    const other = join(dir, 'other');
+    mkdirSync(outside);
+    mkdirSync(other);
+    initRepo(other);
+    sessionId = fx.plannedSession(TASKS).sessionId;
+    breakIndex('second');
+    expect((await start(second)).artifactCheck?.baseline).toBe('baseline_failed');
+
+    const refused = await start(other);
+    expect(refused.error).toContain('not a worktree of the repository');
+    expect(refused.error).not.toContain('Call execute_start again');
+    expect(worktrees()).toEqual([second]);
+    expect(await submit({ taskId: 'task-0', artifacts: ['app.ts'] }, outside)).toMatchObject({
+      status: 'worktree_not_found',
+      recorded: false,
+    });
+  });
+
   it('더하는 도중에 git이 실패하면 등록하지 않아서 다시 부르면 기준을 잡는다', async () => {
     breakIndex('second');
     expect((await start(second)).error).toContain('Call execute_start again');
@@ -588,6 +610,19 @@ describe('워크트리마다 잡는 execute_start 기준', { timeout: 30_000 }, 
       taskContext: null,
       nextAction: 'evaluate',
       artifactCheck: { repoRoot: second, baseline: 'captured' },
+      message: 'Worktree baseline is ready. No task can start right now.',
     });
+  });
+
+  it('남은 태스크가 없을 때도 기준이 없는 워크트리면 대조하지 않는다고 알린다', async () => {
+    sessionId = fx.plannedSession([makeTask('task-0', [], 0)]).sessionId;
+    breakIndex('second');
+    await start(second);
+    await submit({ taskId: 'task-0', artifacts: ['app.ts'] }, second);
+
+    repairIndex('second');
+    const again = await start(second);
+    expect(again.nextAction).toBe('evaluate');
+    expect(again.message).toMatch(/without comparison\. No task can start right now\.$/);
   });
 });

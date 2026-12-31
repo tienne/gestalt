@@ -67,7 +67,7 @@ function unmatchedWorktree(
     // 기준을 기록하지 않던 때의 세션과 git 밖에서 시작한 세션. 앞의 것은 cwd를 줘도 대조하지 않는다
     return root && session.workingTreeBaselineSkipped ? 'not_started' : undefined;
   }
-  // 시작한 폴더가 git 밖이면 뒤에 워크트리를 더했어도 그 폴더의 보고는 대조 없이 받는다
+  // git 밖에서 시작했으면 뒤에 워크트리를 더했어도 git 작업 트리가 아닌 cwd의 보고는 대조 없이 받는다
   if (!root) return startedOutsideGit(session) ? undefined : 'not_worktree';
   return session.worktreeBaselines[root] ? undefined : 'not_started';
 }
