@@ -16,6 +16,14 @@ const MODEL_DOWNLOAD_TIMEOUT = 120_000;
 const { sentences, dimensions } = readBaseline();
 const texts = sentences.map((s) => s.text);
 
+// 이 값을 낮추면 이미 색인해 둔 벡터와 새 벡터가 어긋난다
+it('유사도 기준은 네이티브 0.999와 0.995, wasm 0.99다', () => {
+  expect(MIN_SIMILARITY).toEqual({
+    native: { single: 0.999, batch: 0.995 },
+    wasm: { single: 0.99, batch: 0.99 },
+  });
+});
+
 // Intel 맥에는 네이티브 엔진이 없다. 그 플랫폼의 기준은 아래 wasm 테스트가 본다
 describe.skipIf(pickEmbeddingEngine(process) === 'wasm')('네이티브 임베딩 호환', () => {
   it(
@@ -29,8 +37,8 @@ describe.skipIf(pickEmbeddingEngine(process) === 'wasm')('네이티브 임베딩
 
         expect(fromService).toHaveLength(dimensions);
         expect(fromProvider).toHaveLength(dimensions);
-        expect(cosine(fromService, single)).toBeGreaterThanOrEqual(0.999);
-        expect(cosine(fromProvider!, single)).toBeGreaterThanOrEqual(0.999);
+        expect(cosine(fromService, single)).toBeGreaterThanOrEqual(MIN_SIMILARITY.native.single);
+        expect(cosine(fromProvider!, single)).toBeGreaterThanOrEqual(MIN_SIMILARITY.native.single);
       }
     },
     MODEL_DOWNLOAD_TIMEOUT,
@@ -44,23 +52,23 @@ describe.skipIf(pickEmbeddingEngine(process) === 'wasm')('네이티브 임베딩
 
       sentences.forEach(({ batch }, i) => {
         expect(fromService[i]).toHaveLength(dimensions);
-        expect(cosine(fromService[i]!, batch)).toBeGreaterThanOrEqual(0.995);
-        expect(cosine(fromProvider[i]!, batch)).toBeGreaterThanOrEqual(0.995);
+        expect(cosine(fromService[i]!, batch)).toBeGreaterThanOrEqual(MIN_SIMILARITY.native.batch);
+        expect(cosine(fromProvider[i]!, batch)).toBeGreaterThanOrEqual(MIN_SIMILARITY.native.batch);
       });
     },
     MODEL_DOWNLOAD_TIMEOUT,
   );
 
   it(
-    '모델이 받는 길이를 넘는 글은 wasm도 네이티브와 같은 자리에서 자른다',
+    '모델이 받는 길이를 넘는 글도 wasm과 네이티브의 벡터가 0.99 이상 비슷하다',
     async () => {
-      // 앞뒤 내용이 달라야 자르는 자리가 어긋났을 때 벡터도 달라진다
+      // 토큰을 몇 개까지 넣는지는 embedding-wasm.test.ts가 본다
       const long = `${'the cat sat on the mat. '.repeat(40)}${'database index migration. '.repeat(400)}`;
       const native = await createEmbedder(process)([long, 'short'], 2);
       const wasm = await createEmbedder(INTEL_MAC)([long, 'short'], 2);
 
-      expect(cosine(wasm[0]!, native[0]!)).toBeGreaterThanOrEqual(0.99);
-      expect(cosine(wasm[1]!, native[1]!)).toBeGreaterThanOrEqual(0.99);
+      expect(cosine(wasm[0]!, native[0]!)).toBeGreaterThanOrEqual(MIN_SIMILARITY.wasm.batch);
+      expect(cosine(wasm[1]!, native[1]!)).toBeGreaterThanOrEqual(MIN_SIMILARITY.wasm.batch);
     },
     MODEL_DOWNLOAD_TIMEOUT,
   );
@@ -72,9 +80,8 @@ describe('Intel 맥에서 쓰는 wasm 임베딩 호환', () => {
     async () => {
       const result = await measureSimilarity(createEmbedder(INTEL_MAC));
 
-      expect(MIN_SIMILARITY.wasm).toEqual({ single: 0.99, batch: 0.99 });
-      expect(result.single).toBeGreaterThanOrEqual(0.99);
-      expect(result.batch).toBeGreaterThanOrEqual(0.99);
+      expect(result.single).toBeGreaterThanOrEqual(MIN_SIMILARITY.wasm.single);
+      expect(result.batch).toBeGreaterThanOrEqual(MIN_SIMILARITY.wasm.batch);
       expect(new Set(result.dimensions)).toEqual(new Set([dimensions]));
     },
     MODEL_DOWNLOAD_TIMEOUT,

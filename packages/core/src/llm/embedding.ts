@@ -1,7 +1,7 @@
 import { embedTexts } from './embedding-loader.js';
 
 /**
- * @huggingface/transformers 기반 로컬 임베딩 서비스.
+ * 로컬 임베딩 서비스. 엔진은 embedding-loader가 플랫폼에 따라 고른다.
  * 모델은 첫 호출 시 lazy 로딩된다.
  */
 export class EmbeddingService {

@@ -28,7 +28,7 @@ const BASELINE_PATH = resolve(
 );
 const DECIMALS = 5;
 
-/** 옛 벡터와의 코사인 유사도 하한. 한 문장씩 넣을 때와 배열로 한꺼번에 넣을 때가 다르다 */
+/** 옛 벡터와의 코사인 유사도 하한. 네이티브는 한 문장씩 넣을 때와 배열로 한꺼번에 넣을 때의 기준이 다르다 */
 export const MIN_SIMILARITY: Record<EmbeddingEngine, { single: number; batch: number }> = {
   native: { single: 0.999, batch: 0.995 },
   wasm: { single: 0.99, batch: 0.99 },

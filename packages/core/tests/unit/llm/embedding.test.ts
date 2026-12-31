@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } from 'vitest';
 
 // @huggingface/transformers는 실제 모델 다운로드가 필요하므로 vi.mock으로 처리한다.
 vi.mock('@huggingface/transformers', () => ({
@@ -10,6 +10,15 @@ import type { EmbeddingService as EmbeddingServiceClass } from '#core/llm/embedd
 
 let EmbeddingService: typeof import('#core/llm/embedding.js').EmbeddingService;
 let LocalEmbeddingProvider: typeof import('#core/llm/local-embedding.js').LocalEmbeddingProvider;
+
+// Intel 맥에서는 wasm 엔진을 골라 위 mock을 안 탄다. 어느 컴퓨터에서든 네이티브 경로를 보게 고정한다
+const arch = Object.getOwnPropertyDescriptor(process, 'arch')!;
+beforeAll(() => {
+  Object.defineProperty(process, 'arch', { ...arch, value: 'arm64' });
+});
+afterAll(() => {
+  Object.defineProperty(process, 'arch', arch);
+});
 
 // 불러온 모델을 두 클래스가 모듈 단위로 같이 쓴다. 앞 테스트의 mock 모델이 남지 않게 모듈을 새로 읽는다
 beforeEach(async () => {
