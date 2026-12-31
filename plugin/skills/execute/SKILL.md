@@ -587,7 +587,7 @@ role_match/role_consensus로 얻은 `roleGuidance`를 참조해 태스크를 수
 
 - `verified`: 대조를 통과한 경우
 - `no_code_change`: `artifacts` 없이 `noCodeChange: true`로 내서 받은 경우
-- `no_baseline`: git 레포가 아니라 시작 시점 상태가 없는 경우
+- `no_baseline`: git 레포가 아니라 시작 시점 상태가 없는 경우. 시작 기준을 기록하지 않던 이전 버전에서 시작한 세션에도 이 값이 온다
 - `baseline_failed`: `execute_start` 때 git 호출이 실패해 시작 시점 상태를 못 잡은 경우
 - `baseline_truncated`: 시작 시점에 커밋 안 된 파일이 2000개를 넘어 이벤트에 해시를 다 못 남겼고 이 세션을 다른 서버 프로세스가 이벤트에서 불러와 대조하지 못한 경우. 해시는 실행을 시작한 프로세스 메모리에만 있고 이벤트에는 사유만 남는다. 그래서 서버가 재시작됐거나 MCP 서버를 따로 띄우는 dispatch 워커가 보고하면 대조 없이 통과한다. 시작한 프로세스는 상태를 잡았으므로 `execute_start` 응답의 `artifactCheck.baseline`은 이때도 `captured`로 나간다. dispatch를 쓸 땐 시작 전에 커밋 안 된 파일을 줄여 둔다
 - `worktree_missing`: 계획을 세운 작업 폴더가 지워져 견줄 곳이 없어 대조 없이 받은 경우. `evolve_re_execute`의 `completed`에서만 나온다. `execute_task`는 이때 `serverError: true`로 돌아온다
