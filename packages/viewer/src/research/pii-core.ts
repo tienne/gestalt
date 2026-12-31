@@ -56,6 +56,43 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   var MASKED_NIM_NAME = /(?<![가-힣])([가-힣]{1,3}[*＊○●]{1,2}[가-힣]{0,2})님/dg;
   var EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
   var PHONE = /(?<!\d)(?:\+82[-. ]?)?0\d{1,2}[-. ]?\d{3,4}[-. ]?\d{4}(?!\d)/g;
+
+  // 하이픈 자리에 오는 대시들. 한글 ㅡ와 가타카나 장음은 입력이나 글자 인식에서 대시 대신 나온다
+  var DASH = '\\-\\u00AD\\u02D7\\u2010-\\u2015\\u2043\\u2212\\u2500\\u2501\\u30FC\\u3161\\uFE58\\uFE63\\uFF0D';
+  var GAP = '[^\\S\\r\\n]{0,3}';
+  var DASHED = GAP + '[' + DASH + ']' + GAP;
+  // 공백을 나누는 방법이 하나뿐이어야 긴 입력에서 되짚기가 불어나지 않는다
+  var SEP = GAP + '(?:[' + DASH + '.]{1,2}' + GAP + ')?';
+  var OPEN = '[(（]';
+  var CLOSE = '[)）]';
+  var SUBSCRIBER = '\\d{3,4}' + SEP + '\\d{4}(?!\\d)';
+  var AREA = '0(?:2|50\\d?|[3-6][1-5]|[78]0)';
+  // 뒤에 내선 번호나 시간이 이어져도 대표번호로 읽는다
+  var SERVICE_NUMBER = new RegExp('^\\D*(?:\\+82\\D*)?1[568]\\d\\d[\\s.)）' + DASH + ']{0,5}\\d{4}(?!\\d)');
+  // 라벨 없이 구분자만 넓히면 날짜나 목록 번호와 겹친다. 휴대폰이 아닌 지역번호는 괄호나 대시가 있을 때만 본다
+  var PHONE_WIDE = new RegExp([
+    '(?<!\\d)(?:\\+82' + SEP + ')?(?:' + OPEN + '01[016-9]' + CLOSE + '|01[016-9]' + CLOSE + '?)' + SEP + SUBSCRIBER,
+    '(?<!\\d|\\d[.,:/-])' + OPEN + AREA + CLOSE + SEP + SUBSCRIBER,
+    '(?<!\\d|\\d[.,:/-])' + AREA + DASHED + '(?!(?:19|20)\\d{6}(?!\\d))\\d{3,4}(?:' + DASHED + '|[. ])?\\d{4}(?!\\d)',
+    '(?<!\\d|\\d[.,:/-])' + AREA + '(?:' + CLOSE + GAP + '|[. ])\\d{3,4}(?:' + DASHED + '|\\.)\\d{4}(?!\\d)'
+  ].join('|'));
+
+  function sticky(source) {
+    return new RegExp(source, 'y');
+  }
+  var NOTE = OPEN + '[^()（）\\d\\n]{1,10}' + CLOSE;
+  var PHONE_LABEL = new RegExp('(?:' + LABELS.phone + ')(?:\\s*' + NOTE + ')?(?:\\s*[:：]\\s*|\\s+|(?=' + OPEN + '|\\+))', 'g');
+  // 번호 뒤에 대시로 바로 이어진 숫자는 내선이거나 잘못 읽은 자리라 함께 바꾼다
+  var EXTRA = '(?:[' + DASH + ']\\d+){0,3}';
+  var INTERNATIONAL = sticky(OPEN + '?\\+82' + CLOSE + '?' + SEP + '(?:(?:' + OPEN + '0' + CLOSE + '|0)' + SEP + ')?' + OPEN + '?(?:50\\d|\\d{1,2})' + CLOSE + '?' + SEP + SUBSCRIBER + EXTRA);
+  var NATIONAL = sticky(OPEN + '?0(?:50\\d|\\d{1,2})' + CLOSE + '?' + SEP + SUBSCRIBER + EXTRA);
+  var LOCAL = sticky('\\d{3,4}' + SEP + '(?<!\\d)\\d{4}(?!\\d)' + EXTRA);
+  var LOCAL_DASHED = sticky('\\d{3,4}' + DASHED + '\\d{4}(?!\\d)' + EXTRA);
+  // 자릿수가 안 맞아도 0이나 +로 시작하면 번호로 본다. 잘린 번호와 다른 나라 번호가 여기로 온다
+  var PHONE_LIKE = sticky(OPEN + '?(?:\\+\\d|0)(?:' + CLOSE + '?' + SEP + OPEN + '?\\d){6,14}\\d*');
+  var LABELED_RUN = sticky(VALUE_PATTERNS.phone + '\\d*');
+  var JOINER = sticky('(?:[\\s,/|;&·ㆍ]|및|또는|' + NOTE + '){0,30}');
+  var WORDS = sticky('[^\\d\\n+]{0,20}');
   var RRN = /(?<!\d)\d{6}[- ]?[1-8]\d{6}(?!\d)/g;
   var CARD = /(?<!\d)(?:\d{4}[- ]){3}\d{4}(?!\d)|(?<!\d)\d{16}(?!\d)/g;
   var LONG_CODE = /(?<!\d)\d{4}(?:[- ]?\d{4}){2,}(?!\d)/g;
@@ -112,8 +149,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
 
     /** 가입자 번호 앞에서 남겨도 되는 국가번호, 지역번호, 대표번호의 자릿수. 알아보지 못하면 0이다 */
     function phoneHeadLength(value, digits) {
-      // 뒤에 내선 번호나 시간이 이어져도 대표번호로 읽는다
-      var service = /^\D*(?:\+82\D*)?1[568]\d\d[\s\-\u2010-\u2015\u2212\uFF0D.)]{0,5}\d{4}(?!\d)/.test(value);
+      var service = SERVICE_NUMBER.test(value);
       if (/^\D*\+82/.test(value)) {
         if (digits.length < 10) return 0;
         if (service) return 6;
@@ -233,6 +269,8 @@ export const PII_CORE_SOURCE = String.raw`(function () {
     }
 
     var REPLACERS = {
+      name: function (v) { return fakeName(v); },
+      rrn: function (v) { return fakeRrn(v); },
       email: function (v) { return fakeEmail(v); },
       phone: function (v) { return fakePhone(v); },
       card: function (v) { return fakeAroundEmails(v, fakeCard); },
@@ -243,6 +281,72 @@ export const PII_CORE_SOURCE = String.raw`(function () {
       biz: function (v) { return fakeAroundEmails(v, function (rest) { return maskDigits('biz', rest, true); }); },
       gift: function (v) { return maskDigits('gift', v, false); }
     };
+
+    function matchEnd(re, text, at) {
+      re.lastIndex = at;
+      var m = re.exec(text);
+      return m ? at + m[0].length : -1;
+    }
+
+    function phoneLikeEnd(text, at, minDigits) {
+      var end = matchEnd(PHONE_LIKE, text, at);
+      if (end < 0) return -1;
+      var value = text.slice(at, end);
+      // 두 자리씩만 끊긴 값은 09.00 – 18.00 같은 시간이나 날짜다
+      return /\d{3}/.test(value) && digitsOf(value).length >= minDigits ? end : -1;
+    }
+
+    /** 전화 라벨 옆에 이어진 번호들의 구간. 앞 번호에서 멈추면 둘째 번호가 원문으로 남아서 번호마다 따로 찾는다 */
+    function labeledPhones(text) {
+      var spans = [];
+      var label;
+      PHONE_LABEL.lastIndex = 0;
+      while ((label = PHONE_LABEL.exec(text)) !== null) {
+        var from = label.index + label[0].length;
+        var pos = from;
+        for (;;) {
+          var first = pos === from;
+          var start = first ? from : matchEnd(JOINER, text, pos);
+          var listed = !first && /\S/.test(text.slice(pos, start));
+          var end = Math.max(matchEnd(INTERNATIONAL, text, start), matchEnd(NATIONAL, text, start));
+          if (end < 0) end = phoneLikeEnd(text, start, first ? 7 : 9);
+          if (end < 0) end = matchEnd(first || listed ? LOCAL : LOCAL_DASHED, text, start);
+          if (end < 0) {
+            start = matchEnd(WORDS, text, pos);
+            end = matchEnd(INTERNATIONAL, text, start);
+          }
+          if (end < 0) break;
+          spans.push([start, end]);
+          pos = end;
+        }
+        var runEnd = matchEnd(LABELED_RUN, text, from);
+        var rest = text.slice(pos, Math.max(pos, runEnd));
+        if (/\d/.test(rest)) spans.push([pos + rest.search(/\d/), runEnd]);
+      }
+      return spans;
+    }
+
+    /**
+     * 겹친 구간을 합친 범위까지 모두 바꾸게 정리한다. 뒤 구간을 버리면 앞 구간 밖으로 나온 부분이 원문으로 남는다.
+     * 이메일은 잘리면 아이디나 도메인이 남으므로 앞 구간을 줄인다
+     */
+    function resolveOverlaps(text, found) {
+      found.sort(function (a, b) { return a.start - b.start || (b.end - b.start) - (a.end - a.start); });
+      var kept = [];
+      found.forEach(function (f) {
+        var prev = kept[kept.length - 1];
+        if (!prev || f.start >= prev.end) {
+          kept.push(f);
+        } else if (f.end > prev.end && f.kind === 'email') {
+          prev.end = f.start;
+          prev.replacement = REPLACERS[prev.kind](text.slice(prev.start, prev.end));
+          kept.push(f);
+        } else if (f.end > prev.end) {
+          kept.push({ kind: f.kind, start: prev.end, end: f.end, replacement: REPLACERS[f.kind](text.slice(prev.end, f.end)) });
+        }
+      });
+      return kept;
+    }
 
     /** 글 한 덩어리에서 개인정보 구간을 찾는다. ctxKind가 있으면 글 전체를 그 종류의 값으로 본다 */
     function detect(text, ctxKind) {
@@ -268,7 +372,11 @@ export const PII_CORE_SOURCE = String.raw`(function () {
       }
 
       var m;
+      labeledPhones(text).forEach(function (span) {
+        add('phone', span[0], span[1], fakePhone(text.slice(span[0], span[1])));
+      });
       Object.keys(LABEL_INLINE).forEach(function (kind) {
+        if (kind === 'phone') return;
         var re = new RegExp(LABEL_INLINE[kind].source, 'dg');
         while ((m = re.exec(text)) !== null) {
           var value = m[1];
@@ -283,7 +391,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
             if (plausibleName(nameWord)) add('name', span[0], span[1] + (m[2] ? 1 : 0), fakeName(nameWord, nameSuffix));
           } else if (kind === 'address') {
             if (validAddressValue(value)) add('address', span[0], span[1], fakeAddress(value));
-          } else if (kind === 'birth' || kind === 'phone' || kind === 'account' || kind === 'order' || kind === 'biz' || kind === 'gift' || kind === 'email') {
+          } else if (kind === 'birth' || kind === 'account' || kind === 'order' || kind === 'biz' || kind === 'gift' || kind === 'email') {
             if (/\d|@/.test(value)) add(kind, span[0], span[1], REPLACERS[kind](value));
           }
           if (m[0].length === 0) re.lastIndex++;
@@ -302,23 +410,14 @@ export const PII_CORE_SOURCE = String.raw`(function () {
       while ((m = EMAIL.exec(text)) !== null) {
         if (!/@example\.com$/i.test(m[0])) add('email', m.index, m.index + m[0].length, fakeEmail(m[0]));
       }
-      [[PHONE, 'phone', fakePhone], [RRN, 'rrn', fakeRrn], [CARD, 'card', fakeCard], [ROAD_ADDRESS, 'address', fakeAddress], [LONG_CODE, 'gift', function (v) { return maskDigits('gift', v, false); }]].forEach(function (entry) {
+      [[PHONE, 'phone', fakePhone], [PHONE_WIDE, 'phone', fakePhone], [RRN, 'rrn', fakeRrn], [CARD, 'card', fakeCard], [ROAD_ADDRESS, 'address', fakeAddress], [LONG_CODE, 'gift', function (v) { return maskDigits('gift', v, false); }]].forEach(function (entry) {
         var re3 = new RegExp(entry[0].source, 'g');
         while ((m = re3.exec(text)) !== null) {
           add(entry[1], m.index, m.index + m[0].length, entry[2](m[0]));
         }
       });
 
-      found.sort(function (a, b) { return a.start - b.start || (b.end - b.start) - (a.end - a.start); });
-      var kept = [];
-      var lastEnd = -1;
-      found.forEach(function (f) {
-        if (f.start >= lastEnd) {
-          kept.push(f);
-          lastEnd = f.end;
-        }
-      });
-      return kept;
+      return resolveOverlaps(text, found);
     }
 
     function apply(text, spans) {
