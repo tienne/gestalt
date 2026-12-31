@@ -82,6 +82,18 @@ describe('review 스킬의 실행 증거 단계', () => {
     expect(shared).toContain('포크에서 받은 커밋으로 만든 로컬 PR은 제외한다');
   });
 
+  it('제안 검증이 실패해도 건너뛰지 않고 로컬 PR 체크아웃도 출처부터 확인한다', () => {
+    const verify = sectionStartingWith(review, '### 3.7단계');
+    expect(verify).toContain('초안 그대로 3.8단계로 넘기고');
+    expect(step).toContain('제안 검증이 실패했으면 이슈 초안에서 고릅니다');
+
+    const checkout = sectionStartingWith(review, '### 1.1단계');
+    expect(checkout.indexOf('3.8단계의 출처 확인')).toBeGreaterThan(-1);
+    expect(checkout.indexOf('3.8단계의 출처 확인')).toBeLessThan(
+      checkout.indexOf('테스트를 돌리고 핵심 줄을'),
+    );
+  });
+
   it('명령에 넣을 값은 형식을 먼저 보고 안 맞으면 실행하지 않는다', () => {
     for (const rule of ['^[0-9a-f]{40}$', '^[0-9]+$', '^[A-Za-z0-9._/-]+$', '^[A-Za-z0-9._-]+$'])
       expect(step).toContain(`\`${rule}\``);
@@ -93,8 +105,12 @@ describe('review 스킬의 실행 증거 단계', () => {
   });
 
   it('GitHub 코멘트에는 리포트의 증거 블록을 옮기고 접은 제목은 HTML로 굵게 쓴다', () => {
-    expect(sectionStartingWith(review, '### 4.5단계')).toContain('실행 증거');
-    expect(sectionStartingWith(review, '### 4.7단계')).toContain('실행 증거');
+    expect(sectionStartingWith(review, '### 4.5단계')).toContain(
+      "'실행 증거', '재현 안 됨', '미증명'으로 시작하는 블록도 고치지 않는다",
+    );
+    expect(sectionStartingWith(review, '### 4.7단계')).toContain(
+      '`evidence`가 있는 이슈의 코멘트에는 메인 세션이 본문 끝에 그 블록을 붙입니다',
+    );
     expect(step).toContain('`code-review-writer`에게는 `evidence`를 넘기지 않습니다');
 
     const folded = codeBlockContainingIn(review, HEADING, '<details>');

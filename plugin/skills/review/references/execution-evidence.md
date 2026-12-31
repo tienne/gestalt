@@ -2,7 +2,7 @@
 
 ## 대상 고르기
 
-3.7단계 결과까지 반영한 `mergedIssues`에서 severity가 `critical`이나 `high`인 이슈만 고릅니다. `warning`과 `droppedIssues`는 넣지 않습니다. 고른 이슈가 없으면 이 단계를 건너뜁니다.
+3.7단계 결과까지 반영한 `mergedIssues`에서 severity가 `critical`이나 `high`인 이슈만 고릅니다. 제안 검증이 실패했으면 이슈 초안에서 고릅니다. `warning`과 `droppedIssues`는 넣지 않습니다. 고른 이슈가 없으면 이 단계를 건너뜁니다.
 
 `review_fix`로 고친 뒤의 재리뷰인데 `git status --porcelain -- <이번에 고친 파일>`에 출력이 있으면 실행하지 않고 `unproven`으로 둡니다. 이 단계는 `headSha` 커밋을 꺼내므로 고치기 전 코드로 증거를 만들게 됩니다. `reason`에 수정이 아직 커밋되지 않았다고 적습니다.
 
@@ -13,12 +13,14 @@
 | `prTarget` | 실행하는 조건 |
 | --- | --- |
 | `github` | 아래 조회가 정확히 `false <headSha>`를 낼 때만 실행합니다 |
-| `local`, `none` | 아래 확인이 `SAME_REPO`를 낼 때만 바로 실행합니다. base 저장소의 브랜치(`refs/heads`)에 없는 커밋이 모두 이 컴퓨터에서 직접 커밋한 것이라는 뜻입니다 |
+| `local`, `none` | 아래 확인이 `SAME_REPO`를 낼 때만 바로 실행합니다. base 저장소의 브랜치(`refs/heads`)에 없는 커밋마다 이 컴퓨터에서 직접 커밋한 기록이 있다는 뜻입니다 |
 
 ```bash
 # github
 gh pr view '<번호>' --json isCrossRepository,headRefOid --jq '"\(.isCrossRepository) \(.headRefOid)"'
 ```
+
+base가 `없음`이라 3.7단계가 fetch하지 않은 커밋, 범위 리뷰면 `baseRemote`가 있을 때 먼저 `git fetch -- '<baseRemote>'`를 한 번 돌립니다. 실패해도 이어서 확인합니다.
 
 ```bash
 # local, none
@@ -29,14 +31,21 @@ new="$({
 } | git rev-list --stdin)" &&
 made="$(git log -g --all --no-show-signature --format='made %H %gs')" &&
 printf '%s\n' "$made" "$new" | awk '
-  $1 == "made" { if ($3 == "commit:" || $3 $4 == "commit(merge):" || ($3 == "merge" && /: Merge made by /)) mine[$2] = 1; next }
+  $1 == "made" {
+    if (($3 == "commit:" && $4 != "Squashed") || $3 $4 == "commit(merge):" ||
+        ($3 == "merge" && /: Merge made by /) ||
+        /^made [0-9a-f]+ pull( [^:()]*)?: Merge made by the .[a-z-]+. strategy\.$/) mine[$2] = 1
+    next
+  }
   NF && !($1 in mine) { print "NOT_MINE " $1; other = 1 }
   END { if (!other) print "SAME_REPO" }' | head -20
 ```
 
 `SAME_REPO`가 아니면 확인하지 못한 것입니다. `baseRemote`가 비었거나 조회가 실패했거나 `headSha`가 로컬에 없으면 아무것도 안 나옵니다.
 
-직접 커밋했는지는 이 컴퓨터의 reflog로 봅니다. 작성자 이메일은 포크 작성자가 꾸밀 수 있지만 reflog는 원격에서 넣을 수 없습니다. amend, rebase, cherry-pick으로 만든 커밋에는 남의 코드가 그대로 들어 있을 수 있어 `NOT_MINE`으로 둡니다.
+직접 커밋했는지는 이 컴퓨터의 reflog로 봅니다. 작성자 이메일은 포크 작성자가 꾸밀 수 있지만 reflog는 원격에서 넣을 수 없습니다. amend, rebase, cherry-pick, revert로 만든 커밋과 기본 메시지로 커밋한 squash 병합에는 남의 코드가 그대로 들어 있을 수 있어 `NOT_MINE`으로 둡니다.
+
+**이 확인으로 못 거르는 경우가 있습니다.** 메시지를 고쳐 쓴 squash 병합, `cherry-pick -n`, `reset --soft` 뒤에 새로 커밋한 포크 코드는 reflog에 직접 쓴 커밋과 똑같이 남습니다. 포크 코드를 이렇게 들여온 브랜치인 걸 알고 있으면 `SAME_REPO`가 나와도 실행하지 않고 `미증명`으로 둡니다.
 
 추적 ref(`git branch -r`)와 upstream은 근거로 쓰지 않습니다. 포크 커밋을 `origin/pr/7`로 받아 두거나 `main`을 추적하는 브랜치에 pull하면 같은 레포 브랜치처럼 보입니다.
 
@@ -49,7 +58,7 @@ printf '%s\n' "$made" "$new" | awk '
 
 맞다고 답했을 때만 실행합니다. `autoConfirm`으로 불렸거나 물을 수 없는 자리면 묻지 않고 `미증명`으로 둡니다. `autoConfirm`이면 [`post-confirm.md`](post-confirm.md)의 표대로 한 줄 남깁니다. 게시 의사를 미리 받은 것과 남의 코드를 돌려도 된다는 허락은 다른 일입니다.
 
-**외부 포크 PR이거나 이 확인을 통과하지 못했으면 아무것도 실행하지 않습니다.** 워크트리를 만들지 않고 의존성도 설치하지 않습니다. 고른 이슈 전부에 `evidence: { status: "unproven", reason: "외부 포크 PR이라 코드를 실행하지 않았습니다." }`를 붙이고 4단계로 갑니다. 포크인지 확인하지 못했으면 `reason`에 그렇게 적습니다.
+**외부 포크 PR이거나 이 확인을 통과하지 못했으면 아무것도 실행하지 않습니다.** 워크트리를 만들지 않고 의존성도 설치하지 않습니다. 고른 이슈 전부에 `evidence: { status: "unproven", reason: "외부 포크 PR이라 코드를 실행하지 않았습니다." }`를 붙이고 4단계로 갑니다. 포크인지 확인하지 못했으면 `reason`에 그렇게 적습니다. GitHub PR의 `headRefOid`가 `headSha`와 다르면 아직 푸시하지 않은 커밋이라고 적습니다.
 
 ## 임시 워크트리
 
