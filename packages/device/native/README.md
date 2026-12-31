@@ -5,6 +5,7 @@
 | 폴더 | 하는 일 |
 |---|---|
 | `android-helper/` | Android에서 화면을 빠르게 읽고 한글을 입력하는 보조 앱 |
+| `ios-runner/` | iOS에서 화면을 읽고 조작하는 러너. 지금은 셋업이 빌드까지만 하고 `gestalt device`의 조작 명령에는 아직 연결하지 않았다 |
 
 ## 배포와 빌드 위치
 
@@ -55,3 +56,52 @@ gradle은 쓰지 않는다. 외부 의존성이 없는 작은 앱이라 Android 
 `Protocol.java`의 형식 버전과 요청 이름, 실패 코드는 `packages/device/src/device/local-transport.ts`, `android/helper-client.ts`의 상수와 같아야 한다. 한쪽만 고치면 `packages/device/tests/unit/device/android-helper-client.test.ts`가 실패한다.
 
 이 테스트는 Java를 컴파일하지 않는다. 소스를 고쳤으면 에뮬레이터에 직접 빌드해 깔아 본다.
+
+## iOS 러너
+
+XCUITest로 도는 Swift 프로그램이다. iOS에서 다른 앱의 화면을 읽고 누르려면 UI 테스트로 떠 있어야 한다. 그래서 타깃이 둘이다.
+
+| 타깃 | 하는 일 |
+|---|---|
+| `GestaltDeviceRunner` | UI 테스트를 띄우려면 있어야 하는 빈 앱 |
+| `GestaltDeviceRunnerUITests` | 요청을 받아 화면을 읽고 조작하는 UI 테스트. `testServe` 하나가 세션 하나다 |
+
+### 필요한 도구
+
+| 도구 | 버전 | 찾는 자리 |
+|---|---|---|
+| Xcode | 16 이상 | `DEVELOPER_DIR`, `xcode-select`가 가리키는 곳, `/Applications`와 `~/Applications`의 `Xcode*.app` |
+| 시뮬레이터나 기기 | iOS 15.0 이상 | Xcode에서 받은 iOS 런타임, 이 컴퓨터에 연결한 기기 |
+
+`xcode-select`가 명령줄 도구만 가리켜도 설치된 Xcode를 찾아서 쓴다. 찾은 경로는 그때 띄운 명령에만 넘기고 시스템 설정은 바꾸지 않는다. 여러 개가 깔려 있으면 정식 버전 중 가장 새것을 쓰고 무엇을 골랐는지 알린다.
+
+### 빌드 순서
+
+`packages/device/src/device/ios/runner-build.ts`의 `buildIosRunner()`가 아래 순서로 돌린다.
+
+1. 소스를 캐시 안의 작업 폴더로 복사한다. 설치된 패키지 폴더에는 아무것도 쓰지 않는다.
+2. `xcodebuild build-for-testing`으로 빌드한다. 팀 ID와 앱 ID, 프로파일은 이때 인자로만 넘긴다. 프로젝트 파일에는 적혀 있지 않다.
+3. 결과를 `simulator-<Xcode 빌드 번호>-<아키텍처>/`나 `device-<Xcode 빌드 번호>-<서명 설정 해시>/`로 옮기고 작업 폴더를 지운다.
+
+시뮬레이터용은 애플 계정과 서명 설정 없이 빌드된다. 실기기용은 사용자 홈의 [`~/.gestalt/device.json`](../../../docs/configuration.md#기기-제어-gestaltdevicejson)에 적은 값으로 서명한다. 프로파일이 만료되면 셋업이 다시 빌드한다.
+
+### 기기에서 하는 일
+
+- `xcodebuild test-without-building`으로 띄울 때만 돈다. `close` 요청을 받거나 5분 동안 접속이 없으면 스스로 끝난다.
+- 기기 자신의 `127.0.0.1`에만 포트를 연다. 같은 와이파이에 있는 다른 기기는 접속할 수 없다.
+- 요청마다 세션 토큰을 확인한다. 토큰과 포트는 `TEST_RUNNER_GESTALT_TOKEN`, `TEST_RUNNER_GESTALT_PORT` 환경변수로 받는다. 명령줄에 적으면 같은 컴퓨터의 다른 사용자도 볼 수 있다.
+- Android 보조 앱처럼 컴퓨터가 요청을 보내기 전에 토큰으로 계산한 HMAC-SHA256 값을 먼저 돌려준다.
+- 입력한 글을 실행 로그와 결과 묶음에 남기지 않는다. 화면에 보이는 비밀번호 칸의 값은 트리에서 `••••••`로 바꾼다.
+- 시스템 알림이 떠 있으면 앱 대신 알림을 읽고 누른다. XCTest가 알림을 스스로 닫는 기능은 꺼 둔다.
+
+좌표 단위는 포인트이고 지금 화면 방향의 왼쪽 위가 0,0이다. 캡처는 같은 방향의 픽셀 PNG다.
+
+앞에 떠 있는 앱을 찾고 글을 넣을 때 XCTest의 공개되지 않은 이름을 쓴다. 그 이름이 없는 Xcode에서는 마지막에 연 앱을 앞에 있는 앱으로 보고, 글은 공개된 `typeText`로 넣는다. 이때는 넣은 글이 실행 로그에 남는다.
+
+### 소스를 고칠 때
+
+`RunnerProtocol.swift`의 형식 버전과 요청 이름, 실패 코드, 환경변수 이름은 `packages/device/src/device/local-transport.ts`, `ios/runner-protocol.ts`의 상수와 같아야 한다. 한쪽만 고치면 `packages/device/tests/unit/device/ios-runner-build.test.ts`가 실패한다.
+
+이 테스트는 Swift를 컴파일하지 않는다. 소스를 고쳤으면 iOS 26 이하와 27 이상 시뮬레이터에 하나씩 직접 띄워 본다.
+
+Xcode로 프로젝트를 열어 서명 팀을 고르면 `project.pbxproj`에 팀 ID가 적힌다. 커밋하기 전에 되돌린다. 남아 있으면 `verify:device-artifacts`가 빌드를 멈춘다.
