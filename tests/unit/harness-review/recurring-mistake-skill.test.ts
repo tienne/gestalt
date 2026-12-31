@@ -45,6 +45,9 @@ describe('recurring-mistake 스킬', () => {
       '다시 제안하지 말라고 직접 답하면 `recurring-mistake`의 3단계대로 `dismissed.json`에 적는다',
     );
     expect(suggest).toContain('반복이 없으면 아무것도 적지 않는다. `LOCAL_NONE`이 나왔어도 같다');
+    expect(suggest).toContain(
+      '`LOCAL_FAILED`, `GITHUB_FAILED`, `RECURRING_DIR_FAILED`가 나왔거나 `OPINIONS`가 안 나왔으면 `반복된 의견은 확인 못 했어요(<이유>)` 한 줄을 남긴다',
+    );
     expect(suggest).toContain('읽은 곳에서 반복을 찾았으면 3번의 줄도 함께 남긴다');
     expect(section(shared, '## 찾는 곳')).toContain(
       '`LOCAL_NONE`은 기록이 없는 것이라 실패로 치지 않는다',
@@ -73,7 +76,7 @@ describe('recurring-mistake 스킬', () => {
     expect(find).toContain(
       '찾은 기록을 담은 폴더는 공용 문서의 명령으로 지운다. 반복이 없으면 끝내기 전에 지운다',
     );
-    expect(find).toContain('반복이 있으면 3단계 제안을 다 쓰고 나서, 보여주기 전에 지운다');
+    expect(find).toContain('반복이 있으면 3단계 제안을 다 쓰고 나서 보여주기 전에 지운다');
     expect(flat(section(shared, '## 모으기'))).toContain(
       '다 찾았으면 반복이 있든 없든 바로 지운다',
     );
