@@ -2,6 +2,9 @@ import type {
   PassthroughExecuteEngine,
   PassthroughTaskSubmitResult,
 } from '#engine/execute/passthrough-engine.js';
+import type { JoinedWorktree, UnmatchedWorktree } from '#engine/execute/orchestrators/types.js';
+import { sessionReadyTaskIds } from '#engine/execute/task-breaker.js';
+import { startBaselineOf } from '#engine/execute/task-checkpoint.js';
 import type { ExecuteInput } from '../../schemas.js';
 import type {
   ArtifactCheckStatus,
@@ -52,6 +55,12 @@ export async function handleExecuteStart(
   if (!input.sessionId) return formatError('sessionId is required for execute_start action');
 
   if (input.conductor) return formatError('Submit the finalized plan using the conductor handoff');
+  // cwd 없이 다시 부르면 아무도 안 쓰는 워크트리의 기준이 더해질 수 있다
+  if (!input.cwd && findSession(engine, input.sessionId)?.status === 'executing') {
+    return formatError(
+      'Execution has already started. To submit results from another worktree, call execute_start again with that worktree as cwd.',
+    );
+  }
   const capture = await engine.captureBaseline(
     input.sessionId,
     input.cwd ?? sessionStartFolder(engine, input.sessionId),
@@ -60,16 +69,41 @@ export async function handleExecuteStart(
   if (!result.ok) return formatPlanError(result.error, input.sessionId);
 
   // 대조를 안 하는 세션이면 호스트가 첫 응답에서 알 수 있게 한다
-  const artifactCheck = {
-    repoRoot: capture.repoRoot,
-    baseline: capture.baseline ? 'captured' : capture.skipped,
-    ...(capture.error ? { error: capture.error } : {}),
-  };
+  const { session, allTasksCompleted, joinedWorktree } = result.value;
+  const artifactCheck = joinedWorktree
+    ? joinedArtifactCheck(session, joinedWorktree)
+    : {
+        repoRoot: capture.repoRoot,
+        baseline: capture.baseline ? 'captured' : capture.skipped,
+        ...(capture.error ? { error: capture.error } : {}),
+      };
 
-  const { session, allTasksCompleted } = result.value;
+  const notCompared = joinedWorktree && startBaselineOf(session, joinedWorktree.repoRoot).skipped;
+  const joinedMessage = notCompared
+    ? 'Worktree is already registered without a usable baseline, so its results are recorded without comparison.'
+    : 'Worktree baseline is ready.';
+
   let { taskContext } = result.value;
-  // 평가를 안 받고 머지되는 실행도 남도록 시작할 때 먼저 적는다
-  await recordStartOutcome(session, input.cwd);
+  // 평가를 안 받고 머지되는 실행도 남도록 시작할 때 먼저 적는다. 워크트리를 더하는 호출은 이미 적은 실행이다
+  if (!joinedWorktree) await recordStartOutcome(session, input.cwd);
+
+  if (joinedWorktree && allTasksCompleted) {
+    return JSON.stringify(
+      {
+        status: 'executing',
+        sessionId: session.sessionId,
+        taskContext: null,
+        artifactCheck,
+        ...commitTrailerField(session),
+        message: `${joinedMessage} No task can start right now.`,
+        nextAction: 'evaluate',
+        nextActionParams: { sessionId: session.sessionId },
+        hint: `지금 착수할 수 있는 태스크가 없습니다. evaluate를 호출하세요.${blockedTaskNote(session)}`,
+      },
+      null,
+      2,
+    );
+  }
 
   if (allTasksCompleted) {
     const execStartDoneGuide: NextActionGuide = {
@@ -111,8 +145,10 @@ export async function handleExecuteStart(
 
   const execStartGuide: NextActionGuide = {
     nextAction: 'execute_task',
-    nextActionParams: { sessionId: session.sessionId },
-    hint: `첫 번째 태스크: ${taskContext?.currentTask.title ?? ''}. taskContext.taskPrompt를 사용해 구현하세요.`,
+    nextActionParams: { sessionId: session.sessionId, ...cwdParam(input) },
+    hint: joinedWorktree
+      ? `이 워크트리에서 구현한 태스크의 결과는 execute_task에 같은 cwd를 넘겨 제출하세요. ${notCompared ? '쓸 수 있는 기준이 없어 결과를 대조하지 않고 받습니다. ' : ''}맡은 태스크가 따로 있으면 그 태스크를 구현하세요.`
+      : `첫 번째 태스크: ${taskContext?.currentTask.title ?? ''}. taskContext.taskPrompt를 사용해 구현하세요.`,
   };
   return JSON.stringify(
     {
@@ -121,9 +157,11 @@ export async function handleExecuteStart(
       taskContext: taskContext
         ? applyTaskContextFilters(taskContext as unknown as Record<string, unknown>, verbose)
         : taskContext,
+      // session.nextTaskIds는 결과가 하나라도 들어와야 채워진다
+      ...(joinedWorktree ? { nextTaskIds: sessionReadyTaskIds(session) } : {}),
       artifactCheck,
       ...commitTrailerField(session),
-      message: `Execution started. Use taskContext.taskPrompt to implement the task, then submit with execute_task.`,
+      message: `${joinedWorktree ? joinedMessage : 'Execution started.'} Use taskContext.taskPrompt to implement the task, then submit with execute_task.`,
       ...execStartGuide,
     },
     null,
@@ -141,15 +179,19 @@ export async function handleExecuteTask(
   if (!input.sessionId) return formatError('sessionId is required for execute_task action');
   if (!input.taskResult) return formatError('taskResult is required for execute_task action');
 
-  const result = await engine.submitTaskResult(input.sessionId, input.taskResult);
+  const result = await engine.submitTaskResult(input.sessionId, input.taskResult, input.cwd);
   if (!result.ok) return formatPlanError(result.error, input.sessionId);
 
-  const { session, allTasksCompleted, verification } = result.value;
+  const { session, allTasksCompleted, verification, unmatchedWorktree } = result.value;
+  if (unmatchedWorktree) {
+    return formatUnmatchedWorktree(session, input, input.taskResult.taskId, unmatchedWorktree);
+  }
   let { taskContext } = result.value;
 
   if (verification && !verification.verified) {
     return formatVerificationFailure(result.value, input.taskResult.taskId, verification, {
       nextAction: 'execute_task',
+      nextParams: cwdParam(input),
       nextFields: taskContext
         ? {
             nextTaskIds: session.nextTaskIds,
@@ -219,7 +261,7 @@ export async function handleExecuteTask(
   const execTaskNextId = taskContext?.currentTask.taskId ?? '';
   const execTaskGuide: NextActionGuide = {
     nextAction: 'execute_task',
-    nextActionParams: { sessionId: session.sessionId },
+    nextActionParams: { sessionId: session.sessionId, ...cwdParam(input) },
     hint: `다음 태스크: ${execTaskNextId}. 계속 실행하세요.${blockedNote}`,
   };
   return JSON.stringify(
@@ -242,6 +284,43 @@ export async function handleExecuteTask(
     null,
     2,
   );
+}
+
+function cwdParam({ cwd }: ExecuteInput): { cwd?: string } {
+  return cwd ? { cwd } : {};
+}
+
+function joinedArtifactCheck(session: ExecuteSession, { repoRoot, added }: JoinedWorktree) {
+  const { skipped } = startBaselineOf(session, repoRoot);
+  return { repoRoot, baseline: skipped ?? (added ? 'captured' : 'already_captured') };
+}
+
+/** 견줄 워크트리를 못 정한 완료 보고를 돌려보낸다. 보고가 틀린 게 아니라서 연속 실패로 세지 않는다 */
+function formatUnmatchedWorktree(
+  session: ExecuteSession,
+  { cwd }: ExecuteInput,
+  taskId: string,
+  reason: UnmatchedWorktree,
+): string {
+  const { sessionId } = session;
+  const notRecorded = `태스크 ${taskId} 결과를 기록하지 않았고 연속 실패로도 세지 않았습니다.`;
+  const reply =
+    reason === 'not_started'
+      ? {
+          status: 'worktree_not_started',
+          message: `${cwd}가 있는 워크트리는 시작 기준이 없어 완료 보고를 대조할 수 없습니다. ${notRecorded} 이 cwd로 execute_start를 부른 뒤 다시 제출하세요. 기준은 execute_start를 부른 때의 작업 트리라 이미 고친 파일은 바뀌지 않은 것으로 나옵니다. 이미 고쳤다면 WIP 커밋으로 옮겨 두고 고치기 전 커밋으로 돌아가 execute_start를 부르세요. 그다음 WIP 커밋을 다시 가져온 뒤 제출하세요. stash 목록은 워크트리끼리 공유하니 git stash는 쓰지 마세요.`,
+          nextAction: 'execute_start' as const,
+          hint: `이 워크트리에서 execute_start를 먼저 부르고 태스크 ${taskId} 결과를 같은 cwd로 다시 제출하세요.`,
+        }
+      : {
+          status: 'worktree_not_found',
+          message: `${cwd}가 git 작업 트리로 확인되지 않아 완료 보고를 대조할 수 없습니다. ${notRecorded} 폴더가 지워졌거나 경로가 틀리지 않았는지 확인하고 태스크를 구현한 워크트리를 cwd로 넣어 다시 제출하세요.`,
+          nextAction: 'execute_task' as const,
+          hint: `cwd를 확인하고 태스크 ${taskId} 결과를 다시 제출하세요.`,
+        };
+  const { status, message, nextAction, hint } = reply;
+  const guide: NextActionGuide = { nextAction, nextActionParams: { sessionId, cwd }, hint };
+  return JSON.stringify({ status, sessionId, taskId, recorded: false, message, ...guide }, null, 2);
 }
 
 function taskProgress(session: ExecuteSession): ProgressInfo {
@@ -293,6 +372,8 @@ const VERIFICATION_STATUS_HINT: Record<ArtifactCheckStatus, string> = {
 interface FailureReply {
   /** 다시 낼 때 부를 action */
   nextAction: 'execute_task' | 'evolve_re_execute';
+  /** 다시 낼 때 sessionId와 함께 넘길 값 */
+  nextParams?: { cwd?: string };
   /** 막혀서 다음 태스크로 넘어갈 때 싣는 맥락 */
   nextFields: Record<string, unknown>;
 }
@@ -336,7 +417,7 @@ export function formatVerificationFailure(
   }: Pick<PassthroughTaskSubmitResult, 'session' | 'allTasksCompleted'>,
   taskId: string,
   verification: ArtifactVerification,
-  { nextAction, nextFields }: FailureReply,
+  { nextAction, nextParams, nextFields }: FailureReply,
 ): string {
   const { sessionId } = session;
   const attempts = taskAttemptFields(session, taskId);
@@ -348,7 +429,7 @@ export function formatVerificationFailure(
   const next = allTasksCompleted ? 'evaluate를 호출하세요.' : '다음 태스크를 계속 실행하세요.';
   const guide: NextActionGuide = {
     nextAction: allTasksCompleted ? 'evaluate' : nextAction,
-    nextActionParams: { sessionId },
+    nextActionParams: { sessionId, ...(allTasksCompleted ? {} : nextParams) },
     hint: blocked
       ? `${next}${blockedTaskNote(session)}`
       : `태스크 ${taskId} 결과를 기록하지 않았습니다. 작업 트리를 확인하고 다시 제출하세요.`,

@@ -11,7 +11,9 @@ import type {
   ExecutionPlan,
   Spec,
   TaskExecutionResult,
+  WorkingTreeBaseline,
 } from '#core/core/types.js';
+import { BASELINE_EVENT_DIRTY_LIMIT } from '#core/core/constants.js';
 import { existsSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
@@ -86,6 +88,14 @@ const legacyDrift = (taskId: string): DriftScore => ({
   status: 'CRITICAL',
   threshold: 0.6,
   hint: '스펙과의 편차가 감지되었습니다. evolve_patch로 스펙을 수정하거나 계속 진행하세요.',
+});
+
+const baselineAt = (repoRoot: string, head: string): WorkingTreeBaseline => ({
+  repoRoot,
+  cwd: repoRoot,
+  head,
+  dirty: {},
+  capturedAt: 't',
 });
 
 const gate = (): HumanGate => ({
@@ -501,6 +511,97 @@ describe('ExecuteSessionManager — 같은 DB를 쓰는 두 인스턴스', () =>
     expect(resumed.status).toBe('executing');
     expect(resumed.humanGates[0]!.status).toBe('resolved');
     expect(resumed.workingTreeBaseline?.head).toBe('abc');
+  });
+
+  it('옛 실행 시작 이벤트와 워크트리별 기준을 함께 되살리고 처음 기준은 그대로 둔다', () => {
+    const { sessionId } = a.create(spec());
+    const first = baselineAt('/repo', 'first');
+    // 워크트리별 기준이 생기기 전 서버가 남긴 모양
+    storeA.append('execute', sessionId, EventType.EXECUTE_EXECUTION_STARTED, {
+      workingTreeBaseline: first,
+    });
+    const second = baselineAt('/repo-b', 'second');
+    expect(a.addWorktreeBaseline(sessionId, second)).toBe(true);
+    // 다른 프로세스에서 같은 워크트리를 다시 더해도 처음 것이 남는다
+    expect(b.addWorktreeBaseline(sessionId, baselineAt('/repo-b', 'later'))).toBe(false);
+    expect(b.addWorktreeBaseline(sessionId, baselineAt('/repo', 'later'))).toBe(false);
+
+    const restarted = new ExecuteSessionManager(storeB);
+    restarted.loadFromStore();
+    const restored = restarted.get(sessionId);
+    expect(restored.workingTreeBaseline).toEqual(first);
+    expect(restored.workingTreeBaselineSkipped).toBeUndefined();
+    expect(restored.worktreeBaselines).toEqual({
+      '/repo': { baseline: first },
+      '/repo-b': { baseline: second },
+    });
+    expect(comparable(restored)).toEqual(comparable(a.get(sessionId)));
+  });
+
+  it.each(['baseline_truncated', 'baseline_failed'] as const)(
+    '워크트리를 안 적은 옛 실행 시작 이벤트(%s)는 세션이 시작한 워크트리에 사유를 남긴다',
+    (skipped) => {
+      const { sessionId } = a.create(spec(), { cwd: process.cwd() });
+      storeA.append('execute', sessionId, EventType.EXECUTE_EXECUTION_STARTED, {
+        workingTreeBaselineSkipped: skipped,
+      });
+
+      const restored = b.get(sessionId);
+      expect(restored.workingTreeBaseline).toBeUndefined();
+      expect(restored.workingTreeBaselineSkipped).toBe(skipped);
+      const started = restored.origin?.worktreePath;
+      expect(started).toBeDefined();
+      expect(restored.worktreeBaselines).toEqual({ [started!]: { skipped } });
+    },
+  );
+
+  it('git 밖에서 시작한 옛 실행은 워크트리를 등록하지 않는다', () => {
+    const { sessionId } = a.create(spec(), { cwd: process.cwd() });
+    storeA.append('execute', sessionId, EventType.EXECUTE_EXECUTION_STARTED, {
+      workingTreeBaselineSkipped: 'no_baseline',
+    });
+
+    expect(b.get(sessionId).worktreeBaselines).toBeUndefined();
+  });
+
+  it('시작할 때 기준을 못 잡은 워크트리도 어디인지 이벤트에 남긴다', () => {
+    const { sessionId } = a.create(spec());
+    a.startExecution(sessionId, {
+      repoRoot: '/repo/src',
+      worktree: '/repo',
+      skipped: 'baseline_failed',
+      error: 'git 호출 실패',
+    });
+
+    const expected = { '/repo': { skipped: 'baseline_failed' } };
+    expect(a.get(sessionId).worktreeBaselines).toEqual(expected);
+    expect(b.get(sessionId).worktreeBaselines).toEqual(expected);
+  });
+
+  it('이벤트에 못 실은 큰 기준은 잡은 인스턴스에만 있고 다른 인스턴스는 워크트리와 사유만 안다', () => {
+    const { sessionId } = a.create(spec());
+    const dirty = Object.fromEntries(
+      Array.from({ length: BASELINE_EVENT_DIRTY_LIMIT + 1 }, (_, i) => [`gen/${i}.ts`, 'h']),
+    );
+    const first = { ...baselineAt('/repo', 'first'), dirty };
+    const second = { ...baselineAt('/repo-b', 'second'), dirty };
+    a.startExecution(sessionId, { repoRoot: '/repo', baseline: first });
+    a.addWorktreeBaseline(sessionId, second);
+
+    expect(b.get(sessionId).worktreeBaselines).toEqual({
+      '/repo': { skipped: 'baseline_truncated' },
+      '/repo-b': { skipped: 'baseline_truncated' },
+    });
+
+    // b가 이벤트를 더하면 a도 스토어에서 다시 만든다
+    b.addTaskResult(sessionId, done('task-0'));
+    const rebuilt = a.get(sessionId);
+    expect(rebuilt.completedTaskIds).toEqual(['task-0']);
+    expect(rebuilt.workingTreeBaseline).toEqual(first);
+    expect(rebuilt.worktreeBaselines).toEqual({
+      '/repo': { baseline: first },
+      '/repo-b': { baseline: second },
+    });
   });
 
   it('게이트 이벤트도 캐시 이벤트 수에 잡혀 같은 인스턴스에서는 replay하지 않는다', () => {

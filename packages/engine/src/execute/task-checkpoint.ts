@@ -6,6 +6,7 @@ import type {
   TaskCheckpoint,
   TaskCheckpointReason,
   WorkingTreeBaseline,
+  WorktreeBaseline,
 } from '#core/core/types.js';
 import { log } from '#core/core/log.js';
 import { errorMessage } from '#core/core/errors.js';
@@ -87,38 +88,81 @@ export interface TaskBaseline {
   scope: BaselineScope;
 }
 
-/** 태스크를 견줄 기준점. 배정된 기준점을 못 쓰면 세션 기준점이고 그것도 없으면 null이다 */
-export function taskBaselineOf(session: ExecuteSession, taskId: string): TaskBaseline | null {
-  const sessionBaseline = session.workingTreeBaseline;
-  if (!sessionBaseline) return null;
-  if (!usesTaskBaseline(session)) return { baseline: sessionBaseline, scope: 'session' };
-  const checkpoint = session.taskCheckpoints?.[assignedIndex(session, taskId)];
-  if (checkpoint?.reason === 'execution_start') return { baseline: sessionBaseline, scope: 'task' };
-  return checkpoint?.baseline
-    ? { baseline: checkpoint.baseline, scope: 'task' }
-    : { baseline: sessionBaseline, scope: 'session' };
+/** 워크트리의 시작 기준. worktree가 없으면 처음 execute_start가 잡은 기준이다 */
+export function startBaselineOf(session: ExecuteSession, worktree?: string): WorktreeBaseline {
+  if (worktree) return session.worktreeBaselines?.[worktree] ?? {};
+  return { baseline: session.workingTreeBaseline, skipped: session.workingTreeBaselineSkipped };
+}
+
+/** 시작 기준으로 견줄 때의 from. 기준점 목록 전체와 겹친다 */
+const FROM_START = -1;
+
+interface Comparison extends TaskBaseline {
+  /** 견줄 기준점이 taskCheckpoints에서 몇 번째인지 */
+  from: number;
 }
 
 /**
- * 내 기준점 뒤로 같은 작업 폴더에서 함께 돌 수 있었던 다른 태스크.
- * 세션 기준점으로 견줄 때는 언제 돌았는지 가를 수 없어 다른 태스크 전부다
+ * 배정된 기준점과 같은 때에 이 워크트리에서 잡은 기준점을 고른다. 다른 워크트리의 기준점은 커밋과 파일 해시가 달라서 안 쓴다.
+ * 태스크가 열린 뒤에 더한 워크트리는 그때의 기준점이 없고 시작 기준이 더 늦으므로 시작 기준을 태스크 기준점으로 쓴다
+ */
+function comparisonOf(
+  session: ExecuteSession,
+  taskId: string,
+  worktree?: string,
+): Comparison | null {
+  const start = startBaselineOf(session, worktree).baseline;
+  if (!start) return null;
+  const fromStart = { baseline: start, scope: 'session' as const, from: FROM_START };
+  if (!usesTaskBaseline(session)) return fromStart;
+
+  const checkpoints = session.taskCheckpoints ?? [];
+  const assigned = assignedIndex(session, taskId);
+  if (assigned < 0) return fromStart;
+  const joinedLater = { baseline: start, scope: 'task' as const, from: assigned };
+  if (checkpoints[assigned]!.reason === 'execution_start') return joinedLater;
+  for (let from = assigned; from >= 0; from -= 1) {
+    const { baseline, baselineSkipped, worktree: at } = checkpoints[from]!;
+    if ((at ?? session.workingTreeBaseline?.repoRoot) !== start.repoRoot) continue;
+    if (baseline) return { baseline, scope: 'task', from };
+    if (baselineSkipped) return fromStart;
+  }
+  return joinedLater;
+}
+
+/** 태스크를 견줄 기준점. 워크트리에 시작 기준이 없으면 null이다 */
+export function taskBaselineOf(
+  session: ExecuteSession,
+  taskId: string,
+  worktree?: string,
+): TaskBaseline | null {
+  const found = comparisonOf(session, taskId, worktree);
+  return found && { baseline: found.baseline, scope: found.scope };
+}
+
+/**
+ * 견줄 기준점 뒤로 함께 돌 수 있었던 다른 태스크. 착수 가능했던 적이 없는 태스크는 파일을 바꿨을 리 없어 뺀다.
+ * 기준점이 없는 세션은 언제 돌았는지 가를 수 없어 다른 태스크 전부다
  */
 export function siblingTaskIds(
   session: ExecuteSession,
   taskId: string,
-  scope: BaselineScope,
+  worktree?: string,
 ): string[] {
   const others = (session.executionPlan?.atomicTasks ?? [])
     .map((t) => t.taskId)
     .filter((id) => id !== taskId);
-  if (scope === 'session') return others;
+  const checkpoints = session.taskCheckpoints;
+  if (!checkpoints || !usesTaskBaseline(session)) return others;
 
-  const from = assignedIndex(session, taskId);
+  const from = comparisonOf(session, taskId, worktree)?.from ?? FROM_START;
+  // 견줄 기준점을 만든 태스크는 그 기준점 전에 끝났다. 같은 때에 다른 워크트리에서 잡은 기준점에도 같은 태스크가 적혀 있다
+  const finished = checkpoints[from]?.taskId;
   const seen = new Set(activeTaskIds(session));
-  (session.taskCheckpoints ?? []).slice(from).forEach((checkpoint, i) => {
+  checkpoints.forEach((checkpoint, i) => {
+    if (i < from) return;
     for (const id of checkpoint.activeTaskIds) seen.add(id);
-    // 내 기준점을 만든 태스크는 내가 시작하기 전에 끝났다
-    if (i > 0 && checkpoint.taskId) seen.add(checkpoint.taskId);
+    if (checkpoint.taskId && checkpoint.taskId !== finished) seen.add(checkpoint.taskId);
   });
   return others.filter((id) => seen.has(id));
 }
@@ -127,9 +171,9 @@ function checkpointId(): string {
   return `cp-${randomUUID().slice(0, CHECKPOINT_ID_LENGTH)}`;
 }
 
-/** 실행을 시작할 때의 기준점. 세션 기준점을 가리키기만 해서 git을 다시 안 부른다 */
+/** 실행을 시작할 때의 기준점. 견줄 때 워크트리마다 있는 시작 기준을 쓰므로 git을 다시 안 부른다 */
 export function executionStartCheckpoint(session: ExecuteSession): TaskCheckpointRecord | null {
-  if (!usesTaskBaseline(session) || !session.workingTreeBaseline) return null;
+  if (!usesTaskBaseline(session)) return null;
   const active = activeTaskIds(session);
   return {
     checkpoint: { checkpointId: checkpointId(), reason: 'execution_start', activeTaskIds: active },
@@ -138,8 +182,9 @@ export function executionStartCheckpoint(session: ExecuteSession): TaskCheckpoin
 }
 
 async function captureAt(
-  cwd: string,
+  cwd?: string,
 ): Promise<{ baseline: WorkingTreeBaseline } | { baselineSkipped: BaselineSkipReason }> {
+  if (!cwd) return { baselineSkipped: 'no_baseline' };
   try {
     const baseline = await captureWorkingTreeBaseline(cwd);
     if (baseline) return { baseline };
@@ -149,30 +194,51 @@ async function captureAt(
   return { baselineSkipped: 'baseline_failed' };
 }
 
-/** 지금 작업 트리를 기준점으로 쌓고 taskIds에 배정한다. 세션 기준점이 없으면 견줄 폴더를 몰라 아무것도 안 한다 */
+/**
+ * 지금 작업 트리를 기준점으로 쌓고 taskIds에 배정한다. 새 태스크는 어느 워크트리에서 돌지 몰라 시작 기준이 있는
+ * 워크트리마다 잡는다. 배정은 worktree, 처음 워크트리, 나중에 더한 워크트리 순으로 시작 기준이 있는 곳의 기준점에 한다.
+ * 어디에도 없으면 git을 안 부르고 목록만 남긴다. 뒤에 더한 워크트리가 태스크가 열린 때를 이 기록으로 안다
+ */
 export async function stackTaskCheckpoint(
   store: CheckpointStore,
   sessionId: string,
-  input: { reason: TaskCheckpointReason; taskIds: string[]; taskId?: string },
+  input: { reason: TaskCheckpointReason; taskIds: string[]; taskId?: string; worktree?: string },
 ): Promise<void> {
   const session = store.get(sessionId);
-  const cwd = session.workingTreeBaseline?.cwd;
-  if (!cwd || !usesTaskBaseline(session)) return;
+  const baselines = Object.values(session.worktreeBaselines ?? {}).flatMap(({ baseline }) =>
+    baseline ? [baseline] : [],
+  );
+  const start =
+    startBaselineOf(session, input.worktree).baseline ??
+    session.workingTreeBaseline ??
+    baselines[0];
+  if (!usesTaskBaseline(session)) return;
 
   // git을 기다리는 사이에 끝나거나 열린 태스크도 이 기준점과 겹친다. 앞뒤 목록을 합쳐 둔다
   const before = activeTaskIds(session);
   // 받을 태스크가 없으면 견줄 일도 없어 git을 안 부른다. 형제를 가리는 데 쓸 목록만 남긴다
-  const captured = input.taskIds.length > 0 ? await captureAt(cwd) : {};
-  store.addTaskCheckpoint(sessionId, {
-    checkpoint: {
-      checkpointId: checkpointId(),
-      reason: input.reason,
-      ...(input.taskId ? { taskId: input.taskId } : {}),
-      ...captured,
-      activeTaskIds: [...new Set([...before, ...activeTaskIds(store.get(sessionId))])],
-    },
-    assignedTaskIds: input.taskIds,
-  });
+  const opens = input.taskIds.length > 0;
+  const others = opens ? baselines.filter(({ repoRoot }) => repoRoot !== start?.repoRoot) : [];
+  // 배정하는 기준점이 마지막이어야 comparisonOf가 거꾸로 훑어 같은 때의 것을 찾는다
+  const captures = await Promise.all(
+    [...others, start].map(async (at) => ({
+      ...(at ? { worktree: at.repoRoot } : {}),
+      ...(opens ? await captureAt(at?.cwd) : {}),
+    })),
+  );
+  const active = [...new Set([...before, ...activeTaskIds(store.get(sessionId))])];
+  captures.forEach((captured, i) =>
+    store.addTaskCheckpoint(sessionId, {
+      checkpoint: {
+        checkpointId: checkpointId(),
+        reason: input.reason,
+        ...(input.taskId ? { taskId: input.taskId } : {}),
+        ...captured,
+        activeTaskIds: active,
+      },
+      assignedTaskIds: i === captures.length - 1 ? input.taskIds : [],
+    }),
+  );
 }
 
 /** 결과를 기록하고 기준점을 쌓는다. 이 기록으로 처음 착수 가능해진 태스크가 그 기준점을 받는다 */
@@ -181,6 +247,7 @@ export async function recordWithCheckpoint(
   sessionId: string,
   taskId: string,
   record: () => void,
+  worktree?: string,
 ): Promise<void> {
   const before = new Set(startableTaskIds(store.get(sessionId)));
   record();
@@ -188,6 +255,7 @@ export async function recordWithCheckpoint(
   await stackTaskCheckpoint(store, sessionId, {
     reason: 'task_recorded',
     taskId,
+    worktree,
     taskIds: startableTaskIds(session).filter(
       (id) => !before.has(id) && !hasBeenActive(session, id),
     ),

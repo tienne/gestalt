@@ -31,7 +31,12 @@ import {
   failureOfVerification,
   type VerificationFailureRecord,
 } from './task-breaker.js';
-import { siblingTaskIds, taskBaselineOf, usesTaskBaseline } from './task-checkpoint.js';
+import {
+  siblingTaskIds,
+  startBaselineOf,
+  taskBaselineOf,
+  usesTaskBaseline,
+} from './task-checkpoint.js';
 
 /** 적어 낸 경로가 가리키는 레포 기준 경로들. 심볼릭 링크면 링크 자신과 가리키는 파일이 둘 다 든다 */
 function coveredPaths(baseline: WorkingTreeBaseline, paths: readonly string[]): Set<string> {
@@ -75,24 +80,26 @@ export interface ChangeAudit {
 
 /**
  * 기준점 뒤로 바뀐 파일을 보고와 계획에 견준다. git을 못 부르면 던진다.
+ * worktree가 있으면 그 워크트리의 기준만 쓴다. 없으면 처음 기준이다.
  * 경로 목록은 자르지 않으니 저장하거나 응답에 실을 때는 clipChangeCheck를 거친다
  */
 export async function auditChangedFiles(
   session: ExecuteSession,
   taskResult: TaskExecutionResult,
+  worktree?: string,
 ): Promise<ChangeAudit | null> {
   const { taskId } = taskResult;
-  const found = taskBaselineOf(session, taskId);
+  const found = taskBaselineOf(session, taskId, worktree);
   if (!found || !usesTaskBaseline(session)) return null;
   const { baseline, scope } = found;
 
-  // 태스크 기준점의 커밋에서 읽으면 앞 태스크가 목록을 고쳐 커밋해 대조를 피할 수 있다
+  // 태스크 기준점이나 뒤에 더한 워크트리의 커밋에서 읽으면 앞 태스크가 목록을 고쳐 커밋해 대조를 피할 수 있다
   const startCommit = session.workingTreeBaseline?.head ?? null;
   const ignore = await readChangeCheckIgnore(baseline.repoRoot, startCommit);
   const changed = await listChangedFiles(baseline, ignore);
 
   const reported = coveredPaths(baseline, taskResult.artifacts);
-  const isShared = sharedFileTest(session, baseline, siblingTaskIds(session, taskId, scope));
+  const isShared = sharedFileTest(session, baseline, siblingTaskIds(session, taskId, worktree));
   const shared = changed.filter((p) => !reported.has(p) && isShared(p));
   const sharedSet = new Set(shared);
   const mine = changed.filter((p) => !sharedSet.has(p));
@@ -176,14 +183,15 @@ async function checkArtifacts(
 export async function verifyCompletion(
   session: ExecuteSession,
   taskResult: TaskExecutionResult,
+  worktree?: string,
 ): Promise<ArtifactVerification | undefined> {
   if (taskResult.status !== 'completed') return undefined;
 
-  const found = taskBaselineOf(session, taskResult.taskId);
+  const found = taskBaselineOf(session, taskResult.taskId, worktree);
   if (!found) {
     return {
       verified: true,
-      skipped: session.workingTreeBaselineSkipped ?? 'no_baseline',
+      skipped: startBaselineOf(session, worktree).skipped ?? 'no_baseline',
       files: [],
     };
   }
@@ -191,7 +199,7 @@ export async function verifyCompletion(
   const baselineScope = found.scope;
   try {
     const checked = await checkArtifacts(found.baseline, taskResult);
-    const audit = await auditChangedFiles(session, taskResult);
+    const audit = await auditChangedFiles(session, taskResult, worktree);
     if (!audit) return { ...checked, baselineScope };
     const { changeCheck, reasonGaps } = audit;
     return {
@@ -268,10 +276,11 @@ export function acceptedResult(
   session: ExecuteSession,
   taskResult: TaskExecutionResult,
   verification: ArtifactVerification | undefined,
+  worktree?: string,
 ): TaskExecutionResult {
   const { fileReasons, changeCheck: _ignored, ...rest } = taskResult;
   const check = verification?.changeCheck;
-  const baseline = taskBaselineOf(session, taskResult.taskId)?.baseline;
+  const baseline = taskBaselineOf(session, taskResult.taskId, worktree)?.baseline;
   if (!check || !baseline) return rest;
   const reasons = neededReasons(baseline, check, fileReasons ?? []);
   return {
