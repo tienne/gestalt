@@ -3,6 +3,17 @@ import { createPiiRedactor } from '#viewer/research/pii.js';
 
 const pii = createPiiRedactor('test-seed');
 
+/** 원래 숫자가 결과에 이어진 채로 가장 길게 남은 자릿수 */
+function longestSharedRun(original: string, output: string): number {
+  const digits = output.replace(/\D/g, '');
+  for (let size = original.length; size > 0; size--) {
+    for (let i = 0; i + size <= original.length; i++) {
+      if (digits.includes(original.slice(i, i + size))) return size;
+    }
+  }
+  return 0;
+}
+
 describe('개인정보 가짜 값 치환', () => {
   it('전화번호는 지역번호만 남기고 같은 값에 같은 가명을 준다', () => {
     const a = pii.redactText('연락처 010-1234-5678 입니다').text;
@@ -20,6 +31,16 @@ describe('개인정보 가짜 값 치환', () => {
     expect(out.startsWith('010')).toBe(true);
     expect(out).not.toBe('01012345678');
   });
+
+  it.each(['0', '12', '567', '010', '1234', '02345', '12345', '123456', '+82', '내선 3번'])(
+    '번호 조각 %s도 전화번호로 판정했으면 오류 없이 바꾼다',
+    (value) => {
+      const { text, spans } = pii.redactText(value, 'phone');
+      expect(spans).toHaveLength(1);
+      expect(text).toMatch(/^\D*0*\d{4}\D*$/);
+      expect(longestSharedRun(value.replace(/\D/g, ''), text)).toBeLessThan(3);
+    },
+  );
 
   it('이메일은 example.com 가명으로 바꾸고 이미 가명이면 건너뛴다', () => {
     const out = pii.redactText('문의 hong.real@company.co.kr').text;

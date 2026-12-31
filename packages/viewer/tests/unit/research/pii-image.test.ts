@@ -55,6 +55,16 @@ const ocr: OcrResult = {
 };
 
 describe('이미지 개인정보 치환 계획', () => {
+  it.each([[['0', '567'], /^\d{4}$/]])(
+    '전화 라벨 옆 값이 %j여도 계획을 세우고 원래 숫자를 바꾼다',
+    (values, shape) => {
+      const lines = ['전화', ...values].map((text, i) => line(text, 20 + i * 100, 100, 60));
+      const { items } = planRedaction({ ...ocr, lines, faces: [], barcodes: [] }, pii);
+      expect(items).toHaveLength(1);
+      expect(items[0]!.text).toMatch(shape);
+    },
+  );
+
   it('값 글자의 칸만 덮고 가짜 값을 그릴 글자를 정한다', () => {
     const plan = planRedaction(ocr, pii);
     const texts = plan.items.filter((i) => i.type === 'text');

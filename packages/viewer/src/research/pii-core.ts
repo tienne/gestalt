@@ -118,8 +118,9 @@ export const PII_CORE_SOURCE = String.raw`(function () {
       var tail = tail4('phone', key);
       if (numericIdx.length === 1) {
         var only = groups[numericIdx[0]];
-        var head = only.length <= 10 && only.indexOf('02') === 0 ? 2 : 3;
-        groups[numericIdx[0]] = only.slice(0, head) + new Array(only.length - head - 3).join('0') + tail;
+        // 번호 조각이면 남겨도 되는 지역번호인지 알 수 없어 앞자리도 지운다
+        var head = only.length < 7 ? 0 : only.length <= 10 && only.indexOf('02') === 0 ? 2 : 3;
+        groups[numericIdx[0]] = only.slice(0, head) + new Array(Math.max(1, only.length - head - 3)).join('0') + tail;
         return groups.join('');
       }
       var keep = value.indexOf('+82') === 0 ? 2 : 1;
