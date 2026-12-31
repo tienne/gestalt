@@ -14,19 +14,38 @@ export function fenced(text: string): string {
   return `${fence}text\n${text.trimEnd()}\n${fence}`;
 }
 
+// 따옴표는 JSON 문자열 안처럼 이스케이프돼 있을 수 있다
+const QUOTE = String.raw`\\{0,3}["'\x60]`;
 // 값까지만 가린다. 같은 줄 뒤의 단언이나 URL이 지워지면 증거로 다시 돌려볼 수 없다
-const COOKIE_VALUE = /\b((?:set-)?cookie["'`]?[ \t]*:[ \t]*\[?["'`]?)(?=[\w.-]+=)[^"'`\n]+/gi;
+const PAIRS = String.raw`(?=[\w.-]+=)(?:=\\{0,3}"[^"\s;\\]{0,4096}\\{0,3}"|\\+(?![\\"'\x60])|[^"'\x60\\\n])+`;
+const COOKIE_VALUE = new RegExp(
+  String.raw`(\b(?:set-)?cookie(?:(?:${QUOTE})?\]?[ \t]*[:=][ \t]*(?:${QUOTE})?|${QUOTE}[ \t]*,[ \t]*${QUOTE})|(?<=\s)(?:-b[ \t]*|--cookie(?:[ \t]+|=))["'])${PAIRS}`,
+  'gi',
+);
+// 따옴표 없는 curl 인자는 공백에서 멈춰 뒤 URL을 남긴다
+const COOKIE_BARE_ARG = /(?<=\s)(-b[ \t]*|--cookie(?:[ \t]+|=))(?=[\w.-]+=)[^\s"']+/g;
+const COOKIE_LIST = new RegExp(
+  String.raw`\b(?:set-)?cookie(?:${QUOTE})?\]?[ \t]*[:=,][ \t]*\[[^\]]{0,4096}`,
+  'gi',
+);
+const COOKIE_ITEM = new RegExp(String.raw`(${QUOTE}|[[,][ \t]*)${PAIRS}`, 'g');
+
+function maskCookies(text: string): string {
+  return text
+    .replace(COOKIE_LIST, (list) => list.replace(COOKIE_ITEM, `$1${SECRET_MASK}`))
+    .replace(COOKIE_VALUE, `$1${SECRET_MASK}`)
+    .replace(COOKIE_BARE_ARG, `$1${SECRET_MASK}`);
+}
 
 function maskHome(text: string): string {
-  const home = homedir();
+  const home = homedir().replace(/\/+$/, '');
   if (home.length < 2) return text;
   const escaped = home.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return text.replace(new RegExp(`(?<![\\w.-])${escaped}(?![\\w-])`, 'g'), '~');
 }
 
 // 실제 명령 출력이라 토큰이나 계정 이름이 섞일 수 있다. PR 코멘트로 나가기 전에 거치는 마지막 자리가 여기다
-const masked = (text: string): string =>
-  maskHome(maskSecretsKeepLines(text).text.replace(COOKIE_VALUE, `$1${SECRET_MASK}`));
+const masked = (text: string): string => maskHome(maskSecretsKeepLines(maskCookies(text)).text);
 
 /** 리포트와 로컬 PR 코멘트가 같은 문구를 쓰도록 한 자리에서 그린다 */
 export function evidenceMarkdown(evidence: ReviewIssueEvidence): string {

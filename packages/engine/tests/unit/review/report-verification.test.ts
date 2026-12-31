@@ -1,10 +1,11 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ReviewReportGenerator } from '#engine/review/report-generator.js';
 import type { DroppedReviewIssue, ReviewConsensusResult, ReviewIssue } from '#core/core/types.js';
 import { SECRET_MASK } from '#core/utils/secret-mask.js';
+import { evidenceMarkdown } from '#engine/review/evidence.js';
 
 /** 3.7단계 제안 검증 결과가 리포트 어디에 어떤 꼴로 실리는지 본다 */
 
@@ -439,6 +440,53 @@ describe('리포트: 실행 증거와 미증명', () => {
         `fetch(url, { headers: { cookie: '${SECRET_MASK}' } }); expect(status).toBe(200);`,
       ].join('\n'),
     );
+  });
+
+  describe('쿠키와 홈 경로 마스킹의 경계', () => {
+    afterEach(() => vi.unstubAllEnvs());
+    const render = (output: string): string =>
+      evidenceMarkdown({ status: 'reproduced', test: 't', command: 'c', output });
+
+    it.each([
+      ['여러 줄 배열', '"set-cookie": [\n  "session=LEAK; Path=/",\n]'],
+      ['diff로 찍은 배열', '-   "set-cookie": [\n-     "session=LEAK",\n+   "x"'],
+      ['배열의 두 번째 값', `'set-cookie': ['a=1', 'session=LEAK']`],
+      ['토큰 값 뒤의 항목', `'set-cookie': ['token=LEAK', 'session=LEAK']`],
+      ['[ 뒤 공백', `cookie: [ 'session=LEAK' ]`],
+      ['쉼표로 넘긴 호출', `.set('Cookie', 'session=LEAK')`],
+      ['대입', `document.cookie = 'session=LEAK'`],
+      ['curl -b', `curl -b 'session=LEAK' https://example.com/a`],
+      ['curl --cookie', `curl --cookie "session=LEAK" https://example.com/a`],
+      ['따옴표 없는 curl 인자', 'curl -b session=LEAK https://example.com/a'],
+      ['이스케이프된 JSON', String.raw`{\"cookie\":\"session=LEAK\"}`],
+      ['따옴표 친 값 뒤쪽', 'Cookie: a="q"; session=LEAK'],
+    ])('%s에 든 쿠키 값을 가린다', (_, output) => {
+      expect(render(output)).toContain(SECRET_MASK);
+      expect(render(output)).not.toContain('LEAK');
+    });
+
+    it.each([
+      'const h = { cookie: token }; expect(x).toBe(1);',
+      'function f(cookie, path=1) {}',
+      'curl -b cookies.txt https://example.com/a',
+      `at ${homedir()}2/c.ts:6`,
+    ])('쿠키 값이나 홈 경로가 아니면 그대로 둔다: %s', (output) => {
+      expect(render(output)).toContain(output);
+    });
+
+    it('쿠키를 가려도 같은 줄의 URL과 단언은 남긴다', () => {
+      expect(render(`curl -b 'session=abc' https://example.com/a`)).toContain(
+        `curl -b '${SECRET_MASK}' https://example.com/a`,
+      );
+      expect(render(`f({ 'set-cookie': ['session=abc'] }); expect(x).toBe(1);`)).toContain(
+        `f({ 'set-cookie': ['${SECRET_MASK}'] }); expect(x).toBe(1);`,
+      );
+    });
+
+    it('HOME 끝에 슬래시가 있어도 홈 경로를 가린다', () => {
+      vi.stubEnv('HOME', '/Users/someone/');
+      expect(render('at /Users/someone/app/a.ts:3')).toContain('at ~/app/a.ts:3');
+    });
   });
 
   it('evidence가 없는 이슈의 리포트에는 아무 표시도 붙지 않는다', () => {
