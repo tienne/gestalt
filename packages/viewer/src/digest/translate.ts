@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { LANG_TAG_PATTERN, type Segment, type Transcript } from './schema.js';
+import { maxUnits } from '#core/utils/zod-formats.js';
 
 /**
  * 스크립트 번역 한 벌. 세션이 쓰는 파일이라 영상 자막만큼 믿지 않는다.
@@ -11,7 +12,11 @@ export const translationInputSchema = z.object({
     .array(
       z.object({
         i: z.number().int().nonnegative(),
-        translation: z.string().trim().min(1).max(2000),
+        translation: z
+          .string()
+          .trim()
+          .min(1)
+          .check(...maxUnits(2000)),
       }),
     )
     .min(1),

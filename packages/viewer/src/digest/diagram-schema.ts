@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { citeSchema, textSchema } from './schema-base.js';
+import { maxUnits } from '#core/utils/zod-formats.js';
 
 /**
  * 도식 구조. 대섹션 도식과 확장 리포트의 figure 블록이 같이 쓴다.
@@ -54,7 +55,11 @@ export const GRID_MARK_MAX = 20;
 /** 열과 행 개수 상한. 칸 번호 상한도 여기서 나온다 */
 export const GRID_COLS_MAX = 8;
 export const GRID_ROWS_MAX = 6;
-const gridNote = z.string().trim().min(1).max(GRID_NOTE_MAX);
+const gridNote = z
+  .string()
+  .trim()
+  .min(1)
+  .check(...maxUnits(GRID_NOTE_MAX));
 
 export const DIAGRAM_KINDS = [
   'flow',
@@ -194,7 +199,12 @@ export const diagramSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('treemap'),
     caption: diagramCaption,
-    unit: z.string().trim().min(1).max(12).optional(),
+    unit: z
+      .string()
+      .trim()
+      .min(1)
+      .check(...maxUnits(12))
+      .optional(),
     items: z
       .array(
         diagramNodeSchema.extend({
@@ -215,7 +225,12 @@ export const diagramSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('sankey'),
     caption: diagramCaption,
-    unit: z.string().trim().min(1).max(12).optional(),
+    unit: z
+      .string()
+      .trim()
+      .min(1)
+      .check(...maxUnits(12))
+      .optional(),
     nodes: z.array(diagramNodeSchema).min(2).max(12),
     links: z
       .array(
@@ -264,7 +279,11 @@ export const diagramSchema = z.discriminatedUnion('kind', [
             .int()
             .min(0)
             .max(GRID_COLS_MAX - 1),
-          label: z.string().trim().min(1).max(GRID_MARK_MAX),
+          label: z
+            .string()
+            .trim()
+            .min(1)
+            .check(...maxUnits(GRID_MARK_MAX)),
           cite: citeSchema.optional(),
         }),
       )

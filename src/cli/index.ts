@@ -1,5 +1,6 @@
 import { Argument, Command, Option } from 'commander';
 import type { ClientType } from '#engine/execute/rule-writer.js';
+import { installLegacyZodMessages } from '#core/utils/zod-messages.js';
 import { DEFAULT_ARCHIVE_DAYS } from '#conductor/conductor/archive.js';
 import { interviewCommand } from './commands/interview.js';
 import { specCommand } from './commands/spec.js';
@@ -221,6 +222,7 @@ const AGENT_SYNC_HELP = `
 자세한 설명  docs/agent-sync.md`;
 
 export function createCli(): Command {
+  installLegacyZodMessages();
   const program = new Command();
 
   program

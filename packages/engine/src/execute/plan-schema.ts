@@ -122,7 +122,7 @@ export const planSubmitSchema = planningStepSchema.omit({ principle: true }).req
 /** 저장된 계획. acId를 저장하기 전의 계획도 읽고 빠진 id를 채워 돌려준다 */
 export const executionPlanSchema = z
   .object({
-    planId: z.string().uuid(),
+    planId: z.string().guid(),
     specId: z.string().min(1),
     classifiedACs: z.array(classifiedAC),
     atomicTasks: z.array(atomicTask),

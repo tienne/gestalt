@@ -967,6 +967,7 @@ describe('loadConfig — trustedCommands', () => {
     ['CR이 든 항목', 'a\rb'],
     ['빈 항목', ''],
     ['501자 항목', 'x'.repeat(501)],
+    ['이모지 251개로 UTF-16 500자를 넘긴 항목', '\u{1F680}'.repeat(251)],
   ])('%s은 빼고 나머지만 받는다', (_label, bad) => {
     expect(load(['pnpm e2e', bad])).toEqual(['pnpm e2e']);
   });

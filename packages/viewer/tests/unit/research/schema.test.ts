@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { lintResearch, parseResearch, isSafeRelativePath } from '#viewer/research/index.js';
+import { httpsUrlSchema } from '#viewer/research/schema-base.js';
+import { researchSchema } from '#viewer/research/schema.js';
+import { SOURCE_STAGES, sourceFrontmatterSchema } from '#viewer/research/source-schema.js';
 import { sampleResearch } from './fixture.js';
 
 function parseOk(input: unknown) {
@@ -138,5 +141,25 @@ describe('lintResearch', () => {
     input.wowPain!.items![0]!.userWow = ['하나뿐이에요'];
     const w = lintResearch(parseOk(input));
     expect(w.some((x) => x.path === 'wowPain.items.0.userWow')).toBe(true);
+  });
+});
+
+describe('버전을 올려도 받는 범위가 같은 칸', () => {
+  it('주소 끝의 공백을 고치지 않고 받는다', () => {
+    expect(httpsUrlSchema.parse('https://a.com ')).toBe('https://a.com ');
+    const source = sourceFrontmatterSchema.parse({
+      name: 'sample',
+      description: '설명',
+      stage: SOURCE_STAGES[0],
+      access: [{ http: { host: 'a.com', probe: 'https://a.com/x ' } }],
+    });
+    expect(source.access[0]).toMatchObject({ kind: 'http', probe: 'https://a.com/x ' });
+  });
+
+  it('초와 시간대 콜론을 뺀 확인 시각을 받는다', () => {
+    const confirmedAt = '2026-12-31T10:00+0900';
+    const input = sampleResearch();
+    const research = researchSchema.parse({ ...input, plan: { ...input.plan, confirmedAt } });
+    expect(research.plan?.confirmedAt).toBe(confirmedAt);
   });
 });

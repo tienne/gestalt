@@ -7,6 +7,7 @@ import { DigestStore } from './store.js';
 import { findSegmentIndex } from './viewer-logic.js';
 import { CommandError, runCommand, timeoutFor, type RunCommand } from './ytdlp.js';
 import { round2 } from '#design-system/visual/round.js';
+import { maxUnits } from '#core/utils/zod-formats.js';
 
 export const OCR_FILE = 'ocr.json';
 export const DEFAULT_OCR_INTERVAL_SEC = 10;
@@ -32,7 +33,10 @@ export const ocrFileSchema = z.object({
       sec: z.number().nonnegative(),
       i: z.number().int().nonnegative(),
       // 글자 상한에서 잘렸으면 마지막 줄 끝에 …가 붙고 truncated가 true다
-      text: z.string().min(1).max(MAX_TEXT),
+      text: z
+        .string()
+        .min(1)
+        .check(...maxUnits(MAX_TEXT)),
       truncated: z.boolean().optional(),
     }),
   ),
