@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { ownsPackage } from './package-owner.mjs';
 import { createAcquisition } from './acquisition.mjs';
 import { npmEnvironment } from './npm-environment.mjs';
+import { clearBrokenNpxCache } from './npx-cache.mjs';
 
 const scripts = dirname(fileURLToPath(import.meta.url));
 const pluginRoot = resolve(scripts, '..');
@@ -65,13 +66,23 @@ try {
 
 let bin;
 if (!localArgs) {
+  const spec = `@tienne/gestalt@${version}`;
   const neutral = mkdtempSync(join(tmpdir(), 'gestalt-cli-'));
   const acquisition = createAcquisition({ cwd: neutral, env: npmEnvironment(process.env) });
   try {
     writeFileSync(join(neutral, 'package.json'), '{"private":true}\n');
     for (const offline of [true, false]) {
-      if (!offline)
-        process.stderr.write(`gestalt CLI: resolving @tienne/gestalt@${version} from npm.\n`);
+      if (!offline) {
+        const cache = await acquisition.run(
+          'npm',
+          ['config', 'get', 'cache', `--prefix=${neutral}`, '--no-workspaces'],
+          10_000,
+        );
+        if (acquisition.signal) break;
+        if (cache.status === 0 && clearBrokenNpxCache(cache.stdout.trim(), spec))
+          process.stderr.write(`gestalt CLI: removed an incomplete npx install of ${spec}.\n`);
+        process.stderr.write(`gestalt CLI: resolving ${spec} from npm.\n`);
+      }
       const result = await acquisition.run(
         'npm',
         [
@@ -80,7 +91,7 @@ if (!localArgs) {
           `--prefix=${neutral}`,
           '--no-workspaces',
           ...(offline ? ['--offline'] : []),
-          `--package=@tienne/gestalt@${version}`,
+          `--package=${spec}`,
           '--',
           process.execPath,
           join(scripts, 'resolve-cli.mjs'),

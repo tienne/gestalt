@@ -28,9 +28,10 @@ const BASELINE_PATH = resolve(
 );
 const DECIMALS = 5;
 
-/** 옛 벡터와의 코사인 유사도 하한. 네이티브는 한 문장씩 넣을 때와 배열로 한꺼번에 넣을 때의 기준이 다르다 */
+/** 옛 벡터와의 코사인 유사도 하한. single은 한 문장씩 넣을 때, batch는 배열로 한꺼번에 넣을 때의 기준이다 */
 export const MIN_SIMILARITY: Record<EmbeddingEngine, { single: number; batch: number }> = {
-  native: { single: 0.999, batch: 0.995 },
+  // 같은 모델인데도 CPU에 따라 single 최솟값이 0.9992나 0.9981(AMD EPYC 7763)로 나와서 0.995로 둔다
+  native: { single: 0.995, batch: 0.995 },
   wasm: { single: 0.99, batch: 0.99 },
 };
 

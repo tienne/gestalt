@@ -7,7 +7,7 @@ import { section } from '../../helpers/skill-section.js';
  * 조건이 맞을 때만 읽는 절을 references로 옮긴 스킬이다. 본문이 언제 읽을지를 안 적거나 링크가
  * 끊기면 옮긴 규칙이 아무도 안 읽는 글이 된다.
  */
-const SKILLS = ['review', 'ship', 'execute'] as const;
+const SKILLS = ['review', 'ship', 'execute', 'test-write'] as const;
 const dirOf = (skill: string) => `plugin/skills/${skill}`;
 const read = (path: string) => readFileSync(resolve(path), 'utf-8');
 
@@ -50,6 +50,9 @@ const CONDITIONS: Record<(typeof SKILLS)[number], Record<string, RegExp>> = {
     'plan-step.md': /이미 `plan_step`으로 낸 단계가 있거나.*`plan_rewound`를 받았을 때만/,
     'dependency-warnings.md': /`dependencyWarnings`가 있을 때만/,
   },
+  'test-write': {
+    'unit.md': /`mode`가 `unit`일 때만/,
+  },
 };
 
 /** 이 검사보다 먼저 있던 안내라 읽기 전에 하지 말 일을 안 적은 것도 있다. 새로 옮긴 절은 여기 말고 CONDITIONS에 더한다 */
@@ -65,6 +68,7 @@ const LEGACY: Record<(typeof SKILLS)[number], string[]> = {
   ],
   ship: [],
   execute: [],
+  'test-write': [],
 };
 
 describe.each(SKILLS)('%s 본문의 references 안내', (skill) => {
