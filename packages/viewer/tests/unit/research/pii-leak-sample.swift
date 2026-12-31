@@ -5,15 +5,19 @@
 import AppKit
 
 let rowHeight = 110
-let samples: [(font: String, size: Double, before: String, secret: String, after: String)] = [
-  ("system", 42, "", "010-1234-5678", " hong@example.com"),
-  ("Helvetica", 52, "", "010-1234-5678", " hong@example.com"),
-  ("Helvetica", 42, "", "010-1234-5678", " hong@example.com"),
-  ("system", 52, "카드 ", "9410-1234-5678-9012", " 결제"),
-  ("Helvetica", 42, "카드 ", "9410-1234-5678-9012", " 결제"),
-  ("AppleSDGothicNeo-Regular", 42, "받는분: ", "김민준", " 고객님"),
-  ("AppleSDGothicNeo-Regular", 32, "전화 ", "010 1234 5678", " 로 연락"),
-  ("system", 38, "", "kim.minsu@company.co.kr", " 문의"),
+enum Deco { case none, underline, field, face }
+let samples: [(font: String, size: Double, before: String, secret: String, after: String, deco: Deco)] = [
+  ("system", 42, "", "010-1234-5678", " hong@example.com", .none),
+  ("Helvetica", 52, "", "010-1234-5678", " hong@example.com", .none),
+  ("Helvetica", 42, "", "010-1234-5678", " hong@example.com", .none),
+  ("system", 52, "카드 ", "9410-1234-5678-9012", " 결제", .none),
+  ("Helvetica", 42, "카드 ", "9410-1234-5678-9012", " 결제", .none),
+  ("AppleSDGothicNeo-Regular", 42, "받는분: ", "김민준", " 고객님", .none),
+  ("AppleSDGothicNeo-Regular", 32, "전화 ", "010 1234 5678", " 로 연락", .none),
+  ("system", 38, "", "kim.minsu@company.co.kr", " 문의", .none),
+  ("system", 42, "", "010-1234-5678", " hong@example.com", .underline),
+  ("system", 42, "전화 ", "010-1234-5678", " 로 연락", .field),
+  ("Helvetica", 42, "전화 ", "010-1234-5671", "", .face),
 ]
 
 func canvas(_ width: Int, _ height: Int) -> CGContext {
@@ -21,6 +25,19 @@ func canvas(_ width: Int, _ height: Int) -> CGContext {
     data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
     space: CGColorSpaceCreateDeviceRGB(),
     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+}
+
+/// 글자와 섞여 안 세지게 회색으로 그린다
+func drawDeco(_ deco: Deco, _ text: NSRect) {
+  NSColor(deviceWhite: 0.5, alpha: 1).setFill()
+  switch deco {
+  case .none: break
+  case .underline: NSRect(x: text.minX, y: text.minY + 5, width: text.width, height: 2).fill()
+  case .field: text.insetBy(dx: -4, dy: -8).frame(withWidth: 2)
+  case .face:
+    // 마지막 글자 획에 닿는 자리에서 시작하는 버튼 면
+    NSRect(x: text.maxX - 6, y: text.minY - 10, width: 80, height: text.height + 20).fill()
+  }
 }
 
 func make(_ path: String) {
@@ -39,7 +56,9 @@ func make(_ path: String) {
     for (text, color) in [(s.before, blue), (s.secret, red), (s.after, blue)] {
       line.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color]))
     }
-    line.draw(at: NSPoint(x: 120, y: Double(height - rowHeight * (i + 1) + 25)))
+    let at = NSPoint(x: 120, y: Double(height - rowHeight * (i + 1) + 25))
+    drawDeco(s.deco, NSRect(origin: at, size: line.size()))
+    line.draw(at: at)
   }
   let png = NSBitmapImageRep(cgImage: ctx.makeImage()!).representation(using: .png, properties: [:])!
   try! png.write(to: URL(fileURLWithPath: path))
