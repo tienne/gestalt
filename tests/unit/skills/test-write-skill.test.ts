@@ -40,7 +40,7 @@ describe('test-write 스킬', () => {
     expect(target).toMatch(/^- 타입만 있는 코드$/m);
     expect(target).toMatch(/^- 값을 그대로 넘기는 코드\./m);
     expect(target).toMatch(
-      /^- 기존 테스트가 이미 지키는 동작\. 지키는지는 3절의 "결과를 가르는 것" 기준으로 본다\. 이유에 그 테스트 이름을 적는다$/m,
+      /^- 기존 테스트가 이미 지키는 동작\. 지키는지는 3절의 대조 기준으로 본다\. 이유에 그 테스트 이름을 적는다$/m,
     );
     expect(target).toMatch(/테스트를 억지로 만들지 않고/);
     expect(target).toContain('대상 코드가 지금 체크아웃에 없으면 브랜치를 바꾸지 않고 알린다');
@@ -90,18 +90,24 @@ describe('test-write 스킬', () => {
     const deciding = lineWith(approval, '- 결과를 가르는 것:');
     expect(deciding).toMatch(/조건식의 항마다, 비교하는 방법마다, 범위의 하한과 상한마다/);
     expect(deciding).toContain('값이 여러 곳에서 올 때는 어느 값을 먼저 쓰는지마다 본다');
-    expect(deciding).toContain('그것 하나만 지우거나 바꿨을 때 실패할 케이스나 기존 테스트를 댄다');
-    expect(deciding).toContain('비교는 느슨하게도 빡빡하게도 바꿔 본다');
-    expect(deciding).toContain(
-      '같은 줄을 지나는 테스트가 있다는 것만으로는 그 테스트가 그것을 지킨다고 보지 않는다',
+    expect(deciding).toContain('비교는 느슨해진 경우와 빡빡해진 경우를 둘 다 따진다');
+    const evidence = lineWith(approval, '두 항목 모두 그 자리 하나만 지우거나 바꿨다고 치고');
+    expect(evidence).toContain('그때 실패할 케이스나 기존 테스트를 댄다');
+    expect(evidence).toContain('코드는 고치지 않고 읽어서 따진다');
+    expect(evidence).toContain(
+      '같은 줄을 지나는 테스트가 있다는 것만으로는 그 자리를 지킨다고 보지 않는다',
     );
     const missing = lineWith(approval, '댈 것이 없으면 케이스로 더한다');
     expect(missing).toMatch(
-      /근거가 없으면 케이스 대신 아래 2번에 적고 .*뺄 이유가 있으면 3번에 적는다/,
+      /근거가 없으면 케이스 대신 아래 2번에 적고 결과가 달라지는 입력이 없거나 뺄 이유가 있으면 3번에 적는다/,
     );
     expect(approval.indexOf(intro)).toBeLessThan(approval.indexOf(deciding));
-    expect(approval.indexOf(deciding)).toBeLessThan(approval.indexOf(missing));
+    expect(approval.indexOf(deciding)).toBeLessThan(approval.indexOf(evidence));
+    expect(approval.indexOf(evidence)).toBeLessThan(approval.indexOf(missing));
     expect(approval.indexOf(missing)).toBeLessThan(approval.indexOf('아래 내용을 한 화면에'));
+    expect(lineWith(approval, '3. 뺀 코드와 이유')).toContain(
+      '기존 테스트가 지킨다고 본 자리는 그 테스트 이름도 적는다',
+    );
     expect(section(unit, '## 훅과 순수 함수')).toContain(
       '훅이 돌려주는 값마다 케이스가 하나는 있어야 한다',
     );
