@@ -135,7 +135,7 @@ const CLOSURE_RULES = `- taskId must be unique (use "task-0", "task-1", ...)
 - Each task should be a single, testable unit of work`;
 
 const BUGFIX_CLOSURE_RULES = `- This spec is a bug fix. The first item of atomicTasks must be a reproduction task: it writes a new test that expects the correct behavior and fails because of the bug, and runs it before anything is fixed. It does not fix the bug
-- The reproduction task has dependsOn [], sourceAC [], sourceACIds [] and isImplicit true. files names the test file it adds, or [] when a test file cannot show the bug
+- The reproduction task has dependsOn [], sourceAC [], sourceACIds [] and isImplicit false, even though no AC states it. files names the test file it adds, or [] when a test file cannot show the bug
 - Every other task that changes code depends on the reproduction task, directly or through another task, because the bug must be seen before the code changes. This is the one case where a dependency is needed even if the task does not use the test file. In dependencyEvidence put that test file in uses, or when files is [] say in reason that the reproduction result is what you take
 - Write this in the reproduction task's description: if the bug cannot be reproduced, record what was tried with the mark 미증명, submit the task as completed, and let the fix tasks go on`;
 

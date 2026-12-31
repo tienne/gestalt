@@ -195,6 +195,11 @@ describe('버그 수정 표시와 계획 프롬프트', () => {
     for (const [i, prompt] of bugfix.entries()) {
       expect(prompt).toContain('The first item of atomicTasks must be a reproduction task');
       expect(prompt).toContain('미증명');
+      expect(prompt).toContain(
+        'Every other task that changes code depends on the reproduction task',
+      );
+      expect(prompt).toContain('submit the task as completed, and let the fix tasks go on');
+      expect(prompt).toContain('dependsOn [], sourceAC [], sourceACIds [] and isImplicit false');
       expect(plain[i]).not.toMatch(/reproduc|미증명/i);
 
       // 표시가 있을 때 더해진 줄만 걷으면 표시가 없을 때와 같다
@@ -216,7 +221,7 @@ describe('버그 수정 표시와 계획 프롬프트', () => {
     const repro: AtomicTask = {
       ...makeTask('task-0', [], 0),
       sourceAC: [],
-      isImplicit: true,
+      isImplicit: false,
       files: ['tests/bug.test.ts'],
     };
     const fix: AtomicTask = {
@@ -241,7 +246,7 @@ describe('버그 수정 표시와 계획 프롬프트', () => {
     const spec: Spec = { ...makeSpec(['버그가 고쳐진다']), bugfix: true };
     const { sessionId } = fx.executingSession(
       [
-        { ...makeTask('task-0', [], 0), sourceAC: [], isImplicit: true, files: [] },
+        { ...makeTask('task-0', [], 0), sourceAC: [], isImplicit: false, files: [] },
         makeTask('task-1', ['task-0'], 0),
       ],
       spec,
