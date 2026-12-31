@@ -14,6 +14,7 @@
 | 일을 다른 에이전트나 워크트리에 넘기려 한다            | `handoff`                   |
 | 코드를 고치기 전에 어디까지 영향이 가는지 알고 싶다    | `blast-radius`              |
 | 고친 뒤 커밋 전에 영향 범위를 보고 싶다                | `diff-radius`               |
+| 이미 있는 코드에 단위 테스트를 써 넣고 싶다            | `test-write`                |
 | 내 브랜치를 GitHub PR로 올리려 한다                    | `pr`                        |
 | 리뷰 통과까지 단계를 이어서 밀어 주길 바란다           | `ship`                      |
 | 남의 PR을 한 번 리뷰하려 한다                          | `review`                    |
@@ -87,6 +88,18 @@
 코드를 이미 고쳤으면 `diff-radius`, 아직 고치기 전이면 `blast-radius`다. 그래프 DB가 아예 없으면 두 스킬 모두 자동으로 만들지 않는다. 그때만 `build-graph`를 돌린다. 레포를 처음 쓴다면 `build-graph`보다 `setup`이 맞다. `setup`이 그래프 빌드와 훅 설치까지 묶어 해 주기 때문이다.
 
 같이 쓰는 순서는 `setup`(레포당 한 번), `blast-radius`(고치기 전), 코드 수정, `diff-radius`(커밋 전)다. 그래프는 한 번 빌드해 두면 질의할 때마다 작업 트리에 맞춰 갱신되므로 매번 `build-graph`를 부를 일은 없다. 그래프 구조는 [code-graph.md](./code-graph.md)에 있다.
+
+## 테스트 쓰기
+
+테스트 코드를 새로 써 넣는 스킬은 `test-write` 하나다. 테스트 쪽 에이전트 둘은 코드를 쓰지 않고 의견만 준다.
+
+| 이름            | 종류     | 하는 일                                                         |
+| --------------- | -------- | --------------------------------------------------------------- |
+| `test-write`    | 스킬     | 케이스를 승인받고 단위 테스트를 쓴 뒤 제품 코드를 깨서 확인한다 |
+| `qa-engineer`   | 에이전트 | 어떤 케이스를 봐야 하는지 관점을 준다                           |
+| `test-reviewer` | 에이전트 | 이미 있는 테스트가 동작을 실제로 지키는지 리뷰한다              |
+
+`test-write`는 기대값마다 출처를 달아 보여주고 승인받기 전에는 테스트 파일을 쓰지 않는다. 근거를 못 찾은 기대값은 묻는다. 쓴 테스트는 따로 두 번 돌리고 제품 코드를 한 군데씩 깨서 실패하는지 본 뒤 되돌린다. 제품 버그를 찾으면 고치지 않고 보고만 한다. 지금은 단위 테스트만 다룬다.
 
 ## PR과 리뷰
 
@@ -204,6 +217,7 @@
 | `review-loop` / `ship`                  | 남의 PR을 통과시키는 쪽은 `review-loop`, 내 PR을 통과시키는 쪽은 `ship`                                                              |
 | `review` / `review-reply`               | 남의 PR에 코멘트를 달면 `review`, 내 PR에 달린 코멘트에 답하면 `review-reply`                                                        |
 | `review` / `doubt`                      | PR 단위 검토는 `review`, 만드는 중에 내린 결정 하나(되돌리기 어려운 작업이나 낯선 분기 로직)를 의심해 보려면 `doubt`                 |
+| `test-write` / `test-reviewer`          | 테스트를 새로 쓰려면 `test-write`, 이미 있는 테스트의 단언이 약하지 않은지 보려면 에이전트 `test-reviewer`                           |
 | `explain` / `explainer`                 | 판정과 재시도까지 받으려면 `explain`, 설명 문장만 필요하면 `explainer`                                                               |
 | `jira-create` / `jira-writer`           | 티켓 생성까지 하려면 `jira-create`, 본문만 다듬으려면 `jira-writer`                                                                  |
 | `slack-send` / `slack-messenger`        | 전송이나 예약까지 하려면 `slack-send`, 문구만 다듬으려면 `slack-messenger`                                                           |
