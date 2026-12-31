@@ -331,6 +331,7 @@ describe('test-write 스킬', () => {
     expect(where).toContain('테스트를 돌리기 전에 지나갈 화면을 한 번씩 열어 본다');
     expect(where).toContain('외부 주소와 API 경로로 범위를 좁힌다');
     expect(where).toContain('이 서비스의 서버로 가는 것만 센다');
+    expect(where).toContain('광고와 분석 요청은 막기만 하고 세지 않는다');
 
     const selector = section(e2e, '## 셀렉터 확인');
     expect(selector).toContain('셀렉터는 추측하지 않는다');
@@ -338,8 +339,8 @@ describe('test-write 스킬', () => {
     expect(selector).toContain('셀렉터마다 몇 개가 잡히는지 센다');
     expect(selector).toContain('처음 것을 고르는 방법으로 넘기지 않는다');
     expect(selector).toContain('절대 경로로 `createRequire`를 만들어 불러온다');
-    expect(selector).toMatch(
-      /브라우저 실행 파일은 없을 수 있다\. 받아도 되는지 묻고 .*작업 트리 안의 폴더에 받는다/,
+    expect(selector).toContain(
+      '브라우저 실행 파일은 없을 수 있다. 받아도 되는지 묻고 작업 트리 안에서 레포가 추적하지 않는 폴더에 받는다',
     );
     expect(selector).toContain('(../../_shared/browser-choice.md)');
     expect(selector).toMatch(/사라져야 하는 요소의 셀렉터는 보이는 상태에서 먼저 확인한다/);
