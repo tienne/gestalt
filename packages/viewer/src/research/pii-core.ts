@@ -48,7 +48,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   var AMOUNT_UNIT = '(?:%|(?:' + COUNT_UNITS + '|장|박|일|분)(?![가-힣]))';
   // 같은 구분자로 이어진 아래 꼴의 짧은 묶음 바로 뒤에 오는 다섯 자리 이상은 '원' 앞이라도 번호의 마지막 묶음으로 본다
   var SHORT_GROUPS = [' {1,3}', ' {0,3}\\. {0,3}', ' {0,3}[' + DASH + '] {0,3}'].map(function (sep) {
-    return '\\d{5,6}' + sep + '\\d{2,3}' + sep + '|(?:\\d{2,4}' + sep + '){2,3}|(?:\\d{2,3}' + sep + '){4}';
+    return '\\d{3}' + sep + '\\d{6}' + sep + '|\\d{5,6}' + sep + '\\d{2,3}' + sep + '|(?:\\d{2,4}' + sep + '){2,3}|(?:\\d{2,3}' + sep + '){4}';
   }).join('|');
   // 번호 뒤에 날짜, 시간, 가격, 수량을 따로 적는 화면이 많다. 이런 값은 번호에 잇지 않는다
   var NOT_NEXT_GROUP = '(?!' + [
