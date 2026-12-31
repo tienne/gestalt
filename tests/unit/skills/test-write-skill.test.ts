@@ -62,7 +62,9 @@ describe('test-write 스킬', () => {
     expect(approval).toMatch(/케이스마다 기대값이 어디서 나왔는지 출처를 단다/);
     expect(approval).toMatch(/^1\. 케이스 표:.*조건, 기대값, 출처$/m);
     expect(approval).toMatch(/^2\. 근거 없는 기대값:.*질문으로 적는다/m);
-    expect(approval).toMatch(/^3\. 뺀 코드와 이유$/m);
+    expect(approval).toMatch(
+      /^3\. 뺀 코드와 이유\. 기존 테스트가 지킨다고 본 자리는 그 테스트 이름도 적는다$/m,
+    );
     expect(approval).toMatch(/^4\. 만들거나 고칠 테스트 파일 경로와 돌릴 명령$/m);
     expect(approval).toContain('일부만 승인하면 그 케이스만 쓴다');
     expect(approval).toContain('수정 요청이 오면 목록을 고쳐 다시 보여주고 승인받는다');
@@ -105,9 +107,6 @@ describe('test-write 스킬', () => {
     expect(approval.indexOf(deciding)).toBeLessThan(approval.indexOf(evidence));
     expect(approval.indexOf(evidence)).toBeLessThan(approval.indexOf(missing));
     expect(approval.indexOf(missing)).toBeLessThan(approval.indexOf('아래 내용을 한 화면에'));
-    expect(lineWith(approval, '3. 뺀 코드와 이유')).toContain(
-      '기존 테스트가 지킨다고 본 자리는 그 테스트 이름도 적는다',
-    );
     expect(section(unit, '## 훅과 순수 함수')).toContain(
       '훅이 돌려주는 값마다 케이스가 하나는 있어야 한다',
     );
