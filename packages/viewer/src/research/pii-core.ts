@@ -71,6 +71,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   var NUMBER_START = '(?:' + DATED_SERIAL + '|' + NOT_NEXT_GROUP + ')';
   // "계좌번호 (110-123-456789)"처럼 번호를 괄호로 감싸 적기도 한다. 괄호 안의 날짜와 가격은 두지만 생년월일은 날짜가 값이다
   var BRACKET = '[(（\\[{【「『<〈《"\'“‘]';
+  var CLOSE_BRACKET = '[)）\\]}】」』>〉》"\'”’]';
   function numberEnd(kind) {
     return '(?:' + LABEL_END + '|' + NUMBER_MARK + '\\s*(?:[:：' + DASH + ']\\s*)?' + BRACKET + '[^\\S\\n]{0,3}' + (kind === 'birth' ? '' : NUMBER_START) + '(?=[A-Za-z]{0,6}\\d))';
   }
@@ -128,7 +129,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   function sticky(source) {
     return new RegExp(source, 'y');
   }
-  var PHONE_LABEL = new RegExp('(?:' + LABELS.phone + ')(?:' + LABEL_END + '|' + NUMBER_MARK + '(?=' + OPEN + '|\\+))', 'g');
+  var PHONE_LABEL = new RegExp('(?:' + LABELS.phone + ')(?:' + LABEL_END + '|' + NUMBER_MARK + '(?=' + BRACKET + '|\\+))', 'g');
   // 번호 뒤에 대시로 바로 이어진 숫자는 내선이거나 잘못 읽은 자리라 함께 바꾼다
   var EXTRA = '(?:[' + DASH + ']\\d+){0,3}';
   var INTERNATIONAL = sticky(OPEN + '?\\+82' + CLOSE + '?' + SEP + '(?:(?:' + OPEN + '0' + CLOSE + '|0)' + SEP + ')?' + OPEN + '?(?:50\\d|\\d{1,2})' + CLOSE + '?' + SEP + SUBSCRIBER + EXTRA);
@@ -136,14 +137,14 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   // 이어 쓴 일곱, 여덟 자리는 날짜와 구분할 수 없어서 날짜여도 바꾼다. 단위가 붙은 가격과 수량만 둔다.
   // 띄어 쓴 단위는 "987-6543 건 문의"처럼 번호 뒤에 오는 말일 수 있어서 이어 쓴 숫자에서만 단위로 본다
   var LOCAL_TAIL = '\\d{4}(?!\\d|' + WON_WITH_PARTICLE + '|(?:' + COUNT_UNITS + ')(?![가-힣]))' + EXTRA;
-  var LOCAL = sticky(OPEN + '?(?!\\d{7,8}\\s?(?:' + COUNT_UNITS + ')(?![가-힣]))\\d{3,4}' + SEP + LOCAL_TAIL);
+  var LOCAL = sticky(BRACKET + '?(?!\\d{7,8}\\s?(?:' + COUNT_UNITS + ')(?![가-힣]))\\d{3,4}' + SEP + LOCAL_TAIL);
   var LOCAL_DASHED = sticky('\\d{3,4}' + DASHED + LOCAL_TAIL);
   // 조사가 붙은 라벨 뒤의 날짜는 "연락처는 2026.12.31까지"처럼 문장일 때가 많다
   var DATE_ONLY = sticky('(?:19|20)\\d\\d([./ -])\\s?(?:0?[1-9]|1[0-2])\\1\\s?(?:0?[1-9]|[12]\\d|3[01])(?![^가-힣A-Za-z\\n]*\\d)');
   // 자릿수가 안 맞아도 0이나 +로 시작하면 번호로 본다. 잘린 번호와 다른 나라 번호가 여기로 온다
   var PHONE_LIKE = sticky(OPEN + '?(?:\\+\\d|0)(?:' + CLOSE + '?' + SEP + OPEN + '?\\d){6,14}\\d*');
   var LABELED_RUN = sticky(VALUE_PATTERNS.phone + '\\d*');
-  var JOINER = sticky('(?:[\\s,/|;&·ㆍ]|및|또는|' + NOTE + '){0,30}');
+  var JOINER = sticky('(?:' + CLOSE_BRACKET + GAP + '(?=[,/|;&·ㆍ]|및|또는))?(?:[\\s,/|;&·ㆍ]|및|또는|' + NOTE + '){0,30}');
   var WORDS = sticky('[^\\d\\n+]{0,20}');
   var BIRTH_PARTS = new RegExp('^(\\d{4})([\\s.·ㆍ・/년' + DASH + ']+)(\\d{1,2})([\\s.·ㆍ・/월' + DASH + ']+)(\\d{1,2})(일?)$');
   var RRN = /(?<!\d)\d{6}[- ]?[1-8]\d{6}(?!\d)/g;
