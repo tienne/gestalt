@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -39,6 +40,15 @@ describe('recurring-mistake 스킬', () => {
     );
     expect(suggest).toContain('거절한 적이 없으면');
     expect(suggest).toContain('지금 변경의 로컬 PR과 GitHub PR에서 나온 것은 모두 빼고 센다');
+    expect(suggest).toContain('"모으기"가 만든 폴더를 그 절의 명령으로 지운다');
+    expect(suggest).toContain(
+      '다시 제안하지 말라고 직접 답하면 `recurring-mistake`의 3단계대로 `dismissed.json`에 적는다',
+    );
+    expect(suggest).toContain('반복이 없으면 아무것도 적지 않는다. `LOCAL_NONE`이 나왔어도 같다');
+    expect(suggest).toContain('읽은 곳에서 반복을 찾았으면 3번의 줄도 함께 남긴다');
+    expect(section(shared, '## 찾는 곳')).toContain(
+      '`LOCAL_NONE`은 기록이 없는 것이라 실패로 치지 않는다',
+    );
   });
 
   it('세 곳에서 반복을 찾고 승인받은 뒤에만 타입과 린트 규칙과 테스트를 추가한다', () => {
@@ -48,7 +58,28 @@ describe('recurring-mistake 스킬', () => {
       expect(section(skill, '## 1. 반복 찾기')).toContain(place);
     }
     expect(section(skill, '## 1. 반복 찾기')).toContain('**같은 의견이 두 번 나온 것**');
-    expect(section(shared, '## 두 번으로 세기')).toContain('서로 다른 변경에서 나왔을 때만 두 번');
+    const count = flat(section(shared, '## 두 번으로 세기'));
+    expect(count).toContain('서로 다른 변경에서 나왔을 때만 두 번');
+    expect(count).toContain(
+      "`gh pr view '<from의 URL>' --json title,files,commits`로 받아 비교한다",
+    );
+    expect(count).toContain(
+      String.raw`^https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/pull/[0-9]+$`,
+    );
+    expect(count).toContain('못 받았으면 두 번으로 세지 않는다');
+
+    const find = flat(section(skill, '## 1. 반복 찾기'));
+    expect(find).toContain('전에 거절한 규칙이어도 꺼낸다');
+    expect(find).toContain(
+      '찾은 기록을 담은 폴더는 공용 문서의 명령으로 지운다. 반복이 없으면 끝내기 전에 지운다',
+    );
+    expect(find).toContain('반복이 있으면 3단계 제안을 다 쓰고 나서, 보여주기 전에 지운다');
+    expect(flat(section(shared, '## 모으기'))).toContain(
+      '다 찾았으면 반복이 있든 없든 바로 지운다',
+    );
+    expect(flat(section(shared, '## 다시 꺼내지 않을 제안'))).toContain(
+      '사용자가 그 실수를 막아 달라고 직접 말했으면 꺼내고 전에 거절한 이유를 함께 보인다',
+    );
 
     expect(skill).toContain('사용자가 승인하기 전에는 레포의 어떤 파일도 고치지 않는다');
     expect(skill).toContain('승인 뒤에 추가하는 것은 타입과 린트 규칙, 테스트까지다');
@@ -91,6 +122,9 @@ describe('recurring-mistake 스킬', () => {
     ].map((text) => verify.indexOf(text));
     expect(verify).toContain('**지금 코드에서 통과하는지 본다.** 실패하면 추가하지 않는다');
     expect(verify).toContain('되살린 코드에서는 종료 코드가 0이 아니어야 한다');
+    expect(verify).toContain('**검사 명령은 레포가 실제로 돌리는 검사와 같아야 한다.**');
+    expect(verify).toContain('`--quiet` 같은 인자를 빼거나 심각도를 올리는 인자를 더하지 않는다');
+    expect(verify).toContain('레포의 원래 스크립트가 새 검사를 돌리지 않으면 추가하지 않고');
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(verify).toContain(
@@ -100,7 +134,10 @@ describe('recurring-mistake 스킬', () => {
     expect(verify).toContain('셋 다 추가하지 않는다');
     const add = flat(section(skill, '## 5. 추가하고 보고'));
     expect(add).toContain('4단계를 통과한 검사만');
-    expect(add).toContain('이번에 넣은 파일만 있을 때 4단계와 같은 `env -i`를 붙여 돌린다');
+    expect(add).toContain('`git rev-parse HEAD`가 그때 확인한 지금 커밋과 같고');
+    expect(add).toContain(
+      'status --porcelain --untracked-files=all`에 이번에 넣은 파일만 있을 때 4단계와 같은 `env -i`를 붙여 돌린다. 아니면 돌리지 않고',
+    );
 
     expect(verify).toContain('(../_shared/execution-evidence.md)');
     expect(verify).toContain('각각 `SAME_REPO`가 나와야 한다');
@@ -111,5 +148,21 @@ describe('recurring-mistake 스킬', () => {
     expect(read('plugin/skills/_shared/execution-evidence.md')).toContain(
       '`recurring-mistake`의 4단계',
     );
+  });
+
+  // 문서가 확인 도구를 정하지 않아 셸과 JS 어느 쪽으로 봐도 같은 답이 나와야 한다
+  it('코멘트에서 온 커밋과 경로는 형식에 맞을 때만 셸에 넣는다', () => {
+    const verify = flat(section(skill, '## 4. 과거 실수를 되살려 확인'));
+    const format = verify.match(/커밋은 `([^`]+)`, 경로는 `([^`]+)`에 맞고/)!;
+    expect(format[1]).toBe('^[0-9a-f]{40}$');
+    const judge = (path: string): boolean[] => [
+      spawnSync('bash', ['-c', '[[ $1 =~ $2 ]]', '_', path, format[2]!]).status === 0,
+      new RegExp(format[2]!).test(path),
+    ];
+    for (const ok of ['src/a.ts', 'app/(shop)/[id]/page.tsx', '문서/가 나.ts'])
+      expect(judge(ok), ok).toEqual([true, true]);
+    for (const bad of ["a'b", 'a$(id)', 'a`id`', 'a;b'])
+      expect(judge(bad), bad).toEqual([false, false]);
+    expect(verify).toContain('`/`로 시작하지 않고 `..`가 없어야 하며 작은따옴표로 감싸 넣는다');
   });
 });
