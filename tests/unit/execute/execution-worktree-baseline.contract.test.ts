@@ -30,6 +30,7 @@ interface StartReply {
   nextActionParams?: { sessionId: string; cwd?: string };
   message?: string;
   hint?: string;
+  nextStep?: string;
 }
 
 interface TaskReply extends Omit<StartReply, 'artifactCheck'> {
@@ -619,11 +620,11 @@ describe('워크트리마다 잡는 execute_start 기준', { timeout: 30_000 }, 
       });
 
     it.each([
-      ['컨덕터에 넘기려고 확정한 계획', conductorPlan],
-      ['워크트리를 배정받은 워커', assignedWorker],
+      ['컨덕터에 넘기려고 확정한 계획', conductorPlan, 'Spec으로 계획을 다시 준비해 주세요'],
+      ['워크트리를 배정받은 워커', assignedWorker, 'worker report 명령에 --status stopped'],
     ])(
-      '%s의 기록된 체크아웃이 지워지면 cwd와 상관없이 오류로 거절한다',
-      async (_label, prepare) => {
+      '%s의 기록된 체크아웃이 지워지면 cwd와 상관없이 거절하고 할 일을 알려 준다',
+      async (_label, prepare, nextStep) => {
         sessionId = await prepare(second);
         expect((await start(second)).artifactCheck?.baseline).toBe('captured');
         rmSync(second, { recursive: true, force: true });
@@ -635,9 +636,10 @@ describe('워크트리마다 잡는 execute_start 기준', { timeout: 30_000 }, 
           ];
           for (const reply of replies) {
             expect(reply).toMatchObject({
-              error: `기록된 체크아웃 ${JSON.stringify(second)}에서 대상 레포 ${REPO}을 확인할 수 없어요`,
-              nextStep: expect.stringContaining('Spec으로 계획을 다시 준비해 주세요'),
+              error: `기록된 체크아웃 ${JSON.stringify(second)} 폴더가 없어 대상 레포 ${REPO}을 확인할 수 없어요`,
+              nextStep: expect.stringContaining(nextStep),
             });
+            expect(reply.nextStep).not.toContain('git remote');
             expect(reply.status).toBeUndefined();
           }
         }
@@ -645,6 +647,23 @@ describe('워크트리마다 잡는 execute_start 기준', { timeout: 30_000 }, 
         expect(session().taskFailures).toBeUndefined();
       },
     );
+
+    it('기록된 체크아웃이 지워진 계획은 안내대로 다른 체크아웃에서 Spec으로 다시 준비할 수 있다', async () => {
+      sessionId = await conductorPlan(second);
+      rmSync(second, { recursive: true, force: true });
+      const { spec } = session();
+
+      expect(
+        await fx.call({ action: 'prepare_conductor', sessionId, codeGraphRepoRoot: first }),
+      ).toMatchObject({ nextStep: expect.stringContaining('prepare_conductor에 spec') });
+      const prepared = await fx.call({
+        action: 'prepare_conductor',
+        spec,
+        codeGraphRepoRoot: first,
+      });
+      expect(prepared).toMatchObject({ status: 'started', nextAction: 'plan_submit' });
+      expect(prepared['sessionId']).not.toBe(sessionId);
+    });
 
     it('기록된 체크아웃은 남고 실행한 워크트리만 지워지면 그 폴더를 cwd로 넘길 때만 거절한다', async () => {
       sessionId = await conductorPlan(first);
@@ -660,10 +679,21 @@ describe('워크트리마다 잡는 execute_start 기준', { timeout: 30_000 }, 
         await reExecute(second),
       ]) {
         expect(reply).toMatchObject({
-          error: `계획의 대상 레포 ${REPO}을 현재 작업 위치에서 확인할 수 없어요`,
+          error: `현재 작업 위치의 폴더가 없어 계획의 대상 레포 ${REPO}을 확인할 수 없어요`,
+          nextStep: expect.stringContaining('실제로 있는 체크아웃의 경로를 cwd로'),
         });
+        expect(reply.nextStep).toContain(JSON.stringify(second));
         expect(reply.status).toBeUndefined();
       }
+      // 폴더는 있고 origin만 없으면 origin을 확인하라고 한다
+      expect(await submit({ taskId: 'task-0', artifacts: ['app.ts'] }, dir)).toMatchObject({
+        error: `계획의 대상 레포 ${REPO}을 현재 작업 위치에서 확인할 수 없어요`,
+        nextStep: `작업 위치에서 origin이 ${REPO}을 가리키는지 확인한 뒤 다시 시도해 주세요`,
+      });
+      // 안내대로 있는 체크아웃을 넘기면 거절이 풀리고 그 워크트리의 시작 절차로 이어진다
+      expect(await submit({ taskId: 'task-0', artifacts: ['app.ts'] }, first)).toMatchObject({
+        status: 'worktree_not_started',
+      });
       expect(session().taskResults).toEqual([]);
       expect(await reExecute()).toMatchObject({ artifactCheck: 'worktree_missing' });
     });
