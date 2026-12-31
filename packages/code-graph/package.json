@@ -21,7 +21,7 @@
     "@marcbachmann/cel-js": "^8.0.0",
     "gray-matter": "^4.0.3",
     "quickjs-emscripten": "^0.32.0",
-    "sharp": "^0.32.6",
+    "sharp": "^0.35.6",
     "typescript": "^5.8.2",
     "yaml": "^2.9.0"
   },
