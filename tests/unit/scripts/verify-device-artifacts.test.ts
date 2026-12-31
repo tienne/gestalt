@@ -67,6 +67,7 @@ describe('배포 전 검사', () => {
         'var teamId: String = ""',
         'let teamID: String! = teamFromEnv',
         'let teamID: StaticString = ""',
+        'let teamID: Optional<String> = nil',
       ].join('\n'),
     );
     write(
@@ -74,6 +75,7 @@ describe('배포 전 검사', () => {
       [
         'function sign(teamId: string = DEFAULT_TEAM): void {}',
         "function clear(teamId: string = ''): void {}",
+        'const teamId: string | null = config.teamId;',
       ].join('\n'),
     );
     write('dist/project.yml', 'teamID: ${TEAM_ID}\ndevelopmentTeam: ""\n');
@@ -157,6 +159,11 @@ describe('배포 전 검사', () => {
     ['dist/Qualified.swift', `let teamID: Swift.String = "${TEAM}"`],
     ['dist/Static.swift', `static let teamID: StaticString = "${TEAM}"`],
     ['dist/typed.ts', `const teamId: string = '${TEAM}';`],
+    ['dist/nullable.ts', `const teamId: string | null = '${TEAM}';`],
+    ['dist/maybe.ts', `const teamId: string | undefined = '${TEAM}';`],
+    ['dist/Optional.swift', `let teamID: Optional<String> = "${TEAM}"`],
+    ['dist/Bridged.swift', `let teamID: NSString = "${TEAM}"`],
+    ['dist/Raw.swift', `let teamID = #"${TEAM}"#`],
     ['dist/typed.py', `team_id: str = "${TEAM}"`],
     ['dist/env.sh', `TEAM_ID=${TEAM}`],
     ['dist/prefixed.sh', `export APPLE_TEAM_ID=${TEAM}`],
