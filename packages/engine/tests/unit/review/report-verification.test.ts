@@ -460,6 +460,19 @@ describe('리포트: 실행 증거와 미증명', () => {
       ['따옴표 없는 curl 인자', 'curl -b session=LEAK https://example.com/a'],
       ['이스케이프된 JSON', String.raw`{\"cookie\":\"session=LEAK\"}`],
       ['따옴표 친 값 뒤쪽', 'Cookie: a="q"; session=LEAK'],
+      ['공백이 든 따옴표 값 뒤쪽', 'Cookie: a="q r"; session=LEAK'],
+      ['Map 출력', `Map(1) { 'cookie' => 'session=LEAK' }`],
+      ['Map 출력에 든 배열', `Map(1) { 'set-cookie' => ['a=1', 'session=LEAK'] }`],
+      ['rawHeaders', `rawHeaders: [\n  'Cookie',\n  'session=LEAK',\n]`],
+      ['줄을 나눈 호출', `.set(\n  'Cookie',\n  'session=LEAK')`],
+      ['줄을 나눈 속성', `cookie:\n  'session=LEAK'`],
+      ['배열을 감싼 호출', `'set-cookie': expect.arrayContaining(['session=LEAK'])`],
+      ['값에 ]가 든 배열', `'set-cookie': ['a=x]y', 'session=LEAK']`],
+      ['퍼센트 인코딩한 이름', 'Cookie: a%5Bb=1; session=LEAK'],
+      ['대괄호가 든 이름', 'Cookie: a[b]=1; session=LEAK'],
+      ['묶어 쓴 curl 옵션', `curl -sb 'session=LEAK' https://example.com/a`],
+      ['묶어 쓴 curl 옵션의 따옴표 없는 값', 'curl -sSb session=LEAK https://example.com/a'],
+      ['색 코드가 낀 헤더', 'Cookie: \u001b[32msession=LEAK\u001b[39m'],
     ])('%s에 든 쿠키 값을 가린다', (_, output) => {
       expect(render(output)).toContain(SECRET_MASK);
       expect(render(output)).not.toContain('LEAK');
@@ -469,6 +482,10 @@ describe('리포트: 실행 증거와 미증명', () => {
       'const h = { cookie: token }; expect(x).toBe(1);',
       'function f(cookie, path=1) {}',
       'curl -b cookies.txt https://example.com/a',
+      'mvn -Dbuild.version=1 test',
+      'gcc -Dbar=1 a.c',
+      `cookies.find(cookie => cookie.name === 'a')`,
+      `/srv${homedir()}/a.ts`,
       `at ${homedir()}2/c.ts:6`,
     ])('쿠키 값이나 홈 경로가 아니면 그대로 둔다: %s', (output) => {
       expect(render(output)).toContain(output);
@@ -481,6 +498,26 @@ describe('리포트: 실행 증거와 미증명', () => {
       expect(render(`f({ 'set-cookie': ['session=abc'] }); expect(x).toBe(1);`)).toContain(
         `f({ 'set-cookie': ['${SECRET_MASK}'] }); expect(x).toBe(1);`,
       );
+      expect(render('f({ cookie: [session=abc, b=2] }); expect(x).toBe(1);')).toContain(
+        `f({ cookie: [${SECRET_MASK}] }); expect(x).toBe(1);`,
+      );
+    });
+
+    it.each([
+      ['글자로 찍힌 줄바꿈', String.raw`"Error\n${homedir()}/a.ts"`],
+      ['붙여 쓴 짧은 옵션', `cc -I${homedir()}/inc`],
+      ['색 코드', `\u001b[90m${homedir()}/a.ts\u001b[39m`],
+      ['글자로 찍힌 색 코드', String.raw`\u001b[90m${homedir()}/a.ts \x1B[36m${homedir()}/b.ts`],
+    ])('%s 바로 뒤의 홈 경로도 가린다', (_, output) => {
+      expect(render(output)).toContain('~/');
+      expect(render(output)).not.toContain(homedir());
+    });
+
+    it('긴 출력에서도 마스킹이 오래 걸리지 않는다', () => {
+      const started = performance.now();
+      for (const unit of ['a=', `cookie: ['a=`, 'cookie: a="', '\\', `cookie: [`, '-b '])
+        render(unit.repeat(Math.ceil(100_000 / unit.length)));
+      expect(performance.now() - started).toBeLessThan(5_000);
     });
 
     it('HOME 끝에 슬래시가 있어도 홈 경로를 가린다', () => {

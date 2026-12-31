@@ -1,0 +1,62 @@
+import { homedir } from 'node:os';
+import { stripVTControlCharacters } from 'node:util';
+import { maskSecretsKeepLines, SECRET_MASK } from '#core/utils/secret-mask.js';
+
+// 따옴표는 JSON 문자열 안처럼 이스케이프돼 있을 수 있다
+const QUOTE = String.raw`\\{0,3}["'\x60]`;
+const COOKIE_NAME = String.raw`[\w.!#$%&*+^|~[\]-]{1,256}`;
+// 공백이 든 따옴표 값은 뒤에 ;나 줄 끝, 바깥 따옴표가 올 때만 값으로 본다
+const QUOTED_VALUE = String.raw`=\\{0,3}"(?:[^"\s;\\]{0,4096}\\{0,3}"|[^"\n;\\]{0,4096}\\{0,3}"(?=[ \t]*(?:;|\n|$|\\{0,3}['\x60])))`;
+const LONE_BACKSLASH = String.raw`\\+(?![\\"'\x60])`;
+const PLAIN_CHAR = String.raw`[^"'\x60\\\n]`;
+// 값까지만 가린다. 같은 줄 뒤의 단언이나 URL이 지워지면 증거로 다시 돌려볼 수 없다
+const PAIRS = `(?=${COOKIE_NAME}=)(?:${QUOTED_VALUE}|${LONE_BACKSLASH}|${PLAIN_CHAR})+`;
+
+const HEADER_SEP = String.raw`(?:${QUOTE})?\]?[ \t]*(?:[:=][ \t]*(?:${QUOTE})?|(?:=>|[:=])\s{0,80}${QUOTE})`;
+const COOKIE_HEADER = new RegExp(String.raw`(\b(?:set-)?cookie${HEADER_SEP})${PAIRS}`, 'gi');
+const COOKIE_CALL_ARG = new RegExp(
+  String.raw`(\b(?:set-)?cookie${QUOTE}[ \t]*,\s{0,80}${QUOTE})${PAIRS}`,
+  'gi',
+);
+
+// curl에서 값을 안 받는 짧은 옵션만 앞에 묶인다. 아무 글자나 받으면 -Dbuild.x=1 같은 다른 옵션이 걸린다
+const CURL_COOKIE = String.raw`-[0-9#aBfgGiIjJklLMnNOpqRsSvVZ]{0,10}b[ \t]*|--cookie(?:[ \t]+|=)`;
+const COOKIE_CURL_QUOTED = new RegExp(String.raw`((?<=\s)(?:${CURL_COOKIE})["'])${PAIRS}`, 'g');
+// 따옴표 없는 curl 인자는 공백에서 멈춰 뒤 URL을 남긴다
+const COOKIE_CURL_BARE = new RegExp(String.raw`(?<=\s)(${CURL_COOKIE})(?=[\w.-]+=)[^\s"']+`, 'g');
+
+// 따옴표 문자열은 한 덩어리로 넘겨 값 안의 ]에서 끊기지 않게 한다
+const LIST_BODY = String.raw`(?:"[^"\n]{0,4096}"|'[^'\n]{0,4096}'|\x60[^\x60\n]{0,4096}\x60|[^\]]){0,4096}`;
+const COOKIE_LIST = new RegExp(
+  String.raw`\b(?:set-)?cookie(?:${QUOTE})?\]?[ \t]*(?:=>|[:=,])\s{0,80}(?:[\w.$]{1,80}\(\s{0,80})?\[${LIST_BODY}`,
+  'gi',
+);
+const COOKIE_ITEM = new RegExp(String.raw`(${QUOTE}|[[,][ \t]*)${PAIRS}`, 'g');
+
+function maskCookies(text: string): string {
+  const mask = `$1${SECRET_MASK}`;
+  return (
+    text
+      // 배열을 먼저 가려야 헤더 규칙이 같은 줄 뒤의 단언까지 지우지 않는다
+      .replace(COOKIE_LIST, (list) => list.replace(COOKIE_ITEM, mask))
+      .replace(COOKIE_HEADER, mask)
+      .replace(COOKIE_CALL_ARG, mask)
+      .replace(COOKIE_CURL_QUOTED, mask)
+      .replace(COOKIE_CURL_BARE, mask)
+  );
+}
+
+// 앞에 글자가 붙어도 되는 자리: 글자로 찍힌 줄바꿈과 색 코드(\n, \u001b[90m), 붙여 쓴 짧은 옵션(-I)
+const HOME_START = String.raw`(?:(?<![\w.-])|(?<=\\[nrt])|(?<=\\(?:u001[bB]|[xX]1[bB]|033|e)\[[\d;]{0,20}m)|(?<=(?:^|\s)-[A-Za-z]))`;
+
+function maskHome(text: string): string {
+  const home = homedir().replace(/\/+$/, '');
+  if (home.length < 2) return text;
+  const escaped = home.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.replace(new RegExp(`${HOME_START}${escaped}(?![\\w-])`, 'gm'), '~');
+}
+
+/** 실제 명령 출력이라 토큰이나 계정 이름이 섞일 수 있다. PR 코멘트로 나가기 전에 거치는 마지막 자리다 */
+export function maskEvidence(text: string): string {
+  return maskHome(maskSecretsKeepLines(maskCookies(stripVTControlCharacters(text))).text);
+}
