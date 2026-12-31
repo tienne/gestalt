@@ -311,10 +311,12 @@ ges_status {}   → tierModels.frugal (기본 "haiku")
 
 `accept`·`alternate` 항목을 고친다. 하나도 없으면 이 단계를 건너뛴다.
 
+**파일을 고치기 전에** `git rev-parse HEAD`를 받아 두고 `gestalt run-consent check`로 이 PR의 코드를 실행해도 되는지 받은 답을 본다. `no`이고 우리 저장소가 아니거나 확인하지 못했으면 고치지도 구조 검사를 돌리지도 않고 멈춘다. `autoConfirm`이어도 같다. 여기서 새로 묻지는 않는다. 명령과 판정은 [`run-consent.md`](../_shared/run-consent.md#아니요가-막는-것)에 있다.
+
 1. 파일을 수정한다.
 2. 구조 검사를 돌린다 (`pnpm test`, lint, build — 레포에 있는 것).
 3. 커밋한다. 스레드가 여러 개면 **코멘트 단위로 분할 커밋**한다 (프로젝트 컨벤션: `type(scope): subject`). 스레드별 커밋이 있으면 답글에 정확한 링크를 붙일 수 있다. 이 PR의 작업을 한 실행에서 실행 응답(`execute_start`, `resume`, 평가 완료 응답)이나 지시서로 `commitTrailer` 줄을 받았으면 커밋 메시지 끝에 그대로 붙인다. 마지막 문단이 이미 트레일러면 빈 줄 없이 그 문단에 잇고 아니면 빈 줄을 두고 붙인다. 응답을 잃었으면 활성 규칙(`.claude/rules/gestalt-active.md`, `.grok/rules/gestalt-active.md`, `AGENTS.md`의 gestalt 구간)의 `## Commits` 절에 있는 줄을 쓰되 그 규칙의 Goal이 이 PR의 일과 다르면 쓰지 않는다. 다른 작업의 PR이거나 받은 줄도 활성 규칙의 줄도 없으면 붙이지 않고 스펙 번호를 지어내지 않는다.
-4. **커밋 해시를 확보한다.**
+4. **커밋 해시를 확보한다.** `gestalt run-consent extend`도 부른다. `--from`은 고치기 전에 받아 둔 HEAD, `--to`는 지금 HEAD다.
 
 ```bash
 git log --oneline -n <커밋 수>
