@@ -787,6 +787,25 @@ describe('다른 대시로 나눈 번호의 꼴', () => {
     expect(pii.redactText(value).text).not.toMatch(/ (?:ABCD)?1234|(?:1234|7890)$/);
   });
 
+  it('길이 상한을 넘는 번호가 한 글에 둘이어도 둘 다 끝까지 바꾼다', () => {
+    const text = '주문번호 ' + 'A1B2C3'.repeat(7) + ' 주문번호 ' + 'D4E5F6'.repeat(7);
+    const out = pii.redactText(text).text;
+    expect(out).not.toMatch(/A1B2C3 |D4E5F6$/);
+    expect(out).toMatch(/^주문번호 [A-F0-9]{42} 주문번호 [A-F0-9]{42}$/);
+  });
+
+  it('뒤에 길이 상한을 넘는 번호가 있어도 앞 번호 다음의 가격은 둔다', () => {
+    const text = '주문번호 1234 5678 9012 / 12000원 주문번호 ' + 'D4E5F6'.repeat(7);
+    expect(pii.redactText(text).text).toMatch(
+      /^주문번호 0000 0000 \d{4} \/ 12000원 주문번호 [A-F0-9]{42}$/,
+    );
+  });
+
+  it('아주 긴 번호 뒤를 이을 때 정규식이 너무 커지지 않는다', () => {
+    const out = pii.redactText('주문번호 ' + '1'.repeat(33_000)).text;
+    expect(out).not.toContain('1'.repeat(32));
+  });
+
   it('계좌번호 뒤에 이어 적은 전화번호는 전화번호 가명으로 바꾼다', () => {
     const phone = pii.redactText('010-1234-5678').text;
     expect(pii.redactText('계좌번호 110-123-456789 예금주 홍길동 010-1234-5678').text).toContain(
@@ -926,6 +945,7 @@ describe('긴 입력', () => {
     let shortTime = Infinity;
     let longTime = Infinity;
     for (let round = 0; round < ROUNDS; round++) {
+      // 한 번만 재면 첫 실행이라 길게 나온 시간이 섞여 배수가 작아지고 제곱으로 느려진 코드도 통과한다
       shortTime = Math.min(shortTime, cpuTime(short), cpuTime(short), cpuTime(short));
       longTime = Math.min(longTime, cpuTime(long));
       if (longTime / shortTime < MAX_TIMES_SLOWER) break;
@@ -933,7 +953,7 @@ describe('긴 입력', () => {
     return longTime / shortTime;
   }
 
-  // 길이를 따로 적은 것은 기본 길이로 재면 느려졌을 때 테스트가 몇 분씩 안 끝나거나(짧은 것), 느려진 것이 안 드러난다(긴 것)
+  // 기본보다 짧게 적은 길이는 느려졌을 때 테스트가 몇 분씩 안 끝나서이고, 길게 적은 길이는 기본 길이로는 느려진 게 안 드러나서다
   it.each<[name: string, textOf: (length: number) => string, length?: number]>([
     ['숫자', (n) => '전화 ' + '1'.repeat(n)],
     ['0', (n) => '전화 ' + '0'.repeat(n)],
@@ -952,6 +972,7 @@ describe('긴 입력', () => {
     ['라벨과 계좌번호 여럿', (n) => '계좌번호 110-123-456789 / '.repeat(n / 22), 1_000],
     ['주문번호의 숫자', (n) => '주문번호 ' + '1'.repeat(n)],
     ['여는 괄호와 계좌', (n) => '계좌('.repeat(n / 3)],
+    // 라벨만 이으면 재는 시간이 세 배쯤 걸려서 뒤쪽은 숫자로 채운다
     ['붙은 라벨과 숫자', (n) => 'PIN1'.repeat(n / 20) + '1'.repeat(n * 0.8), 40_000],
     ['라벨 없는 숫자', (n) => '1'.repeat(n)],
     ['영문', (n) => 'a'.repeat(n)],
