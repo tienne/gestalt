@@ -1,6 +1,7 @@
 import { inspect } from 'node:util';
 import { log } from '../core/log.js';
 import { EMBEDDING_MODEL_ID, type EmbedChunk } from './embedding-model.js';
+import { endpointProblem } from './embedding-model-files.js';
 
 export type EmbeddingEngine = 'native' | 'wasm';
 
@@ -38,13 +39,16 @@ export function createEmbedder(runtime: EmbeddingRuntime): EmbedTexts {
 
   return async (texts, batchSize) => {
     if (texts.length === 0) return [];
-    // 로딩 중인 Promise를 들고 있어야 첫 로딩이 끝나기 전에 들어온 호출이 모델을 또 받지 않는다
     const engine = pickEmbeddingEngine(runtime);
+    // 로딩 중인 Promise를 들고 있어야 첫 로딩이 끝나기 전에 들어온 호출이 모델을 또 받지 않는다
     loading ??= loadEngine(engine).catch((e: unknown) => {
       loading = null;
-      // 검색과 색인은 임베딩 실패를 조용히 넘기므로 원인을 여기서 남긴다
-      log(`embedding: failed to load model (${engine}): ${describeError(e)}`);
-      throw e;
+      // 모델이 캐시에 있으면 주소를 안 쓰므로 로딩이 실패한 뒤에만 본다
+      const problem = endpointProblem();
+      // 코드 그래프의 검색과 색인은 임베딩 실패를 조용히 넘기므로 원인을 여기서 남긴다
+      log(`embedding: failed to load model (${engine}): ${problem ?? describeError(e)}`);
+      // 원본 에러에는 주소가 비밀번호째 있어서 cause로도 넘기지 않는다
+      throw problem ? new Error(problem) : e;
     });
     const embedChunk = await loading;
     const results: number[][] = [];

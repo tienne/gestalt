@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
+import { inspect } from 'node:util';
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach, beforeEach } from 'vitest';
 
 // 네이티브 바인딩을 못 읽는 환경을 흉내 낸다
 vi.mock('@huggingface/transformers', () => {
@@ -19,7 +20,11 @@ afterAll(() => {
 });
 
 describe('임베딩 라이브러리를 못 읽는 환경', () => {
+  beforeEach(() => {
+    vi.stubEnv('HF_ENDPOINT', '');
+  });
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -42,6 +47,20 @@ describe('임베딩 라이브러리를 못 읽는 환경', () => {
     expect(logged).toContain('failed to load model (native)');
     expect(logged).toContain('바인딩 없음 https://***@mirror.example/model');
     expect(logged).not.toContain('s3cr');
+  });
+
+  it('HF_ENDPOINT에 계정 정보가 있으면 로그와 던지는 에러 모두 원본 에러를 싣지 않는다', async () => {
+    vi.stubEnv('HF_ENDPOINT', 'https://user:s3cr@t@mirror.example');
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const embed = createEmbedder({ platform: 'linux', arch: 'x64' });
+
+    const error = await embed(['a'], 1).catch((e: unknown) => e);
+
+    const logged = stderr.mock.calls.map((args) => args.join(' ')).join('\n');
+    for (const text of [logged, inspect(error)]) {
+      expect(text).toContain('HF_ENDPOINT must not contain credentials');
+      expect(text).not.toContain('s3cr');
+    }
   });
 });
 
