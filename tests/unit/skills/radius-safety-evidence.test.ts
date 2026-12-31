@@ -106,11 +106,11 @@ describe('blast-radius와 diff-radius의 안전 근거', () => {
     const writing = section(shared, '## 적는 법');
     expect(codeBlockContaining(shared, '## 적는 법', '읽지 않았습니다')).toContain('{M-N}개');
     expect(writing).toContain(
-      '바뀐 값이나 그 자리에 쓰이던 기존 값을 읽거나 옮겨 적은 코드, 테스트, 픽스처, 문서를 말한다.',
+      '더 찾은 파일에는 코드, 테스트, 픽스처, 문서가 든다. 바뀐 값이나 그 자리에 쓰이던 기존 값을 읽거나 옮겨 적은 파일만 센다.',
     );
     expect(writing).toContain('5개만 읽었어도 찾은 파일은 모두 센다.');
     expect(writing).toContain(
-      '바뀐 파일과 `rankedFiles`에 이미 있는 파일, 이름만 나오는 문서는 뺀다.',
+      '바뀐 파일과 `rankedFiles`에 이미 있는 파일, 변경 이력처럼 지나가며 언급만 하는 문서는 뺀다.',
     );
   });
 
@@ -140,7 +140,9 @@ describe('blast-radius와 diff-radius의 안전 근거', () => {
       expect(steps, name).toContain('`freshness.status`가 `stale`이면');
       expect(steps, name).toContain('`depthExhausted: true`면');
       expect(steps, name).toMatch(/20개를 넘으면 읽는 순서.*서브에이전트에 맡깁니다/);
-      expect(steps, name).toContain('안전 근거를 찾으려고 읽을 파일은 6번의 순서로 고릅니다.');
+      expect(steps, name).toContain(
+        '안전 근거를 찾으려고 읽을 파일은 6번에서 여는 `safety-evidence.md`의 순서로 고릅니다.',
+      );
     }
   });
 });
