@@ -748,6 +748,7 @@ function runLabel(run: MonitorRun | null | undefined): string {
     'precheck-skipped': '사전 검사로 정상 건너뜀',
     'post-failed': '게시 실패 (같은 실행의 tick은 알 수 없음)',
     completed: '정상 완료 (Orca 결과 게시)',
+    'no-output': '게시한 결과 없이 완료',
     unknown: UNKNOWN
   }[run.state]
   return `${label} · ${formatMonitorTime(run.at)}`
@@ -775,9 +776,9 @@ function OperationsMonitor({ v }: { v: ConductorView }) {
       <MonitorField
         label="다음 정기 점검 예정"
         value={formatMonitorTime(v.monitor?.nextCheckAt ?? null)}
-        source="Orca automations list · 25분 사전 검사"
+        source="Orca automations list"
       />
-      <MonitorField label="최근 결과 게시" value={runLabel(posting)} source={ORCA_RUNS} />
+      <MonitorField label="최근 결과 게시" value={latest && !posting ? '최근 실행 중 게시한 결과 없음' : runLabel(posting)} source={ORCA_RUNS} />
       {latest?.id !== posting?.id ? <MonitorField label="최근 정기 실행" value={runLabel(latest)} source={ORCA_RUNS} /> : null}
     </Stack>
   )

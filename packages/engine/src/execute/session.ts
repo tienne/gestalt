@@ -52,12 +52,14 @@ import {
   ExecuteSessionRepository,
   addFixArtifacts,
   applyEvolveTaskResult,
+  applyExecutionStarted,
   applyHumanEyeResolved,
   applyPublicApiAdded,
   applyReExecutionStarted,
   applyTaskBlocked,
   applyTaskResult,
   applyTaskUnblocked,
+  applyWorktreeBaseline,
   taskResultPayload,
   createInitialExecuteSession,
   buildShortCircuitEvaluation,
@@ -112,6 +114,19 @@ function toEventAcCheckRuns(runs: readonly AcCheckRun[]): AcCheckRun[] {
   return runs.map((r) => (r.output === undefined ? r : { ...r, output: toEventOutput(r.output) }));
 }
 
+/** 이벤트에 싣기에 너무 많은 dirty 해시 수. 실을 수 있으면 0이다 */
+function oversizedDirtyCount(baseline: WorkingTreeBaseline | undefined): number {
+  const count = baseline ? Object.keys(baseline.dirty).length : 0;
+  return count > BASELINE_EVENT_DIRTY_LIMIT ? count : 0;
+}
+
+/** 재구성한 세션에서 사유만 남은 워크트리에 메모리의 기준을 다시 얹는다 */
+function restoreWorktreeBaseline(session: ExecuteSession, baseline: WorkingTreeBaseline): void {
+  const { repoRoot } = baseline;
+  if (session.worktreeBaselines?.[repoRoot]?.skipped !== 'baseline_truncated') return;
+  session.worktreeBaselines = { ...session.worktreeBaselines, [repoRoot]: { baseline } };
+}
+
 /**
  * 실행 세션의 인메모리 캐시. 기준은 이벤트 스토어이고 캐시 무효화는 EventSourcedSessionCache가 맡는다.
  * 모든 변경 메서드가 get()부터 부르므로 쓰기도 최신 상태 위에서 한다.
@@ -121,6 +136,8 @@ export class ExecuteSessionManager {
   // 이벤트에 못 남긴 기준 트리(baseline_truncated). 재구성은 이벤트만 보므로 여기 따로 두고 다시 얹는다.
   // 세션당 실행 시작은 한 번뿐이라 세션 id로 묶어도 다른 시작의 기준 트리와 섞이지 않는다
   private memoryOnlyBaselines = new Map<string, WorkingTreeBaseline>();
+  // 뒤에 더한 워크트리의 기준. 바깥 키는 세션 id, 안쪽 키는 워크트리다
+  private memoryOnlyWorktrees = new Map<string, Map<string, WorkingTreeBaseline>>();
   // 태스크 기준점도 같은 이유로 따로 둔다. 키는 checkpointId다
   private memoryOnlyCheckpoints = new Map<string, WorkingTreeBaseline>();
   private repo: ExecuteSessionRepository;
@@ -151,6 +168,10 @@ export class ExecuteSessionManager {
     if (kept && loaded.session.workingTreeBaselineSkipped === 'baseline_truncated') {
       loaded.session.workingTreeBaseline = kept;
       loaded.session.workingTreeBaselineSkipped = undefined;
+      restoreWorktreeBaseline(loaded.session, kept);
+    }
+    for (const baseline of this.memoryOnlyWorktrees.get(sessionId)?.values() ?? []) {
+      restoreWorktreeBaseline(loaded.session, baseline);
     }
     loaded.session.taskCheckpoints = loaded.session.taskCheckpoints?.map((checkpoint) => {
       const baseline = this.memoryOnlyCheckpoints.get(checkpoint.checkpointId);
@@ -416,28 +437,58 @@ export class ExecuteSessionManager {
     if (session.executionPlan && !session.assignedWorktree)
       claimPlanDestination(session.executionPlan.planId, { kind: 'local' });
     const baseline = capture?.baseline;
-    session.status = 'executing';
-    session.workingTreeBaseline = baseline;
-    session.workingTreeBaselineSkipped = baseline ? undefined : capture?.skipped;
+    applyExecutionStarted(session, {
+      workingTreeBaseline: baseline,
+      workingTreeBaselineSkipped: baseline ? undefined : capture?.skipped,
+      baselineRepoRoot: capture?.worktree,
+    });
     session.updatedAt = new Date().toISOString();
 
     // 해시가 너무 많으면 이벤트에는 사유만 남긴다. 이 프로세스가 사는 동안은 메모리의 기준 트리로 대조한다
-    const dirtyCount = baseline ? Object.keys(baseline.dirty).length : 0;
-    const truncated = dirtyCount > BASELINE_EVENT_DIRTY_LIMIT;
-    if (baseline && truncated) this.memoryOnlyBaselines.set(sessionId, baseline);
-    const eventSkipped: BaselineSkipReason | undefined = truncated
+    const dirtyCount = oversizedDirtyCount(baseline);
+    if (baseline && dirtyCount) this.memoryOnlyBaselines.set(sessionId, baseline);
+    const eventSkipped: BaselineSkipReason | undefined = dirtyCount
       ? 'baseline_truncated'
       : session.workingTreeBaselineSkipped;
 
     this.record(sessionId, EventType.EXECUTE_EXECUTION_STARTED, {
       planId: session.executionPlan?.planId,
       taskCount: session.executionPlan?.atomicTasks.length,
-      ...(baseline && !truncated ? { workingTreeBaseline: baseline } : {}),
+      ...(baseline && !dirtyCount ? { workingTreeBaseline: baseline } : {}),
       ...(eventSkipped ? { workingTreeBaselineSkipped: eventSkipped } : {}),
-      ...(truncated ? { baselineDirtyCount: dirtyCount } : {}),
+      ...(dirtyCount
+        ? { baselineRepoRoot: baseline?.repoRoot, baselineDirtyCount: dirtyCount }
+        : {}),
+      ...(!baseline && capture?.worktree ? { baselineRepoRoot: capture.worktree } : {}),
     });
     const start = executionStartCheckpoint(this.get(sessionId));
     if (start) this.addTaskCheckpoint(sessionId, start);
+  }
+
+  /**
+   * 실행 중인 세션에 다른 워크트리의 시작 기준을 더한다. 같은 워크트리가 이미 있으면 처음 것을 두고
+   * false를 돌려준다. 다시 잡으면 그사이 고친 파일이 바뀐 게 없는 것으로 보인다
+   */
+  addWorktreeBaseline(sessionId: string, baseline: WorkingTreeBaseline): boolean {
+    const session = this.get(sessionId);
+    const { repoRoot } = baseline;
+    if (session.worktreeBaselines?.[repoRoot]) return false;
+    applyWorktreeBaseline(session, { repoRoot, baseline });
+    session.updatedAt = new Date().toISOString();
+
+    const dirtyCount = oversizedDirtyCount(baseline);
+    if (!dirtyCount) {
+      this.record(sessionId, EventType.EXECUTE_WORKTREE_BASELINE_ADDED, { repoRoot, baseline });
+      return true;
+    }
+    const kept = this.memoryOnlyWorktrees.get(sessionId) ?? new Map<string, WorkingTreeBaseline>();
+    this.memoryOnlyWorktrees.set(sessionId, kept.set(repoRoot, baseline));
+    this.record(sessionId, EventType.EXECUTE_WORKTREE_BASELINE_ADDED, {
+      repoRoot,
+      skipped: 'baseline_truncated',
+      baselineDirtyCount: dirtyCount,
+    });
+    return true;
   }
 
   addTaskCheckpoint(sessionId: string, record: TaskCheckpointRecord): void {
@@ -446,8 +497,8 @@ export class ExecuteSessionManager {
     session.updatedAt = new Date().toISOString();
 
     const { baseline, ...rest } = record.checkpoint;
-    const dirtyCount = baseline ? Object.keys(baseline.dirty).length : 0;
-    if (baseline && dirtyCount > BASELINE_EVENT_DIRTY_LIMIT) {
+    const dirtyCount = oversizedDirtyCount(baseline);
+    if (baseline && dirtyCount) {
       this.memoryOnlyCheckpoints.set(rest.checkpointId, baseline);
       this.record(sessionId, EventType.EXECUTE_TASK_CHECKPOINT, {
         checkpoint: { ...rest, baselineSkipped: 'baseline_truncated' },

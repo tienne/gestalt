@@ -373,11 +373,15 @@ ges_status()  →  { reasoningModel: "fable", reasoningModelFallback: "opus", ..
 
 `cwd`에는 프로젝트 루트를 넘긴다. 서버가 이 디렉토리의 git 작업 트리를 기준점으로 잡아 두고 나중에 `completed` 보고를 그 뒤로 바뀐 파일과 대조한다. 첫 기준점은 실행 시작 때 잡고 나중에 열리는 태스크의 기준점은 열릴 때 잡는다. `execute_start`에서 `cwd`를 비우면 세션의 `codeGraphRepoRoot`를, 그것도 없으면 `start` 때 기록한 워크트리를 쓴다(서버가 그 워크트리 안에 떠 있으면 서버의 cwd). 둘 다 없으면 서버 프로세스의 cwd를 쓴다. git 레포가 아니면 대조 없이 진행한다. 대조 중에는 그 레포의 `filter.*.clean` 설정이 실행되므로 믿지 않는 레포를 `cwd`로 넘기지 않는다.
 
-응답에는 `artifactCheck: { repoRoot, baseline, error? }`가 붙는다. `repoRoot`는 실제로 대조에 쓸 디렉토리다. `baseline`은 아래 셋 중 하나다. `execute_task` 응답의 `artifactCheck`는 `verified` 같은 문자열 하나라 꼴이 다르다.
+응답에는 `artifactCheck: { repoRoot, baseline, error? }`가 붙는다. `repoRoot`는 실제로 대조에 쓸 디렉토리다. `baseline`은 아래 중 하나다. `execute_task` 응답의 `artifactCheck`는 `verified` 같은 문자열 하나라 꼴이 다르다.
 
 - `captured`: 시작 시점 상태를 잡았다. 이후 `completed` 보고를 대조한다
 - `no_baseline`: git 레포가 아니라 대조하지 않는다
-- `baseline_failed`: git 호출이 실패해 대조하지 않는다. 실패 내용은 `error`에 담긴다
+- `baseline_failed`: git 호출이 실패해 대조하지 않는다. 실패 내용은 `error`에 담긴다. 실행 중에 같은 워크트리로 다시 부르면 `error` 없이 같은 값이 오고 여전히 대조하지 않는다
+- `already_captured`: 실행 중에 다시 부른 워크트리에 기준이 이미 있다. 처음 기준을 그대로 쓴다
+- `baseline_truncated`: 이미 등록된 워크트리로 다시 불렀는데 이 서버 프로세스가 기준을 불러오지 못했다. 그 워크트리는 대조하지 않는다
+
+**워크트리를 나눠 일하면** 워크트리마다 고치기 전에 그 경로를 `cwd`로 넣어 `execute_start`를 한 번씩 부른다. 그곳에서 낸 `execute_task`에도 같은 `cwd`를 넣는다. 실행 중에 부르면 기준만 더한다. `cwd`가 없거나 처음 시작한 레포의 워크트리나 그 하위 모듈이 아니면 오류가 온다. git 밖의 폴더에서 시작한 실행에는 어느 레포의 워크트리든 더할 수 있다. git이 실패해도 오류가 온다. 그때는 다시 부르고 계속 실패하면 사용자에게 알린다.
 
 ---
 
@@ -557,7 +561,7 @@ role_match/role_consensus로 얻은 `roleGuidance`를 참조해 태스크를 수
 
 `driftScore.code`는 바뀐 파일이 보고와 계획에서 벗어난 비율을 남긴 기록이다. 이 값을 보고 따로 할 일은 없다.
 
-**artifacts 대조.** `status: "completed"`로 보고하면 서버가 보고를 태스크 기준점 뒤로 실제로 바뀐 파일 전부와 견준다. 기준점은 그 태스크가 처음 착수 가능해진 때의 작업 트리다. 수정하거나 새로 만들거나 커밋하거나 지운 파일은 모두 바뀐 것으로 친다. 상대 경로는 `execute_start`의 `cwd` 기준이다. 디렉토리나 gitignore에 걸린 경로는 확인할 수 없으니 바꾼 소스 파일을 하나씩 적는다. `evolve_re_execute`의 `completed`도 똑같이 대조한다. `failed`와 `skipped`, `evolve_fix`로 낸 결과는 대조하지 않는다.
+**artifacts 대조.** `status: "completed"`로 보고하면 서버가 보고를 태스크 기준점 뒤로 실제로 바뀐 파일 전부와 견준다. 기준점은 그 태스크가 처음 착수 가능해진 때의 작업 트리다. 수정하거나 새로 만들거나 커밋하거나 지운 파일은 모두 바뀐 것으로 친다. 견줄 워크트리는 `execute_task`의 `cwd`로 고르고 빼면 처음 `execute_start`를 부른 곳이다. `cwd`가 git 작업 트리로 확인되지 않으면 `worktree_not_found`로 돌아온다. 연속 실패로는 안 세니 경로를 바로잡아 다시 낸다. 상대 경로는 `execute_start`에 넣은 `cwd` 기준이다. 디렉토리나 gitignore에 걸린 경로는 확인할 수 없으니 바꾼 소스 파일을 하나씩 적는다. `evolve_re_execute`의 `completed`도 똑같이 대조한다. `failed`와 `skipped`, `evolve_fix`로 낸 결과는 대조하지 않는다.
 
 - `artifacts`에는 이 태스크가 바꾼 파일만 적는다. 앞 태스크가 바꾼 파일은 `unchanged`로 돌아온다.
 - 바뀐 파일이 `artifacts`에 없거나(`unreported`) 계획의 `files`에 없으면(`unplanned`) 이유를 요구한다. 계획 밖인 줄 이미 알면 처음 낼 때부터 `fileReasons: [{ path, reason }]`를 같이 낸다. `files`가 없는 옛 계획은 보고 누락만 본다.
@@ -607,6 +611,8 @@ role_match/role_consensus로 얻은 `roleGuidance`를 참조해 태스크를 수
 `problems[].status`는 `unchanged`, `missing`, `outside_repo`, `ignored`, `directory`, `invalid_path`(경로에 개행이나 NUL 문자), `not_regular_file`(FIFO나 소켓처럼 일반 파일이 아님) 중 하나다. 태스크는 아직 끝나지 않은 상태로 남는다. 파일을 실제로 고쳤는지 확인하고 수정을 마치거나 `artifacts` 목록을 바로잡아 같은 태스크를 다시 제출한다. 끝내지 못했으면 `status: "failed"`로 낸다. 다시 제출할 수 있는 거절이지만 [연속 실패](#막힌-태스크)로는 센다.
 
 `reasonRequired`의 파일이 이 태스크에 필요한 변경이면 `path`를 그대로 `artifacts`에 넣고 `fileReasons`에 파일마다 이유를 한 줄씩 적어 다시 낸다. 둘 중 하나만 하면 다시 돌아온다. 사람 승인은 필요 없다. 내가 바꿨는데 필요 없는 변경이면 되돌리고 낸다. 옆에서 도는 태스크나 사람이 바꾼 파일은 되돌리지 않고 같은 방법으로 내되 이유에 내가 바꾸지 않았다고 적는다. 누가 바꿨는지 모르면 되돌리기 전에 확인한다. 목록은 200개까지 실리고 넘으면 `reasonRequiredTruncated: true`가 붙는다.
+
+**`worktree_not_started`를 받으면.** `cwd`의 워크트리에 시작 기준이 없어 기록하지 않은 것이다. 연속 실패로는 안 센다. 응답의 `nextActionParams`대로 `execute_start`를 부르고 다시 낸다. 기준은 부른 때의 작업 트리라 이미 고친 파일은 `unchanged`로 돌아온다. 이미 고쳤으면 변경을 WIP 커밋으로 옮기고 고치기 전 커밋으로 돌아가 `execute_start`를 부른 다음 WIP 커밋을 다시 가져와 제출한다. stash 목록은 워크트리끼리 공유하니 `git stash`는 쓰지 않는다.
 
 응답에 `serverError: true`가 있으면 보고 내용 문제가 아니라 서버 쪽 git 호출이 실패한 것이다. 이때는 고칠 것이 없으니 잠시 뒤 같은 결과를 그대로 다시 낸다. 계속 실패하면 `status: "failed"`로 내지 말고 오류 내용을 사람에게 알린다. `failed`로 내면 태스크의 연속 실패로 센다.
 
@@ -777,7 +783,7 @@ Phase 3에 오면 태스크를 다 끝낸 뒤라 아래 같은 말이 떠오른�
 
 ### 미룬 evaluate 이어 받기
 
-PR 여러 개로 나눈 계획은 코디네이터가 태스크마다 PR 주소만 남겨 제출하고 evaluate는 PR이 다 머지될 때까지 미룬다([`dispatch`](../dispatch/SKILL.md) 2단계). 그 세션을 나중에 이어 받아 평가하는 절차다. 미룬 세션이 직접 하든 새로 뜬 세션이 하든 같다.
+PR 여러 개로 나눈 계획은 워커가 자기 워크트리에서 결과를 내거나 코디네이터가 PR 주소만 남겨 대신 내고 evaluate는 PR이 다 머지될 때까지 미룬다([`dispatch`](../dispatch/SKILL.md) 2단계). 그 세션을 나중에 이어 받아 평가하는 절차다. 미룬 세션이 직접 하든 새로 뜬 세션이 하든 같다.
 
 **1. 세션 확인**
 

@@ -263,6 +263,26 @@ pnpm exec nx run @tienne/gestalt:build
 pnpm exec nx run-many -t build
 ```
 
+## 정기 audit
+
+`pnpm verify:audit`은 `pnpm audit --prod`의 high 이상 권고를 `scripts/audit-allowlist.json`과 대조한다. 레지스트리를 조회하므로 `pnpm gate`와 postbuild, `pnpm test:related`, `pnpm gate:fast`, PR CI에는 넣지 않았다. 레지스트리가 죽었거나 새 권고가 올라왔을 때 상관없는 PR이 막히면 안 되기 때문이다. 대신 `.github/workflows/audit.yml`이 하루 한 번 돌고 Actions 화면에서 손으로도 돌릴 수 있다. 레지스트리 조회가 실패하면 통과가 아니라 실패로 끝난다.
+
+실패하면 먼저 의존성을 패치된 버전으로 올린다. 패치된 버전이 없을 때만 예외 목록에 넣는다. 예외는 `scripts/audit-allowlist.json`에만 적는다. pnpm의 `auditConfig`에 적은 권고는 audit 결과에서 빠져 이유 없이 넘어가므로 그 설정이 있으면 검사가 실패한다.
+
+```json
+[
+  {
+    "id": "GHSA-xxxx-xxxx-xxxx",
+    "package": "패키지 이름",
+    "reason": "패치가 없고 이 레포에서는 그 기능을 부르지 않는다"
+  }
+]
+```
+
+`id`와 `package`는 실패 메시지에 나온 값을 그대로 옮긴다. 이유가 비었거나 패치된 버전이 나왔거나 권고가 더는 보고되지 않으면 그 예외 때문에 다시 실패한다. 이유가 빈 항목에는 이유를 적는다. 패치가 나왔거나 더는 보고되지 않는 항목은 지운다.
+
+의존성 갱신 PR은 `.github/dependabot.yml`에 따라 Dependabot이 npm과 github-actions를 한 주에 한 번 확인해 올린다.
+
 ## 범위 밖
 
 원격 캐시(Nx Cloud)는 쓰지 않는다. CI 러너에는 `.nx/cache`가 없어서 `nx affected -t ...`로 타깃을 돌려도 캐시 덕을 못 본다.

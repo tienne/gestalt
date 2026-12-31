@@ -108,7 +108,9 @@ describe('PR 여러 개로 나뉘는 일', () => {
     expect(route).toContain('### PR 여러 개로 나뉜 계획은 PR마다 handoff로 보낸다');
     expect(route).toContain('아래에서는 이 모음을 PR 묶음이라 부른다');
     expect(route).toContain('서로 의존하는 순서대로');
-    expect(route).toContain('워커는 `execute_task`를 내지 않는다');
+    expect(route).toContain('태스크를 마칠 때마다 같은 `cwd`로 `execute_task`를 낸다');
+    expect(route).toContain('코디네이터가 `evolve_re_execute`로 대신 낸다');
+    expect(route).toContain('이때 `cwd`는 넣지 않는다');
     expect(route).toContain('noCodeChange: true');
     const brief = section(raw, '3단계');
     expect(brief).toContain('이 브리핑으로 넣지 않는다');
@@ -117,7 +119,8 @@ describe('PR 여러 개로 나뉘는 일', () => {
     expect(brief).toContain('받을 길이 없다');
     expect(brief).not.toContain('PR 묶음의 태스크마다 `taskContext.taskPrompt`를');
     expect(brief).toContain('앞 PR이 남긴 인계 문서의 경로');
-    expect(brief).toContain('워커가 아니라 코디네이터가 낸다');
+    expect(brief).toContain('같은 `cwd`로 `execute_task`를 내라는 말');
+    expect(brief).toContain('코디네이터가 대신 낸다고 알린다');
     const next = section(raw, '5단계');
     expect(next).toContain('### PR 여러 개로 나뉜 계획은 PR마다 새 세션');
     expect(next).toContain('다시 handoff로 보내');
@@ -138,7 +141,9 @@ describe('PR 여러 개로 나뉘는 일', () => {
     const route = section(raw, '2단계');
     expect(route).toContain('이 워크트리에서 evaluate로 넘기지 않는다');
     expect(route).toContain('이 워크트리에 기본 브랜치를 받아 온 뒤');
-    expect(section(raw, '5단계')).toContain('PR 묶음을 다 제출했으면 evaluate로 넘기지 않고');
+    expect(section(raw, '5단계')).toContain(
+      'PR 묶음의 결과가 다 들어왔으면 evaluate로 넘기지 않고',
+    );
     expect(section(raw, '에러 처리')).toContain('evaluate는 PR이 다 머지된 뒤에 돌린다');
     expect(section(raw, '완료 보고')).toContain('evaluate를 미뤘다는 사실');
   });
