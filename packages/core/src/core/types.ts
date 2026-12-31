@@ -473,7 +473,7 @@ export interface TaskCheckpoint {
   reason: TaskCheckpointReason;
   /** 이 기준점을 잡게 한 결과의 태스크. task_recorded에만 있다 */
   taskId?: string;
-  /** 기준점을 잡은 워크트리(git 최상위 폴더). 없으면 처음 시작한 워크트리다 */
+  /** 기준점을 잡은 워크트리(git 최상위 폴더). 없으면 처음 시작한 워크트리이거나 견줄 시작 기준이 하나도 없던 때의 기록이다 */
   worktree?: string;
   /** execution_start는 결과를 낸 워크트리의 시작 기준을 쓰고 배정할 태스크가 없는 기준점은 견줄 일이 없어 비어 있다 */
   baseline?: WorkingTreeBaseline;
@@ -535,6 +535,8 @@ export interface ArtifactCheck {
 /**
  * 기준 트리 없이 실행하는 이유.
  * no_baseline은 git 레포가 아닌 경우, baseline_failed는 git 호출이 실패한 경우다.
+ * 태스크 기준점의 no_baseline은 견줄 시작 기준이 있는 워크트리가 하나도 없어 git을 안 부른 경우다.
+ * 시작 기준을 기록하지 않던 때의 세션도 대조를 건너뛴 이유로 no_baseline을 돌려준다.
  * baseline_truncated는 dirty 파일이 너무 많아 이벤트에 못 남겨서 재시작 뒤로는 대조할 수 없는 경우다.
  */
 export type BaselineSkipReason = 'no_baseline' | 'baseline_failed' | 'baseline_truncated';
