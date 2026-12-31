@@ -17,7 +17,7 @@ final class ScreenActions {
   ) throws -> RequestServer.Object {
     switch method {
     case .readTree:
-      return try TreeReader.read(front.current())
+      return try TreeReader.read(front.current(), screenSize: front.screenSize)
     case .tap:
       try tap(at: point(params, "x", "y"))
     case .inputText:
@@ -39,9 +39,7 @@ final class ScreenActions {
   }
 
   private func tap(at point: CGPoint) throws {
-    let app = front.current().app
-    try requireInside(app, point)
-    coordinate(app, point).tap()
+    coordinate(try touchableApp(point), point).tap()
   }
 
   private func inputText(_ text: String) throws {
@@ -55,26 +53,24 @@ final class ScreenActions {
   }
 
   private func swipe(from start: CGPoint, to end: CGPoint, duration: TimeInterval) throws {
-    let app = front.current().app
-    try requireInside(app, start)
-    try requireInside(app, end)
-    drag(app, from: start, to: end, duration: duration)
+    drag(try touchableApp(start, end), from: start, to: end, duration: duration)
   }
 
   /// 뒤로 가기 버튼이 있으면 누르고 없으면 왼쪽 끝에서 민다. 앱이 밀기를 안 받으면 화면이 그대로다.
   private func back() throws -> String {
-    let (bundleId, app) = front.current()
-    guard bundleId != FrontApp.homeScreen else {
+    guard front.current().bundleId != FrontApp.homeScreen else {
       throw RunnerFailure(code: .rejected, message: "떠 있는 앱이 없어 뒤로 갈 화면이 없어요")
     }
+    let app = try touchableApp()
     let button = app.buttons[Self.backButton].firstMatch
     if button.exists, button.isEnabled, button.isHittable {
       button.tap()
       return "button"
     }
     let frame = app.frame
-    let start = CGPoint(x: 0, y: frame.height / 2)
-    drag(app, from: start, to: CGPoint(x: frame.width * 0.8, y: start.y), duration: Self.edgeSwipe)
+    let start = CGPoint(x: 0, y: frame.midY)
+    let end = CGPoint(x: frame.width * 0.8, y: frame.midY)
+    drag(app, from: start, to: end, duration: Self.edgeSwipe)
     return "edge_swipe"
   }
 
@@ -100,6 +96,7 @@ final class ScreenActions {
     let format = UIGraphicsImageRendererFormat()
     format.scale = image.scale
     format.opaque = true
+    format.preferredRange = .standard
     return UIGraphicsImageRenderer(size: image.size, format: format).pngData { _ in
       image.draw(at: .zero)
     }
@@ -114,17 +111,26 @@ final class ScreenActions {
     _ app: XCUIApplication, from start: CGPoint, to end: CGPoint, duration: TimeInterval
   ) {
     let distance = hypot(end.x - start.x, end.y - start.y)
+    // 속도가 0이면 XCTest가 러너를 끝낸다. adb처럼 같은 자리를 그 시간만큼 누른다
+    guard distance > 0 else { return coordinate(app, start).press(forDuration: duration) }
     let velocity = XCUIGestureVelocity(distance / max(duration, Self.minimumSwipe))
     coordinate(app, start).press(
       forDuration: 0, thenDragTo: coordinate(app, end), withVelocity: velocity,
       thenHoldForDuration: 0)
   }
 
-  private func requireInside(_ app: XCUIApplication, _ point: CGPoint) throws {
-    let size = app.frame.size
-    guard (0..<size.width).contains(point.x), (0..<size.height).contains(point.y) else {
+  /// iPad 창 모드에서 트리 좌표는 창 기준인데 탭은 화면 기준으로 들어가 다른 곳이 눌린다. 창의 위치를 알 수 없어 거절한다.
+  private func touchableApp(_ points: CGPoint...) throws -> XCUIApplication {
+    let app = front.current().app
+    let frame = app.frame
+    guard front.fillsScreen(frame) else {
+      throw RunnerFailure(
+        code: .rejected, message: "앱이 창으로 떠 있어 좌표가 어긋나요. 앱을 전체 화면으로 바꿔 주세요")
+    }
+    guard points.allSatisfy({ frame.contains($0) }) else {
       throw RunnerFailure(code: .rejected, message: "화면 밖 좌표예요")
     }
+    return app
   }
 
   private func string(_ params: RequestServer.Object, _ key: String) throws -> String {

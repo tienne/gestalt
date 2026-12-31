@@ -128,7 +128,7 @@ final class RequestServer: @unchecked Sendable {
 
   private func dispatch(_ line: Data) throws -> Object {
     let request = try parse(line)
-    // 토큰이 틀리면 나머지가 어떻게 틀렸는지 알려주지 않는다
+    // 토큰을 버전과 요청 이름보다 먼저 본다. 틀린 토큰에는 그 둘의 검사 결과를 알려주지 않는다
     guard isToken(request["token"]) else {
       throw RunnerFailure(code: .unauthorized, message: "세션 토큰이 달라요")
     }

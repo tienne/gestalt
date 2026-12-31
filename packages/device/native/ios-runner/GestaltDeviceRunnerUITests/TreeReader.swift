@@ -5,7 +5,7 @@ import XCTest
 enum TreeReader {
   /// JSON 직렬화가 받는 깊이에 끝이 있어 이보다 깊은 요소는 이 깊이의 형제로 올린다
   private static let maxDepth = 200
-  /// 비밀번호 칸의 글자는 기기 밖으로 내보내지 않는다
+  /// 비밀번호 칸(secureTextField)의 value는 이 글자로 바꿔 보낸다
   private static let maskedValue = "••••••"
 
   private static let typeNames: [XCUIElement.ElementType: String] = [
@@ -25,17 +25,20 @@ enum TreeReader {
     .menuItem: "menu_item", .map: "map", .webView: "web_view",
   ]
 
-  static func read(_ front: (bundleId: String, app: XCUIApplication)) throws -> [String: Any] {
+  static func read(
+    _ front: (bundleId: String, app: XCUIApplication), screenSize: (CGRect) -> CGSize
+  ) throws -> [String: Any] {
     let root = try front.app.snapshot()
     guard root.frame.width > 0, root.frame.height > 0 else {
       throw RunnerFailure(code: .internal, message: "화면 크기를 알 수 없어요")
     }
+    let screen = screenSize(root.frame)
     var nodes: [[String: Any]] = []
     append(root, depth: 0, to: &nodes)
     return [
       "bundleId": front.bundleId,
-      "width": Double(root.frame.width),
-      "height": Double(root.frame.height),
+      "width": Double(screen.width),
+      "height": Double(screen.height),
       "root": nodes[0],
     ]
   }

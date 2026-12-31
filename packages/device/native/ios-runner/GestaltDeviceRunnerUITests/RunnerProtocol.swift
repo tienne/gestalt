@@ -1,6 +1,6 @@
 import Foundation
 
-/// 호스트의 local-transport.ts, ios/runner-build.ts와 같은 값이다. 바꾸면 양쪽을 함께 고친다.
+/// 호스트의 local-transport.ts, ios/runner-protocol.ts와 같은 값이다. 바꾸면 양쪽을 함께 고친다.
 enum RunnerProtocol {
   static let version = 1
 
@@ -20,7 +20,7 @@ enum RunnerProtocol {
     case close = "close"
   }
 
-  /// internal이 아니면 기기에 아무것도 하지 않았다는 뜻이다.
+  /// internal이 아닌 코드는 기기를 조작하기 전에만 던진다.
   enum ErrorCode: String {
     case unauthorized = "unauthorized"
     case badRequest = "bad_request"

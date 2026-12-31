@@ -36,7 +36,7 @@ import XCTest
 @MainActor
 final class FrontApp {
   static let homeScreen = "com.apple.springboard"
-  /// 조작 앞뒤로 앱이 멈추기를 기다리지 않는다. 계속 움직이는 화면에서는 1분씩 걸린다
+  /// 조작 앞뒤로 앱이 멈추기를 기다리지 않는다. 기다리면 계속 움직이는 화면에서는 1분씩 걸리기 때문이다
   private static let skipQuiescence: UInt32 = 0b11
 
   /// 비공개 이름이 사라진 Xcode에서 대신 쓴다
@@ -45,7 +45,7 @@ final class FrontApp {
   func application(_ bundleId: String) -> XCUIApplication {
     let app = XCUIApplication(bundleIdentifier: bundleId)
     let settings = unsafeBitCast(app, to: InteractionSettings.self)
-    // XCTest는 조작을 막는 시스템 알림을 스스로 눌러 닫는다. 시키지 않은 버튼이 눌리지 않게 끈다
+    // XCTest는 조작을 막는 시스템 알림을 스스로 눌러 닫는다. 이 이름이 있는 Xcode에서는 그 동작을 끈다
     settings.setDoesNotHandleUIInterruptions?(true)
     settings.setCurrentInteractionOptions?(Self.skipQuiescence)
     return app
@@ -79,6 +79,21 @@ final class FrontApp {
       RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
     }
     return true
+  }
+
+  /// iPad의 창 모드에서는 앱이 화면 일부만 차지한다. 그때만 홈 화면의 크기를 쓴다.
+  /// 홈 화면은 iPhone에서 앱을 따라 돌지 않아 화면을 다 채운 앱이면 앱의 크기가 맞다.
+  func screenSize(showing frame: CGRect) -> CGSize {
+    fillsScreen(frame) ? frame.size : application(Self.homeScreen).frame.size
+  }
+
+  func fillsScreen(_ frame: CGRect) -> Bool {
+    Self.matches(frame.size, UIScreen.main.bounds.size)
+      || Self.matches(frame.size, application(Self.homeScreen).frame.size)
+  }
+
+  private static func matches(_ size: CGSize, _ screen: CGSize) -> Bool {
+    size == screen || size == CGSize(width: screen.height, height: screen.width)
   }
 
   private var hasSystemAlert: Bool {

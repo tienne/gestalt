@@ -17,8 +17,8 @@ final class GestaltDeviceRunnerUITests: XCTestCase {
   func testServe() throws {
     continueAfterFailure = true
     let environment = ProcessInfo.processInfo.environment
-    let token = try XCTUnwrap(environment[RunnerProtocol.tokenVariable])
-    XCTAssertFalse(token.isEmpty)
+    let token = try XCTUnwrap(
+      environment[RunnerProtocol.tokenVariable].flatMap { $0.isEmpty ? nil : $0 })
     let port = try XCTUnwrap(UInt16(environment[RunnerProtocol.portVariable] ?? ""))
 
     let actions = ScreenActions()

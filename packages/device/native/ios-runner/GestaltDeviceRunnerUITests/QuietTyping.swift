@@ -1,8 +1,9 @@
 import XCTest
 
 /// 고른 칸에 글을 넣는다.
-/// XCUIElement.typeText는 넣은 글을 실행 로그와 결과 묶음에 그대로 적어서 비밀번호가 디스크에 남는다.
+/// 입력한 글을 실행 로그와 테스트 결과 파일(.xcresult)에 남기지 않는다. XCUIElement.typeText는 둘 다에 그대로 적는다.
 /// 그래서 XCTest가 안에서 쓰는 입력 이벤트를 만들어 보낸다. 공개되지 않은 이름이라 다른 Xcode에는 없을 수 있다.
+/// 그때는 typeText로 넣고 비밀번호 칸이면 거절한다.
 @MainActor
 enum QuietTyping {
   private typealias AddText =
@@ -12,14 +13,25 @@ enum QuietTyping {
 
   private static let addText = NSSelectorFromString("typeText:atOffset:typingSpeed:shouldRedact:")
   private static let addPath = NSSelectorFromString("addPointerEventPath:")
-  private static let send = NSSelectorFromString("synthesizeWithError:")
+  private static let synthesize = NSSelectorFromString("synthesizeWithError:")
   private static let charactersPerSecond: UInt = 60
 
+  /// 방금 켠 기기의 첫 입력은 키보드가 뜨는 동안 앞쪽 글자가 빠진다. 첫 글자를 따로 보내 키보드가 뜬 뒤에 나머지를 넣는다.
   static func type(_ text: String, into focused: XCUIElement) throws {
+    for part in [text.prefix(1), text.dropFirst()] where !part.isEmpty {
+      try send(String(part), into: focused)
+    }
+  }
+
+  private static func send(_ text: String, into focused: XCUIElement) throws {
     guard let path = make("XCPointerEventPath", "initForTextInput"), path.responds(to: addText),
       let record = make("XCSynthesizedEventRecord", "initWithName:", "text input"),
-      record.responds(to: addPath), record.responds(to: send)
+      record.responds(to: addPath), record.responds(to: synthesize)
     else {
+      guard focused.elementType != .secureTextField else {
+        throw RunnerFailure(
+          code: .rejected, message: "이 Xcode에서는 글이 로그에 남아서 비밀번호 칸에는 넣지 않아요")
+      }
       focused.typeText(text)
       return
     }
@@ -27,8 +39,9 @@ enum QuietTyping {
       path, addText, text as NSString, 0, charactersPerSecond, true)
     _ = record.perform(addPath, with: path)
     var failure: NSError?
-    guard unsafeBitCast(record.method(for: send), to: Send.self)(record, send, &failure).boolValue
-    else {
+    let sent = unsafeBitCast(record.method(for: synthesize), to: Send.self)(
+      record, synthesize, &failure)
+    guard sent.boolValue else {
       throw RunnerFailure(
         code: .internal, message: failure?.localizedDescription ?? "글을 넣지 못했어요")
     }
