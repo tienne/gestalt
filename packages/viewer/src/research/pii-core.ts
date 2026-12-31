@@ -38,7 +38,8 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   var CLOSE = '[)）]';
   var NOTE = OPEN + '[^()（）\\d\\n]{1,10}' + CLOSE;
   // 라벨에 붙는 "(필수)" 같은 설명과 별표
-  var MARK = '(?:\\s*(?:' + NOTE + '|[*＊])){0,2}';
+  var MARK_ITEM = '(?:\\s*(?:' + NOTE + '|[*＊]))';
+  var MARK = MARK_ITEM + '{0,2}';
   // 이름과 주소 라벨에 조사를 허용하면 평범한 문장이 값으로 잡혀서 번호 라벨에만 쓴다
   var NUMBER_MARK = '[은는]?' + MARK;
   var LABEL_END = NUMBER_MARK + '(?:\\s*[:：' + DASH + ']\\s*|\\s+|(?=\\d))';
@@ -96,7 +97,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
     if (kind === 'address') {
       var noteLine = '(?:(?:' + NOTE + '|[*＊])[^\\S\\n]*){1,2}(?:[:：][^\\S\\n]*)?';
       // 값이 네 글자부터라 앞에 붙는 공백은 세 칸이면 된다. 칸 수를 막아야 빈 줄이 길게 이어져도 느려지지 않는다
-      end = end.replace('{0,2}', '{0,2}?').replace('[:：]\\s*|', '[:：](?:[^\\S\\n]*' + noteLine + '(?=\\n))?\\s*|')
+      end = MARK_ITEM + '{0,2}?(?:\\s*[:：](?:[^\\S\\n]*' + noteLine + '(?=\\n))?\\s*|\\s+)'
         + '(?=[^\\S\\n]{0,3}\\S)(?![^\\S\\n]{0,3}' + noteLine + '\\n)';
     }
     LABEL_INLINE[kind] = new RegExp('(?:' + LABELS[kind] + ')' + end + '(' + VALUE_PATTERNS[kind] + ')(님)?', 'dg');
