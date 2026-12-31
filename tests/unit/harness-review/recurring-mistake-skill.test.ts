@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadSkillBody, section } from '../../helpers/skill-section.js';
+import { codeBlockContainingIn, loadSkillBody, section } from '../../helpers/skill-section.js';
 
 const read = (path: string): string => readFileSync(resolve(process.cwd(), path), 'utf8');
 const flat = (text: string): string => text.replace(/\s+/g, ' ');
@@ -153,19 +154,38 @@ describe('recurring-mistake 스킬', () => {
     );
   });
 
-  // 문서가 확인 도구를 정하지 않아 셸과 JS 어느 쪽으로 봐도 같은 답이 나와야 한다
+  // 문서의 명령을 그대로 꺼내 돌린다. LC_ALL을 바꿔도 답이 같아야 리눅스에서 한글 경로를 거절하지 않는다
   it('코멘트에서 온 커밋과 경로는 형식에 맞을 때만 셸에 넣는다', () => {
     const verify = flat(section(skill, '## 4. 과거 실수를 되살려 확인'));
-    const format = verify.match(/커밋은 `([^`]+)`, 경로는 `([^`]+)`에 맞고/)!;
-    expect(format[1]).toBe('^[0-9a-f]{40}$');
-    const judge = (path: string): boolean[] => [
-      spawnSync('bash', ['-c', '[[ $1 =~ $2 ]]', '_', path, format[2]!]).status === 0,
-      new RegExp(format[2]!).test(path),
-    ];
-    for (const ok of ['src/a.ts', 'app/(shop)/[id]/page.tsx', '문서/가 나.ts'])
-      expect(judge(ok), ok).toEqual([true, true]);
-    for (const bad of ["a'b", 'a$(id)', 'a`id`', 'a;b'])
-      expect(judge(bad), bad).toEqual([false, false]);
-    expect(verify).toContain('`/`로 시작하지 않고 `..`가 없어야 하며 작은따옴표로 감싸 넣는다');
-  });
+    expect(verify).toContain('커밋은 `^[0-9a-f]{40}$`, 경로는 아래 명령이 `PATH_OK`를 내야 하며');
+    expect(verify).toContain('경로는 확인하기 전에 셸 명령에 적지 않는다');
+
+    const command = codeBlockContainingIn(
+      skill,
+      '## 4. 과거 실수를 되살려 확인',
+      'PATH_OK',
+    ).replace("'<경로를 적은 임시 파일>'", '"$1"');
+    expect(command).toContain('"$1"');
+    const dir = mkdtempSync(join(tmpdir(), 'gestalt-path-check-'));
+    const judge = (path: string): string[] => {
+      const file = join(dir, 'path');
+      writeFileSync(file, path);
+      return ['C', 'C.UTF-8', 'en_US.UTF-8'].map((locale) =>
+        spawnSync('bash', ['-c', command, '_', file], {
+          encoding: 'utf8',
+          env: { ...process.env, LC_ALL: locale },
+          timeout: 30_000,
+        }).stdout.trim(),
+      );
+    };
+    try {
+      const good = ['src/a.ts', 'src/a.ts\n', 'app/(shop)/[id]/page.tsx', '문서/가 나.ts'];
+      for (const path of good) expect(judge(path), path).toEqual(Array(3).fill('PATH_OK'));
+      const bad = ["a'b", 'a$(id)', 'a`id`', 'a;b', 'a|b', 'a&b', 'a>b', 'a"b', 'a\\b', 'a\nb'];
+      for (const path of [...bad, '', '/etc/passwd', '../a.ts'])
+        expect(judge(path), path).toEqual(Array(3).fill('PATH_BAD'));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
