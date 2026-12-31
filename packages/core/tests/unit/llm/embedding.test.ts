@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-// @xenova/transformers는 실제 모델 다운로드가 필요하므로 vi.mock으로 처리한다.
-vi.mock('@xenova/transformers', () => ({
+// @huggingface/transformers는 실제 모델 다운로드가 필요하므로 vi.mock으로 처리한다.
+vi.mock('@huggingface/transformers', () => ({
   pipeline: vi.fn(),
 }));
 
-import { pipeline } from '@xenova/transformers';
+import { pipeline } from '@huggingface/transformers';
 import { EmbeddingService } from '#core/llm/embedding.js';
 import { LocalEmbeddingProvider } from '#core/llm/local-embedding.js';
 

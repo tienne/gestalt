@@ -1,8 +1,8 @@
-import { pipeline, FeatureExtractionPipeline, Tensor } from '@xenova/transformers';
+import { pipeline, FeatureExtractionPipeline, Tensor } from '@huggingface/transformers';
 import { log } from '../core/log.js';
 
 /**
- * @xenova/transformers 기반 로컬 임베딩 서비스.
+ * @huggingface/transformers 기반 로컬 임베딩 서비스.
  * 모델은 첫 호출 시 lazy 로딩된다.
  */
 export class EmbeddingService {
@@ -13,7 +13,7 @@ export class EmbeddingService {
   private getPipeline(): Promise<FeatureExtractionPipeline> {
     if (!this.pipelinePromise) {
       log(`embedding: loading model ${this.modelName}...`);
-      this.pipelinePromise = pipeline('feature-extraction', this.modelName).then(
+      this.pipelinePromise = pipeline('feature-extraction', this.modelName, { dtype: 'q8' }).then(
         (instance) => {
           log('embedding: model loaded');
           return instance;

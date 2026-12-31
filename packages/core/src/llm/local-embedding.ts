@@ -1,4 +1,4 @@
-import { pipeline, FeatureExtractionPipeline, Tensor } from '@xenova/transformers';
+import { pipeline, FeatureExtractionPipeline, Tensor } from '@huggingface/transformers';
 import type { EmbeddingProvider } from './embedding-provider.js';
 
 export class LocalEmbeddingProvider implements EmbeddingProvider {
@@ -11,7 +11,7 @@ export class LocalEmbeddingProvider implements EmbeddingProvider {
   // 로딩 중인 Promise를 들고 있어야 첫 로딩이 끝나기 전에 들어온 호출이 모델을 또 받지 않는다
   private getExtractor(): Promise<FeatureExtractionPipeline> {
     if (!this.extractorPromise) {
-      this.extractorPromise = pipeline('feature-extraction', this.modelId).catch((e: unknown) => {
+      this.extractorPromise = pipeline('feature-extraction', this.modelId, { dtype: 'q8' }).catch((e: unknown) => {
         this.extractorPromise = null;
         throw e;
       });
