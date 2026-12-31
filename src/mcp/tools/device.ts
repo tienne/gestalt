@@ -70,6 +70,7 @@ function toAction(input: DeviceInput, repoRoot: string): Action | string {
     case 'list_devices':
     case 'read_screen':
     case 'back':
+    case 'stop':
       return { type: input.action };
     case 'tap': {
       const { label, coordinates } = input;

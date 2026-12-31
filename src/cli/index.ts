@@ -828,9 +828,7 @@ export function createCli(): Command {
 
   const device = program
     .command('device')
-    .description(
-      '실기기와 에뮬레이터 화면을 읽고 조작한다 (지금은 Android만. iOS는 setup과 doctor만)',
-    );
+    .description('Android와 iOS의 실기기, 에뮬레이터, 시뮬레이터 화면을 읽고 조작한다');
 
   const deviceCommand = (nameAndArgs: string, description: string, platformRequired = false) => {
     const platform = new Option('--platform <platform>', '기기 플랫폼').choices(['android', 'ios']);
@@ -845,10 +843,7 @@ export function createCli(): Command {
           'simulator',
         ]),
       )
-      .option(
-        '--device <id>',
-        'list가 보여준 기기 id. 쓸 수 있는 기기가 둘 이상이면 필요하다. iOS는 list에 안 나오니 setup이나 doctor의 메시지에 나온 id를 준다',
-      )
+      .option('--device <id>', 'list가 보여준 기기 id. 쓸 수 있는 기기가 둘 이상이면 필요하다')
       .option('--json', '에이전트가 파싱할 JSON으로');
   };
 
@@ -881,9 +876,10 @@ export function createCli(): Command {
 
   deviceCommand('back', '뒤로 간다').action((o) => deviceActionCommand({ type: 'back' }, o));
 
-  deviceCommand('launch <appId>', '앱을 연다. appId는 패키지 이름이다').action((appId, o) =>
-    deviceActionCommand({ type: 'launch_app', appId }, o),
-  );
+  deviceCommand(
+    'launch <appId>',
+    '앱을 연다. appId는 Android는 패키지 이름, iOS는 번들 ID다',
+  ).action((appId, o) => deviceActionCommand({ type: 'launch_app', appId }, o));
 
   deviceCommand('capture', '스크린샷을 찍는다. --research면 개인정보를 가린 사본만 남긴다')
     .option('--out <path>', '저장할 png 경로 (기본은 임시 폴더). 가리지 않은 원본이다')
@@ -896,6 +892,11 @@ export function createCli(): Command {
   deviceCommand('dnd', '방해 금지를 켜거나 켜기 전 상태로 되돌린다')
     .addArgument(new Argument('<mode>', '할 일').choices(['on', 'off', 'status']))
     .action((mode, o) => deviceActionCommand({ type: 'dnd', mode }, o));
+
+  deviceCommand(
+    'stop',
+    'iOS에서 다음 명령이 이어 쓰려고 켜 둔 러너를 끈다. 안 꺼도 5분 동안 안 쓰면 스스로 꺼진다',
+  ).action((o) => deviceActionCommand({ type: 'stop' }, o));
 
   deviceCommand(
     'setup',
