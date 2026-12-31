@@ -289,8 +289,7 @@ describe('macosReasons', () => {
     for (const path of [
       'packages/core/src/core/sqlite.ts',
       'packages/core/src/events/store.ts',
-      'packages/core/src/llm/embedding.ts',
-      'packages/core/src/llm/local-embedding.ts',
+      'packages/core/src/llm/embedding-native.ts',
       'packages/code-graph/src/code-graph/storage.ts',
       'packages/code-graph/src/structure/render/png-compare.ts',
       'packages/peer/src/peer/state.ts',

@@ -125,7 +125,7 @@ GitHub가 macOS 러너를 제때 못 주면 코드와 상관없이 잡이 실패
 
 - 의존성: `pnpm-lock.yaml`, 모든 `package.json`, `pnpm-workspace.yaml`, `.npmrc`, `.pnpmfile.cjs`, `patches/`
 - Node 버전: `.nvmrc`, `.node-version`, `.tool-versions`
-- 네이티브 모듈을 쓰는 코드: `NATIVE_PACKAGES`에 적힌 패키지(better-sqlite3, node-pty, onnxruntime-node, sharp, esbuild, @xenova/transformers)를 import하는 코드다. better-sqlite3를 여는 `core/sqlite.ts`를 import해도 해당한다. 바뀌기 전과 뒤 내용을 모두 보고 한쪽에만 있어도 돈다. 지운 파일도 본다. @xenova/transformers는 onnxruntime-node와 sharp를 불러와서 넣었다
+- 네이티브 모듈을 쓰는 코드: `NATIVE_PACKAGES`에 적힌 패키지(better-sqlite3, node-pty, onnxruntime-node, sharp, esbuild, @huggingface/transformers)를 import하는 코드다. better-sqlite3를 여는 `core/sqlite.ts`를 import해도 해당한다. 바뀌기 전과 뒤 내용을 모두 보고 한쪽에만 있어도 돈다. 지운 파일도 본다. @huggingface/transformers는 onnxruntime-node와 sharp를 불러와서 넣었다
 - native 잡이 돌리는 테스트와 그 설정: `tests/native/`, `tests/env-setup.ts`, `vitest.config.ts`
 - CI 설정과 계획 스크립트: `.github/`, `scripts/ci-plan.ts`, `scripts/changed-files.ts`, `scripts/lib/cli-entry.ts`
 

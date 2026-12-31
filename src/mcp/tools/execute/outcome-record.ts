@@ -6,8 +6,8 @@ import { excludeOutcomeFile, outcomeFilePath } from '#core/memory/outcome/path.j
 import { buildExecutionRecord } from '#core/memory/outcome/snapshot.js';
 import { readOutcomeFile, upsertExecutionRecord } from '#core/memory/outcome/store.js';
 import type { ExecutionRecord } from '#core/memory/outcome/types.js';
-import type { GitDeadline } from '#core/utils/git.js';
-import { hasOrigin, resolveSessionOrigin } from '#core/utils/session-origin.js';
+import { isGitTimeout, type GitDeadline } from '#core/utils/git.js';
+import { resolveSessionOrigin } from '#core/utils/session-origin.js';
 import { toRepoRelative } from '#engine/execute/artifact-verifier.js';
 
 /**
@@ -97,13 +97,16 @@ function hideFromGit(path: string, limit: GitDeadline): void {
   }
 }
 
-/** 마감에 걸려 못 읽었으면 undefined다. 레포가 아니거나 git이 실패하면 빈 객체다 */
-function originWithin(folder: string, { deadline }: GitDeadline): SessionOrigin | undefined {
-  if (deadline === undefined) return resolveSessionOrigin(folder);
-  const origin = resolveSessionOrigin(folder, { deadline });
-  if (hasOrigin(origin) || Date.now() < deadline) return origin;
-  log(`[outcome] ran out of time reading the branch at ${folder}; it may be missing or outdated`);
-  return undefined;
+/** 마감을 줬는데 시간이 넘어 못 읽었으면 undefined다. 레포가 아니거나 git이 실패하면 빈 객체다 */
+function originWithin(folder: string, limit: GitDeadline): SessionOrigin | undefined {
+  try {
+    return resolveSessionOrigin(folder, limit);
+  } catch (e) {
+    // 끊긴 시각이 마감보다 조금 이를 수 있어서 시각 대신 git이 끝난 방식으로 가린다
+    if (!isGitTimeout(e)) throw e;
+    log(`[outcome] ran out of time reading the branch at ${folder}; it may be missing or outdated`);
+    return undefined;
+  }
 }
 
 interface SessionSnapshot {

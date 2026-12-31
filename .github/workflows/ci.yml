@@ -17,6 +17,10 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || format('{0}-{1}', github.event_name, github.sha) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# onnxruntime-node는 리눅스 x64에서 설치할 때 CUDA 파일 245MB를 따로 받는다. CPU로만 추론해서 필요 없다
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip
+
 jobs:
   # PR에서 바뀐 파일을 보고 전체(full)와 일부(affected) 중 무엇을 돌지 정한다. 기준은 scripts/ci-plan.ts에 있다.
   # 판단이 애매한 파일(lockfile, 설정, 워크플로, scripts/ 등)이 하나라도 있거나 core, engine이 affected면 전체다.

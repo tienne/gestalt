@@ -392,7 +392,7 @@ describe('기동 경계', () => {
     ];
     const forbiddenPkgs = [
       'typescript',
-      '@xenova/transformers',
+      '@huggingface/transformers',
       '@anthropic-ai/sdk',
       '@modelcontextprotocol/sdk',
       'zod',
