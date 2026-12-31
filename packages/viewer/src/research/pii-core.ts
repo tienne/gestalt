@@ -90,7 +90,8 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   var EXTRA = '(?:[' + DASH + ']\\d+){0,3}';
   var INTERNATIONAL = sticky(OPEN + '?\\+82' + CLOSE + '?' + SEP + '(?:(?:' + OPEN + '0' + CLOSE + '|0)' + SEP + ')?' + OPEN + '?(?:50\\d|\\d{1,2})' + CLOSE + '?' + SEP + SUBSCRIBER + EXTRA);
   var NATIONAL = sticky(OPEN + '?0(?:50\\d|\\d{1,2})' + CLOSE + '?' + SEP + SUBSCRIBER + EXTRA);
-  var LOCAL = sticky('\\d{3,4}' + SEP + '(?<!\\d)\\d{4}(?!\\d)' + EXTRA);
+  // 이어 쓴 일곱, 여덟 자리는 날짜와 구분할 수 없어서 날짜여도 바꾼다. 단위가 붙은 가격과 수량만 둔다
+  var LOCAL = sticky('(?!\\d{7,8}(?:원|\\s?(?:원|건|명|개|회|통)(?![가-힣])))\\d{3,4}' + SEP + '\\d{4}(?!\\d)' + EXTRA);
   var LOCAL_DASHED = sticky('\\d{3,4}' + DASHED + '\\d{4}(?!\\d)' + EXTRA);
   // 자릿수가 안 맞아도 0이나 +로 시작하면 번호로 본다. 잘린 번호와 다른 나라 번호가 여기로 온다
   var PHONE_LIKE = sticky(OPEN + '?(?:\\+\\d|0)(?:' + CLOSE + '?' + SEP + OPEN + '?\\d){6,14}\\d*');
