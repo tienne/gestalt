@@ -92,7 +92,9 @@ describe('test-write 스킬', () => {
     const deciding = lineWith(approval, '- 결과를 가르는 것:');
     expect(deciding).toMatch(/조건식의 항마다, 비교하는 방법마다, 범위의 하한과 상한마다/);
     expect(deciding).toContain('값이 여러 곳에서 올 때는 어느 값을 먼저 쓰는지마다 본다');
-    expect(deciding).toContain('비교는 느슨해진 경우와 빡빡해진 경우를 둘 다 따진다');
+    expect(deciding).toContain(
+      '비교는 하나마다 느슨해진 경우와 빡빡해진 경우를 둘 다 따진다(`x < 10`이면 `x <= 10`과 `x < 9`)',
+    );
     const evidence = lineWith(approval, '두 항목 모두 그 자리 하나만 지우거나 바꿨다고 치고');
     expect(evidence).toContain('그때 실패할 케이스나 기존 테스트를 댄다');
     expect(evidence).toContain('코드는 고치지 않고 읽어서 따진다');
