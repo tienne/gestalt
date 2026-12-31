@@ -6,8 +6,18 @@ vi.mock('@huggingface/transformers', () => ({
 }));
 
 import { pipeline } from '@huggingface/transformers';
-import { EmbeddingService } from '#core/llm/embedding.js';
-import { LocalEmbeddingProvider } from '#core/llm/local-embedding.js';
+import type { EmbeddingService as EmbeddingServiceClass } from '#core/llm/embedding.js';
+
+let EmbeddingService: typeof import('#core/llm/embedding.js').EmbeddingService;
+let LocalEmbeddingProvider: typeof import('#core/llm/local-embedding.js').LocalEmbeddingProvider;
+
+// 불러온 모델을 두 클래스가 모듈 단위로 같이 쓴다. 앞 테스트의 mock 모델이 남지 않게 모듈을 새로 읽는다
+beforeEach(async () => {
+  vi.resetModules();
+  vi.mocked(pipeline).mockReset();
+  ({ EmbeddingService } = await import('#core/llm/embedding.js'));
+  ({ LocalEmbeddingProvider } = await import('#core/llm/local-embedding.js'));
+});
 
 // ─── 헬퍼 ─────────────────────────────────────────────────────────
 
@@ -26,7 +36,7 @@ function makeMockExtractor(dim = 4, fillValue = 0.1) {
 // ─── embedBatch ───────────────────────────────────────────────────
 
 describe('EmbeddingService.embedBatch', () => {
-  let service: EmbeddingService;
+  let service: EmbeddingServiceClass;
   let mockExtractor: ReturnType<typeof makeMockExtractor>;
 
   beforeEach(() => {
@@ -143,7 +153,7 @@ describe('EmbeddingService.embedBatch', () => {
 // ─── embed (단건 위임) ─────────────────────────────────────────────
 
 describe('EmbeddingService.embed', () => {
-  let service: EmbeddingService;
+  let service: EmbeddingServiceClass;
   let mockExtractor: ReturnType<typeof makeMockExtractor>;
 
   beforeEach(() => {
@@ -260,5 +270,31 @@ describe('LocalEmbeddingProvider 모델 로딩', () => {
     await expect(provider.embed(['a'])).rejects.toThrow('network');
     await expect(provider.embed(['a'])).resolves.toEqual([[0.1, 0.1, 0.1, 0.1].map(Math.fround)]);
     expect(pipeline).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('임베딩 로더 공유', () => {
+  it('두 임베딩 클래스가 같은 로더로 모델을 한 번만 불러오고 384차원 벡터를 돌려준다', async () => {
+    const extractor = makeMockExtractor(384, 0.1);
+    vi.mocked(pipeline).mockResolvedValue(extractor as never);
+    const service = new EmbeddingService();
+    const provider = new LocalEmbeddingProvider();
+
+    const [single, batch, provided] = await Promise.all([
+      service.embed('a'),
+      service.embedBatch(['b', 'c']),
+      provider.embed(['d']),
+    ]);
+
+    expect(pipeline).toHaveBeenCalledTimes(1);
+    expect(pipeline).toHaveBeenCalledWith('feature-extraction', 'Xenova/all-MiniLM-L6-v2', {
+      dtype: 'q8',
+    });
+    expect(extractor).toHaveBeenCalledTimes(3);
+    for (const call of extractor.mock.calls) {
+      expect(call[1]).toEqual({ pooling: 'mean', normalize: true });
+    }
+    expect([single, ...batch, ...provided].map((v) => v.length)).toEqual([384, 384, 384, 384]);
+    expect(provider.dimensions).toBe(384);
   });
 });
