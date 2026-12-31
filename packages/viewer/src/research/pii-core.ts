@@ -110,25 +110,32 @@ export const PII_CORE_SOURCE = String.raw`(function () {
       return text.replace(/\D/g, '');
     }
 
+    /** 가입자 번호 앞에서 남겨도 되는 국가번호, 지역번호, 대표번호의 자릿수. 알아보지 못하면 0이다 */
+    function phoneHeadLength(value, digits) {
+      if (/^\D*\+82/.test(value)) {
+        if (digits.length < 10) return 0;
+        return 2 + /^0?(?:2|50\d|\d\d)/.exec(digits.slice(2))[0].length;
+      }
+      var area = digits.length >= 9 ? /^(?:02|050\d|0\d\d)/ : /^1[568]\d\d(?=\d{4}$)/;
+      var m = area.exec(digits);
+      return m ? m[0].length : 0;
+    }
+
     function fakePhone(value) {
-      var key = digitsOf(value);
-      var groups = value.split(/(\d+)/);
-      var numericIdx = [];
-      for (var i = 0; i < groups.length; i++) if (/^\d+$/.test(groups[i])) numericIdx.push(i);
-      var tail = tail4('phone', key);
-      if (numericIdx.length === 1) {
-        var only = groups[numericIdx[0]];
-        // 번호 조각이면 남겨도 되는 지역번호인지 알 수 없어 앞자리도 지운다
-        var head = only.length < 7 ? 0 : only.length <= 10 && only.indexOf('02') === 0 ? 2 : 3;
-        groups[numericIdx[0]] = only.slice(0, head) + new Array(Math.max(1, only.length - head - 3)).join('0') + tail;
-        return groups.join('');
-      }
-      var keep = value.indexOf('+82') === 0 ? 2 : 1;
-      for (var j = keep; j < numericIdx.length; j++) {
-        var idx = numericIdx[j];
-        groups[idx] = j === numericIdx.length - 1 ? tail : new Array(groups[idx].length + 1).join('0');
-      }
-      return groups.join('');
+      var digits = digitsOf(value);
+      if (!digits) return value;
+      var tail = tail4('phone', digits);
+      // 우연히 원래 끝자리와 같으면 원문이 그대로 남는다
+      if (digits.slice(-4) === tail) tail = pad((Number(tail) + 1) % 10000, 4);
+      var head = phoneHeadLength(value, digits);
+      var lastStart = value.search(/\d+\D*$/);
+      var seen = 0;
+      return value.replace(/\d+/g, function (group, at) {
+        var kept = group.slice(0, Math.max(0, head - seen));
+        seen += group.length;
+        if (at < lastStart) return kept + pad('', group.length - kept.length);
+        return kept + pad(tail, group.length - kept.length);
+      });
     }
 
     function fakeEmail(value) {

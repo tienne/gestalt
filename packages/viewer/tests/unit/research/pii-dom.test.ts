@@ -21,6 +21,16 @@ function redact(body: string) {
 }
 
 describe('DOM 전화번호 치환', () => {
+  it('라벨 다음 글자에 있는 국가번호 붙은 번호를 바꾼다', () => {
+    const doc = redact('<span>전화</span><span id="v">+82 1012345678</span>');
+    expect(doc.getElementById('v')!.textContent).toMatch(/^\+82 100000(?!5678)\d{4}$/);
+  });
+
+  it('전화번호 입력칸에 있는 국가번호 붙은 번호를 바꾼다', () => {
+    const doc = redact('<input type="tel" value="+82 1012345678">');
+    expect(doc.querySelector('input')!.value).toMatch(/^\+82 100000(?!5678)\d{4}$/);
+  });
+
   it('번호를 칸마다 나눠 적은 화면도 끝까지 바꾼다', () => {
     const doc = redact(
       '<input type="tel" value="010"><input type="tel" value="1234"><input type="tel" value="5678">' +
