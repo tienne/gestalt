@@ -11,23 +11,22 @@ xcrun devicectl list devices        # iOS 실기기. Xcode가 있어야 한다
 xcrun simctl list devices booted    # 켜진 iOS 시뮬레이터
 iph devices                         # iph가 있으면 iOS 버전까지 나온다
 xcrun devicectl device info details --device <UDID>   # iph가 없을 때 iOS 버전(osVersionNumber)
-adb devices -l                      # Android 실기기와 에뮬레이터
+gestalt device list                 # Android 실기기와 에뮬레이터. 못 쓰는 기기는 이유가 나온다
 emulator -list-avds                 # 띄울 수 있는 Android 에뮬레이터
 ```
 
 `xcrun`이 도구를 못 찾으면 `xcode-select -p`가 CommandLineTools를 가리키는 경우다. 조회만 할 거면 앞에 `DEVELOPER_DIR=<Xcode.app 경로>/Contents/Developer`를 붙인다. 아예 바꾸려면 `sudo xcode-select -s`가 필요하니 사용자에게 맡긴다.
 
-`adb`가 PATH에 없으면 Android SDK의 `platform-tools` 폴더를 먼저 찾아본다.
+`gestalt device`는 `adb`를 `ANDROID_HOME`과 기본 설치 위치의 `platform-tools`, `PATH`에서 스스로 찾는다.
 
 ## 캡처 저장 위치
 
-스크린샷과 UI 덤프는 레포 밖 임시 폴더에만 남긴다. 작업 디렉토리에 찍으면 남의 앱 원본이 `git add` 한 번에 레포로 올라갈 수 있다.
+`gestalt device`가 아닌 도구의 스크린샷은 레포 밖 임시 폴더에만 남긴다. `gestalt device`의 저장 위치는 [gestalt device](#gestalt-device-research와-check-android) 절에 있다. 작업 디렉토리에 찍으면 남의 앱 원본이 `git add` 한 번에 레포로 올라갈 수 있다.
 
 ```sh
 T="${TMPDIR:-/tmp}"; RAW=$(mktemp -d "${T%/}/gestalt-device.XXXXXX")
 iph screenshot -o "$RAW/<n>.png"
 idb screenshot "$RAW/<n>.png"
-adb exec-out screencap -p > "$RAW/<n>.png"
 ```
 
 mobile-mcp는 `mobile_save_screenshot`의 저장 경로에 `$RAW/<n>.png`를 넘긴다. 이미지를 바로 돌려주는 `mobile_take_screenshot`은 research에서 쓰지 않는다. iPhone 미러링은 화면 조작 도구가 스크린샷을 파일 없이 이미지로 바로 돌려준다.
@@ -75,6 +74,36 @@ env = { MOBILEMCP_DISABLE_TELEMETRY = "1" }
 
 그 밖의 호스트는 그 호스트의 MCP 설정 자리에 같은 command와 args, env를 넣는다. 방식을 모르면 지어내지 말고 사용자에게 묻는다. `npx -y`는 버전을 고정한 이 명령을 사용자가 승인했을 때만 쓴다.
 
+## gestalt device (research와 check, Android)
+
+gestalt에 든 도구다. MCP의 `ges_device`와 CLI `gestalt device`가 같은 코드로 돈다. `ges_device`를 먼저 쓴다. research에서 같은 사람이 캡처마다 같은 가짜 값으로 나오려면 서버 하나에서 찍어야 해서다. CLI는 명령마다 가짜 값이 달라진다.
+
+- 출처: `@tienne/gestalt`에 들어 있다. `adb`(Android SDK `platform-tools`)만 따로 있으면 된다.
+- 텔레메트리: 보내지 않는다.
+- CLI에 `device` 명령이 없으면 gestalt가 옛 버전이다. 업데이트를 안내한다.
+
+| 할 일 | CLI | `ges_device`의 `action`과 칸 |
+|---|---|---|
+| 기기 목록 | `gestalt device list` | `list_devices` |
+| 화면 읽기 | `gestalt device read` | `read_screen` |
+| 라벨로 누르기 | `gestalt device tap "다음"` | `tap`, `label` |
+| 좌표로 누르기 | `gestalt device tap --at 540,1200` | `tap`, `coordinates` |
+| 글자 넣기 | `gestalt device input "서울 맛집"` | `input_text`, `text` |
+| 밀기 | `gestalt device swipe --from 540,1800 --to 540,600` | `swipe`, `from`, `to` |
+| 뒤로 가기 | `gestalt device back` | `back` |
+| 앱 열기 | `gestalt device launch com.example.app` | `launch_app`, `appId` |
+| 우리 앱 캡처 | `gestalt device capture --out <경로>.png` | `capture`, `outputPath` |
+| research 캡처 | `gestalt device capture --research --slug <slug> --capture-id <id>` | `capture`, `purpose: "research"`, `slug`, `captureId` |
+| 방해 금지 | `gestalt device dnd on`, `off`, `status` | `dnd`, `mode` |
+| 보조 앱 설치 | `gestalt device setup --platform android` | `setup`, `platform: "android"` |
+| 점검 | `gestalt device doctor --platform android` | `doctor`, `platform: "android"` |
+
+- 기기가 둘 이상이면 `--device <id>`(`deviceId`)로 고른다. 하나뿐이어도 사용자가 말한 기기인지 목록에서 먼저 확인한다.
+- `ges_device`에는 `repoRoot`로 작업 중인 레포의 절대 경로를 넘긴다. 가린 사본이 그 레포의 `.gestalt/research/<slug>/captures/`에 저장된다. 같은 `captureId`의 캡처가 이미 있으면 덮어쓰지 않고 거절하므로 새 id로 다시 찍는다.
+- 라벨은 화면의 라벨과 똑같아야 한다. 같은 라벨이 여러 곳에 있으면 누르지 않고 좌표를 알려준다.
+- `setup`은 승인받은 뒤에만 부른다. 보조 앱을 빌드하려면 Android SDK build-tools 30 이상, platforms `android-26` 이상, JDK 11 이상이 있어야 한다. 보조 앱이 없어도 읽기와 누르기는 된다. 한글 입력은 `helper_required`로 실패한다. `doctor`는 보조 앱이 없으면 `보조 앱` 단계만 실패로 적고 종료값 1로 끝난다. `adb`와 `기기 연결`이 통과했으면 그대로 진행해도 된다.
+- research 캡처는 macOS의 Vision으로 글자를 찾는다. macOS가 아니거나 `swift`가 없으면 이미지 없이 실패한다. 트리로만 진행하거나 다음 화면 출처로 넘어간다.
+
 ## iph (research와 check, iOS 27 이상 실기기)
 
 설치와 셋업이다. 바이너리는 `~/.local/bin/iph`에 깔린다.
@@ -116,9 +145,9 @@ selector는 그냥 문자열이면 라벨 정확히 일치이고 `id=…`는 접
 - 결과가 `unknown`이면 다시 보내지 않고 `iph read`로 먼저 확인한다.
 - `iph type`가 경고를 내면 값을 바꾸지 않은 것일 수 있다. 다시 입력하지 말고 화면부터 읽는다. 다시 치면 같은 글자가 두 번 들어갈 수 있다.
 - 화면 공유 중이라는 표시가 폰 위쪽에 뜬다. 입력을 보내려면 이 상태가 필요하다. 화면 공유를 막는 앱이면 설정 파일(`~/.config/iph/config.toml`)에 `input_idle_secs = 0`을 넣는다. 입력마다 3~4초 늦어진다.
-- 결제와 전송 버튼을 가리지 않는다. 누를지는 [`device`](../SKILL.md#안전-규칙) 스킬의 확정 직전 멈춤 규칙으로 정한다.
+- 결제와 전송 버튼을 가리지 않는다. 누를지는 [`device`](../SKILL.md#안전-규칙) 스킬의 안전 규칙으로 정한다.
 
-## mobile-mcp (research와 check, iOS 26 이하 실기기와 Android)
+## mobile-mcp (research와 check, iOS 26 이하 실기기)
 
 MCP 서버로 붙인다. 호스트별 등록 명령은 [MCP 등록](#mcp-등록)에 있다.
 
@@ -127,7 +156,6 @@ MCP 서버로 붙인다. 호스트별 등록 명령은 [MCP 등록](#mcp-등록)
 - 스크린샷은 `mobile_save_screenshot`으로 파일에 저장한다. `mobile_take_screenshot`은 이미지를 바로 돌려주니 research에서는 쓰지 않는다.
 - `mobile_batch_commands`는 동작 여러 개를 한 번에 보내서 동작마다 판단하는 루프를 건너뛴다. 보내기 전에 steps에 확정 동작이 있는지 훑어 사용자에게 보여준다. research에서는 steps에 `mobile_take_screenshot`을 넣지 않는다.
 
-- Android는 `adb devices`에 기기가 보이면 바로 된다. 폰에 깔 것이 없다.
 - iOS 실기기는 폰에 mobilecli 에이전트 앱을 서명해서 깔아야 한다. provisioning profile이 필요하고 무료 Apple ID 서명은 7일 뒤 만료된다. 예전 WebDriverAgent 방식은 `MOBILEMCP_LEGACY_ROBOT=1`로 쓴다.
 - 도구 이름은 버전마다 바뀌니 MCP 목록에서 확인한다. 기기 목록, 요소 목록, 스크린샷, 좌표 탭, 입력, 앱 실행이 있다.
 
@@ -231,21 +259,6 @@ idb list-targets
 녹화는 `SIGINT`로 끝내야 mp4가 마무리된다. `SIGKILL`로 끊은 파일은 못 읽는다.
 
 `idb list-targets`가 `Failed to run ['--list', '1']`로 실패하면 xcode-select가 CommandLineTools를 가리키는 경우다. [기기 확인](#기기-확인)처럼 `DEVELOPER_DIR`을 붙인다.
-
-## adb 직접 (research와 check, Android에서 mobile-mcp가 없을 때)
-
-```sh
-adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml "$RAW/ui.xml" && adb shell rm /sdcard/ui.xml
-adb shell input tap <x> <y>
-adb shell input text "텍스트"
-adb exec-out screencap -p > "$RAW/<n>.png"
-adb shell monkey -p <패키지> 1     # 앱 실행
-```
-
-- 출처: Android SDK `platform-tools`다. 따로 깔지 않는다.
-- 텔레메트리: 확인 못함.
-
-`input text`는 한글과 공백을 제대로 못 넣는다. 한글 입력이 필요하면 mobile-mcp나 Maestro를 쓴다.
 
 ## iPhone 미러링 (research와 check, iOS 26 이하에서 mobile-mcp 서명이 안 될 때)
 

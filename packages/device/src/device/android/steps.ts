@@ -21,7 +21,7 @@ export function androidConnectionSteps(adb: AdbRunner): DeviceStep[] {
       id: 'device',
       title: '기기 연결',
       run: async (context) => {
-        const devices = await new AndroidDriver({ adb }).listDevices();
+        const devices = await new AndroidDriver({ adb }).listDevices(context.target.deviceId);
         const device = pickDevice(devices, context.target);
         context.device = device;
         return `${device.id} (${device.name}, Android ${device.osVersion ?? '버전 모름'})`;

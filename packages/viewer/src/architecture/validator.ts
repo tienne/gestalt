@@ -37,7 +37,7 @@ import { suggestOne } from './did-you-mean.js';
 import { drillLevelOwners, shouldDrillDown } from './drilldown.js';
 
 /**
- * IR 전체를 거부하는 에러 코드. 문서(docs/architecture-view.md) 표가 이 배열과 같은지 테스트가 본다
+ * IR 전체를 거부하는 에러 코드. 문서(docs/architecture-view/validation.md) 표가 이 배열과 같은지 테스트가 본다
  */
 export const ARCHITECTURE_VALIDATION_ERROR_CODES = [
   'SOLID_EDGE_WITHOUT_EVIDENCE',

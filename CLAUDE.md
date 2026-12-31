@@ -56,6 +56,7 @@ MCP 도구 목록과 액션 스키마는 `src/mcp/`의 툴 정의가 기준이�
 실행 기록 → [`docs/outcome.md`](./docs/outcome.md)
 세션 공유 → [`docs/peer.md`](./docs/peer.md)
 컨덕터 → [`docs/conductor.md`](./docs/conductor.md)
+기기 제어 → [`docs/device.md`](./docs/device.md)
 아키텍처 그림 → [`docs/architecture-view.md`](./docs/architecture-view.md)
 WebFetch 캐시 훅 → [`docs/webfetch-cache.md`](./docs/webfetch-cache.md)
 Blick 뷰어 (세션 탭과 컨덕터 browse 주문 탭) → [`docs/blick.md`](./docs/blick.md)

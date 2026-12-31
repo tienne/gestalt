@@ -6,6 +6,7 @@ import type { CleanupRegistrar, TrackedResource } from '../cleanup.js';
 import type { Capability, DndReading, DndState, Driver, SendResult } from '../driver.js';
 import { LocalTransportError } from '../local-transport.js';
 import {
+  ABORTED,
   DeviceError,
   type Device,
   type FailReason,
@@ -62,7 +63,7 @@ export interface AndroidHelperPort {
  * cleanup은 기기에 만든 임시 파일과 보조 앱 세션을 등록할 자리다.
  * 보조 앱 세션은 등록하지 않으면 닫을 곳이 없어서 보조 앱을 쓰면 꼭 받는다.
  */
-export type AndroidDriverOptions = { adb?: AdbRunner } & (
+export type AndroidDriverOptions = { adb?: AdbRunner; signal?: AbortSignal } & (
   | { helper?: undefined; cleanup?: CleanupRegistrar }
   | { helper: AndroidHelperPort; cleanup: CleanupRegistrar }
 );
@@ -83,6 +84,10 @@ function notSent(code: FailReason['code'], message: string): SendResult {
 
 function unknown(message: string): SendResult {
   return { status: 'unknown', failReason: { code: 'failed', message } };
+}
+
+function abortedBeforeSend(): SendResult {
+  return { status: 'not_sent', failReason: ABORTED };
 }
 
 function isScreenPoint({ x, y }: Point): boolean {
@@ -112,20 +117,28 @@ export class AndroidDriver implements Driver {
   private readonly adb: AdbRunner;
   private readonly helper: { port: AndroidHelperPort; cleanup: CleanupRegistrar } | undefined;
   private readonly cleanup: CleanupRegistrar | undefined;
+  private readonly signal: AbortSignal | undefined;
   private readonly sessions = new Map<string, HelperSession>();
+  /** 보조 앱으로 못 읽은 기기. 화면을 읽을 때마다 연결을 다시 기다리지 않게 adb로 바로 읽는다 */
+  private readonly readsWithAdb = new Set<string>();
 
   constructor(options: AndroidDriverOptions = {}) {
     this.adb = options.adb ?? createAdbRunner();
     this.helper = options.helper && { port: options.helper, cleanup: options.cleanup };
     this.cleanup = options.cleanup;
+    this.signal = options.signal;
   }
 
-  async listDevices(): Promise<Device[]> {
+  async listDevices(deviceId?: string): Promise<Device[]> {
     const output = readOutput(await this.adb.run(['devices', '-l']), '기기 목록을 읽다가');
-    return Promise.all(parseDeviceList(output).map((line) => this.describe(line)));
+    const lines = parseDeviceList(output).filter(
+      ({ serial }) => deviceId === undefined || serial === deviceId,
+    );
+    return Promise.all(lines.map((line) => this.describe(line)));
   }
 
   async readScreen(deviceId: string): Promise<ScreenTree> {
+    if (this.readsWithAdb.has(deviceId)) return this.dumpScreen(deviceId);
     const session = await this.openHelper(deviceId);
     if (session.connected) {
       try {
@@ -134,6 +147,7 @@ export class AndroidDriver implements Driver {
         log(`보조 앱으로 화면을 못 읽어서 adb로 읽어요 (${errorMessage(e)})`);
         // 보조 앱이 접근성 연결을 쥐고 있으면 uiautomator 덤프가 실패한다
         await this.closeHelper(deviceId);
+        this.readsWithAdb.add(deviceId);
       }
     }
     return this.dumpScreen(deviceId);
@@ -155,6 +169,7 @@ export class AndroidDriver implements Driver {
       return { ...sendFailureOf(e), status: 'not_sent' };
     }
     if (session.connected) {
+      if (this.signal?.aborted) return abortedBeforeSend();
       try {
         await session.helper.inputText(text);
         return { status: 'done' };
@@ -176,6 +191,7 @@ export class AndroidDriver implements Driver {
       .map((piece) => shellCommand(['input', 'text', piece.replaceAll(' ', '%s')]));
     // 입력할 글이 이 컴퓨터의 프로세스 목록에 남지 않게 표준 입력으로 넘긴다
     const script = pieces.map((piece) => `${piece} </dev/null`).join(' && ');
+    if (this.signal?.aborted) return abortedBeforeSend();
     return this.attempt(() =>
       this.adb.run(['-s', deviceId, 'shell', 'sh'], { stdin: `${script}\n` }),
     );
@@ -204,14 +220,16 @@ export class AndroidDriver implements Driver {
     }
     let component: string | undefined;
     try {
-      const output = await this.shell(
-        deviceId,
-        shellCommand([
-          ...['cmd', 'package', 'query-activities', '--brief'],
-          ...['-a', 'android.intent.action.MAIN'],
-          ...['-c', 'android.intent.category.LAUNCHER', appId],
-        ]),
-        '앱을 찾다가',
+      const output = await this.prepare(`${appId} 앱 찾기`, () =>
+        this.shell(
+          deviceId,
+          shellCommand([
+            ...['cmd', 'package', 'query-activities', '--brief'],
+            ...['-a', 'android.intent.action.MAIN'],
+            ...['-c', 'android.intent.category.LAUNCHER', appId],
+          ]),
+          '앱을 찾다가',
+        ),
       );
       component = output
         .split('\n')
@@ -224,6 +242,7 @@ export class AndroidDriver implements Driver {
     if (!component) {
       return notSent('app_not_found', `${appId} 앱이 없거나 홈 화면에서 열 수 없는 앱이에요`);
     }
+    if (this.signal?.aborted) return abortedBeforeSend();
     try {
       const result = await this.runShell(
         deviceId,
@@ -392,6 +411,11 @@ export class AndroidDriver implements Driver {
     return this.cleanup?.track(label, release) ?? { release };
   }
 
+  /** 중단하면 준비가 끝나기를 기다려야 보내지 않았다는 답까지 결과에 실린다 */
+  private prepare<T>(label: string, work: () => Promise<T>): Promise<T> {
+    return this.cleanup ? this.cleanup.open(label, work) : work();
+  }
+
   private async openHelper(
     deviceId: string,
     { mustBeAlive = false } = {},
@@ -419,14 +443,17 @@ export class AndroidDriver implements Driver {
       } catch (e) {
         const reason = `보조 앱에 연결하지 못했어요 (${errorMessage(e)})`;
         log(reason);
+        this.readsWithAdb.add(deviceId);
         return { connected: false, reason };
       }
       if (connection.connected) {
         const { helper } = connection;
         const resource = cleanup.track(label, () => helper.close());
         this.sessions.set(deviceId, { helper, resource });
+        this.readsWithAdb.delete(deviceId);
       } else {
         log(`보조 앱 없이 adb로 조작해요 (${connection.reason})`);
+        this.readsWithAdb.add(deviceId);
       }
       return connection;
     });

@@ -59,6 +59,7 @@ const expectedPassthroughTools = [
   'ges_sync',
   'ges_pr',
   'ges_peer',
+  'ges_device',
 ];
 
 let dbPaths: string[] = [];

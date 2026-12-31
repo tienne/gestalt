@@ -17,3 +17,8 @@ export * from './steps.js';
 export * from './android/steps.js';
 export * from './doctor.js';
 export * from './setup.js';
+export * from './redactor.js';
+export * from './capture.js';
+export * from './driver-select.js';
+export * from './action-loop.js';
+export * from './service.js';

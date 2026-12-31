@@ -3,6 +3,7 @@ import { readLocalPrForShip } from '#local-pr/local-pr/ship-lookup.js';
 import { readLocalPrsForOutcome } from '#local-pr/local-pr/outcome-lookup.js';
 import { openCoChangeReader } from '#code-graph/code-graph/co-change-reader.js';
 import { codeGraphEngine } from '#code-graph/code-graph/index.js';
+import { visionScriptPath } from '../../../src/mcp/tools/device-redactor.js';
 
 // 아래 층의 포트는 대부분 선택 인자라 구현을 안 넣어도 타입이 안 막고 그 기능만 조용히 빠진다.
 // 그래서 apps가 구현을 넣는 자리마다 실제로 넘기는지 여기서 본다. 표는 docs/module-boundaries.md에 있다
@@ -37,9 +38,26 @@ vi.mock('#core/memory/outcome/collect.js', async (importOriginal) => ({
   collectOutcomes,
 }));
 
+const deviceService = vi.hoisted(() => vi.fn());
+vi.mock('#device/device/service.js', () => ({
+  DeviceService: class {
+    constructor(options: unknown) {
+      deviceService(options);
+    }
+    run = async () => ({ action: 'capture', status: 'done', warnings: [] });
+  },
+}));
+
+const createRedactor = vi.hoisted(() => vi.fn());
+vi.mock('../../../src/mcp/tools/device-redactor.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/mcp/tools/device-redactor.js')>()),
+  createDeviceRedactor: createRedactor,
+}));
+
 afterEach(() => {
   vi.clearAllMocks();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe('apps가 아래 층 포트에 구현을 넣는 자리', () => {
@@ -103,5 +121,31 @@ describe('apps가 아래 층 포트에 구현을 넣는 자리', () => {
       count: 'ended',
       deadline,
     });
+  });
+
+  it('device 캡처에 가리는 구현을 cli와 mcp가 넘긴다', async () => {
+    // 가리는 스크립트는 설정을 따르지 않고 패키지에 든 것만 써야 한다
+    vi.stubEnv('GESTALT_SKILLS_DIR', '/elsewhere/skills');
+    const redactor = vi.fn();
+    createRedactor.mockReturnValue(redactor);
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { deviceCaptureCommand } = await import('../../../src/cli/commands/device.js');
+    const { handleDevice } = await import('../../../src/mcp/tools/device.js');
+    const capture = { slug: 'demo', captureId: 'home', repoRoot: '/repo' };
+
+    await deviceCaptureCommand({ research: true, ...capture });
+    await handleDevice({ action: 'capture', purpose: 'research', ...capture }, '/', {
+      visionScript: visionScriptPath(),
+    });
+    process.exitCode = undefined;
+
+    expect(deviceService).toHaveBeenCalledTimes(2);
+    for (const [options] of deviceService.mock.calls) expect(options).toEqual({ redactor });
+    for (const [options] of createRedactor.mock.calls) {
+      expect(options).toEqual({
+        repoRoot: '/repo',
+        visionScript: visionScriptPath(),
+      });
+    }
   });
 });
