@@ -397,7 +397,7 @@ git diff --name-only <baseSha>..<headSha>            # 점 두 개 — pr diff�
 gestalt pr checkout <id> --json   # { path, created, headSha }
 ```
 
-먼저 [3.8단계의 출처 확인](./references/execution-evidence.md#실행해도-되는-코드인지-확인)을 거치고, 통과하지 못하면 코드를 실행하지 않습니다.
+먼저 [3.8단계의 출처 확인](./references/execution-evidence.md#실행해도-되는-코드인지-확인)을 거칩니다. 통과하지 못하면 코드를 실행하지 않습니다.
 `path`로 옮겨 가 테스트를 돌리고 핵심 줄을 일부러 깨봅니다. 같은 PR을 두 번 불러도 워크트리는
 하나이고 그 안의 변경은 살아남습니다. 끝나면 정리합니다.
 
