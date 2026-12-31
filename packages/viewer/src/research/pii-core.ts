@@ -128,6 +128,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
     '\\d+\\s?원(?:을|은|이|입니다|부터|까지)(?![가-힣])',
     '\\d+\\s?(?:%|(?:' + COUNT_UNITS + '|장|박|일|분)(?![가-힣]))'
   ].join('|') + ')';
+  var DOT = ' {0,3}\\. {0,3}';
   // 날짜나 수량 나열과 겹치지 않게 열 자리부터 본다
   var SPACED_NUMBER = NOT_NEXT_GROUP + '(?=(?:\\d[ .-]?){10})\\d{2,6}(?:[ .-]' + NOT_NEXT_GROUP + '\\d{2,7}){1,4}(?!\\d)';
   var SPACED_INLINE = {};
@@ -137,10 +138,14 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   // 계좌번호는 라벨과 번호 사이에 은행 이름이나 예금주를 적는 일이 많다
   var BANK_ACCOUNT = new RegExp('(?:' + LABELS.account + ')' + NUMBER_MARK + '\\s*(?:[:：' + DASH + ']\\s*)?(?:[가-힣A-Za-z]{2,12}(?:\\s*' + NOTE + ')?\\s*(?:[:：/,]\\s*)?){1,2}'
     + NOT_NEXT_GROUP + '(' + VALUE_PATTERNS.account + '(?![\\d-]|\\s?원)|' + SPACED_NUMBER + ')', 'dg');
-  // 점은 소수나 버전에도 쓰여서 앞뒤에 다른 숫자 묶음이 더 없을 때만 본다
-  var DOT = ' {0,3}\\. {0,3}';
+  // 점은 소수나 버전에도 쓰여서 맞춘 글에서 앞뒤에 숫자가 점으로 바로 붙어 있으면 보지 않는다.
+  // 가운뎃점은 띄어 써도 맞춘 글에서 붙은 점이 된다
   var DOTTED_RRN = new RegExp('(?<!\\d|\\d\\.)\\d{6}' + DOT + '[1-8]\\d{6}(?!\\.?\\d)');
   var DOTTED_CARD = new RegExp('(?<!\\d|\\d\\.)(?:\\d{4}' + DOT + '){3}\\d{4}(?!\\.?\\d)');
+  // 뒤에 " · 35세"처럼 따로 적은 값이 이어지면 맞춘 글에서는 숫자 묶음이 더 있는 것으로 보인다. 원래 글에서는 같은 구분자로 이어진 묶음만 센다
+  var SAME_DOT = '( {0,3}[.·ㆍ・] {0,3})';
+  var SAME_DOTTED_RRN = new RegExp('(?<!\\d|\\d\\.)\\d{6}' + SAME_DOT + '(?<!\\d\\1\\d{6}\\1)[1-8]\\d{6}(?!\\.?\\d|\\1\\d)', 'g');
+  var SAME_DOTTED_CARD = new RegExp('(?<!\\d|\\d\\.)\\d{4}' + SAME_DOT + '(?<!\\d\\1\\d{4}\\1)\\d{4}\\1\\d{4}\\1\\d{4}(?!\\.?\\d|\\1\\d)', 'g');
   var ANY_SEPARATOR = new RegExp([
     '(?<=[A-Za-z0-9])[^\\S\\r\\n]{1,3}[' + DASH + ']' + GAP + '(?=[A-Za-z0-9])' + NOT_NEXT_GROUP,
     '(?<=[A-Za-z0-9])[' + DASH + '][^\\S\\r\\n]{1,3}(?=[A-Za-z0-9])' + NOT_NEXT_GROUP,
@@ -516,6 +521,13 @@ export const PII_CORE_SOURCE = String.raw`(function () {
       BARE_PATTERNS.concat([[DOTTED_RRN, 'rrn'], [DOTTED_CARD, 'card']]).forEach(function (entry) {
         eachPlain(entry[0], 0, function (from, to, value) {
           if (!looksLikeRange(entry[1], value)) add(entry[1], from, to, REPLACERS[entry[1]](value));
+        });
+      });
+
+      [[SAME_DOTTED_RRN, 'rrn'], [SAME_DOTTED_CARD, 'card']].forEach(function (entry) {
+        text.replace(entry[0], function (value, sep, at) {
+          if (!looksLikeRange(entry[1], value)) add(entry[1], at, at + value.length, REPLACERS[entry[1]](value));
+          return value;
         });
       });
 
