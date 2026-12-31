@@ -302,6 +302,11 @@ describe('test-write 스킬', () => {
     expect(where).toContain('비밀값은 테스트 파일에 적지 않는다');
     expect(where).toMatch(/다른 세션의 서버면 끄지 않고/);
     expect(where).toMatch(/컴퓨터 설정을 바꿔야 하면 바꾸지 않고 묻는다/);
+    expect(where).toContain('다음 화면의 앱도 같이 띄운다');
+    expect(where).toContain('다른 세션이 띄운 로컬 서버를 가리키지 않는지도 본다');
+    expect(where).toContain('테스트를 돌리기 전에 지나갈 화면을 한 번씩 열어 본다');
+    expect(where).toContain('외부 주소와 API 경로로 범위를 좁힌다');
+    expect(where).toContain('이 서비스의 서버로 가는 것만 센다');
 
     const selector = section(e2e, '## 셀렉터 확인');
     expect(selector).toContain('셀렉터는 추측하지 않는다');
@@ -309,6 +314,9 @@ describe('test-write 스킬', () => {
     expect(selector).toContain('셀렉터마다 몇 개가 잡히는지 센다');
     expect(selector).toContain('처음 것을 고르는 방법으로 넘기지 않는다');
     expect(selector).toContain('절대 경로로 `createRequire`를 만들어 불러온다');
+    expect(selector).toMatch(
+      /브라우저 실행 파일은 없을 수 있다\. 받아도 되는지 묻고 .*작업 트리 안의 폴더에 받는다/,
+    );
     expect(selector).toContain('(../../_shared/browser-choice.md)');
     expect(selector).toMatch(/사라져야 하는 요소의 셀렉터는 보이는 상태에서 먼저 확인한다/);
 
@@ -318,6 +326,8 @@ describe('test-write 스킬', () => {
       /^- 정해진 시간만큼 기다리지 않는다\. 기존 테스트가 .*따라 하지 않는다/m,
     );
     expect(writing).toContain('그 화면이 다 그려졌다는 표시를 먼저 확인한다');
+    expect(writing).toContain('볼 요소와 함께 그려지고 서버 응답이 없어도 나오는 것으로 고른다');
+    expect(writing).toMatch(/바꿀 수 있는 조건은 확인하는 순간까지 유지되게 만든다/);
     expect(writing).toContain('재시도 횟수와 시간 제한을 늘려서 통과시키지 않는다');
     expect(writing).toContain('두 번 실행할 때는 재시도를 0으로 둔다');
 
@@ -329,6 +339,9 @@ describe('test-write 스킬', () => {
     const breaking = section(e2e, '## 깨보기');
     expect(breaking).toContain('**제품 코드는 로컬에 띄운 앱에서만 깬다.**');
     expect(breaking).toMatch(/앱이 깬 코드를 내보내는지 보고 나서 테스트를 돌린다/);
+    expect(breaking).toContain('응답이 바뀔 때까지 다시 본다');
+    expect(breaking).toContain('뒤 단언만 틀어지게 한 번 더 깬다');
+    expect(breaking).toMatch(/깬 상태로 세 번 돌린다\. 한 번이라도 통과하면 "안 잡힘"으로 적고/);
     expect(breaking).toContain('실패한 것은 잡힘이 아니다');
     expect(breaking).toMatch(/자연어 단계가 있으면 깨보는 실행은 `--no-cache`로 돌린다/);
     expect(breaking).toContain('테스트가 통과했으면 "안 잡힘"으로 적고 본문대로 단언부터 고친다');
