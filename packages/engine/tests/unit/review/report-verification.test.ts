@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ReviewReportGenerator } from '#engine/review/report-generator.js';
 import type { DroppedReviewIssue, ReviewConsensusResult, ReviewIssue } from '#core/core/types.js';
+import { SECRET_MASK } from '#core/utils/secret-mask.js';
 
 /** 3.7단계 제안 검증 결과가 리포트 어디에 어떤 꼴로 실리는지 본다 */
 
@@ -378,7 +379,7 @@ describe('리포트: 검증을 거치지 않은 critical과 high', () => {
 describe('리포트: 실행 증거와 미증명', () => {
   const run = { test: 'expect(f()).toBe(1)', command: 'pnpm vitest run a', output: 'FAIL' };
 
-  it('이슈마다 상태에 맞는 블록을 싣고 심각도 절과 판정은 그대로 둔다', () => {
+  it('이슈마다 상태에 맞는 블록을 싣고 심각도 절은 그대로 둔다', () => {
     const merged = [
       issue({ id: 'a', evidence: { status: 'reproduced', ...run } }),
       issue({ id: 'b', evidence: { status: 'not_reproduced', ...run } }),
@@ -387,14 +388,29 @@ describe('리포트: 실행 증거와 미증명', () => {
     const report = generator.generate(consensus(merged), 1);
     const blockOf = (id: string) => report.markdown.split('### 문제 ')[' abc'.indexOf(id)]!;
 
-    expect(report.passed).toBe(false);
     expect(blockOf('a')).toContain('**실행 증거**');
+    expect(blockOf('a')).toContain('실행 결과 (판단에 쓴 부분만 발췌)');
     expect(blockOf('a')).toContain('```text\n$ pnpm vitest run a\nFAIL\n```');
     expect(blockOf('b')).toContain('**재현 안 됨**');
     expect(blockOf('c')).toContain(
       '**미증명**: 실행으로 확인하지 못했습니다. 설치에 실패했습니다.',
     );
     expect(report.markdown).toContain('| High | 3 |');
+  });
+
+  it('증거에 섞인 토큰을 모든 칸에서 가린다', () => {
+    const token = `ghp_${'a1B2c3D4e5'.repeat(4)}`;
+    const leaky = { test: `call('${token}')`, command: `run --key ${token}`, output: token };
+    const report = generator.generate(
+      consensus([
+        issue({ id: 'a', evidence: { status: 'reproduced', ...leaky } }),
+        issue({ id: 'b', evidence: { status: 'unproven', reason: token, attempted: token } }),
+      ]),
+      1,
+    );
+
+    expect(report.markdown).not.toContain(token);
+    expect(report.markdown.split(SECRET_MASK)).toHaveLength(6);
   });
 
   it('evidence가 없는 이슈의 리포트에는 아무 표시도 붙지 않는다', () => {

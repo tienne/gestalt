@@ -1094,6 +1094,7 @@ export type ReviewIssueEvidence =
       /** 재현 테스트 코드. 임시 워크트리는 지워지므로 경로만 적으면 다시 돌려 볼 수 없다 */
       test: string;
       command: string;
+      /** 전체 출력이 아니라 판단에 쓴 부분만 발췌한 값 */
       output: string;
     }
   | {
