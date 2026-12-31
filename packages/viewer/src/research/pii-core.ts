@@ -65,10 +65,13 @@ export const PII_CORE_SOURCE = String.raw`(function () {
     // 띄어 쓴 단위 앞의 다섯 자리 이상은 번호의 마지막 묶음일 수 있어 앞에 숫자가 열한 자리 이상 있을 때만 수량이나 가격으로 본다
     '(?<=(?:\\d[ .' + DASH + ']{0,3}){11})\\d{5,}\\s(?:' + AMOUNT_UNIT + '|원(?:을|은|이|입니다|부터|까지)(?![가-힣]))'
   ].join('|') + ')';
+  // 날짜 뒤에 일련번호가 바로 이어지면 날짜가 아니라 번호다
+  var DATED_SERIAL = '(?=(?:19|20)\\d\\d[.-](?:0?[1-9]|1[0-2])[.-](?:0?[1-9]|[12]\\d|3[01])[.-](?!\\d+\\s?원)' + NOT_NEXT_GROUP + '\\d{3,}(?!\\d|[.-]\\d))';
+  var NUMBER_START = '(?:' + DATED_SERIAL + '|' + NOT_NEXT_GROUP + ')';
   // "계좌번호 (110-123-456789)"처럼 번호를 괄호로 감싸 적기도 한다. 괄호 안의 날짜와 가격은 두지만 생년월일은 날짜가 값이다
   var BRACKET = '[(（\\[{【「『<〈《"\'“‘]';
   function numberEnd(kind) {
-    return '(?:' + LABEL_END + '|' + NUMBER_MARK + '\\s*(?:[:：' + DASH + ']\\s*)?' + BRACKET + '[^\\S\\n]{0,3}' + (kind === 'birth' ? '' : NOT_NEXT_GROUP) + '(?=[A-Za-z]{0,6}\\d))';
+    return '(?:' + LABEL_END + '|' + NUMBER_MARK + '\\s*(?:[:：' + DASH + ']\\s*)?' + BRACKET + '[^\\S\\n]{0,3}' + (kind === 'birth' ? '' : NUMBER_START) + '(?=[A-Za-z]{0,6}\\d))';
   }
   var LABEL_ONLY = {};
   var LABEL_INLINE = {};
@@ -151,14 +154,14 @@ export const PII_CORE_SOURCE = String.raw`(function () {
 
   var DOT = ' {0,3}\\. {0,3}';
   // 날짜나 수량 나열과 겹치지 않게 열 자리부터 본다
-  var SPACED_NUMBER = NOT_NEXT_GROUP + '(?=(?:\\d(?:' + DOT + '|[ -])?){10})\\d{2,6}(?:(?:' + DOT + '|[ -])' + NOT_NEXT_GROUP + '\\d{2,7}){1,4}(?!\\d)';
+  var SPACED_NUMBER = NUMBER_START + '(?=(?:\\d(?:' + DOT + '|[ -])?){10})\\d{2,6}(?:(?:' + DOT + '|[ -])' + NOT_NEXT_GROUP + '\\d{2,7}){1,4}(?!\\d)';
   var SPACED_INLINE = {};
   ['account', 'order', 'biz', 'gift'].forEach(function (kind) {
     SPACED_INLINE[kind] = new RegExp('(?:' + LABELS[kind] + ')' + numberEnd(kind) + '(' + SPACED_NUMBER + ')', 'dg');
   });
   // 계좌번호는 라벨과 번호 사이에 은행 이름이나 예금주를 적는 일이 많다
   var BANK_ACCOUNT = new RegExp('(?:' + LABELS.account + ')' + NUMBER_MARK + '\\s*(?:[:：' + DASH + ']\\s*)?' + OPEN + '?(?:[가-힣A-Za-z]{2,12}(?:\\s*' + NOTE + ')?\\s*(?:[:：/,]\\s*)?){1,2}' + OPEN + '?'
-    + NOT_NEXT_GROUP + '(' + VALUE_PATTERNS.account + '(?![\\d-]|\\s?원)|' + SPACED_NUMBER + ')', 'dg');
+    + NUMBER_START + '(' + VALUE_PATTERNS.account + '(?![\\d-]|\\s?원)|' + SPACED_NUMBER + ')', 'dg');
   // 라벨 하나에 번호를 여럿 적으면 뒤 번호는 라벨과 떨어져 있다. 계좌번호는 은행마다 자릿수가 달라서 아홉 자리부터 보고
   // 나머지는 앞 번호와 숫자와 글자의 배열이 같을 때만 같은 종류로 본다
   var LIST_GAP = '[^\\S\\n]{0,3}';
