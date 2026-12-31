@@ -71,7 +71,7 @@ function redactTextNodes(root) {
   while ((node = walker.nextNode())) {
     var text = node.nodeValue || '';
     if (!text.trim()) continue;
-    // 라벨만 적힌 글에도 "주문자 (홍길동님)"처럼 값이 함께 적힐 수 있다
+    // 라벨로 판정한 글에도 "주문자 (홍길동님)"처럼 값이 함께 적힐 수 있다
     var label = pii.labelKindOf(text);
     var r = pii.redactText(text, label ? null : pending);
     pending = label;
