@@ -3,6 +3,17 @@ import { createPiiRedactor } from '#viewer/research/pii.js';
 
 const pii = createPiiRedactor('test-seed');
 
+/** 원래 숫자가 결과에 이어진 채로 가장 길게 남은 자릿수 */
+function longestSharedRun(original: string, output: string): number {
+  const digits = output.replace(/\D/g, '');
+  for (let size = original.length; size > 0; size--) {
+    for (let i = 0; i + size <= original.length; i++) {
+      if (digits.includes(original.slice(i, i + size))) return size;
+    }
+  }
+  return 0;
+}
+
 describe('개인정보 가짜 값 치환', () => {
   it('전화번호는 지역번호만 남기고 같은 값에 같은 가명을 준다', () => {
     const a = pii.redactText('연락처 010-1234-5678 입니다').text;
@@ -19,6 +30,134 @@ describe('개인정보 가짜 값 치환', () => {
     expect(out).toHaveLength(11);
     expect(out.startsWith('010')).toBe(true);
     expect(out).not.toBe('01012345678');
+  });
+
+  // 가입자 번호는 모두 12345678이다
+  const PHONES = [
+    ['+82 1012345678', /^\+82 100000\d{4}$/],
+    ['+82-1012345678', /^\+82-100000\d{4}$/],
+    ['+821012345678', /^\+82100000\d{4}$/],
+    ['+8210 12345678', /^\+8210 0000\d{4}$/],
+    ['+8210-1234-5678', /^\+8210-0000-\d{4}$/],
+    ['+82 10-1234-5678', /^\+82 10-0000-\d{4}$/],
+    ['+82 (0)10-1234-5678', /^\+82 \(0\)10-0000-\d{4}$/],
+    ['(+82) 10-1234-5678', /^\(\+82\) 10-0000-\d{4}$/],
+    ['+82 2-1234-5678', /^\+82 2-0000-\d{4}$/],
+    ['+82 507-1234-5678', /^\+82 507-0000-\d{4}$/],
+    ['01012345678', /^0100000\d{4}$/],
+    ['010-1234-5678', /^010-0000-\d{4}$/],
+    ['010 12345678', /^010 0000\d{4}$/],
+    ['0101234 5678', /^0100000 \d{4}$/],
+    ['02-1234-5678', /^02-0000-\d{4}$/],
+    ['0507-1234-5678', /^0507-0000-\d{4}$/],
+    ['1234-5678', /^0000-\d{4}$/],
+  ] as const;
+
+  it.each(PHONES)('라벨 옆 전화번호 %s에서 가입자 번호를 남기지 않는다', (value, shape) => {
+    const out = pii.redactText(value, 'phone').text;
+    expect(out).toMatch(shape);
+    expect(longestSharedRun('12345678', out)).toBeLessThan(3);
+  });
+
+  it.each(['+82 1012345678', '+82-1012345678', '+821012345678', '01012345678', '010-1234-5678'])(
+    '한 줄에 라벨과 함께 있는 %s에서도 가입자 번호를 남기지 않는다',
+    (value) => {
+      const out = pii.redactText(`연락처 ${value}`).text;
+      expect(longestSharedRun('12345678', out)).toBeLessThan(3);
+    },
+  );
+
+  it('번호 뒤에 다른 숫자가 이어져도 가입자 번호를 남기지 않는다', () => {
+    const out = pii.redactText('01012345678 내선 2', 'phone').text;
+    expect(out).toMatch(/^01000000000 내선 \d{4}$/);
+  });
+
+  it.each([
+    '0',
+    '12',
+    '567',
+    '010',
+    '1234',
+    '1612',
+    '02345',
+    '15881',
+    '12345',
+    '123456',
+    '+82',
+    '내선 3번',
+  ])('번호 조각 %s도 전화번호로 판정했으면 오류 없이 바꾼다', (value) => {
+    const { text, spans } = pii.redactText(value, 'phone');
+    expect(spans).toHaveLength(1);
+    expect(text).toMatch(/^\D*0*\d{4}\D*$/);
+    expect(longestSharedRun(value.replace(/\D/g, ''), text)).toBeLessThan(3);
+  });
+
+  it('가명의 끝 네 자리가 우연히 원래 번호와 같아지지 않는다', () => {
+    // test-seed에서 가명의 해시 끝자리가 원래 끝자리와 같은 번호다
+    expect(pii.redactText('010-1234-4561', 'phone').text).toMatch(/^010-0000-(?!4561)\d{4}$/);
+  });
+
+  it('대표번호는 앞 네 자리를 남긴다', () => {
+    expect(pii.redactText('1588-1234', 'phone').text).toMatch(/^1588-(?!1234)\d{4}$/);
+  });
+
+  it.each([
+    ['1588-1234 내선 1', /^1588-0000 내선 \d{4}$/],
+    ['1600-1234 (평일 9-18시)', /^1600-0000 \(평일 0-\d{4}시\)$/],
+    ['전화 1588-1234 9시부터', /^전화 1588-0000 \d{4}시부터$/],
+    ['+82 1588-1234', /^\+82 1588-(?!1234)\d{4}$/],
+    ['+82 1612345678', /^\+82 160000\d{4}$/],
+    ['1588 - 1234', /^1588 - (?!1234)\d{4}$/],
+    ['(1588) 1234', /^\(1588\) (?!1234)\d{4}$/],
+  ])('대표번호 자리만 가려 앞자리를 남긴다: %s', (value, shape) => {
+    expect(pii.redactText(value, 'phone').text).toMatch(shape);
+  });
+
+  it.each([
+    '1588\u00a0-\u00a01234',
+    '1588\u00a01234',
+    '1588\t1234',
+    '1588\n1234',
+    '1588.1234',
+    '1588\u20101234',
+    '1588\u20131234',
+    '1588\u20141234',
+    '1588\u22121234',
+    '1588\uFF0D1234',
+    '1588  -  1234',
+    '1588\u00a01234 내선 1',
+  ])('구분자가 다른 공백이나 대시여도 대표번호 앞자리를 남긴다: %j', (value) => {
+    const { text } = pii.redactText(value, 'phone');
+    expect(text).toMatch(/^1588\D/);
+    expect(text).not.toContain('1234');
+  });
+
+  it.each(['1) 612-3456', '집1 612-3456'])(
+    '앞에 따로 적힌 숫자를 합쳐 대표번호로 읽지 않는다: %s',
+    (value) => {
+      expect(pii.redactText(value, 'phone').text).toMatch(/000-\d{4}$/);
+    },
+  );
+
+  it.each([
+    ['010-1588-1234', /^010-0000-\d{4}$/],
+    ['010 1612 3456', /^010 0000 \d{4}$/],
+  ])('가운데가 대표번호 꼴인 휴대폰 번호는 가운데를 남기지 않는다: %s', (value, shape) => {
+    expect(pii.redactText(value, 'phone').text).toMatch(shape);
+  });
+
+  it('가운데가 세 자리인 지역번호도 가입자 번호를 남기지 않는다', () => {
+    expect(pii.redactText('02-123-4567', 'phone').text).toMatch(/^02-000-(?!4567)\d{4}$/);
+  });
+
+  it.each([
+    ['hong12@gmail.com', /^user\d{3}@example\.com$/],
+    ['hong@gmail.com', /^user\d{3}@example\.com$/],
+    ['010-1234-5678 / hong12@gmail.com', /^010-0000-\d{4} \/ user\d{3}@example\.com$/],
+    ['hong12@gmail.com / 010-1234-5678', /^user\d{3}@example\.com \/ 010-0000-\d{4}$/],
+    ['user100@example.com', /^user100@example\.com$/],
+  ])('전화번호 라벨 옆에 이메일이 있으면 이메일 가명으로 바꾼다: %s', (value, shape) => {
+    expect(pii.redactText(value, 'phone').text).toMatch(shape);
   });
 
   it('이메일은 example.com 가명으로 바꾸고 이미 가명이면 건너뛴다', () => {
