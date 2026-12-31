@@ -126,6 +126,14 @@ describe('readConductorMonitor', () => {
     ).toBe('unknown');
   });
 
+  it('사전 검사 명령이 잘못돼 건너뛴 실행은 정상 건너뜀으로 보지 않는다', async () => {
+    for (const exitCode of [2, 127]) {
+      const broken = { ...skipped, precheckResult: { ...skipped.precheckResult, exitCode } };
+      const result = await readConductorMonitor(owner, 'orca-fixture', cli([broken, completed]));
+      expect(result?.latestPosting).toMatchObject({ id: broken.id, state: 'unknown' });
+    }
+  });
+
   it('게시 없이 끝난 점검은 최근 실행으로만 두고 직전 게시 결과를 찾는다', async () => {
     const result = await readConductorMonitor(owner, 'orca-fixture', cli([quiet, completed]));
     expect(result?.latestRun).toEqual({ id: quiet.id, at: slot + 600_000, state: 'no-output' });

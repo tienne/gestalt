@@ -59,8 +59,7 @@ function runState(row: RecordValue, owner: BotOwner): RunState {
   if (
     row['status'] === 'skipped_precheck' &&
     row['dispatchedAt'] === null &&
-    typeof precheck['exitCode'] === 'number' &&
-    precheck['exitCode'] !== 0 &&
+    precheck['exitCode'] === 1 &&
     precheck['timedOut'] === false &&
     precheck['error'] === null
   )
