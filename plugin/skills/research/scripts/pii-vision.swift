@@ -93,58 +93,70 @@ func makeCanvas(_ cg: CGImage) -> CGContext {
       data: nil, width: cg.width, height: cg.height, bitsPerComponent: 8, bytesPerRow: cg.width * 4,
       space: CGColorSpaceCreateDeviceRGB(),
       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-  else { fail("그릴 캔버스를 못 만들었다") }
+  else { fail("캔버스를 못 만들었다") }
   ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
   return ctx
 }
 
-// Vision의 토큰 상자는 글자 폭을 잰 값이 아니라서 글자 중간에서 끝나기도 한다. 어디까지 덮을지는 실제 픽셀로 정한다
-func inkParts(_ pixels: UnsafePointer<UInt8>, _ rowBytes: Int, _ w: Int, _ h: Int, _ box: Box)
-  -> [InkPart]
-{
-  let bx0 = max(0, Int(box.x)), bx1 = min(w, Int((box.x + box.w).rounded(.up)))
-  let by0 = max(0, Int(box.y)), by1 = min(h, Int((box.y + box.h).rounded(.up)))
-  if bx0 >= bx1 || by0 >= by1 { return [] }
+struct Run {
+  var a: Int
+  var b: Int
+  var y: Int
+}
 
-  // 줄 상자 안에서 가장 흔한 색을 배경으로 본다
+// 픽셀 루프는 while과 &+로 돈다. swift로 바로 실행하면 최적화가 없어 for와 +가 두 배 넘게 느리다
+
+/// 영역에서 가장 흔한 색. 32단계로 묶어 세고 그 묶음의 평균을 낸다
+func dominantColor(_ pixels: UnsafePointer<UInt8>, _ rowBytes: Int, _ xs: Range<Int>, _ ys: Range<Int>)
+  -> (Int, Int, Int)
+{
   var bins = [Int32](repeating: 0, count: 1 << 15)
   var bestKey = 0
-  for y in by0..<by1 {
-    var p = pixels + y * rowBytes + bx0 * 4
-    for _ in bx0..<bx1 {
-      let key = (Int(p[0]) >> 3) << 10 | (Int(p[1]) >> 3) << 5 | Int(p[2]) >> 3
-      bins[key] += 1
-      if bins[key] > bins[bestKey] { bestKey = key }
-      p += 4
+  bins.withUnsafeMutableBufferPointer { bins in
+    var y = ys.lowerBound
+    while y < ys.upperBound {
+      var p = pixels + (y &* rowBytes &+ xs.lowerBound &* 4)
+      let end = p + xs.count &* 4
+      while p < end {
+        let key = (Int(p[0]) &>> 3) &<< 10 | (Int(p[1]) &>> 3) &<< 5 | Int(p[2]) &>> 3
+        bins[key] &+= 1
+        if bins[key] > bins[bestKey] { bestKey = key }
+        p += 4
+      }
+      y &+= 1
     }
   }
-  var sum = (0, 0, 0)
-  for y in by0..<by1 {
-    var p = pixels + y * rowBytes + bx0 * 4
-    for _ in bx0..<bx1 {
-      let r = Int(p[0]), g = Int(p[1]), b = Int(p[2])
-      if (r >> 3) << 10 | (g >> 3) << 5 | b >> 3 == bestKey {
-        sum.0 += r
-        sum.1 += g
-        sum.2 += b
+  var red = 0
+  var green = 0
+  var blue = 0
+  var y = ys.lowerBound
+  while y < ys.upperBound {
+    var p = pixels + (y &* rowBytes &+ xs.lowerBound &* 4)
+    let end = p + xs.count &* 4
+    while p < end {
+      let r = Int(p[0])
+      let g = Int(p[1])
+      let b = Int(p[2])
+      if (r &>> 3) &<< 10 | (g &>> 3) &<< 5 | b &>> 3 == bestKey {
+        red &+= r
+        green &+= g
+        blue &+= b
       }
       p += 4
     }
+    y &+= 1
   }
   let n = Int(bins[bestKey])
-  let bg = (sum.0 / n, sum.1 / n, sum.2 / n)
+  return (red / n, green / n, blue / n)
+}
 
-  let padX = Int(box.h), padY = Int(box.h * 0.35)
-  let x0 = max(0, bx0 - padX), x1 = min(w, bx1 + padX)
-  let y0 = max(0, by0 - padY), y1 = min(h, by1 + padY)
-  let coreTop = by0 + (by1 - by0) / 4, coreBottom = by1 - (by1 - by0) / 4
-
-  // 행마다 이어진 구간을 찾아 윗행과 닿으면 같은 덩어리로 묶는다
-  struct Run {
-    var a: Int
-    var b: Int
-    var y: Int
-  }
+/// 배경과 색이 다른 픽셀을 행마다 이어진 구간으로 모으고 위아래로 닿은 구간끼리 묶는다
+func connectedRuns(
+  _ pixels: UnsafePointer<UInt8>, _ rowBytes: Int, _ xs: Range<Int>, _ ys: Range<Int>,
+  _ bg: (Int, Int, Int)
+) -> [[Run]] {
+  let x0 = xs.lowerBound
+  let x1 = xs.upperBound
   var runs: [Run] = []
   var parent: [Int] = []
   func root(_ i: Int) -> Int {
@@ -155,19 +167,24 @@ func inkParts(_ pixels: UnsafePointer<UInt8>, _ rowBytes: Int, _ w: Int, _ h: In
     return r
   }
   var above = 0..<0
-  for y in y0..<y1 {
+  for y in ys {
     let first = runs.count
-    var p = pixels + y * rowBytes + x0 * 4
+    var p = pixels + (y &* rowBytes &+ x0 &* 4)
     var start = -1
-    for x in x0..<x1 {
-      let d = abs(Int(p[0]) - bg.0) + abs(Int(p[1]) - bg.1) + abs(Int(p[2]) - bg.2)
-      if d > 45 {
+    var x = x0
+    while x < x1 {
+      let dr = Int(p[0]) &- bg.0
+      let dg = Int(p[1]) &- bg.1
+      let db = Int(p[2]) &- bg.2
+      let diff = (dr < 0 ? 0 &- dr : dr) &+ (dg < 0 ? 0 &- dg : dg) &+ (db < 0 ? 0 &- db : db)
+      if diff > 45 {
         if start < 0 { start = x }
       } else if start >= 0 {
         runs.append(Run(a: start, b: x, y: y))
         start = -1
       }
       p += 4
+      x &+= 1
     }
     if start >= 0 { runs.append(Run(a: start, b: x1, y: y)) }
     var j = above.lowerBound
@@ -182,27 +199,44 @@ func inkParts(_ pixels: UnsafePointer<UInt8>, _ rowBytes: Int, _ w: Int, _ h: In
     }
     above = first..<runs.count
   }
+  var groups: [Int: [Run]] = [:]
+  for i in 0..<runs.count { groups[root(i), default: []].append(runs[i]) }
+  return Array(groups.values)
+}
 
-  var groups: [Int: [Int]] = [:]
-  for i in 0..<runs.count { groups[root(i), default: []].append(i) }
-  let lineHeight = by1 - by0
-  return groups.values.map { members in
-    let gx0 = members.map { runs[$0].a }.min()!, gx1 = members.map { runs[$0].b }.max()!
-    let gy0 = members.map { runs[$0].y }.min()!, gy1 = members.map { runs[$0].y }.max()! + 1
-    var part = InkPart(x: gx0, y: gy0, w: gx1 - gx0, h: gy1 - gy0, core: nil)
-    if part.w > lineHeight || part.h > lineHeight {
-      var core: [[Int]] = []
-      let inCore = members.filter { runs[$0].y >= coreTop && runs[$0].y < coreBottom }
-      for i in inCore.sorted(by: { runs[$0].a < runs[$1].a }) {
-        if let last = core.last, runs[i].a <= last[1] {
-          core[core.count - 1][1] = max(last[1], runs[i].b)
-        } else {
-          core.append([runs[i].a, runs[i].b])
-        }
-      }
-      part.core = core
+/// `rows` 안에서 획이 지나는 열. 밑줄이나 테두리 가로선이 글자를 이어도 글자 사이가 드러난다
+func coreColumns(_ runs: [Run], _ rows: Range<Int>) -> [[Int]] {
+  var core: [[Int]] = []
+  for run in runs.filter({ rows.contains($0.y) }).sorted(by: { $0.a < $1.a }) {
+    if let last = core.last, run.a <= last[1] {
+      core[core.count - 1][1] = max(last[1], run.b)
+    } else {
+      core.append([run.a, run.b])
     }
-    return part
+  }
+  return core
+}
+
+// Vision의 토큰 상자는 글자 폭을 잰 값이 아니라서 글자 중간에서 끝나기도 한다. 어디까지 덮을지는 실제 픽셀로 정한다
+func inkParts(_ pixels: UnsafePointer<UInt8>, _ rowBytes: Int, _ w: Int, _ h: Int, _ box: Box)
+  -> [InkPart]
+{
+  let bx0 = max(0, Int(box.x)), bx1 = min(w, Int((box.x + box.w).rounded(.up)))
+  let by0 = max(0, Int(box.y)), by1 = min(h, Int((box.y + box.h).rounded(.up)))
+  if bx0 >= bx1 || by0 >= by1 { return [] }
+  let bg = dominantColor(pixels, rowBytes, bx0..<bx1, by0..<by1)
+
+  let padX = Int(box.h), padY = Int(box.h * 0.35)
+  let xs = max(0, bx0 - padX)..<min(w, bx1 + padX)
+  let ys = max(0, by0 - padY)..<min(h, by1 + padY)
+  let lineHeight = by1 - by0
+  let middle = by0 + lineHeight / 4..<by1 - lineHeight / 4
+  return connectedRuns(pixels, rowBytes, xs, ys, bg).map { runs in
+    let gx0 = runs.map(\.a).min()!, gx1 = runs.map(\.b).max()!
+    let gy0 = runs.map(\.y).min()!, gy1 = runs.map(\.y).max()! + 1
+    let big = gx1 - gx0 > lineHeight || gy1 - gy0 > lineHeight
+    return InkPart(
+      x: gx0, y: gy0, w: gx1 - gx0, h: gy1 - gy0, core: big ? coreColumns(runs, middle) : nil)
   }.sorted { ($0.x, $0.y) < ($1.x, $1.y) }
 }
 
