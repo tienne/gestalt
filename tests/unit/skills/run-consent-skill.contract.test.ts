@@ -67,8 +67,9 @@ describe('PR 코드 실행 허락 규칙', () => {
 
   it('브랜치 이름을 명령에 옮겨 적지 않고 셸에서 읽는다', () => {
     for (const doc of [shared, shipConsent]) {
-      expect(doc).toContain('--branch "$(git branch --show-current)"');
-      expect(doc).not.toMatch(/--branch '/);
+      const args = [...doc.matchAll(/--branch[ =]+("\$\([^)]*\)"|[^\s`]+)/g)].map((m) => m[1]);
+      expect(args.length).toBeGreaterThan(0);
+      expect(args.filter((arg) => arg !== '"$(git branch --show-current)"')).toEqual([]);
     }
   });
 
