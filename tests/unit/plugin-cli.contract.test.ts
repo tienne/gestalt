@@ -331,7 +331,8 @@ else console.log(JSON.stringify(Object.fromEntries(${JSON.stringify(keys)}.map(k
     const other = join(npx, 'other/node_modules');
     mkdirSync(other, { recursive: true });
     const at = new Date(Date.now() - ageMs);
-    utimesSync(modules, at, at);
+    for (const path of ['@tienne/gestalt/package.json', '@tienne/gestalt', '@tienne', '.'])
+      utimesSync(join(modules, path), at, at);
     return { npx, dir, modules, env: { NPM_STUB_CACHE: cache, NPM_STUB_NPX_DIR: dir } };
   }
 
@@ -360,6 +361,16 @@ else console.log(JSON.stringify(Object.fromEntries(${JSON.stringify(keys)}.map(k
     expect(result.stderr).not.toContain('removed an incomplete npx install');
     expect(existsSync(cache.modules)).toBe(true);
     if (extra) expect(existsSync(join(cache.dir, extra))).toBe(true);
+  });
+
+  it('leaves the npx folder alone while a nested build is still writing', () => {
+    const f = fixture();
+    const cache = brokenNpxCache(f, 10 * 60_000);
+    const now = new Date();
+    utimesSync(join(cache.modules, '@tienne/gestalt/package.json'), now, now);
+    const result = f.run(['echo'], { ...cache.env, FAIL_NPM: '1' });
+    expect(result.status).toBe(1);
+    expect(existsSync(cache.modules)).toBe(true);
   });
 
   it('rejects a stale global even when npm succeeds', () => {

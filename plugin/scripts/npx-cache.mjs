@@ -2,17 +2,27 @@ import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
+  lstatSync,
   mkdtempSync,
+  readdirSync,
   renameSync,
   rmSync,
   rmdirSync,
-  statSync,
 } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 
 // 런처가 npm에 주는 제한 시간과 같다. 이보다 최근에 바뀐 폴더는 아직 설치 중일 수 있다.
 // 잠금을 안 쓰는 옛 npm은 이 시간으로만 가릴 수 있다.
 const SETTLED_MS = 180_000;
+
+// 네이티브 빌드는 안쪽 파일만 바꾸므로 맨 위 폴더의 시각만 보면 설치 중인 것을 놓친다.
+const settled = (path, before) => {
+  const stat = lstatSync(path);
+  if (stat.mtimeMs >= before) return false;
+  return (
+    !stat.isDirectory() || readdirSync(path).every((name) => settled(join(path, name), before))
+  );
+};
 
 /**
  * 설치가 중간에 끊겨 node_modules만 남은 npx 캐시를 치운다. 치웠으면 true를 돌려준다.
@@ -27,7 +37,7 @@ export function clearBrokenNpxCache(cache, spec, now = Date.now()) {
   const broken = () =>
     existsSync(join(modules, '@tienne/gestalt/package.json')) &&
     !existsSync(join(dir, 'package.json')) &&
-    now - statSync(modules).mtimeMs > SETTLED_MS;
+    settled(modules, now - SETTLED_MS);
 
   const lock = join(dir, 'concurrency.lock');
   let locked = false;
