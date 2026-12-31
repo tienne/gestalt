@@ -134,6 +134,8 @@ interface InkCluster {
 const WORD_GAP = 0.2;
 const CLEAR_WORD_GAP = 0.25;
 const NARROW_GLYPH = 0.2;
+// 늦게 시작한 상자의 첫 글자는 밖으로 조금만 나간다. 이보다 멀리 나간 획만 앞 단어로 본다
+const OTHER_WORD_OVERSHOOT = 0.3;
 const THIN = 0.15;
 const RULE_LENGTH = 1.2;
 const LINE_OVERSHOOT = 0.25;
@@ -143,7 +145,8 @@ const STROKE_OVERHANG = 0.3;
 // 오른쪽 reach는 재 본 최대 0.3에 여유를 더했다. 줄 높이도 배치에 따라 흔들려서 딱 맞추면 끝 글자를 놓친다
 const RIGHT_EDGE = { inward: 0.6, outward: 0.7, reach: 0.4 };
 const LEFT_EDGE = { inward: 0.7, outward: 0.5, reach: 0 };
-// 끝 글자일 수 있는 획을 이웃으로 남기려면 틈이 CLEAR_WORD_GAP 이상이면서 단어 안쪽에서 가장 넓은 틈의 이 배수 이상이어야 한다
+// 끝 글자일 수 있는 획을 이웃으로 남기려면 틈이 하한 이상이면서 단어 안쪽에서 가장 넓은 틈의 이 배수 이상이어야 한다.
+// 하한은 CLEAR_WORD_GAP이고 상자 밖으로 멀리 나간 앞 단어는 WORD_GAP이다
 const CLEARLY_WIDER = 1.3;
 // 단어 경계를 못 찾았을 때 넓히는 폭. 옆 글자가 지워져도 원래 글자가 남는 것보다 낫다
 const BLIND_PAD = { left: 0.1, right: 0.5, y: 0.15 };
@@ -235,10 +238,10 @@ function findEdge(
   if (maybeLast) {
     // 끝 글자가 상자 밖에 있을 수 있는 쪽에서 바로 뒤에 아이콘이나 테두리가 붙으면 그 앞 틈을 단어 사이로 착각한다
     if (range.reach > 0 && !gaps[clusters.indexOf(maybeLast)]!.isWordEnd) return undefined;
-    // 왼쪽 상자는 앞 단어 안에서 시작하는 일이 잦다. 좁은 글자 폭 넘게 상자 밖으로 나간 획은 앞 단어라서
-    // 단어 사이로 볼 최소 틈만 있어도 남긴다
+    // 왼쪽 상자는 앞 단어 안에서 시작하는 일이 잦다. OTHER_WORD_OVERSHOOT 넘게 상자 밖으로 나간 획은
+    // 앞 단어로 보고 고정 하한을 WORD_GAP으로 낮춘다. 단어 안쪽 틈과 견주는 조건은 그대로다
     const isOtherWord =
-      range.reach === 0 && outside.every((c) => c.x1 > word.x1 + h * NARROW_GLYPH);
+      range.reach === 0 && outside.every((c) => c.x1 > word.x1 + h * OTHER_WORD_OVERSHOOT);
     const clearGap = isOtherWord ? WORD_GAP : CLEAR_WORD_GAP;
     const inner = gaps.filter((g) => g.at > word.x0 && g.at < best.at);
     const widestInner = Math.max(0, ...inner.map((g) => g.width));
