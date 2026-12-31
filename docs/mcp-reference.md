@@ -358,7 +358,7 @@ Spec에서 실행 계획을 수립하고 태스크를 실행한다. Planning →
 | Action | Description |
 |--------|-------------|
 | `execute_start` | 태스크 실행 시작. 실행 중에 다른 워크트리의 `cwd`로 부르면 그 워크트리의 시작 기준을 더한다 |
-| `execute_task` | 태스크 결과 제출. `cwd`가 있는 워크트리의 기준으로 `completed` 보고를 대조한다 |
+| `execute_task` | 태스크 결과 제출. `cwd`가 속한 워크트리의 기준으로 `completed` 보고를 대조한다 |
 
 #### Continuity & Audit
 
@@ -412,7 +412,7 @@ Spec에서 실행 계획을 수립하고 태스크를 실행한다. Planning →
 | `action` | `string` | Y | — | 수행할 액션 (위 테이블 참고) |
 | `sessionId` | `string` | 대부분의 액션 | — | 실행 세션 ID |
 | `spec` | `Spec` | `start` | — | `ges_generate_spec`에서 받은 완성된 Spec 객체 |
-| `cwd` | `string` | N | — | 작업 디렉터리. `execute_start`에서 client 설정에 맞는 active context(`.claude/rules/gestalt-active.md`, `AGENTS.md` managed section, `.grok/rules/gestalt-active.md`, 또는 Claude+Codex 둘 다)와 `.gestalt/active-session.json` 생성에 사용. `execute_start`에서는 이 디렉터리의 git 작업 트리를 기준점으로 잡아 두고 나중에 `completed` 보고를 그 뒤로 바뀐 파일과 대조한다. `execute_start`에서 비우면 세션의 `codeGraphRepoRoot`를, 그것도 없으면 `start` 때 기록한 워크트리를 쓴다(서버가 그 워크트리 안에 떠 있으면 서버의 cwd). 둘 다 없으면 서버 프로세스의 cwd를 쓴다. 실행 중인 세션에 `execute_start`를 다시 부를 때는 필수다. `execute_task`에서는 태스크를 구현한 워크트리를 넘기고 비우면 처음 `execute_start`를 부른 워크트리와 대조한다([워크트리를 나눠 일할 때](#워크트리를-나눠-일할-때)). `status`에서 `resumeHint` 읽기에 사용. |
+| `cwd` | `string` | N | — | 작업 디렉터리. `execute_start`에서 client 설정에 맞는 active context(`.claude/rules/gestalt-active.md`, `AGENTS.md` managed section, `.grok/rules/gestalt-active.md`, 또는 Claude+Codex 둘 다)와 `.gestalt/active-session.json` 생성에 사용. `execute_start`에서는 이 디렉터리의 git 작업 트리를 기준점으로 잡아 두고 나중에 `completed` 보고를 그 뒤로 바뀐 파일과 대조한다. `execute_start`에서 비우면 세션의 `codeGraphRepoRoot`를, 그것도 없으면 `start` 때 기록한 워크트리를 쓴다(서버가 그 워크트리 안에 떠 있으면 서버의 cwd). 둘 다 없으면 서버 프로세스의 cwd를 쓴다. 실행 중인 세션에 `execute_start`를 다시 부를 때는 필수다. `execute_task`에서는 태스크를 구현한 워크트리를 넘긴다. 비우면 처음 `execute_start`를 부른 워크트리와 대조한다([워크트리를 나눠 일할 때](#워크트리를-나눠-일할-때)). `status`에서 `resumeHint` 읽기에 사용. |
 | `client` | `"claude-code" \| "codex" \| "both" \| "grok"` | N | 서버 `config.client` | 호출 단위 호스트 override. `grok`는 `.grok/rules/gestalt-active.md`만 쓰고, `"both"`는 Claude와 Codex만 쓴다. |
 | `codeGraphRepoRoot` | `string` | N | — | `start`에서 설정 시 태스크 실행마다 관련 파일을 자동 추출해 `suggestedFiles`로 반환 |
 | `prId` | `string` | N | — | `review_start`에서 주면 그 로컬 PR의 변경 파일로 리뷰를 연다. `sessionId`와 `changedFiles + repoRoot`보다 우선한다 — 함께 주면 나머지는 안 본다. `review_publish`에서는 쓸 대상 PR이고, `review_start`를 `prId`로 열었으면 세션에서 이어받으므로 생략할 수 있다 |
@@ -690,24 +690,6 @@ ges_execute({
 - `already_captured`: 실행 중에 다시 부른 워크트리에 기준이 이미 있다. 처음 기준을 그대로 쓴다
 - `baseline_truncated`: 이미 등록된 워크트리로 다시 불렀는데 커밋 안 된 파일이 너무 많아 이벤트에 기준이 없고 이 서버 프로세스에도 없다. 그 워크트리는 대조하지 않는다
 
-#### 워크트리를 나눠 일할 때
-
-시작 기준은 워크트리(git 최상위 폴더)마다 하나씩 둔다. 워크트리마다 파일을 고치기 전에 그 경로를 `cwd`로 넣어 `execute_start`를 한 번 부르고 그곳에서 낸 `execute_task`에도 같은 `cwd`를 넣는다. 실행 중에 부른 `execute_start`는 기준만 더하고 끝난 태스크나 다른 워크트리의 기준은 건드리지 않는다. 이미 있는 기준은 다시 불러도 안 바뀐다. `artifacts`의 상대 경로는 그 워크트리에서 처음 `execute_start`에 넣은 `cwd` 기준이다.
-
-이때 응답은 처음 부를 때와 같은 `executing`이고 아래가 다르다.
-
-- `artifactCheck.repoRoot`는 더한 워크트리의 git 최상위 폴더다
-- `nextTaskIds`에 지금 착수할 수 있는 태스크가 전부 실린다. `taskContext`는 그중 엔진이 고른 하나다
-- 착수할 수 있는 태스크가 없으면 `taskContext`가 `null`이고 `nextAction`은 `evaluate`다. `nextTaskIds`는 없다
-
-아래 경우에는 기준을 더하지 않고 에러를 돌려준다.
-
-- `cwd`가 없다
-- 처음 시작한 레포의 워크트리나 그 하위 모듈이 아니다. 따로 clone한 폴더도 다른 레포로 본다. git 밖의 폴더에서 시작한 세션은 견줄 레포가 없어 어느 레포의 워크트리든 더할 수 있다
-- `cwd`가 git 작업 트리가 아니다
-- 기준을 잡다가 git 호출이 실패했다. 다시 부르고 계속 실패하면 사람에게 알린다
-- 컨덕터가 워크트리를 배정한 세션인데 `cwd`가 그 워크트리가 아니다
-
 `commitTrailer`는 이 실행의 커밋 메시지 끝에 붙일 `Gestalt-Spec: <specId>` 한 줄이다. 마지막 문단이 이미 트레일러면 빈 줄 없이 그 문단에 잇고 아니면 빈 줄을 두고 그대로 붙인다. 필드가 실리는 응답은 아래와 같다.
 
 - `execute_start`의 `executing`, `all_tasks_completed`. 같은 status 이름을 쓰는 `execute_task` 응답에는 없다
@@ -743,6 +725,24 @@ ges_execute({
   "message": "Execution started. Use taskContext.taskPrompt with taskContext.systemPrompt to implement the task."
 }
 ```
+
+#### 워크트리를 나눠 일할 때
+
+시작 기준은 워크트리(git 최상위 폴더)마다 하나씩 둔다. 워크트리마다 파일을 고치기 전에 그 경로를 `cwd`로 넣어 `execute_start`를 한 번 부르고 그곳에서 낸 `execute_task`에도 같은 `cwd`를 넣는다. 실행 중에 부른 `execute_start`는 기준만 더하고 끝난 태스크나 다른 워크트리의 기준은 건드리지 않는다. 이미 있는 기준은 다시 불러도 안 바뀐다. `artifacts`의 상대 경로는 그 워크트리에서 처음 `execute_start`에 넣은 `cwd` 기준이다.
+
+실행 중에 부른 `execute_start`의 응답은 처음 부를 때와 같은 `executing`이고 아래가 다르다.
+
+- `artifactCheck.repoRoot`는 더한 워크트리의 git 최상위 폴더다
+- `nextTaskIds`에 지금 착수할 수 있는 태스크가 전부 실린다. `taskContext`는 그중 엔진이 고른 하나다
+- 착수할 수 있는 태스크가 없으면 `taskContext`가 `null`이고 `nextAction`은 `evaluate`다. `nextTaskIds`는 없다
+
+아래 경우에는 기준을 더하지 않고 에러를 돌려준다.
+
+- `cwd`가 없다
+- 처음 시작한 레포의 워크트리나 그 하위 모듈이 아니다. 따로 clone한 폴더도 다른 레포로 본다. git 밖의 폴더에서 시작한 세션은 견줄 레포가 없어 어느 레포의 워크트리든 더할 수 있다
+- `cwd`가 git 작업 트리가 아니다
+- 기준을 잡다가 git 호출이 실패했다. 다시 부르고 계속 실패하면 사람에게 알린다
+- 컨덕터가 워크트리를 배정한 세션인데 `cwd`가 그 워크트리가 아니다
 
 ### `execute_task` — Example Request & Response
 
@@ -826,7 +826,7 @@ ges_execute({
 }
 ```
 
-`nextAction`은 재실행이면 `evolve_re_execute`다. 이 거절로 태스크가 막혔고 더 돌릴 태스크가 없으면 `evaluate`다. `execute_task`에 `cwd`를 넣었으면 `nextActionParams`에도 같은 `cwd`가 실린다. `nextAction`이 `evaluate`면 빠진다.
+`nextAction`은 재실행이면 `evolve_re_execute`다. 이 거절로 태스크가 막혔고 더 돌릴 태스크가 없으면 `evaluate`다. `execute_task`에 `cwd`를 넣었으면 `nextActionParams`에도 같은 `cwd`가 실린다. `nextAction`이 `evaluate`면 `cwd`는 실리지 않는다.
 
 `problems[].status`는 `unchanged`, `missing`, `outside_repo`, `ignored`(gitignore), `directory`, `invalid_path`(경로에 개행이나 NUL 문자), `not_regular_file`(FIFO나 소켓처럼 일반 파일이 아님) 중 하나다. 파일을 실제로 고치거나 목록을 바로잡아 같은 태스크를 다시 제출한다. 끝내지 못했으면 `status: "failed"`로 낸다. 이 거절도 [연속 실패](#막힌-태스크-blockedtasks-taskattempts)로 센다.
 
@@ -854,7 +854,7 @@ ges_execute({
 }
 ```
 
-`worktree_not_started`를 받고 부른 `execute_start`는 그때의 작업 트리를 기준으로 잡으므로 이미 고친 파일은 `unchanged`로 나온다. 이미 고쳤을 때 기준을 다시 잡는 순서는 [태스크 실행 문서](./03-execute.md#워크트리를-나눠-일할-때)에 있다. git 밖의 폴더에서 시작한 세션은 git 작업 트리가 아닌 `cwd`의 `completed`를 `worktree_not_found`로 돌려보내지 않고 대조 없이 받는다.
+`worktree_not_started`를 받고 부른 `execute_start`는 그때의 작업 트리를 기준으로 잡으므로 이미 고친 파일은 `unchanged`로 나온다. 이미 고쳤을 때 기준을 다시 잡는 순서는 [태스크 실행 문서](./03-execute.md#워크트리를-나눠-일할-때)에 있다. git 밖의 폴더에서 시작한 세션이나 시작 기준을 기록하지 않던 이전 버전에서 시작한 세션은 git 작업 트리가 아닌 `cwd`의 `completed`를 `worktree_not_found`로 돌려보내지 않고 대조 없이 받는다.
 
 git은 `-c core.fsmonitor=false`로 부른다. 다만 `hash-object`의 clean 필터는 끄면 HEAD blob과 해시가 어긋나서 끌 수 없다. 대조 중에 `cwd` 레포의 `filter.*.clean` 설정이 실행되므로 믿지 않는 레포를 `cwd`로 넘기지 않는다.
 
