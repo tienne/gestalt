@@ -308,6 +308,22 @@ describe('gestalt run-consent', { timeout: 60_000 }, () => {
       expect(await check(LOCAL, base)).toBe('no');
     });
 
+    it('이어진 GitHub PR로도 못 읽는 로컬 답에는 yes를 덮어쓰지 않는다', async () => {
+      await save(LOCAL, 'no', base);
+      const localFile = answerFiles()[0]!;
+      await link(GITHUB, base);
+      writeFileSync(join(store(), localFile), '{');
+      expect(await save(GITHUB, 'yes', base)).toBe('none');
+      expect(readFileSync(join(store(), localFile), 'utf8')).toBe('{');
+    });
+
+    it('못 읽는 파일이 있어도 no는 저장한다', async () => {
+      await save(LOCAL, 'yes', base);
+      breakAll('{');
+      expect(await save(LOCAL, 'no', base)).toBe('no');
+      expect(await check(LOCAL, base)).toBe('no');
+    });
+
     it('건너간 자리가 또 다른 자리를 가리키면 답이 없는 것으로 본다', async () => {
       await save(LOCAL, 'yes', base);
       const localFile = answerFiles()[0]!;
