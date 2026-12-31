@@ -102,6 +102,12 @@ export const specInputSchema = guardObject(
       .boolean()
       .optional()
       .describe('Reuse the stored Spec for this completed interview when available'),
+    bugfix: z
+      .boolean()
+      .optional()
+      .describe(
+        'true when the spec is a bug fix. Pass it at the top level on every call that creates the spec, both the first call and the one with spec, because only the call that stores the spec keeps it. Execute then plans a reproduction task first. Ask the user when it is unclear',
+      ),
     template: z
       .string()
       .optional()
@@ -373,6 +379,7 @@ export const executeInputSchema = guardObject(
           relations: z.array(ontologyRelationSchema),
         }),
         gestaltAnalysis: z.array(gestaltAnalysisItemSchema),
+        bugfix: z.boolean().optional(),
         metadata: z.object({
           specId: z.string(),
           interviewSessionId: z.string(),

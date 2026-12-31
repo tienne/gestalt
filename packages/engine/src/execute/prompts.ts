@@ -134,6 +134,16 @@ const CLOSURE_RULES = `- taskId must be unique (use "task-0", "task-1", ...)
 - dependencyEvidence has one entry per dependsOn item. uses names the earlier task's files you use; write symbols as path#Name. When the earlier task changes no files (files: []), say in reason what you take from it
 - Each task should be a single, testable unit of work`;
 
+const BUGFIX_CLOSURE_RULES = `- This spec is a bug fix. The first item of atomicTasks must be a reproduction task: it writes a new test that expects the correct behavior and fails because of the bug, and runs it before anything is fixed. It does not fix the bug
+- The reproduction task has dependsOn [], sourceAC [], sourceACIds [] and isImplicit false, even though no AC states it. files names the test file it adds, or [] when a test file cannot show the bug
+- Every other task that changes code depends on the reproduction task, directly or through another task, because the bug must be seen before the code changes. This is the one case where a dependency is needed even if the task does not use the test file. In dependencyEvidence put that test file in uses, or when files is [] say in reason that the reproduction result is what you take
+- Write this in the reproduction task's description: if the bug cannot be reproduced, record what was tried with the mark 미증명, submit the task as completed, and let the fix tasks go on`;
+
+/** 버그 수정 표시가 없는 스펙이면 closure 규칙이 전과 같다 */
+function closureRules(spec: Spec): string {
+  return spec.bugfix ? `${CLOSURE_RULES}\n${BUGFIX_CLOSURE_RULES}` : CLOSURE_RULES;
+}
+
 const PROXIMITY_TASK =
   'Group related atomic tasks into logical task groups based on domain, functionality, or natural affinity.';
 
@@ -231,7 +241,7 @@ ${CLOSURE_FIELDS}
 }
 
 Rules:
-${CLOSURE_RULES}`;
+${closureRules(spec)}`;
 }
 
 export function buildProximityPrompt(spec: Spec, atomicTasks: AtomicTask[]): string {
@@ -321,7 +331,7 @@ ${figureGroundRules(spec)}
 ### Phase 2: Closure — atomicTasks
 ${CLOSURE_TASK}
 
-${CLOSURE_RULES}
+${closureRules(spec)}
 
 ### Phase 3: Proximity — taskGroups
 ${PROXIMITY_TASK}

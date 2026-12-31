@@ -98,6 +98,22 @@ This skill transforms completed interview data into a structured project specifi
 
 **읽은 내용을 `acceptanceCriteria`나 `goal`에 넣지 않는다.** 규칙 소스는 무엇을 만들지가 아니라 어떤 테두리 안에서 만들지를 정한다. 목표와 수용 기준은 사용자에게서 온다.
 
+## 버그 수정 표시
+
+버그를 고치는 스펙이면 `ges_generate_spec`에 `bugfix: true`를 넣는다. 스펙에 함께 저장되고 `execute`가 이 표시를 보고 재현 태스크를 계획 맨 앞에 둔다. **실행 중에는 버그 수정인지 다시 판단하지 않으므로 여기서 정한다.**
+
+| 상황 | 하는 일 |
+|---|---|
+| 원래 되어야 하는 동작이 안 돼서 고친다 | `bugfix: true` |
+| 새 기능, 동작을 바꾸는 요청, 리팩토링, 문서 | 넣지 않는다 |
+| 애매하다. 버그 수정과 새 기능이 섞였거나 원래 의도한 동작인지 모른다 | 사용자에게 묻는다. 짐작해서 넣거나 빼지 않는다 |
+
+- 1단계를 부르기 전에 정한다. API 키를 쓰는 직접 생성 모드는 첫 호출에서 바로 저장하기 때문이다. 인터뷰 대화가 이 세션에 없으면 1단계 응답의 `allRounds`를 보고 2단계 전에 정한다.
+- `bugfix`는 `spec` 안이 아니라 `sessionId`와 나란히 두고 두 호출에 모두 넣는다. `spec` 안에 적으면 저장되지 않는다. 표시는 이 세션이 붙이고 Spec을 추론하는 서브에이전트에 맡기지 않는다.
+- `bugfix: true`로 냈으면 `spec`을 담은 응답의 `spec.bugfix`가 `true`인지 본다. `status`가 `generated`인 응답에 없으면 서버가 표시를 모르는 옛 버전이니 사용자에게 알린다. `existing`인데 없으면 전에 표시 없이 저장한 스펙이라 재현 태스크가 붙지 않는다고 알린다.
+- 저장된 스펙을 `specId`나 `reuse`로 받으면 표시는 저장된 그대로다. 그 호출에 넣은 `bugfix`는 쓰이지 않는다.
+- `solve`가 불러서 들어온 경우에는 인터뷰에서 정한 값을 그대로 쓰고 묻지 않는다.
+
 ## 일이 PR 여러 개로 나뉠 때
 
 `constraints`에 **머지 순서와 PR끼리의 의존을 따로** 적는다. 순서만 적고 의존을 빼면 실행 계획을 짜는 쪽이 그 순서를 의존으로 읽는다. 그러면 PR마다 앞 PR이 끝나야 시작하는 일렬 계획이 나온다. 의존이 없는 PR도 "의존 없음"이라고 적는다.
@@ -129,6 +145,7 @@ API 키 없이 MCP 서버 실행 시 자동 활성화. Spec 생성을 caller가 
 |---------|------|------|------|
 | `spec` | object | 2단계에서 필수 | caller가 생성한 Spec JSON |
 | `cwd` | string | 권장 | 현재 작업 디렉토리. 인터뷰에 레포 정보가 없거나 text 입력일 때 스펙의 레포와 브랜치로 남는다. 빠지면 MCP 서버의 작업 디렉토리가 기준이 된다 |
+| `bugfix` | boolean | 버그 수정이면 필수 | 버그 수정 스펙이라는 표시. [버그 수정 표시](#버그-수정-표시)를 본다 |
 | `spec.goal` | string | 필수 | 프로젝트 목표 |
 | `spec.constraints` | string[] | 필수 | 기술/비즈니스 제약조건 |
 | `spec.acceptanceCriteria` | (string \| object)[] | 필수 | 수용 기준. 문자열이나 `{ criterion, verifyBy?, check?, humanEye? }`. `verifyBy`는 `test`, `command`, `manual`(기본) 중 하나고 id는 서버가 붙인다. `check` 모양은 아래 [AC 검증 방법](#ac-검증-방법)에 있다 |

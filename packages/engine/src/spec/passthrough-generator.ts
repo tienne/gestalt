@@ -13,6 +13,7 @@ import {
   type SpecBody,
   type SpecOrigin,
   type StoredSpec,
+  type StoreSpecOptions,
 } from './finalize.js';
 
 export { TEXT_INPUT_SESSION_ID } from './finalize.js';
@@ -75,12 +76,12 @@ export class PassthroughSpecGenerator {
     session: InterviewSession,
     externalSpec: ExternalSpec,
     force = false,
-    cwd?: string,
+    options: StoreSpecOptions = {},
   ): Result<StoredSpec, SpecGenerationError | ResolutionThresholdError> {
     const readiness = checkSpecReadiness(session, this.resolutionThreshold, force);
     if (!readiness.ok) return readiness;
 
-    return this.store(externalSpec, cwd, {
+    return this.store(externalSpec, options, {
       kind: 'interview',
       session,
       readiness: readiness.value,
@@ -92,18 +93,18 @@ export class PassthroughSpecGenerator {
 
   validateAndStoreFromText(
     externalSpec: ExternalSpec,
-    cwd?: string,
+    options: StoreSpecOptions = {},
   ): Result<StoredSpec, SpecGenerationError> {
-    return this.store(externalSpec, cwd, { kind: 'text' });
+    return this.store(externalSpec, options, { kind: 'text' });
   }
 
   private store(
     externalSpec: ExternalSpec,
-    cwd: string | undefined,
+    options: StoreSpecOptions,
     origin: SpecOrigin,
   ): Result<StoredSpec, SpecGenerationError> {
     try {
-      return storeSpec(this.eventStore, externalSpec, origin, cwd);
+      return storeSpec(this.eventStore, externalSpec, origin, options);
     } catch (e) {
       return err(new SpecGenerationError(`Failed to validate spec: ${errorMessage(e)}`));
     }

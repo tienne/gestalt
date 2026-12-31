@@ -44,6 +44,7 @@ interface Spec {
     finding: string;
     confidence: number;               // 0~1
   }[];
+  bugfix?: boolean;                    // 버그 수정 스펙. true면 execute가 재현 태스크를 맨 앞에 둔다
   metadata: {
     specId: string;
     interviewSessionId: string;
@@ -144,6 +145,7 @@ ges_generate_spec({
 | `ges_generate_spec({ sessionId })` | Call 1: specContext 반환 |
 | `ges_generate_spec({ sessionId, spec })` | Call 2: Spec 검증·저장 후 최종 Spec 반환 |
 | `ges_generate_spec({ sessionId, force: true })` | 해상도 미달이어도 강제 생성 |
+| `ges_generate_spec({ sessionId, spec, bugfix: true })` | 버그 수정 스펙으로 표시해 저장 |
 
 ---
 
