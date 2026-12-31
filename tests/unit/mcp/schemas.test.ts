@@ -3,6 +3,7 @@ import {
   executeInputSchema,
   executeToolSchema,
   onboardingInputSchema,
+  specInputSchema,
 } from '../../../src/mcp/schemas.js';
 
 describe('MCP schema exports', () => {
@@ -27,6 +28,14 @@ describe('MCP schema exports', () => {
     const planId = '11111111-1111-1111-1111-111111111111';
     const parsed = executeInputSchema.parse({ action: 'prepare_conductor', planId });
     expect(parsed.planId).toBe(planId);
+  });
+
+  it('specInputSchema가 버그 수정 표시를 받고 표시가 없는 입력도 그대로 받는다', () => {
+    for (const bugfix of [true, false]) {
+      expect(specInputSchema.parse({ sessionId: 's', bugfix }).bugfix).toBe(bugfix);
+    }
+    expect(specInputSchema.parse({ sessionId: 's' })).not.toHaveProperty('bugfix');
+    expect(specInputSchema.safeParse({ sessionId: 's', bugfix: '아마도' }).success).toBe(false);
   });
 
   it.each([

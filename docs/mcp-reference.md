@@ -193,6 +193,7 @@ ges_interview({ action: "complete", sessionId: "<sessionId>", record: true })
 | `spec` | `object` | N (2번째 호출 시) | — | 호출자가 생성한 Spec 객체 (검증 후 저장) |
 | `specId` | `string` | N | — | 저장된 Spec을 명시적으로 선택한다 |
 | `reuse` | `boolean` | N | `false` | 완료된 인터뷰에 저장된 Spec이 하나 있으면 그 Spec을 반환한다 |
+| `bugfix` | `boolean` | N | — | 버그 수정 스펙이라는 표시. 새로 만드는 Spec에 저장되고 `ges_execute`가 재현 태스크를 계획 맨 앞에 두라고 지시한다. `spec` 안이 아니라 최상위에 넣는다. `specId`나 `reuse`로 저장된 Spec을 받을 때는 쓰지 않는다 |
 
 `text` 사용 시 생성된 Spec의 `interviewSessionId`는 `"text-input"`으로 설정되고 `.gestalt/memory.json`에 저장된다. 인터뷰로 만든 Spec도 같은 파일에 남는다.
 

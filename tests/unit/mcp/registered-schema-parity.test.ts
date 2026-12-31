@@ -107,6 +107,18 @@ describe('등록 스키마와 schemas.ts의 action 목록', () => {
     });
   });
 
+  it.each(['passthrough', 'normal'] as const)(
+    '%s ges_generate_spec이 버그 수정 표시를 걷어내지 않는다',
+    async (mode) => {
+      await withTools(mode, (tools) => {
+        const schema = tools['ges_generate_spec']?.inputSchema;
+        expect(schema?.safeParse({ sessionId: 's', bugfix: true }).data).toMatchObject({
+          bugfix: true,
+        });
+      });
+    },
+  );
+
   it('normal ges_generate_spec이 text와 template 입력을 통과시킨다', async () => {
     await withTools('normal', (tools) => {
       const parsed = tools['ges_generate_spec']?.inputSchema?.safeParse({

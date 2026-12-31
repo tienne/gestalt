@@ -240,6 +240,7 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
           .optional()
           .default(false)
           .describe('Force generation even if resolution threshold is not met'),
+        bugfix: specInputSchema.shape.bugfix,
         spec: z
           .object({
             goal: z.string(),
@@ -300,6 +301,7 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
         template: specInputSchema.shape.template,
         specId: specInputSchema.shape.specId,
         reuse: specInputSchema.shape.reuse,
+        bugfix: specInputSchema.shape.bugfix,
         cwd: specInputSchema.shape.cwd,
         force: z
           .boolean()
