@@ -167,7 +167,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   // 라벨 하나에 번호를 여럿 적으면 뒤 번호는 라벨과 떨어져 있다. 계좌번호는 은행마다 자릿수가 달라서 아홉 자리부터 보고
   // 나머지는 앞 번호와 숫자와 글자의 배열이 같을 때만 같은 종류로 본다
   var LIST_GAP = '[^\\S\\n]{0,3}';
-  var LIST_JOINER = '(?![A-Za-z0-9])' + CLOSE + '?(?:' + LIST_GAP + NOTE + ')?' + LIST_GAP;
+  var LIST_JOINER = CLOSE + '?(?:' + LIST_GAP + NOTE + ')?' + LIST_GAP;
   var LIST_SEPARATOR = '(?:[.,/|;&+·ㆍ・' + DASH + ']|및|또는|[와과](?=\\s))' + LIST_GAP;
   var LISTED_ACCOUNT = '(?:[가-힣A-Za-z]{2,12}(?:' + LIST_GAP + NOTE + ')?' + LIST_GAP + '(?:[:：]' + LIST_GAP + ')?){0,2}' + OPEN + '?' + NOT_NEXT_GROUP
     + '((?=(?:\\d[ .-]?){9})(?:\\d[\\d-]{7,24}\\d(?!-?\\d)|' + SPACED_NUMBER + '))';
