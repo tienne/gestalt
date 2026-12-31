@@ -360,8 +360,9 @@ export function planRedaction(ocr: OcrResult, pii: PiiRedactor): RedactionPlan {
   });
 
   ocr.lines.forEach((line, i) => {
-    if (pii.labelKindOf(line.text)) return;
-    const spans = pii.detect(line.text, ctxByLine.get(i) ?? null);
+    // 라벨 줄에도 "주문자 (홍길동님)"처럼 값이 함께 적힐 수 있다
+    const ctx = pii.labelKindOf(line.text) ? null : (ctxByLine.get(i) ?? null);
+    const spans = pii.detect(line.text, ctx);
     for (const group of groupSpans(line, spans)) {
       items.push({
         type: 'text',
