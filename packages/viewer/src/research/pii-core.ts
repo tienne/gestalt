@@ -144,7 +144,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   // 자릿수가 안 맞아도 0이나 +로 시작하면 번호로 본다. 잘린 번호와 다른 나라 번호가 여기로 온다
   var PHONE_LIKE = sticky(OPEN + '?(?:\\+\\d|0)(?:' + CLOSE + '?' + SEP + OPEN + '?\\d){6,14}\\d*');
   var LABELED_RUN = sticky(VALUE_PATTERNS.phone + '\\d*');
-  var JOINER = sticky('(?:' + CLOSE_BRACKET + GAP + '(?=[,/|;&·ㆍ]|및|또는))?(?:[\\s,/|;&·ㆍ]|및|또는|' + NOTE + '){0,30}');
+  var JOINER = sticky(CLOSE_BRACKET + '?(?:[\\s,/|;&·ㆍ]|및|또는|' + NOTE + '){0,30}');
   var WORDS = sticky('[^\\d\\n+]{0,20}');
   var BIRTH_PARTS = new RegExp('^(\\d{4})([\\s.·ㆍ・/년' + DASH + ']+)(\\d{1,2})([\\s.·ㆍ・/월' + DASH + ']+)(\\d{1,2})(일?)$');
   var RRN = /(?<!\d)\d{6}[- ]?[1-8]\d{6}(?!\d)/g;
