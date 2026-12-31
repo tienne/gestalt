@@ -3,7 +3,7 @@ import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { promisify } from 'node:util';
-import type { PiiRedactor } from './pii.js';
+import type { PiiRedactor, PiiSpan } from './pii.js';
 import { errorMessage } from '#core/core/errors.js';
 
 const execFileAsync = promisify(execFile);
@@ -21,11 +21,17 @@ export interface OcrToken {
   box: VisionBox;
 }
 
+/** 배경과 다른 색으로 이어진 픽셀 덩어리의 칸. 글자 하나보다 크면 core에 줄 가운데 높이에서 차지한 열 구간이 있다 */
+export interface InkPart extends VisionBox {
+  core?: [number, number][] | null;
+}
+
 export interface OcrLine {
   text: string;
   box: VisionBox;
   confidence: number;
   tokens: OcrToken[];
+  ink?: InkPart[];
 }
 
 export interface OcrResult {
@@ -39,7 +45,10 @@ export interface OcrResult {
 
 export interface PaintItem {
   type: 'text' | 'avatar' | 'barcode';
+  /** 가짜 값을 그릴 칸 */
   box: VisionBox;
+  /** 배경색으로 지울 칸. 글자 항목에만 있다 */
+  cover?: VisionBox;
   text?: string;
 }
 
@@ -92,26 +101,198 @@ function valueLineFor(label: OcrLine, lines: OcrLine[], labelIdx: number): numbe
   return best;
 }
 
-function spanBox(
-  line: OcrLine,
-  start: number,
-  end: number,
-): { box: VisionBox; coverStart: number; coverEnd: number } {
-  const hit = line.tokens.filter((t) => t.start < end && t.end > start);
-  if (hit.length === 0) {
-    const len = Math.max(1, line.text.length);
+interface WordBox {
+  start: number;
+  end: number;
+  box: VisionBox;
+}
+
+/** 줄을 공백으로 나눈 단어의 칸. Vision이 칸을 안 준 단어는 글자 수 비율로 어림한다 */
+function wordBoxes(line: OcrLine): WordBox[] {
+  const len = Math.max(1, line.text.length);
+  return [...line.text.matchAll(/\S+/g)].map((m) => {
+    const start = m.index;
+    const end = start + m[0].length;
+    const token = line.tokens.find((t) => t.start < end && t.end > start);
     const b = line.box;
-    return {
-      box: { x: b.x + (b.w * start) / len, y: b.y, w: (b.w * (end - start)) / len, h: b.h },
-      coverStart: start,
-      coverEnd: end,
-    };
+    const guess = { x: b.x + (b.w * start) / len, y: b.y, w: (b.w * (end - start)) / len, h: b.h };
+    return { start, end, box: token?.box ?? guess };
+  });
+}
+
+interface InkCluster {
+  x0: number;
+  x1: number;
+  /** 글자가 아니라 테두리나 그림처럼 글자보다 큰 덩어리다 */
+  solid: boolean;
+}
+
+// 아래 비율은 모두 줄 높이 기준이다. 합성 이미지에서 Vision 상자의 오른쪽 끝은 0.3까지 짧고
+// 왼쪽 끝은 0.5까지 앞 단어 쪽으로 일찍 시작했다. 단어 사이는 0.3 안팎이고 글자 사이는 대개 0.1 아래다
+const WORD_GAP = 0.2;
+const GAP_CAP = 0.5;
+const SIMILAR_GAP = 0.7;
+const THIN = 0.15;
+const BORDER_FACE = 0.8;
+const BORDER_INWARD = 0.2;
+const RIGHT_EDGE = { inward: 0.6, outward: 0.7, expected: 0.1 };
+const LEFT_EDGE = { inward: 0.7, outward: 0.5, expected: -0.25 };
+// 단어 경계를 못 찾았을 때 넓히는 폭. 옆 글자가 지워져도 원래 글자가 남는 것보다 낫다
+const BLIND_PAD = { left: 0.1, right: 0.5, y: 0.15 };
+
+function isGlyphOf(line: VisionBox, part: InkPart): boolean {
+  const top = Math.max(line.y, part.y);
+  const bottom = Math.min(line.y + line.h, part.y + part.h);
+  return bottom - top >= part.h / 2;
+}
+
+/** 밑줄이나 테두리 가로선처럼 납작하고 긴 덩어리. 모든 열을 채우므로 단어 사이를 찾을 때 뺀다 */
+function isRule(line: VisionBox, part: InkPart): boolean {
+  return part.h <= line.h * THIN && part.w > line.h * 1.2;
+}
+
+/** 줄보다 큰 덩어리(버튼 바깥, 사진, 입력창 테두리)인지 본다 */
+function isSolid(line: VisionBox, part: InkPart): boolean {
+  if (!part.core) return false;
+  const reachesOut = part.y <= line.y - line.h * 0.25 || part.y + part.h >= line.y + line.h * 1.25;
+  return part.h > line.h * 1.25 || reachesOut;
+}
+
+function inkClusters(line: OcrLine): InkCluster[] {
+  const spans: InkCluster[] = [];
+  for (const part of line.ink ?? []) {
+    if (isRule(line.box, part)) continue;
+    const solid = isSolid(line.box, part);
+    if (!solid && !isGlyphOf(line.box, part)) continue;
+    // 줄 높이보다 넓은 덩어리는 밑줄로 이어진 글자나 테두리일 수 있어 칸 전체가 찼다고 보지 않는다
+    const columns = part.core ?? [[part.x, part.x + part.w] as [number, number]];
+    for (const [x0, x1] of columns) spans.push({ x0, x1, solid });
   }
+  spans.sort((a, b) => a.x0 - b.x0);
+  const merged: InkCluster[] = [];
+  for (const s of spans) {
+    const last = merged.at(-1);
+    if (last && s.x0 <= last.x1) {
+      last.x1 = Math.max(last.x1, s.x1);
+      last.solid ||= s.solid;
+    } else {
+      merged.push({ ...s });
+    }
+  }
+  return merged;
+}
+
+/**
+ * 단어의 오른쪽 끝을 픽셀로 찾는다. 왼쪽 끝은 좌표 부호를 뒤집어 같은 함수로 찾는다.
+ * `word`는 그 끝에 있는 단어의 Vision 칸이다. 확실한 단어 사이가 없으면 undefined다
+ */
+function findEdge(
+  clusters: InkCluster[],
+  word: { x0: number; x1: number },
+  h: number,
+  range: typeof RIGHT_EDGE,
+): { ink: number; gap: number } | undefined {
+  const gaps = clusters.map((c, i) => {
+    const next = clusters[i + 1];
+    const width = next ? next.x0 - c.x1 : Infinity;
+    const border = next?.solid ? next.x1 - next.x0 : 0;
+    // 입력창 세로선이나 버튼 바깥 면은 글자에 바짝 붙어 있어도 경계다.
+    // 상자 안쪽에 있으면 단어의 끝 글자가 테두리와 한 덩어리가 된 것일 수 있어 경계로 안 본다
+    const beforeBorder =
+      border > 0 &&
+      (border < h * THIN || border > h * BORDER_FACE) &&
+      c.x1 >= word.x1 - h * BORDER_INWARD;
+    return { at: c.x1, width, word: !c.solid && (width >= h * WORD_GAP || beforeBorder) };
+  });
+  const near = gaps.filter(
+    (g) => g.word && g.at >= word.x1 - h * range.inward && g.at <= word.x1 + h * range.outward,
+  );
+  if (near.length === 0) return undefined;
+  const capped = (g: { width: number }) => Math.min(g.width, h * GAP_CAP);
+  const widest = Math.max(...near.map(capped));
+  const expected = word.x1 + h * range.expected;
+  const best = near
+    .filter((g) => capped(g) >= widest * SIMILAR_GAP)
+    .reduce((a, b) => (Math.abs(b.at - expected) < Math.abs(a.at - expected) ? b : a));
+
+  // 상자 안쪽의 글자를 이웃으로 보고 남기려면 그 틈이 단어 안쪽 틈보다 뚜렷이 넓어야 한다
+  const leavesInk = clusters.some((c) => c.x0 >= best.at && c.x0 < word.x1 - h * 0.1);
+  if (leavesInk) {
+    const inner = gaps.filter((g) => g.at > word.x0 && g.at < word.x1 - h * range.inward);
+    const widestInner = Math.max(0, ...inner.map(capped));
+    if (capped(best) < widestInner * 1.3) return undefined;
+  }
+  return { ink: best.at, gap: best.width };
+}
+
+const mirror = (c: InkCluster): InkCluster => ({ x0: -c.x1, x1: -c.x0, solid: c.solid });
+
+/** 단어들의 원래 글자를 남김없이 지울 칸과 가짜 값을 그릴 칸을 정한다 */
+function coverWords(line: OcrLine, words: WordBox[]): { box: VisionBox; cover: VisionBox } {
+  const box = union(words.map((w) => w.box));
+  const h = line.box.h;
+  const clusters = inkClusters(line);
+  const first = words[0]!.box;
+  const last = words.at(-1)!.box;
+  const right = findEdge(clusters, { x0: last.x, x1: last.x + last.w }, h, RIGHT_EDGE);
+  const left = findEdge(
+    clusters.map(mirror).reverse(),
+    { x0: -(first.x + first.w), x1: -first.x },
+    h,
+    LEFT_EDGE,
+  );
+
+  const pad = Math.max(2, h * 0.05);
+  const x0 = left ? -left.ink - Math.min(pad, left.gap / 2) : box.x - h * BLIND_PAD.left;
+  const x1 = right ? right.ink + Math.min(pad, right.gap / 2) : box.x + box.w + h * BLIND_PAD.right;
+  const padY = left && right ? 1 : h * BLIND_PAD.y;
+  let y0 = box.y - padY;
+  let y1 = box.y + box.h + padY;
+  for (const part of line.ink ?? []) {
+    if (part.x + part.w <= x0 || part.x >= x1) continue;
+    if (isRule(line.box, part) || isSolid(line.box, part) || !isGlyphOf(line.box, part)) continue;
+    y0 = Math.min(y0, part.y - 1);
+    y1 = Math.max(y1, part.y + part.h + 1);
+  }
+
+  const textX0 = left ? -left.ink : box.x;
+  const textX1 = right ? right.ink : box.x + box.w;
   return {
-    box: union(hit.map((t) => t.box)),
-    coverStart: Math.min(...hit.map((t) => t.start)),
-    coverEnd: Math.max(...hit.map((t) => t.end)),
+    box: { x: textX0, y: box.y, w: Math.max(1, textX1 - textX0), h: box.h },
+    cover: { x: x0, y: y0, w: Math.max(1, x1 - x0), h: y1 - y0 },
   };
+}
+
+interface CoverGroup {
+  words: WordBox[];
+  spans: PiiSpan[];
+}
+
+/** 단어 단위로 지우므로 같은 단어에 걸친 개인정보는 한 항목으로 묶는다. 따로 그리면 서로의 원문을 다시 그린다 */
+function groupSpans(line: OcrLine, spans: PiiSpan[]): CoverGroup[] {
+  const words = wordBoxes(line);
+  const groups: CoverGroup[] = [];
+  for (const span of [...spans].sort((a, b) => a.start - b.start)) {
+    const hit = words.filter((w) => w.start < span.end && w.end > span.start);
+    const prev = groups.at(-1);
+    if (prev && hit[0] && prev.words.includes(hit[0])) {
+      prev.spans.push(span);
+      prev.words.push(...hit.filter((w) => !prev.words.includes(w)));
+    } else if (hit.length > 0) {
+      groups.push({ words: hit, spans: [span] });
+    }
+  }
+  return groups;
+}
+
+function replacedText(line: OcrLine, group: CoverGroup): string {
+  let pos = group.words[0]!.start;
+  let out = '';
+  for (const span of group.spans) {
+    out += line.text.slice(pos, span.start) + span.replacement;
+    pos = span.end;
+  }
+  return out + line.text.slice(pos, Math.max(pos, group.words.at(-1)!.end));
 }
 
 /** OCR 결과에서 가려야 할 칸과 그 자리에 그릴 가짜 값을 정한다. 이미지는 건드리지 않는다 */
@@ -130,14 +311,13 @@ export function planRedaction(ocr: OcrResult, pii: PiiRedactor): RedactionPlan {
   ocr.lines.forEach((line, i) => {
     if (pii.labelKindOf(line.text)) return;
     const spans = pii.detect(line.text, ctxByLine.get(i) ?? null);
-    for (const span of spans) {
-      const { box, coverStart, coverEnd } = spanBox(line, span.start, span.end);
-      const text =
-        line.text.slice(coverStart, span.start) +
-        span.replacement +
-        line.text.slice(span.end, coverEnd);
-      items.push({ type: 'text', box, text });
-      counts.text++;
+    for (const group of groupSpans(line, spans)) {
+      items.push({
+        type: 'text',
+        ...coverWords(line, group.words),
+        text: replacedText(line, group),
+      });
+      counts.text += group.spans.length;
     }
   });
 

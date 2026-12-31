@@ -21,11 +21,21 @@ struct Token: Codable {
   var box: Box
 }
 
+// 배경과 다른 색으로 이어진 픽셀 덩어리의 칸이다. 글자 하나보다 크면 core에 줄 가운데 높이에서 차지한 열 구간을 싣는다
+struct InkPart: Codable {
+  var x: Int
+  var y: Int
+  var w: Int
+  var h: Int
+  var core: [[Int]]?
+}
+
 struct Line: Codable {
   var text: String
   var box: Box
   var confidence: Double
   var tokens: [Token]
+  var ink: [InkPart]
 }
 
 struct BarcodeHit: Codable {
@@ -46,6 +56,7 @@ struct OcrResult: Codable {
 struct PaintItem: Codable {
   var type: String  // text, avatar, barcode
   var box: Box
+  var cover: Box?  // 배경색으로 지울 칸. 글자 획을 보고 정한 값이라 box와 다르다
   var text: String?
 }
 
@@ -76,10 +87,131 @@ func toBox(_ normalized: CGRect, _ width: Int, _ height: Int) -> Box {
     h: normalized.height * Double(height))
 }
 
+func makeCanvas(_ cg: CGImage) -> CGContext {
+  guard
+    let ctx = CGContext(
+      data: nil, width: cg.width, height: cg.height, bitsPerComponent: 8, bytesPerRow: cg.width * 4,
+      space: CGColorSpaceCreateDeviceRGB(),
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+  else { fail("그릴 캔버스를 못 만들었다") }
+  ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+  return ctx
+}
+
+// Vision의 토큰 상자는 글자 폭을 잰 값이 아니라서 글자 중간에서 끝나기도 한다. 어디까지 덮을지는 실제 픽셀로 정한다
+func inkParts(_ pixels: UnsafePointer<UInt8>, _ rowBytes: Int, _ w: Int, _ h: Int, _ box: Box)
+  -> [InkPart]
+{
+  let bx0 = max(0, Int(box.x)), bx1 = min(w, Int((box.x + box.w).rounded(.up)))
+  let by0 = max(0, Int(box.y)), by1 = min(h, Int((box.y + box.h).rounded(.up)))
+  if bx0 >= bx1 || by0 >= by1 { return [] }
+
+  // 줄 상자 안에서 가장 흔한 색을 배경으로 본다
+  var bins = [Int32](repeating: 0, count: 1 << 15)
+  var bestKey = 0
+  for y in by0..<by1 {
+    var p = pixels + y * rowBytes + bx0 * 4
+    for _ in bx0..<bx1 {
+      let key = (Int(p[0]) >> 3) << 10 | (Int(p[1]) >> 3) << 5 | Int(p[2]) >> 3
+      bins[key] += 1
+      if bins[key] > bins[bestKey] { bestKey = key }
+      p += 4
+    }
+  }
+  var sum = (0, 0, 0)
+  for y in by0..<by1 {
+    var p = pixels + y * rowBytes + bx0 * 4
+    for _ in bx0..<bx1 {
+      let r = Int(p[0]), g = Int(p[1]), b = Int(p[2])
+      if (r >> 3) << 10 | (g >> 3) << 5 | b >> 3 == bestKey {
+        sum.0 += r
+        sum.1 += g
+        sum.2 += b
+      }
+      p += 4
+    }
+  }
+  let n = Int(bins[bestKey])
+  let bg = (sum.0 / n, sum.1 / n, sum.2 / n)
+
+  let padX = Int(box.h), padY = Int(box.h * 0.35)
+  let x0 = max(0, bx0 - padX), x1 = min(w, bx1 + padX)
+  let y0 = max(0, by0 - padY), y1 = min(h, by1 + padY)
+  let coreTop = by0 + (by1 - by0) / 4, coreBottom = by1 - (by1 - by0) / 4
+
+  // 행마다 이어진 구간을 찾아 윗행과 닿으면 같은 덩어리로 묶는다
+  struct Run {
+    var a: Int
+    var b: Int
+    var y: Int
+  }
+  var runs: [Run] = []
+  var parent: [Int] = []
+  func root(_ i: Int) -> Int {
+    var r = i
+    while parent[r] != r { r = parent[r] }
+    var c = i
+    while parent[c] != r { (c, parent[c]) = (parent[c], r) }
+    return r
+  }
+  var above = 0..<0
+  for y in y0..<y1 {
+    let first = runs.count
+    var p = pixels + y * rowBytes + x0 * 4
+    var start = -1
+    for x in x0..<x1 {
+      let d = abs(Int(p[0]) - bg.0) + abs(Int(p[1]) - bg.1) + abs(Int(p[2]) - bg.2)
+      if d > 45 {
+        if start < 0 { start = x }
+      } else if start >= 0 {
+        runs.append(Run(a: start, b: x, y: y))
+        start = -1
+      }
+      p += 4
+    }
+    if start >= 0 { runs.append(Run(a: start, b: x1, y: y)) }
+    var j = above.lowerBound
+    for i in first..<runs.count {
+      parent.append(i)
+      while j < above.upperBound && runs[j].b < runs[i].a { j += 1 }
+      var k = j
+      while k < above.upperBound && runs[k].a <= runs[i].b {
+        parent[root(k)] = root(i)
+        k += 1
+      }
+    }
+    above = first..<runs.count
+  }
+
+  var groups: [Int: [Int]] = [:]
+  for i in 0..<runs.count { groups[root(i), default: []].append(i) }
+  let lineHeight = by1 - by0
+  return groups.values.map { members in
+    let gx0 = members.map { runs[$0].a }.min()!, gx1 = members.map { runs[$0].b }.max()!
+    let gy0 = members.map { runs[$0].y }.min()!, gy1 = members.map { runs[$0].y }.max()! + 1
+    var part = InkPart(x: gx0, y: gy0, w: gx1 - gx0, h: gy1 - gy0, core: nil)
+    if part.w > lineHeight || part.h > lineHeight {
+      var core: [[Int]] = []
+      let inCore = members.filter { runs[$0].y >= coreTop && runs[$0].y < coreBottom }
+      for i in inCore.sorted(by: { runs[$0].a < runs[$1].a }) {
+        if let last = core.last, runs[i].a <= last[1] {
+          core[core.count - 1][1] = max(last[1], runs[i].b)
+        } else {
+          core.append([runs[i].a, runs[i].b])
+        }
+      }
+      part.core = core
+    }
+    return part
+  }.sorted { ($0.x, $0.y) < ($1.x, $1.y) }
+}
+
 func runOcr(_ path: String) {
   let cg = loadCGImage(path)
   let width = cg.width
   let height = cg.height
+  let canvas = makeCanvas(cg)
+  let pixels = UnsafePointer(canvas.data!.assumingMemoryBound(to: UInt8.self))
 
   let text = VNRecognizeTextRequest()
   text.recognitionLevel = .accurate
@@ -114,10 +246,11 @@ func runOcr(_ path: String) {
           start: match.range.location, end: match.range.location + match.range.length,
           box: toBox(rect.boundingBox, width, height)))
     }
+    let box = toBox(observation.boundingBox, width, height)
     lines.append(
       Line(
-        text: string, box: toBox(observation.boundingBox, width, height),
-        confidence: Double(candidate.confidence), tokens: tokens))
+        text: string, box: box, confidence: Double(candidate.confidence), tokens: tokens,
+        ink: inkParts(pixels, canvas.bytesPerRow, width, height, box)))
   }
 
   let result = OcrResult(
@@ -259,13 +392,7 @@ func runPaint(_ input: String, _ planPath: String, _ output: String) {
 
   let w = cg.width
   let h = cg.height
-  guard
-    let ctx = CGContext(
-      data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
-      space: CGColorSpaceCreateDeviceRGB(),
-      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-  else { fail("그릴 캔버스를 못 만들었다") }
-  ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+  let ctx = makeCanvas(cg)
   let rowBytes = ctx.bytesPerRow
 
   // 비트맵 메모리는 위쪽 행이 먼저다. 덮기 전의 원본 색을 먼저 다 읽어 둔다
@@ -273,7 +400,7 @@ func runPaint(_ input: String, _ planPath: String, _ output: String) {
   struct Colors { var bg: Rgb; var fg: Rgb }
   var colors: [Colors] = []
   for item in plan.items where item.type == "text" {
-    let bg = backgroundColor(base, rowBytes, w, h, item.box)
+    let bg = backgroundColor(base, rowBytes, w, h, item.cover ?? item.box)
     let fg = foregroundColor(base, rowBytes, w, h, item.box, bg)
     colors.append(Colors(bg: bg, fg: fg))
   }
@@ -281,20 +408,22 @@ func runPaint(_ input: String, _ planPath: String, _ output: String) {
   let gc = NSGraphicsContext(cgContext: ctx, flipped: false)
   NSGraphicsContext.saveGraphicsState()
   NSGraphicsContext.current = gc
+  // 다 지운 다음에 그린다. 번갈아 하면 옆 항목을 지우다가 방금 그린 가짜 값이 잘린다
+  ctx.setShouldAntialias(false)
+  for (item, c) in zip(plan.items.filter { $0.type == "text" }, colors) {
+    let cover = item.cover ?? item.box
+    let x0 = cover.x.rounded(.down), x1 = (cover.x + cover.w).rounded(.up)
+    let y0 = cover.y.rounded(.down), y1 = (cover.y + cover.h).rounded(.up)
+    NSColor(deviceRed: c.bg.r / 255, green: c.bg.g / 255, blue: c.bg.b / 255, alpha: 1).setFill()
+    NSBezierPath(rect: NSRect(x: x0, y: Double(h) - y1, width: x1 - x0, height: y1 - y0)).fill()
+  }
+  ctx.setShouldAntialias(true)
   var textIndex = 0
   for item in plan.items {
-    // 왼쪽은 안 넓힌다. 토큰 상자가 앞 글자에 닿아 있어서 넓히면 라벨 끝이 잘린다
-    let rect = NSRect(
-      x: item.box.x + 1, y: Double(h) - item.box.y - item.box.h - 1, width: item.box.w + 1,
-      height: item.box.h + 2)
     switch item.type {
     case "text":
-      let c = colors[textIndex]
+      drawText(item.text ?? "", in: item.box, imageHeight: h, color: colors[textIndex].fg)
       textIndex += 1
-      NSColor(deviceRed: c.bg.r / 255, green: c.bg.g / 255, blue: c.bg.b / 255, alpha: 1)
-        .setFill()
-      NSBezierPath(rect: rect).fill()
-      drawText(item.text ?? "", in: Box(x: item.box.x + 1, y: item.box.y, w: item.box.w, h: item.box.h), imageHeight: h, color: c.fg)
     case "avatar":
       drawAvatar(in: item.box, imageHeight: h)
     case "barcode":
