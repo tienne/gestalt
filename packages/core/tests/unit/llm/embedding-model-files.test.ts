@@ -1,16 +1,26 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import * as fsPromises from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readModelFile } from '#core/llm/embedding-model-files.js';
+import { MODEL_REVISION, readModelFile } from '#core/llm/embedding-model-files.js';
 
-const FILE = 'onnx/model.onnx';
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof fsPromises>();
+  return { ...actual, writeFile: vi.fn(actual.writeFile) };
+});
+
+const FILE = 'onnx/model_quantized.onnx';
+const MODEL_SHA256 = createHash('sha256').update('model').digest('hex');
 const MODEL_PATH = 'Xenova/all-MiniLM-L6-v2';
 
 describe('readModelFile', () => {
   let cacheDir: string;
   let cached: string;
   const fetchMock = vi.fn();
+  const read = () => readModelFile(FILE, cacheDir, MODEL_SHA256);
+  const urlOf = (host: string) =>
+    new URL(`${host}/${MODEL_PATH}/resolve/${MODEL_REVISION}/${FILE}`);
 
   beforeEach(() => {
     cacheDir = resolve(`.gestalt-test/model-files-${randomUUID()}`);
@@ -28,31 +38,75 @@ describe('readModelFile', () => {
 
   it('캐시에 있으면 내려받지 않는다', async () => {
     mkdirSync(dirname(cached), { recursive: true });
-    writeFileSync(cached, 'cached');
+    writeFileSync(cached, 'model');
 
-    expect((await readModelFile(FILE, cacheDir)).toString()).toBe('cached');
+    expect((await read()).toString()).toBe('model');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('없으면 내려받아 캐시에 두고 임시 파일은 남기지 않는다', async () => {
     fetchMock.mockResolvedValue(new Response('model'));
 
-    expect((await readModelFile(FILE, cacheDir)).toString()).toBe('model');
-    expect(fetchMock).toHaveBeenCalledWith(
-      `https://huggingface.co/${MODEL_PATH}/resolve/main/${FILE}`,
-    );
+    expect((await read()).toString()).toBe('model');
+    expect(fetchMock).toHaveBeenCalledWith(urlOf('https://huggingface.co'));
     expect(readFileSync(cached, 'utf8')).toBe('model');
-    expect(readdirSync(dirname(cached))).toEqual(['model.onnx']);
+    expect(readdirSync(dirname(cached))).toEqual(['model_quantized.onnx']);
   });
 
   it('HF_ENDPOINT를 주면 그 주소에서 받는다', async () => {
     vi.stubEnv('HF_ENDPOINT', 'https://mirror.example/');
     fetchMock.mockResolvedValue(new Response('model'));
 
-    await readModelFile(FILE, cacheDir);
-    expect(fetchMock).toHaveBeenCalledWith(
-      `https://mirror.example/${MODEL_PATH}/resolve/main/${FILE}`,
+    await read();
+    expect(fetchMock).toHaveBeenCalledWith(urlOf('https://mirror.example'));
+  });
+
+  it('캐시 내용이 다르면 다시 받아 덮어쓴다', async () => {
+    mkdirSync(dirname(cached), { recursive: true });
+    writeFileSync(cached, '<html>');
+    fetchMock.mockResolvedValue(new Response('model'));
+
+    expect((await read()).toString()).toBe('model');
+    expect(readFileSync(cached, 'utf8')).toBe('model');
+  });
+
+  it('200으로 엉뚱한 내용이 오면 실패하고 캐시에 남기지 않는다', async () => {
+    fetchMock.mockResolvedValue(new Response('<html>로그인이 필요합니다</html>'));
+
+    await expect(read()).rejects.toThrow(
+      `failed to download ${FILE} from huggingface.co: unexpected content`,
     );
+    expect(() => readdirSync(cacheDir)).toThrow();
+  });
+
+  it('네트워크가 끊겨 있으면 파일과 호스트를 알리고 원인을 붙인다', async () => {
+    const cause = new TypeError('fetch failed');
+    fetchMock.mockRejectedValue(cause);
+
+    await expect(read()).rejects.toMatchObject({
+      message: `embedding: failed to download ${FILE} from huggingface.co: fetch failed`,
+      cause,
+    });
+  });
+
+  it('HF_ENDPOINT에 계정 정보가 있으면 값을 드러내지 않고 거절한다', async () => {
+    vi.stubEnv('HF_ENDPOINT', 'https://user:s3cret@mirror.example');
+
+    const error = await read().catch((e: unknown) => e as Error);
+    expect(String(error)).toContain('HF_ENDPOINT must not contain credentials');
+    expect(String(error)).not.toContain('s3cret');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('쓰다가 실패하면 받은 내용은 돌려주고 잘린 파일은 남기지 않는다', async () => {
+    fetchMock.mockResolvedValue(new Response('model'));
+    vi.mocked(fsPromises.writeFile).mockImplementationOnce((path) => {
+      writeFileSync(path as string, 'mo');
+      return Promise.reject(new Error('ENOSPC'));
+    });
+
+    expect((await read()).toString()).toBe('model');
+    expect(readdirSync(dirname(cached))).toEqual([]);
   });
 
   it('받는 도중에 끊기면 실패하고 캐시에 아무것도 남기지 않는다', async () => {
@@ -64,14 +118,14 @@ describe('readModelFile', () => {
     });
     fetchMock.mockResolvedValue(new Response(body));
 
-    await expect(readModelFile(FILE, cacheDir)).rejects.toThrow('connection lost');
+    await expect(read()).rejects.toThrow('connection lost');
     expect(() => readdirSync(cacheDir)).toThrow();
   });
 
   it('응답이 오류면 본문을 모델로 쓰지 않는다', async () => {
     fetchMock.mockResolvedValue(new Response('not found', { status: 404 }));
 
-    await expect(readModelFile(FILE, cacheDir)).rejects.toThrow('HTTP 404');
+    await expect(read()).rejects.toThrow('HTTP 404');
     expect(() => readdirSync(cacheDir)).toThrow();
   });
 
@@ -80,6 +134,6 @@ describe('readModelFile', () => {
     writeFileSync(cacheDir, '폴더가 아니라 파일이라 아래에 못 쓴다');
     fetchMock.mockResolvedValue(new Response('model'));
 
-    expect((await readModelFile(FILE, cacheDir)).toString()).toBe('model');
+    expect((await read()).toString()).toBe('model');
   });
 });

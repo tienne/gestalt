@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -7,19 +7,57 @@ import { EMBEDDING_MODEL_ID } from './embedding-model.js';
 
 const DEFAULT_HOST = 'https://huggingface.co';
 
+// 해시를 고정하므로 받는 커밋도 고정한다. main을 받으면 원격 파일이 바뀌는 날부터 새로 받는 쪽이 다 실패한다
+export const MODEL_REVISION = '751bff37182d3f1213fa05d7196b954e230abad9';
+const MODEL_SHA256 = {
+  'tokenizer.json': 'da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0',
+  'tokenizer_config.json': '9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3',
+  'onnx/model_quantized.onnx': 'afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1',
+} as const;
+
+export type ModelFile = keyof typeof MODEL_SHA256;
+
 // transformers.js가 쓰는 캐시 폴더다. import하면 네이티브 바인딩까지 읽으므로 경로만 구한다
-function transformersCacheDir(): string {
+export function transformersCacheDir(): string {
   const entry = createRequire(import.meta.url).resolve('@huggingface/transformers');
   return join(dirname(dirname(entry)), '.cache');
 }
 
-async function download(file: string): Promise<Buffer> {
-  const host = (process.env['HF_ENDPOINT'] || DEFAULT_HOST).replace(/\/+$/, '');
-  const response = await fetch(`${host}/${EMBEDDING_MODEL_ID}/resolve/main/${file}`);
-  if (!response.ok) {
-    throw new Error(`embedding: failed to download ${file} (HTTP ${response.status})`);
+function matches(bytes: Buffer, sha256: string): boolean {
+  return createHash('sha256').update(bytes).digest('hex') === sha256;
+}
+
+async function download(file: ModelFile, sha256: string): Promise<Buffer> {
+  const endpoint = (process.env['HF_ENDPOINT'] || DEFAULT_HOST).replace(/\/+$/, '');
+  const url = new URL(`${endpoint}/${EMBEDDING_MODEL_ID}/resolve/${MODEL_REVISION}/${file}`);
+  if (url.username || url.password) {
+    // fetch가 거절하면서 주소를 비밀번호째 메시지에 담으므로 부르기 전에 막는다
+    throw new Error('embedding: HF_ENDPOINT must not contain credentials');
   }
-  return Buffer.from(await response.arrayBuffer());
+  const failed = `embedding: failed to download ${file} from ${url.host}`;
+  let response: Response;
+  let bytes: Buffer;
+  try {
+    response = await fetch(url);
+    bytes = Buffer.from(await response.arrayBuffer());
+  } catch (e) {
+    throw new Error(`${failed}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
+  }
+  if (!response.ok) throw new Error(`${failed} (HTTP ${response.status})`);
+  // 프록시 안내 페이지처럼 200으로 온 엉뚱한 내용을 캐시에 남기지 않는다
+  if (!matches(bytes, sha256)) throw new Error(`${failed}: unexpected content (sha256 mismatch)`);
+  return bytes;
+}
+
+async function readCache(path: string, file: ModelFile, sha256: string): Promise<Buffer | null> {
+  try {
+    const bytes = await readFile(path);
+    if (matches(bytes, sha256)) return bytes;
+    log(`embedding: cached ${file} has unexpected content, downloading again`);
+  } catch (e) {
+    log(`embedding: ${file} not in cache, downloading (${(e as NodeJS.ErrnoException).code})`);
+  }
+  return null;
 }
 
 // 받다가 죽거나 두 프로세스가 같이 받아도 잘린 파일이 캐시에 남지 않게 다 쓴 뒤에 이름을 바꾼다
@@ -35,16 +73,14 @@ async function save(path: string, bytes: Buffer): Promise<void> {
 }
 
 export async function readModelFile(
-  file: string,
+  file: ModelFile,
   cacheDir = transformersCacheDir(),
+  sha256: string = MODEL_SHA256[file],
 ): Promise<Buffer> {
   const path = join(cacheDir, EMBEDDING_MODEL_ID, file);
-  try {
-    return await readFile(path);
-  } catch (e) {
-    log(`embedding: ${file} not in cache, downloading (${(e as NodeJS.ErrnoException).code})`);
-  }
-  const bytes = await download(file);
+  const cached = await readCache(path, file, sha256);
+  if (cached) return cached;
+  const bytes = await download(file, sha256);
   try {
     await save(path, bytes);
   } catch (e) {
