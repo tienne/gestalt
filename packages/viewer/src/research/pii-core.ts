@@ -60,6 +60,11 @@ export const PII_CORE_SOURCE = String.raw`(function () {
     // 띄어 쓴 단위 앞의 다섯 자리 이상은 번호의 마지막 묶음일 수 있어 앞에 숫자가 열한 자리 넘게 있을 때만 수량으로 본다
     '(?<=(?:\\d[ .' + DASH + ']{0,3}){11})\\d{5,}\\s' + AMOUNT_UNIT
   ].join('|') + ')';
+  // "계좌번호 (110-123-456789)"처럼 번호를 괄호로 감싸 적기도 한다. 괄호 안의 날짜와 가격은 두지만 생년월일은 날짜가 값이다
+  var BRACKET = '[(（\\[{【「『<〈《"\'“‘]';
+  function numberEnd(kind) {
+    return '(?:' + LABEL_END + '|' + NUMBER_MARK + '\\s*(?:[:：' + DASH + ']\\s*)?' + BRACKET + '[^\\S\\n]{0,3}' + (kind === 'birth' ? '' : NOT_NEXT_GROUP) + '(?=[A-Za-z]{0,6}\\d))';
+  }
   var LABEL_ONLY = {};
   var LABEL_INLINE = {};
   Object.keys(LABELS).forEach(function (kind) {
@@ -77,7 +82,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
     email: '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}'
   };
   Object.keys(LABELS).forEach(function (kind) {
-    var end = kind === 'name' || kind === 'address' || kind === 'email' ? MARK + '(?:\\s*[:：]\\s*|\\s+)' : LABEL_END;
+    var end = kind === 'name' || kind === 'address' || kind === 'email' ? MARK + '(?:\\s*[:：]\\s*|\\s+)' : numberEnd(kind);
     // 띄어 쓴 괄호는 "주소 (역삼동) 12"처럼 주소의 일부일 수 있어 설명으로 건너뛰지 않는 쪽을 먼저 본다.
     // 라벨이나 콜론 뒤에 괄호나 별표만 있고 줄이 끝나면 주소는 다음 줄에 있다
     if (kind === 'address') {
@@ -122,7 +127,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   // 이어 쓴 일곱, 여덟 자리는 날짜와 구분할 수 없어서 날짜여도 바꾼다. 단위가 붙은 가격과 수량만 둔다.
   // 띄어 쓴 단위는 "987-6543 건 문의"처럼 번호 뒤에 오는 말일 수 있어서 이어 쓴 숫자에서만 단위로 본다
   var LOCAL_TAIL = '\\d{4}(?!\\d|' + WON_WITH_PARTICLE + '|(?:' + COUNT_UNITS + ')(?![가-힣]))' + EXTRA;
-  var LOCAL = sticky('(?!\\d{7,8}\\s?(?:' + COUNT_UNITS + ')(?![가-힣]))\\d{3,4}' + SEP + LOCAL_TAIL);
+  var LOCAL = sticky(OPEN + '?(?!\\d{7,8}\\s?(?:' + COUNT_UNITS + ')(?![가-힣]))\\d{3,4}' + SEP + LOCAL_TAIL);
   var LOCAL_DASHED = sticky('\\d{3,4}' + DASHED + LOCAL_TAIL);
   // 조사가 붙은 라벨 뒤의 날짜는 "연락처는 2026.12.31까지"처럼 문장일 때가 많다
   var DATE_ONLY = sticky('(?:19|20)\\d\\d([./ -])\\s?(?:0?[1-9]|1[0-2])\\1\\s?(?:0?[1-9]|[12]\\d|3[01])(?![^가-힣A-Za-z\\n]*\\d)');
@@ -144,10 +149,10 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   var SPACED_NUMBER = NOT_NEXT_GROUP + '(?=(?:\\d(?:' + DOT + '|[ -])?){10})\\d{2,6}(?:(?:' + DOT + '|[ -])' + NOT_NEXT_GROUP + '\\d{2,7}){1,4}(?!\\d)';
   var SPACED_INLINE = {};
   ['account', 'order', 'biz', 'gift'].forEach(function (kind) {
-    SPACED_INLINE[kind] = new RegExp('(?:' + LABELS[kind] + ')' + LABEL_END + '(' + SPACED_NUMBER + ')', 'dg');
+    SPACED_INLINE[kind] = new RegExp('(?:' + LABELS[kind] + ')' + numberEnd(kind) + '(' + SPACED_NUMBER + ')', 'dg');
   });
   // 계좌번호는 라벨과 번호 사이에 은행 이름이나 예금주를 적는 일이 많다
-  var BANK_ACCOUNT = new RegExp('(?:' + LABELS.account + ')' + NUMBER_MARK + '\\s*(?:[:：' + DASH + ']\\s*)?(?:[가-힣A-Za-z]{2,12}(?:\\s*' + NOTE + ')?\\s*(?:[:：/,]\\s*)?){1,2}'
+  var BANK_ACCOUNT = new RegExp('(?:' + LABELS.account + ')' + NUMBER_MARK + '\\s*(?:[:：' + DASH + ']\\s*)?' + OPEN + '?(?:[가-힣A-Za-z]{2,12}(?:\\s*' + NOTE + ')?\\s*(?:[:：/,]\\s*)?){1,2}' + OPEN + '?'
     + NOT_NEXT_GROUP + '(' + VALUE_PATTERNS.account + '(?![\\d-]|\\s?원)|' + SPACED_NUMBER + ')', 'dg');
   // 점은 소수나 버전에도 쓰여서 맞춘 글에서 앞뒤에 숫자가 점으로 바로 붙어 있으면 보지 않는다.
   // 가운뎃점은 띄어 써도 맞춘 글에서 붙은 점이 된다
