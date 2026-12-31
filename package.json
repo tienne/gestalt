@@ -103,7 +103,7 @@
     "open": "^11.0.0",
     "openai": "^6.27.0",
     "quickjs-emscripten": "^0.32.0",
-    "sharp": "^0.32.6",
+    "sharp": "^0.35.6",
     "typescript": "^5.8.2",
     "yaml": "^2.9.0",
     "zod": "^3.24.2"
