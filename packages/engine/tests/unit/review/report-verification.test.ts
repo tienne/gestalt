@@ -472,6 +472,22 @@ describe('리포트: 실행 증거와 미증명', () => {
       ['대괄호가 든 이름', 'Cookie: a[b]=1; session=LEAK'],
       ['묶어 쓴 curl 옵션', `curl -sb 'session=LEAK' https://example.com/a`],
       ['묶어 쓴 curl 옵션의 따옴표 없는 값', 'curl -sSb session=LEAK https://example.com/a'],
+      ['타입 이름이 붙은 배열', '"set-cookie": Array [\n  "session=LEAK; Path=/",\n]'],
+      ['개수가 붙은 배열', `'set-cookie': Array(2) [ 'a=1', 'session=LEAK' ]`],
+      ['환경 변수', `AUTH_COOKIE='session=LEAK' pnpm vitest`],
+      ['앞에 낱말이 붙은 변수', `const sessionCookie = 'session=LEAK'`],
+      ['따옴표 값 안의 ;', 'Cookie: a="q;r"; session=LEAK'],
+      ['값에 든 작은따옴표', `Cookie: a=it's; session=LEAK`],
+      [
+        'curl 헤더 값에 든 작은따옴표',
+        `curl -H "Cookie: a=it's; session=LEAK" https://example.com/a`,
+      ],
+      [
+        'curl 헤더 값에 든 큰따옴표',
+        `curl -H 'Cookie: a="q;r"; session=LEAK' https://example.com/a`,
+      ],
+      ['객체 속성의 따옴표 값 안의 ;', `headers: { cookie: 'a="q;r"; session=LEAK' }`],
+      ['값에 백슬래시가 든 속성', String.raw`headers: { cookie: 'a=x\073y; session=LEAK' }`],
       ['색 코드가 낀 헤더', 'Cookie: \u001b[32msession=LEAK\u001b[39m'],
     ])('%s에 든 쿠키 값을 가린다', (_, output) => {
       expect(render(output)).toContain(SECRET_MASK);
@@ -501,6 +517,16 @@ describe('리포트: 실행 증거와 미증명', () => {
       expect(render('f({ cookie: [session=abc, b=2] }); expect(x).toBe(1);')).toContain(
         `f({ cookie: [${SECRET_MASK}] }); expect(x).toBe(1);`,
       );
+      expect(render('cookie="a=";x="1" y')).toContain(`cookie="${SECRET_MASK}";x="1" y`);
+      expect(render('curl -b "a=" -H "X: 1" https://example.com/a')).toContain(
+        `curl -b "${SECRET_MASK}" -H "X: 1" https://example.com/a`,
+      );
+      expect(render(`curl -H "Cookie: a=it's; b=2" https://example.com/a`)).toContain(
+        `curl -H "Cookie: ${SECRET_MASK}" https://example.com/a`,
+      );
+      expect(render(`curl -H 'Cookie: a="q;r"; b=2' https://example.com/a`)).toContain(
+        `curl -H 'Cookie: ${SECRET_MASK}' https://example.com/a`,
+      );
     });
 
     it.each([
@@ -515,7 +541,17 @@ describe('리포트: 실행 증거와 미증명', () => {
 
     it('긴 출력에서도 마스킹이 오래 걸리지 않는다', () => {
       const started = performance.now();
-      for (const unit of ['a=', `cookie: ['a=`, 'cookie: a="', '\\', `cookie: [`, '-b '])
+      for (const unit of [
+        'a=',
+        `cookie: ['a=`,
+        'cookie: a="',
+        '\\',
+        `cookie: [`,
+        '-b ',
+        '"cookie: a=',
+        'a-cookie ',
+        'cookie: Array ',
+      ])
         render(unit.repeat(Math.ceil(100_000 / unit.length)));
       expect(performance.now() - started).toBeLessThan(5_000);
     });
