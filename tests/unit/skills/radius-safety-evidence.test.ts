@@ -103,7 +103,9 @@ describe('blast-radius와 diff-radius의 안전 근거', () => {
       );
     }
     expect(section(shared, READING)).toContain('2번에서 읽은 파일을 합쳐 최대 10개까지 읽는다.');
+    const writing = section(shared, '## 적는 법');
     expect(codeBlockContaining(shared, '## 적는 법', '읽지 않았습니다')).toContain('{M-N}개');
+    expect(writing).toContain('5개만 읽었어도 찾은 파일은 모두 센다.');
   });
 
   it('읽을 파일을 고르는 순서를 정한다', () => {
@@ -114,7 +116,11 @@ describe('blast-radius와 diff-radius의 안전 근거', () => {
     expect(reading).toContain(
       '찾은 파일 중 바뀐 값을 읽는 코드를 3번 순서보다 먼저 최대 5개 읽는다.',
     );
-    expect(reading).toContain('이때도 2번에서 찾은 파일을 먼저 읽고 합쳐서 10개까지다.');
+    expect(reading).toContain('`rankedFiles`가 20개를 넘어도 위 순서를 지킨다.');
+    expect(reading).toContain(
+      '서브에이전트가 돌려준 순서는 같은 번호 안에서 무엇을 먼저 읽을지 정할 때만 쓴다.',
+    );
+    expect(reading).toContain('2홉 이상 떨어진 파일(테스트가 아닌 코드 먼저)');
     expect(reading).toContain('(`hopDistance` 0)을 뺀 나머지가 읽을 후보다');
     expect(reading).toMatch(
       /직접 쓰는 코드[\s\S]*함께 바뀌어온 파일[\s\S]*직접 쓰는 테스트[\s\S]*2홉 이상/,
