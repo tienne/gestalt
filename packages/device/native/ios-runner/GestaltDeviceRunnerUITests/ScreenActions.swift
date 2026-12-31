@@ -39,7 +39,7 @@ final class ScreenActions {
   }
 
   private func tap(at point: CGPoint) throws {
-    coordinate(try touchableApp(point), point).tap()
+    coordinate(try touchableApp(front.current().app, point), point).tap()
   }
 
   private func inputText(_ text: String) throws {
@@ -53,15 +53,17 @@ final class ScreenActions {
   }
 
   private func swipe(from start: CGPoint, to end: CGPoint, duration: TimeInterval) throws {
-    drag(try touchableApp(start, end), from: start, to: end, duration: duration)
+    let app = try touchableApp(front.current().app, start, end)
+    drag(app, from: start, to: end, duration: duration)
   }
 
   /// 뒤로 가기 버튼이 있으면 누르고 없으면 왼쪽 끝에서 민다. 앱이 밀기를 안 받으면 화면이 그대로다.
   private func back() throws -> String {
-    guard front.current().bundleId != FrontApp.homeScreen else {
+    let current = front.current()
+    guard current.bundleId != FrontApp.homeScreen else {
       throw RunnerFailure(code: .rejected, message: "떠 있는 앱이 없어 뒤로 갈 화면이 없어요")
     }
-    let app = try touchableApp()
+    let app = try touchableApp(current.app)
     let button = app.buttons[Self.backButton].firstMatch
     if button.exists, button.isEnabled, button.isHittable {
       button.tap()
@@ -120,8 +122,7 @@ final class ScreenActions {
   }
 
   /// iPad 창 모드에서 트리 좌표는 창 기준인데 탭은 화면 기준으로 들어가 다른 곳이 눌린다. 창의 위치를 알 수 없어 거절한다.
-  private func touchableApp(_ points: CGPoint...) throws -> XCUIApplication {
-    let app = front.current().app
+  private func touchableApp(_ app: XCUIApplication, _ points: CGPoint...) throws -> XCUIApplication {
     let frame = app.frame
     guard front.fillsScreen(frame) else {
       throw RunnerFailure(
