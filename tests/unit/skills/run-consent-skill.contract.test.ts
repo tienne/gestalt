@@ -161,7 +161,13 @@ describe('외부 포크 PR 확인 명령', { timeout: 60_000 }, () => {
     byCommit?: Record<string, string>;
   }
   // 정해 둔 답이 없는 조회는 실패로 다룬다
-  const check = (branch: string, answers: Answers, head = base, cwd = repo): string => {
+  const check = (
+    branch: string,
+    answers: Answers,
+    head = base,
+    cwd = repo,
+    lookedUp = branch,
+  ): string => {
     const script = codeBlockContaining(shared, FORK_CHECK, 'gh pr list')
       .replaceAll('<소스 브랜치>', branch)
       .replaceAll('<base 커밋>', base)
@@ -174,7 +180,7 @@ describe('외부 포크 PR 확인 명령', { timeout: 60_000 }, () => {
     }
     return execFileSync('sh', ['-c', script], {
       cwd,
-      env: { ...env, GH_ANSWERS: dir, EXPECTED_HEAD: branch },
+      env: { ...env, GH_ANSWERS: dir, EXPECTED_HEAD: lookedUp },
       encoding: 'utf8',
       stdio: 'pipe',
     }).trim();
@@ -275,6 +281,31 @@ describe('외부 포크 PR 확인 명령', { timeout: 60_000 }, () => {
     git(other, 'remote', 'remove', 'origin');
     urls.forEach((url, index) => git(other, 'remote', 'add', `remote${index}`, url));
     expect(check('feat/mine', { byHead: prs() }, base, other)).toBe(expected);
+  });
+
+  it('headRef에 커밋 해시가 남은 로컬 PR은 그 커밋이 든 브랜치 이름으로 확인한다', () => {
+    const moved = mkdtempSync(join(root, 'moved-'));
+    git(root, 'clone', '-q', repo, moved);
+    git(moved, 'remote', 'set-url', 'origin', 'https://github.com/acme/app.git');
+    git(moved, 'checkout', '-q', '-b', 'their-branch');
+    const head = commit(moved, 'change');
+    const byCommit = { [head]: prs() };
+    const checkHash = (byHead: string, hash = head): string =>
+      check(
+        hash,
+        { byHead, byCommit: { ...byCommit, [hash]: prs() } },
+        hash,
+        moved,
+        'their-branch',
+      );
+
+    expect(checkHash(prs())).toBe('');
+    expect(checkHash(prs(true))).toBe('EXTERNAL_FORK');
+    git(moved, 'config', 'branch.their-branch.merge', 'refs/pull/7/head');
+    expect(checkHash(prs())).toBe('EXTERNAL_FORK');
+
+    git(moved, 'checkout', '-q', '--detach');
+    expect(checkHash(prs(), commit(moved, 'detached'))).toBe('LOOKUP_FAILED 브랜치 이름');
   });
 
   it('이름을 바꿔 받아 온 포크 커밋 위에 내 커밋을 얹어도 커밋으로 찾아낸다', () => {
