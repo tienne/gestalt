@@ -570,7 +570,7 @@ role_match/role_consensus로 얻은 `roleGuidance`를 참조해 태스크를 수
 
 `driftScore.code`는 바뀐 파일이 보고와 계획에서 벗어난 비율을 남긴 기록이다. 이 값을 보고 따로 할 일은 없다.
 
-**artifacts 대조.** `status: "completed"`로 보고하면 서버가 보고를 태스크 기준점 뒤로 실제로 바뀐 파일 전부와 견준다. 기준점은 그 태스크가 처음 착수 가능해진 때의 작업 트리다. 수정하거나 새로 만들거나 커밋하거나 지운 파일은 모두 바뀐 것으로 친다. 견줄 워크트리는 `execute_task`의 `cwd`로 고르고 빼면 처음 `execute_start`를 부른 곳이다. `cwd`가 git 작업 트리로 확인되지 않으면 `worktree_not_found`로 돌아온다. 연속 실패로는 안 세니 경로를 바로잡아 다시 낸다. 상대 경로는 `execute_start`에 넣은 `cwd` 기준이다. 디렉토리나 gitignore에 걸린 경로는 확인할 수 없으니 바꾼 소스 파일을 하나씩 적는다. `evolve_re_execute`의 `completed`도 똑같이 대조한다. `failed`와 `skipped`, `evolve_fix`로 낸 결과는 대조하지 않는다.
+**artifacts 대조.** `status: "completed"`로 보고하면 서버가 보고를 태스크 기준점 뒤로 실제로 바뀐 파일 전부와 견준다. 기준점은 그 태스크가 처음 착수 가능해진 때의 작업 트리다. 수정하거나 새로 만들거나 커밋하거나 지운 파일은 모두 바뀐 것으로 친다. 견줄 워크트리는 `execute_task`의 `cwd`로 고르고 빼면 처음 `execute_start`를 부른 곳이다. `cwd`가 git 작업 트리로 확인되지 않으면 `worktree_not_found`로 돌아온다. 연속 실패로는 안 세니 경로를 바로잡아 다시 낸다. 다만 컨덕터용 세션(`prepare_conductor`나 `conductor: true`로 준비했거나 워크트리를 배정받은 세션)은 `cwd`나 계획에 기록된 체크아웃에서 대상 레포를 확인하지 못하거나(폴더가 지워진 경우 포함) 다른 레포일 때, 배정된 워크트리가 아닌 `cwd`를 넘겼을 때 이 응답 대신 `error`와 `nextStep`으로 거절된다. `failed`와 `skipped`도 기록되지 않으니 `nextStep`을 따른다. 상대 경로는 `execute_start`에 넣은 `cwd` 기준이다. 디렉토리나 gitignore에 걸린 경로는 확인할 수 없으니 바꾼 소스 파일을 하나씩 적는다. `evolve_re_execute`의 `completed`도 똑같이 대조한다. `failed`와 `skipped`, `evolve_fix`로 낸 결과는 대조하지 않는다.
 
 - `artifacts`에는 이 태스크가 바꾼 파일만 적는다. 앞 태스크가 바꾼 파일은 `unchanged`로 돌아온다.
 - 바뀐 파일이 `artifacts`에 없거나(`unreported`) 계획의 `files`에 없으면(`unplanned`) 이유를 요구한다. 계획 밖인 줄 이미 알면 처음 낼 때부터 `fileReasons: [{ path, reason }]`를 같이 낸다. `files`가 없는 옛 계획은 보고 누락만 본다.
@@ -599,7 +599,7 @@ role_match/role_consensus로 얻은 `roleGuidance`를 참조해 태스크를 수
 - `no_baseline`: git 레포가 아니라 시작 시점 상태가 없는 경우. 시작 기준을 기록하지 않던 이전 버전에서 시작한 세션에도 이 값이 온다
 - `baseline_failed`: `execute_start` 때 git 호출이 실패해 시작 시점 상태를 못 잡은 경우
 - `baseline_truncated`: 시작 시점에 커밋 안 된 파일이 2000개를 넘어 이벤트에 해시를 다 못 남겼고 이 세션을 다른 서버 프로세스가 이벤트에서 불러와 대조하지 못한 경우. 해시는 실행을 시작한 프로세스 메모리에만 있고 이벤트에는 사유만 남는다. 그래서 서버가 재시작됐거나 MCP 서버를 따로 띄우는 dispatch 워커가 보고하면 대조 없이 통과한다. 시작한 프로세스는 상태를 잡았으므로 `execute_start` 응답의 `artifactCheck.baseline`은 이때도 `captured`로 나간다. dispatch를 쓸 땐 시작 전에 커밋 안 된 파일을 줄여 둔다
-- `worktree_missing`: 계획을 세운 작업 폴더가 지워져 견줄 곳이 없어 대조 없이 받은 경우. `evolve_re_execute`의 `completed`에서만 나온다. `execute_task`는 이때 `cwd`를 비웠으면 `serverError: true`로, 지워진 폴더를 `cwd`로 넘겼으면 `worktree_not_found`로 돌아온다. 컨덕터용 세션(`prepare_conductor`나 `conductor: true`로 준비했거나 워크트리를 배정받은 세션)에서는 계획에 기록된 체크아웃이 지워졌거나 지워진 폴더를 `cwd`로 넘기면 두 액션이 이 응답들 대신 `error`와 `nextStep`으로 거절된다
+- `worktree_missing`: 계획을 세운 작업 폴더가 지워져 견줄 곳이 없어 대조 없이 받은 경우. `evolve_re_execute`의 `completed`에서만 나온다. `execute_task`는 이때 `cwd`를 비웠으면 `serverError: true`로, 지워진 폴더를 `cwd`로 넘겼으면 `worktree_not_found`로 돌아온다. 컨덕터용 세션이 위 artifacts 대조에 적은 거절 조건에 걸리면 두 액션 모두 이 응답들 대신 `error`와 `nextStep`으로 거절된다
 
 `baselineScope`가 `task`면 태스크 기준점과 견준 것이고 `session`이면 실행 시작 시점과 견준 것이다. `attribution: "shared"`는 보고에 없는 파일 중 함께 열려 있던 다른 태스크가 바꿨을 수 있는 것을 이유 없이 통과시켰다는 표시다. 그 파일은 `sharedFiles`에 20개까지, 전체 개수는 `sharedFileCount`에 실린다. 내가 바꾼 파일이 거기 있으면 다음부터 `artifacts`에 적는다.
 
