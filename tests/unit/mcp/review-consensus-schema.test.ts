@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { executeInputSchema } from '../../../src/mcp/schemas.js';
+import { consensusVerdict } from '#local-pr/local-pr/policy.js';
 
 /** review_consensus 입력 스키마가 3.7단계 제안 검증 필드를 받는 꼴을 본다 */
 
@@ -191,5 +192,48 @@ describe('reviewConsensus 스키마: 엔진이 채우는 칸', () => {
     expect(twice.success).toBe(true);
     if (!twice.success) return;
     expect(twice.data.reviewConsensus).toEqual(once.data.reviewConsensus);
+  });
+});
+
+describe('reviewConsensus 스키마: 실행 증거 필드', () => {
+  const run = { test: 'expect(f()).toBe(1)', command: 'pnpm vitest run a.test.ts', output: 'FAIL' };
+  const evidences = [
+    { status: 'reproduced', ...run },
+    { status: 'not_reproduced', ...run },
+    { status: 'unproven', reason: '의존성을 설치하지 못했다', attempted: 'pnpm install' },
+    { status: 'unproven', reason: '외부 포크 PR이다' },
+  ];
+
+  it('실행 증거와 미증명 표시를 받고 미증명이어도 severity와 판정은 그대로다', () => {
+    for (const severity of ['critical', 'high', 'warning'] as const) {
+      const without = parse({ mergedIssues: [{ ...baseIssue, severity }] });
+      expect(without.success).toBe(true);
+      if (!without.success) return;
+      const plain = without.data.reviewConsensus!.mergedIssues[0]!;
+      expect(plain.evidence).toBeUndefined();
+
+      for (const evidence of evidences) {
+        const parsed = parse({ mergedIssues: [{ ...baseIssue, severity, evidence }] });
+        expect(parsed.success).toBe(true);
+        if (!parsed.success) return;
+        const issue = parsed.data.reviewConsensus!.mergedIssues[0]!;
+        expect(issue.evidence).toEqual(evidence);
+        expect(issue.severity).toBe(severity);
+
+        const verdictOf = (i: typeof issue) => consensusVerdict([{ ...i, reportedBy: 'r' }]);
+        expect(verdictOf(issue)).toBe(verdictOf(plain));
+        expect(verdictOf(issue)).toBe(severity === 'warning' ? 'approve' : 'request_changes');
+      }
+    }
+  });
+
+  it('돌렸다는 상태에 실행 결과가 없거나 미증명에 이유가 없으면 받지 않는다', () => {
+    const accepts = (evidence: unknown) =>
+      parse({ mergedIssues: [{ ...baseIssue, evidence }] }).success;
+
+    expect(accepts({ status: 'reproduced', ...run, output: '' })).toBe(false);
+    expect(accepts({ status: 'not_reproduced', test: run.test, command: run.command })).toBe(false);
+    expect(accepts({ status: 'unproven' })).toBe(false);
+    expect(accepts({ status: 'proven', ...run })).toBe(false);
   });
 });

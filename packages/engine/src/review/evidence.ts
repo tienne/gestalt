@@ -1,0 +1,29 @@
+import type { ReviewIssueEvidence } from '#core/core/types.js';
+
+/** 본문 안에 백틱 펜스가 들어 있어도 닫히지 않게 한 칸 더 긴 펜스를 쓴다 */
+export function fenceFor(text: string): string {
+  const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
+  return '`'.repeat(Math.max(3, longest + 1));
+}
+
+function fenced(text: string): string {
+  const fence = fenceFor(text);
+  return `${fence}text\n${text.trimEnd()}\n${fence}`;
+}
+
+/** 리포트와 로컬 PR 코멘트가 같은 문구를 쓰도록 한 자리에서 그린다 */
+export function evidenceMarkdown(evidence: ReviewIssueEvidence): string {
+  if (evidence.status === 'unproven') {
+    const attempted = evidence.attempted ? `\n\n시도한 내용: ${evidence.attempted}` : '';
+    return `**미증명**: 실행으로 확인하지 못했습니다. ${evidence.reason}${attempted}`;
+  }
+  const head =
+    evidence.status === 'reproduced'
+      ? '**실행 증거**: 재현 테스트를 돌려 문제가 나타나는 걸 확인했습니다.'
+      : '**재현 안 됨**: 재현 테스트를 돌렸지만 문제가 나타나지 않았습니다. 심각도와 판정은 그대로 둡니다.';
+  return [
+    head,
+    `재현 테스트\n\n${fenced(evidence.test)}`,
+    `실행 결과\n\n${fenced(`$ ${evidence.command}\n${evidence.output}`)}`,
+  ].join('\n\n');
+}

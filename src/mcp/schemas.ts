@@ -164,6 +164,25 @@ const reviewIssueVerificationSchema = z.object({
     ),
 });
 
+const reviewIssueRunFields = {
+  test: z
+    .string()
+    .min(1)
+    .describe('재현 테스트 코드. 임시 워크트리는 지워지므로 경로가 아니라 코드를 적는다.'),
+  command: z.string().min(1).describe('재현 테스트를 돌린 명령'),
+  output: z.string().min(1).describe('실행 결과에서 판단에 쓴 부분'),
+};
+
+const reviewIssueEvidenceSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('reproduced'), ...reviewIssueRunFields }),
+  z.object({ status: z.literal('not_reproduced'), ...reviewIssueRunFields }),
+  z.object({
+    status: z.literal('unproven'),
+    reason: z.string().min(1).describe('실행하지 못한 이유'),
+    attempted: z.string().optional().describe('시도한 내용. 시도하지 않았으면 생략한다.'),
+  }),
+]);
+
 const mergedIssueSchema = z.object({
   id: z.string(),
   severity: z.enum(['critical', 'high', 'warning']),
@@ -182,6 +201,11 @@ const mergedIssueSchema = z.object({
   verification: reviewIssueVerificationSchema
     .optional()
     .describe('제안 검증 결과. 검증을 안 거쳤으면 생략한다.'),
+  evidence: reviewIssueEvidenceSchema
+    .optional()
+    .describe(
+      'critical, high 이슈의 실행 증거(reproduced, not_reproduced)나 미증명 표시(unproven). severity와 판정은 이 값을 보지 않는다. 실행 증거 단계를 안 거쳤으면 생략한다.',
+    ),
 });
 
 // 뺀 이슈는 id와 뺀 이유만 있으면 나머지를 원본에서 채운다. 뺄 수 있는지는 채운 값이 아니라
@@ -734,7 +758,7 @@ export const executeInputSchema = guardObject(
       })
       .optional()
       .describe(
-        'Merged review consensus (required for review_consensus). mergedIssues[]의 각 항목은 id, severity, category, file, message, suggestion이 필요하다 (line과 verification, reportedBy는 선택). reportedBy를 생략하거나 글자와 숫자가 없으면 엔진이 review_submit 원본에서 채운다. review_submit의 critical이나 security 원본은 같은 id나 <reportedBy>:<원래 id> 꼴로 mergedIssues에 두고 severity는 원본 이상으로, critical이거나 security category인 채로 잇는다. 낮추면 거부한다. 여러 원본을 합칠 때도 다른 이슈에 접지 않고 각자 따로 둔다. approvedBy와 blockedBy는 생략하면 엔진이 채우고 []는 그대로 쓴다. summary는 생략했거나 글자와 숫자가 없으면 엔진이 채운다. overallApproved는 보내도 쓰지 않는다. droppedIssues는 선택이고 생략하면 기존 동작 그대로다.',
+        'Merged review consensus (required for review_consensus). mergedIssues[]의 각 항목은 id, severity, category, file, message, suggestion이 필요하다 (line과 verification, evidence, reportedBy는 선택). reportedBy를 생략하거나 글자와 숫자가 없으면 엔진이 review_submit 원본에서 채운다. review_submit의 critical이나 security 원본은 같은 id나 <reportedBy>:<원래 id> 꼴로 mergedIssues에 두고 severity는 원본 이상으로, critical이거나 security category인 채로 잇는다. 낮추면 거부한다. 여러 원본을 합칠 때도 다른 이슈에 접지 않고 각자 따로 둔다. approvedBy와 blockedBy는 생략하면 엔진이 채우고 []는 그대로 쓴다. summary는 생략했거나 글자와 숫자가 없으면 엔진이 채운다. overallApproved는 보내도 쓰지 않는다. droppedIssues는 선택이고 생략하면 기존 동작 그대로다.',
       ),
     continuityVerdict: z
       .preprocess(

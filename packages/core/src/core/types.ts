@@ -1083,6 +1083,26 @@ export interface ReviewIssueVerification {
   alsoCheck?: string[];
 }
 
+/**
+ * critical, high 이슈를 임시 워크트리에서 재현해 본 결과(review 스킬 3.8단계).
+ * 이슈를 읽는 사람에게 주는 근거일 뿐이라 severity와 판정은 이 값을 보지 않는다.
+ */
+export type ReviewIssueEvidence =
+  | {
+      /** reproduced는 재현됨, not_reproduced는 끝까지 돌렸는데 문제가 안 나타남 */
+      status: 'reproduced' | 'not_reproduced';
+      /** 재현 테스트 코드. 임시 워크트리는 지워지므로 경로만 적으면 다시 돌려 볼 수 없다 */
+      test: string;
+      command: string;
+      output: string;
+    }
+  | {
+      /** 미증명. 실행하지 않았거나 끝까지 돌리지 못했다 */
+      status: 'unproven';
+      reason: string;
+      attempted?: string;
+    };
+
 export interface ReviewIssue {
   id: string;
   severity: ReviewIssueSeverity;
@@ -1093,6 +1113,7 @@ export interface ReviewIssue {
   suggestion: string;
   reportedBy: string;
   verification?: ReviewIssueVerification;
+  evidence?: ReviewIssueEvidence;
 }
 
 export interface ReviewResult {

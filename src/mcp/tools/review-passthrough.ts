@@ -28,6 +28,7 @@ import {
   checkVerifierBeforePublish,
   summarizeVerifierRecord,
 } from '#engine/review/verifier-record.js';
+import { evidenceMarkdown } from '#engine/review/evidence.js';
 import { errorMessage } from '#core/core/errors.js';
 import { formatError } from './tool-failure.js';
 
@@ -518,7 +519,8 @@ function issueBody(issue: ReviewIssue): string {
     spots.length > 0
       ? `\n\n반영하실 때 같이 봐주세요.\n\n${spots.map((spot) => `- ${spot}`).join('\n')}`
       : '';
-  return `${head}\n\n${issue.message}${suggestion}${alsoCheck}`;
+  const evidence = issue.evidence ? `\n\n${evidenceMarkdown(issue.evidence)}` : '';
+  return `${head}\n\n${issue.message}${suggestion}${alsoCheck}${evidence}`;
 }
 
 function handleReviewPublish(reviewEngine: PassthroughReviewEngine, input: ExecuteInput): string {

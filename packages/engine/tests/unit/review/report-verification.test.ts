@@ -374,3 +374,31 @@ describe('리포트: 검증을 거치지 않은 critical과 high', () => {
     expect(unverifiedLine(report.markdown)).toBeUndefined();
   });
 });
+
+describe('리포트: 실행 증거와 미증명', () => {
+  const run = { test: 'expect(f()).toBe(1)', command: 'pnpm vitest run a', output: 'FAIL' };
+
+  it('이슈마다 상태에 맞는 블록을 싣고 심각도 절과 판정은 그대로 둔다', () => {
+    const merged = [
+      issue({ id: 'a', evidence: { status: 'reproduced', ...run } }),
+      issue({ id: 'b', evidence: { status: 'not_reproduced', ...run } }),
+      issue({ id: 'c', evidence: { status: 'unproven', reason: '설치에 실패했습니다.' } }),
+    ];
+    const report = generator.generate(consensus(merged), 1);
+    const blockOf = (id: string) => report.markdown.split('### 문제 ')[' abc'.indexOf(id)]!;
+
+    expect(report.passed).toBe(false);
+    expect(blockOf('a')).toContain('**실행 증거**');
+    expect(blockOf('a')).toContain('```text\n$ pnpm vitest run a\nFAIL\n```');
+    expect(blockOf('b')).toContain('**재현 안 됨**');
+    expect(blockOf('c')).toContain(
+      '**미증명**: 실행으로 확인하지 못했습니다. 설치에 실패했습니다.',
+    );
+    expect(report.markdown).toContain('| High | 3 |');
+  });
+
+  it('evidence가 없는 이슈의 리포트에는 아무 표시도 붙지 않는다', () => {
+    const { markdown } = generator.generate(consensus([issue({ id: 'a' })]), 1);
+    expect(markdown).not.toMatch(/실행 증거|재현 안 됨|미증명/);
+  });
+});

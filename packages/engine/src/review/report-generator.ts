@@ -10,6 +10,7 @@ import {
   type StructureChangeSummary,
 } from '#core/core/structure-summary.js';
 import { formatRiskLine, type RiskAssessment } from '#core/core/risk-assessment.js';
+import { evidenceMarkdown, fenceFor } from './evidence.js';
 import { SnippetReader, type CodeSnippet } from './snippet-reader.js';
 import { verificationStats } from './verification.js';
 
@@ -184,6 +185,7 @@ export class ReviewReportGenerator {
 
       const snippet = snippets.read(issue.file, issue.line);
       if (snippet) this.renderSnippet(lines, snippet);
+      if (issue.evidence) lines.push(evidenceMarkdown(issue.evidence), '');
     }
   }
 
@@ -239,10 +241,4 @@ export class ReviewReportGenerator {
     lines.push('```');
     lines.push('');
   }
-}
-
-/** 증거 안에 백틱 펜스가 들어 있어도 닫히지 않게 한 칸 더 긴 펜스를 쓴다 */
-function fenceFor(text: string): string {
-  const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
-  return '`'.repeat(Math.max(3, longest + 1));
 }
