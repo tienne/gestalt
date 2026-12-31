@@ -9,7 +9,7 @@
 - 주문 330개 중 끝난 주문이 330개(done 294, cancelled 32, parked 4)다. 살아 있는 주문 상태를 만드는 데 필요한 이벤트는 몇 줄 안 되는데 tick은 매번 1.36만 줄을 처음부터 재생한다. 지금은 0.3초인데 로그가 커지는 만큼 느려진다.
 - `snapshot.json`은 끝난 주문까지 통째로 담아 tick마다 다시 쓴다.
 
-운영 상태(살아 있는 주문을 굴리는 데 필요한 것)와 결과 기록(끝난 주문을 나중에 찾아 읽는 것)을 나눈다. 결과 기록 쪽의 첫 단계인 refs 사본(`refs/<주문 id>/`)은 먼저 들어갔다. 규칙은 [`docs/conductor.md`의 refs 사본](../conductor/state-store.md#refs-사본)에 있다.
+운영 상태(살아 있는 주문을 굴리는 데 필요한 것)와 결과 기록(끝난 주문을 나중에 찾아 읽는 것)을 나눈다. 결과 기록 쪽의 첫 단계인 refs 사본(`refs/<주문 id>/`)은 먼저 들어갔다. 규칙은 [`docs/conductor/state-store.md`의 refs 사본](../conductor/state-store.md#refs-사본)에 있다.
 
 ## 목표와 비목표
 
