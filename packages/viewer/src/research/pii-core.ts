@@ -488,7 +488,8 @@ export const PII_CORE_SOURCE = String.raw`(function () {
       var end = REST[kind] ? matchEnd(REST[kind], text, to) : -1;
       if (end > to) spans.push([to, end]);
       else end = to;
-      while (!seen[end]) {
+      // 앞 번호의 배열로 정규식을 만드니 화면의 번호보다 훨씬 긴 값은 잇지 않는다
+      while (!seen[end] && (kind === 'account' || end - from <= 64)) {
         seen[end] = true;
         var next = LISTED_ACCOUNT;
         if (kind !== 'account') {
