@@ -20,7 +20,7 @@
 
 ## 실행해도 되는 코드
 
-사용자 컴퓨터에서 돌아가므로 누가 쓴 코드인지부터 본다. 지금은 `review`의 1.1단계와 3.8단계만 이 확인을 거친다. `local-pr` 3단계처럼 사람이 PR을 골라 직접 돌리는 절차에는 걸려 있지 않다. 화면 리뷰가 앱을 로컬로 띄우는 절차에도 걸려 있지 않다. GitHub PR이면 [`visual-review.md`](../review/references/visual-review.md)의 권한 확인을 따른다. 로컬 PR과 브랜치 리뷰에는 아직 누가 쓴 코드인지 보는 확인이 없다. 코드를 고친 뒤 확인하는 검사(`ship`의 검증 명령, `review-reply`와 `review_fix`의 구조 검사)도 이 확인을 거치지 않고 PR의 코드로 돈다.
+사용자 컴퓨터에서 돌아가므로 누가 쓴 코드인지부터 본다. 지금은 `review`의 1.1단계와 3.8단계, `recurring-mistake`의 4단계만 이 확인을 거친다. `local-pr` 3단계처럼 사람이 PR을 골라 직접 돌리는 절차에는 걸려 있지 않다. 화면 리뷰가 앱을 로컬로 띄우는 절차에도 걸려 있지 않다. GitHub PR이면 [`visual-review.md`](../review/references/visual-review.md)의 권한 확인을 따른다. 로컬 PR과 브랜치 리뷰에는 아직 누가 쓴 코드인지 보는 확인이 없다. 코드를 고친 뒤 확인하는 검사(`ship`의 검증 명령, `review-reply`와 `review_fix`의 구조 검사)도 이 확인을 거치지 않고 PR의 코드로 돈다.
 
 아래는 리뷰가 돌리는 테스트에 거는 규칙이다.
 
