@@ -86,6 +86,8 @@ Phase 3의 레포 안 탐색까지 앞당기지는 않는다. 그건 실행 대�
 
 → resolutionScore.isReady === true가 될 때까지 반복한다. 응답에 nextAction: "rescore"가 오면 interview 스킬의 [다시 채점하기](../interview/SKILL.md#다시-채점하기)대로 처리한 뒤 이어간다.
 
+**버그 수정인지도 인터뷰에서 정한다.** 버그 수정이면 실행이 재현부터 시작한다. `complete`를 부르기 전에 답만으로 분명한지 보고 애매하면 인터뷰 질문으로 묻는다. 답은 `respond`로 남겨 Phase 2가 다시 읽을 수 있게 한다. 기준은 spec 스킬의 [버그 수정 표시](../spec/SKILL.md#버그-수정-표시)를 따른다.
+
 완료 (`isReady === true`일 때만):
 
 ```json
@@ -125,6 +127,7 @@ Phase 2부터 루프가 끝날 때까지는 무인으로 본다. 사용자가 �
 
 - evaluate Call 1에서 `humanPresent`를 뺀다. 재평가도 같다.
 - `ges_generate_spec`, `start`, `execute_task`, `resume`, evaluate, evolve 계열 응답에 `decisions`나 `decisionsError`가 실려도 멈추거나 묻지 않고 넘어간다. 실행 도중 태스크가 막혀도 그 자리에서 묻지 않고 남은 태스크를 계속한다.
+- 버그 수정 스펙에서 재현이 안 돼도 멈추거나 묻지 않는다. 시도한 내용과 `미증명`을 남기고 수정을 계속한다([규칙](../execute/references/bugfix-repro.md)).
 - 루프가 끝나면 [완료 보고](#완료-보고)에서 마지막 응답의 `decisions`를 [`../_shared/pending-decisions.md`](../_shared/pending-decisions.md)대로 한 번만 묻는다. `decisionsError`가 있으면 대기 목록을 못 읽었다고 한 번만 알린다.
 - evaluate가 `awaiting_human_check`를 돌려주면 스펙의 `humanEye` AC를 사람이 봐야 끝난다. `evolve`를 부르지 않고 루프를 끝낸 뒤 [완료 보고](#완료-보고)에서 묻는다. 답을 받기 전에는 성공으로 보고하거나 머지하지 않는다.
 - evaluate가 `nextAction: "resume"`을 돌려주면 [막힌 태스크](../execute/SKILL.md#막힌-태스크)의 답을 기다려야 한다. `evolve`를 부르지 않고 루프를 끝낸 뒤 [완료 보고](#완료-보고)에서 묻는다. 답이 나기 전에는 `resume`을 부르지 않고 성공으로 보고하지 않는다.
@@ -137,10 +140,12 @@ Phase 2부터 루프가 끝날 때까지는 무인으로 본다. 사용자가 �
 인터뷰 완료 직후 자동으로 스펙을 생성한다. 사람에게 묻지 않는다. 응답에 `decisions`나 `decisionsError`가 실려도 [무인 구간](#무인-구간) 규칙대로 넘어간다.
 
 ```json
-{ "sessionId": "...", "cwd": "{현재 작업 디렉토리}" }
+{ "sessionId": "...", "cwd": "{현재 작업 디렉토리}", "bugfix": true }
 ```
 
 (`ges_generate_spec` MCP 도구 호출)
+
+`bugfix`는 인터뷰에서 버그 수정으로 정했을 때만 넣는다. 여기서는 묻지 않는다. 인터뷰 기록을 봐도 애매하면 빼고 [완료 보고](#완료-보고)에 버그 수정으로 표시하지 않았다고 적는다.
 
 → spec 객체를 받아 다음 단계로 전달한다.
 
@@ -206,7 +211,7 @@ lateral persona 4개를 다 써도 점수가 안 오르면 세션은 끝나지 �
 
 ### 완료 보고
 
-루프 종료 시 사람에게 결과를 보고한다:
+루프 종료 시 사람에게 결과를 보고한다. 버그 수정 스펙이면 어떻게 끝났든 재현 결과를 한 줄 넣고 `미증명`이면 시도한 내용도 적는다.
 
 **성공 시:**
 - 달성한 AC 목록
