@@ -15,6 +15,7 @@
 | 코드를 고치기 전에 어디까지 영향이 가는지 알고 싶다    | `blast-radius`              |
 | 고친 뒤 커밋 전에 영향 범위를 보고 싶다                | `diff-radius`               |
 | 이미 있는 코드에 단위 테스트나 e2e 테스트를 쓰고 싶다  | `test-write`                |
+| 같은 실수가 되풀이돼서 도구로 막고 싶다                | `recurring-mistake`         |
 | 내 브랜치를 GitHub PR로 올리려 한다                    | `pr`                        |
 | 리뷰 통과까지 단계를 이어서 밀어 주길 바란다           | `ship`                      |
 | 남의 PR을 한 번 리뷰하려 한다                          | `review`                    |
@@ -91,7 +92,7 @@
 
 ## 테스트 쓰기
 
-테스트 코드를 새로 써 넣는 스킬은 `test-write` 하나다. 테스트 쪽 에이전트 둘은 코드를 쓰지 않고 의견만 준다.
+동작을 확인하는 테스트를 새로 쓰는 스킬은 `test-write`다. 되풀이된 실수를 막는 검사는 [`recurring-mistake`](#같은-실수-막기)가 맡는다. 테스트 쪽 에이전트 둘은 코드를 쓰지 않고 의견만 준다.
 
 | 이름            | 종류     | 하는 일                                                    |
 | --------------- | -------- | ---------------------------------------------------------- |
@@ -109,6 +110,14 @@
 | `e2e`  | 여러 화면을 지나는 흐름, 브라우저가 필요한 동작 | 레포에 있는 러너만 쓰고 셀렉터를 실제 화면에서 확인한다. 깨보기는 로컬 앱에서만 한다 |
 
 `e2e`에서 러너가 하나도 없으면 후보를 보여주고 승인받은 것만 설치한다. 설치된 모바일 앱을 기기에서 조작하는 일은 `device`가 맡는다.
+
+## 같은 실수 막기
+
+같은 리뷰 의견이 두 번 나왔으면 `recurring-mistake`를 쓴다. 사용자가 알려준 것과 로컬 PR 리뷰 기록, GitHub PR 리뷰 코멘트에서 반복을 찾아 타입, 린트 규칙, 테스트 가운데 무엇으로 막을지 제안한다.
+
+승인받기 전에는 파일을 고치지 않는다. 승인받으면 임시 워크트리에서 과거 실수를 되살려 새 검사가 실패하는지 보고 지금 코드에서는 통과하는지도 본다. 둘 다 확인한 검사만 추가한다. 구조를 바꾸거나 CI나 문서를 고쳐야 막을 수 있는 실수는 제안으로만 남긴다.
+
+`review`와 `ship`은 끝날 때 반복이 보이면 이 스킬을 제안만 한다. 검사를 직접 추가하지는 않는다. 찾는 곳과 세는 기준은 [`recurring-review.md`](../plugin/skills/_shared/recurring-review.md)에 있다.
 
 ## PR과 리뷰
 
@@ -226,6 +235,8 @@
 | `review-loop` / `ship`                  | 남의 PR을 통과시키는 쪽은 `review-loop`, 내 PR을 통과시키는 쪽은 `ship`                                                              |
 | `review` / `review-reply`               | 남의 PR에 코멘트를 달면 `review`, 내 PR에 달린 코멘트에 답하면 `review-reply`                                                        |
 | `review` / `doubt`                      | PR 단위 검토는 `review`, 만드는 중에 내린 결정 하나(되돌리기 어려운 작업이나 낯선 분기 로직)를 의심해 보려면 `doubt`                 |
+| `test-write` / `recurring-mistake`      | 코드에 빠진 테스트를 채우려면 `test-write`, 두 번 나온 실수를 타입이나 린트 규칙, 테스트로 막으려면 `recurring-mistake`              |
+| `review-reply` / `recurring-mistake`    | 지금 받은 코멘트를 고치고 답하려면 `review-reply`, 같은 의견을 다음에 또 받지 않게 막으려면 `recurring-mistake`                      |
 | `test-write` / `test-reviewer`          | 테스트를 새로 쓰려면 `test-write`, 이미 있는 테스트의 단언이 약하지 않은지 보려면 에이전트 `test-reviewer`                           |
 | `explain` / `explainer`                 | 판정과 재시도까지 받으려면 `explain`, 설명 문장만 필요하면 `explainer`                                                               |
 | `jira-create` / `jira-writer`           | 티켓 생성까지 하려면 `jira-create`, 본문만 다듬으려면 `jira-writer`                                                                  |
