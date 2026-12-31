@@ -72,7 +72,9 @@ describe('review 스킬의 실행 증거 단계', () => {
     expect(step).toContain(
       '| `github` | PR 조회가 정확히 `false <headSha>`를 내고 이어서 저장소 확인이 `SAME_REPO`를 낼 때 |',
     );
-    expect(shared).toContain('포크에서 온 PR인지 확인하지 못하면 재현 테스트를 돌리지 않는다');
+    expect(shared).toContain(
+      'GitHub PR 조회로 포크에서 온 PR인지 확인하지 못하면 허락이 있어도 재현 테스트를 돌리지 않는다',
+    );
 
     const check = step.indexOf('--json isCrossRepository');
     expect(check).toBeGreaterThan(-1);
@@ -87,7 +89,9 @@ describe('review 스킬의 실행 증거 단계', () => {
       "`github`이면 `$(git remote)`를 `'<baseRemote>'`로 바꿔 그 하나만 봅니다",
     );
     expect(step).toContain('git remote로 등록해 둔 것은 근거로 쓰지 않습니다');
-    expect(step).toContain('쓰기 권한이 없는 저장소를 clone해서 리뷰해도 `미증명`입니다');
+    expect(step).toContain(
+      '쓰기 권한이 없는 저장소를 clone해서 리뷰해도 허락이 없으면 `미증명`입니다',
+    );
     expect(step.indexOf('gh repo view')).toBeLessThan(step.indexOf('git fetch -q --stdin'));
     expect(step).toContain('다른 계정을 찾아보거나 바꾸지 않습니다');
     expect(step).toContain('`gh` 활성 계정 <계정>에 <저장소> 쓰기 권한이 없어');
@@ -99,7 +103,9 @@ describe('review 스킬의 실행 증거 단계', () => {
     expect(shared).toContain(
       '내게 쓰기 권한이 있는 저장소의 원격 브랜치에 이미 올라간 커밋만 실행한다',
     );
-    expect(shared).toContain('쓰기 권한이 없는 저장소를 clone해서 리뷰하면 `미증명`이다');
+    expect(shared).toContain(
+      '쓰기 권한이 없는 저장소를 clone해서 리뷰하면 허락이 없으면 `미증명`이다',
+    );
     expect(shared).toContain('하나라도 확인하지 못하면 `미증명`으로 둔다');
   });
 
