@@ -586,8 +586,8 @@ export const PII_CORE_SOURCE = String.raw`(function () {
             listedAfter(kind, plain.text, at[0], at[1], seen).forEach(function (span) {
               var start = plain.at[span[0]];
               var end = plain.at[span[1] - 1] + 1;
-              // 전화번호와 카드 번호 꼴은 뒤에서 제 종류로 찾는다
-              if (/^(?:0\d{1,2}[-. ]?\d{3,4}[-. ]?\d{4}|1[568]\d\d[-. ]?\d{4}|(?:\d{4}[- ]){3}\d{4})$/.test(text.slice(start, end))) return;
+              // 계좌번호 뒤에는 전화번호나 카드 번호를 이어 적기도 한다. 1588 같은 대표번호는 그대로 두고 나머지는 뒤에서 제 종류로 찾는다
+              if (kind === 'account' && span[0] > at[1] && /^(?:0\d{1,2}[-. ]?\d{3,4}[-. ]?\d{4}|1[568]\d\d[-. ]?\d{4}|(?:\d{4}[- ]){3}\d{4})$/.test(text.slice(start, end))) return;
               add(kind, start, end, REPLACERS[kind](text.slice(start, end)));
             });
           });
