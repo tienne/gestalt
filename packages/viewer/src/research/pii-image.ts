@@ -279,17 +279,18 @@ function coverWords(line: OcrLine, words: WordBox[]): { box: VisionBox; cover: V
     const floor = Math.max(MIN_PAD_PX, h * MIN_PAD_RATIO);
     return Math.min(Math.max(floor, overhang), e.gap / 2);
   };
-  // 상자가 첫 글자 중간에서 시작했으면 그 글자의 시작까지 덮는다. 첫 글자 뒤 틈이 단어 사이만큼 넓으면
-  // 위에서 left를 찾은 것으로 끝나 여기로 안 오고 첫 글자가 남는다. 재 본 이미지에서는 안 나왔다
-  const firstGlyph = clusters.filter(
-    (c) => !c.solid && c.x1 > box.x && c.x0 < box.x && c.x0 >= box.x - h * OTHER_WORD_OVERSHOOT,
-  );
+  // 상자보다 먼저 시작한 첫 글자는 상자 앞에서 끝나는 좁은 글자까지 그 시작부터 덮는다. 이때 앞 라벨의 끝 획도
+  // 지워질 수 있다. 첫 글자 뒤 틈이 단어 사이만큼 넓으면 위에서 left를 찾은 것으로 끝나 첫 글자가 남는다
+  const firstGlyphStarts = clusters.flatMap((c, i) => {
+    if (c.solid || c.x0 >= box.x || c.x0 < box.x - h * OTHER_WORD_OVERSHOOT) return [];
+    const start = Math.max(c.outer[0], c.x0 - h * STROKE_OVERHANG) - 1;
+    const prev = clusters[i - 1];
+    // 밑줄로 이어진 줄은 outer가 줄 전체라 앞 획의 끝에서 멈춘다
+    return [prev && c.outer[0] <= prev.x0 ? Math.max(start, prev.x1) : start];
+  });
   const x0 = left
     ? -left.ink - padOf(left)
-    : Math.min(
-        box.x - h * BLIND_PAD.left,
-        ...firstGlyph.map((c) => Math.max(c.outer[0], c.x0 - h * STROKE_OVERHANG) - 1),
-      );
+    : Math.min(box.x - h * BLIND_PAD.left, ...firstGlyphStarts);
   const x1 = right ? right.ink + padOf(right) : box.x + box.w + h * BLIND_PAD.right;
   const padY = left && right ? 1 : h * BLIND_PAD.y;
   let y0 = box.y - padY;

@@ -402,8 +402,8 @@ describe('덮을 칸의 좌우 끝', () => {
     },
   );
 
-  it.each([192, 200, 204])(
-    '밑줄로 이어진 줄에서 상자가 %i에서 시작해도 앞 라벨을 통째로 덮지 않는다',
+  it.each([192, 199.5, 200, 204])(
+    '밑줄로 이어진 줄에서 상자가 %d에서 시작해도 앞 라벨을 통째로 덮지 않는다',
     (edge) => {
       const core: Columns = [
         [20, 50],
@@ -419,10 +419,27 @@ describe('덮을 칸의 좌우 끝', () => {
       ];
       const ink: InkPart[] = [{ x: 20, y: TOP, w: 480, h: 36, core }];
       const [item] = planLine(line('연락전화 010-1234-5678', words, ink));
-      expect(item!.cover!.x).toBeGreaterThan(140);
+      expect(item!.cover!.x).toBeGreaterThanOrEqual(186);
       expect(item!.cover!.x).toBeLessThanOrEqual(199);
     },
   );
+
+  // 첫 글자 i(120~126)가 상자 시작 전에 끝나고 앞 단어와의 틈이 좁아 단어 사이를 못 찾는 배치다
+  describe.each<[string, (columns: Columns) => InkPart[]]>([
+    ['띄어 쓴 줄', glyphs],
+    ['밑줄로 이어진 줄', (core) => [{ x: 60, y: TOP, w: 460, h: 36, core }]],
+  ])('%s에서', (_name, inkOf) => {
+    it.each([127, 130, 132])('상자가 %d에서 시작해 좁은 첫 글자를 지나쳐도 덮는다', (edge) => {
+      const ink = inkOf([[60, 85], [88, 113], [120, 126], ...evenly(131, 17, 23, 17)]);
+      const words: [number, number][] = [
+        [60, 113],
+        [edge, 520],
+      ];
+      const [item] = planLine(line('to ilhong@company.co.kr', words, ink));
+      expect(item!.cover!.x).toBeLessThanOrEqual(120);
+      expect(item!.cover!.x).toBeGreaterThan(88);
+    });
+  });
 
   it.each([121, 123])('Vision 상자가 첫 글자보다 늦은 %i에서 시작해도 그 글자를 덮는다', (edge) => {
     const ink = glyphs([[120, 140], ...evenly(149.5, 17, 23, 12)]);
