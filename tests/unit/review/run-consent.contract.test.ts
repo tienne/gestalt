@@ -287,6 +287,27 @@ describe('gestalt run-consent', { timeout: 60_000 }, () => {
       expect(stderr).not.toContain(root);
     });
 
+    it('못 읽는 파일에는 yes를 덮어쓰지 않고 reset한 뒤에만 저장한다', async () => {
+      await save(LOCAL, 'no', base);
+      breakAll('{');
+      expect(await save(LOCAL, 'yes', base)).toBe('none');
+      expect(readFileSync(join(store(), answerFiles()[0]!), 'utf8')).toBe('{');
+      expect(await say(['reset', ...LOCAL])).toBe('none');
+      expect(answerFiles()).toHaveLength(0);
+      expect(await save(LOCAL, 'yes', base)).toBe('yes');
+    });
+
+    it('GitHub PR의 연결을 못 읽으면 로컬 PR의 no를 두고 yes를 저장하지 않는다', async () => {
+      await save(LOCAL, 'no', base);
+      const localFile = answerFiles()[0]!;
+      await link(GITHUB, base);
+      const pointer = answerFiles().find((file) => file !== localFile)!;
+      writeFileSync(join(store(), pointer), '{');
+      expect(await save(GITHUB, 'yes', base)).toBe('none');
+      expect(await check(GITHUB, base)).toBe('none');
+      expect(await check(LOCAL, base)).toBe('no');
+    });
+
     it('건너간 자리가 또 다른 자리를 가리키면 답이 없는 것으로 본다', async () => {
       await save(LOCAL, 'yes', base);
       const localFile = answerFiles()[0]!;
@@ -349,6 +370,14 @@ describe('gestalt run-consent', { timeout: 60_000 }, () => {
       expect(await link(GITHUB, later)).toBe('yes');
       expect(await check(LOCAL, later)).toBe('yes');
       expect(await check(GITHUB, later)).toBe('yes');
+    });
+
+    it('지금 커밋을 둘 다 덮으면 더 뒤까지 허락한 쪽을 남긴다', async () => {
+      const later = commit('later');
+      await save(LOCAL, 'yes', base);
+      await save(GITHUB, 'yes', later);
+      expect(await link(GITHUB, base)).toBe('yes');
+      expect(await check(LOCAL, later)).toBe('yes');
     });
 
     it('갈라진 yes 둘이면 지금 커밋까지 허락한 쪽을 남긴다', async () => {

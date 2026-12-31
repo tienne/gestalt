@@ -76,7 +76,7 @@ function unreadable({ broken }: Broken): RunConsentResult {
     state: 'none',
     reason:
       `답 파일을 읽지 못했어요(${broken}). 거절이 들어 있었을 수 있어요. ` +
-      '사용자에게 알리고, 사용자가 답을 새로 정하겠다고 하면 그때 reset해 주세요',
+      '사용자에게 알리고 사용자가 답을 새로 정하겠다고 하면 그때 reset해 주세요',
   };
 }
 
@@ -216,7 +216,8 @@ export function checkRunConsent(
  * 사용자가 한 답을 남긴다. 거절은 늘 저장하고 허락은 저장된 답이 없을 때만 저장한다.
  *
  * 허락을 다시 저장해 범위를 옮길 수 있으면 그 사이에 들어온 남의 커밋까지 허락한 것이 된다.
- * 답을 바꾸려면 resetRunConsent로 먼저 지운다
+ * 답을 바꾸려면 resetRunConsent로 먼저 지운다.
+ * 읽지 못하는 파일에는 거절이 들어 있었을 수 있어 허락을 덮어쓰지 않는다
  */
 export function saveRunConsent(
   target: RunConsentTarget,
@@ -229,7 +230,10 @@ export function saveRunConsent(
     const found = answerKey(dir, target);
     const key = typeof found === 'string' ? found : targetKey(target);
     if (answer === 'yes') {
-      const saved = stateOf(cwd, load(dir, key), commit);
+      if (typeof found !== 'string') return unreadable(found);
+      const loaded = load(dir, key);
+      if ('broken' in loaded) return unreadable(loaded);
+      const saved = stateOf(cwd, loaded, commit);
       if (saved.state === 'no') {
         return { ...saved, reason: '이미 실행하지 말라는 답이 있어서 그대로 뒀어요' };
       }
