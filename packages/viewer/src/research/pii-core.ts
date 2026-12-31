@@ -108,7 +108,8 @@ export const PII_CORE_SOURCE = String.raw`(function () {
 
   var NIM_NAME = /(?<![가-힣])([가-힣]{2,4})님/dg;
   var MASKED_NIM_NAME = /(?<![가-힣])([가-힣]{1,3}[*＊○●]{1,2}[가-힣]{0,2})님/dg;
-  var EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+  // 첫 캡처 그룹(도메인)이 있을 때만 이메일이다. 도메인을 필수로 두면 @가 없는 긴 숫자나 영문에서 글자마다 끝까지 다시 훑는다
+  var EMAIL = /[A-Za-z0-9._%+-]+(@[A-Za-z0-9.-]+\.[A-Za-z]{2,})?/g;
   var PHONE = /(?<!\d)(?:\+82[-. ]?)?0\d{1,2}[-. ]?\d{3,4}[-. ]?\d{4}(?!\d)/g;
 
   var GAP = '[^\\S\\r\\n]{0,3}';
@@ -290,7 +291,8 @@ export const PII_CORE_SOURCE = String.raw`(function () {
       // 우연히 원래 끝자리와 같으면 원문이 그대로 남는다
       if (digits.slice(-4) === tail) tail = pad((Number(tail) + 1) % 10000, 4);
       var head = phoneHeadLength(value, digits);
-      var lastStart = value.search(/\d+\D*$/);
+      // 숫자 묶음의 첫 자리에서만 찾는다. 묶음 중간에서도 찾으면 긴 숫자에서 글자마다 끝까지 다시 훑는다
+      var lastStart = value.search(/(?<!\d)\d+\D*$/);
       var seen = 0;
       return value.replace(/\d+/g, function (group, at) {
         var kept = group.slice(0, Math.max(0, head - seen));
@@ -306,7 +308,8 @@ export const PII_CORE_SOURCE = String.raw`(function () {
       if (value.indexOf('@') < 0) return fakeRest(value);
       var out = '';
       var from = 0;
-      value.replace(EMAIL, function (email, at) {
+      value.replace(EMAIL, function (email, domain, at) {
+        if (!domain) return email;
         out += fakeRest(value.slice(from, at)) + (/^user\d{3}@example\.com$/i.test(email) ? email : fakeEmail(email));
         from = at + email.length;
         return email;
@@ -486,11 +489,14 @@ export const PII_CORE_SOURCE = String.raw`(function () {
       return kept;
     }
 
-    /** 라벨 옆에서 찾은 번호에 이어 같은 줄에 적은 번호들의 구간. seen에는 이미 이어 본 자리와 덮은 구간의 시작 자리를 담는다 */
+    /** 라벨 옆에서 찾은 번호에 이어 같은 줄에 적은 번호들의 구간. seen에는 이미 이어 본 자리와 덮은 구간의 시작 자리, 마지막으로 훑은 나머지의 구간을 담는다 */
     function listedAfter(kind, text, from, to, seen) {
       var spans = [];
-      var end = REST[kind] ? matchEnd(REST[kind], text, to) : -1;
+      // "PIN1PIN1"처럼 라벨과 값이 붙어 이어지면 나머지의 끝이 모두 같다. 라벨마다 끝까지 다시 훑지 않는다
+      var run = seen.run;
+      var end = run && run[0] <= to && to < run[1] ? run[1] : REST[kind] ? matchEnd(REST[kind], text, to) : -1;
       if (end > to) {
+        seen.run = [to, end];
         // 값 안에 라벨이 또 있으면 같은 끝까지 여러 번 늘어난다. 더 앞에서 덮은 구간은 다시 담지 않는다
         if (!(seen['rest' + end] <= to)) {
           seen['rest' + end] = to;
@@ -623,7 +629,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
       }
       EMAIL.lastIndex = 0;
       while ((m = EMAIL.exec(text)) !== null) {
-        if (!/@example\.com$/i.test(m[0])) add('email', m.index, m.index + m[0].length, fakeEmail(m[0]));
+        if (m[1] && !/@example\.com$/i.test(m[0])) add('email', m.index, m.index + m[0].length, fakeEmail(m[0]));
       }
       [[PHONE, 'phone'], [PHONE_WIDE, 'phone']].concat(BARE_PATTERNS).forEach(function (entry) {
         var re3 = new RegExp(entry[0].source, 'g');
