@@ -887,6 +887,9 @@ describe('결과 표시의 재리뷰 줄', () => {
     expect(flat(result())).toContain(
       '`prTarget`이 `none`이라 1.03단계를 건너뛰었으면 이 줄을 뺍니다',
     );
+    // 참조 문서는 재리뷰 줄을 적을 때만 읽으므로 SKILL.md에도 있어야 한다
+    const own = readFileSync(resolve('plugin/skills/review/SKILL.md'), 'utf8');
+    expect(section(own, '## 결과 표시')).toContain('`prTarget`이 `none`이면 재리뷰 줄도 뺍니다');
   });
 });
 
