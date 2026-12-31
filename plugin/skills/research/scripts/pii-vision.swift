@@ -104,7 +104,19 @@ struct Run {
   var y: Int
 }
 
-// 픽셀 루프는 while과 &+로 돈다. swift로 바로 실행하면 최적화가 없어 for와 +가 두 배 넘게 느리다
+// 빨강, 초록, 파랑 차이의 합이 이보다 크면 배경이 아니라 획으로 본다
+let inkColorDistance = 45
+// 줄 상자의 위아래로 이만큼(줄 높이 비율) 더 본다. 상자 밖으로 나온 획과 테두리까지 잡는다
+let verticalPadRatio = 0.35
+// 줄의 위아래에서 이만큼(줄 높이를 나누는 수) 뺀 가운데 띠에서만 글자 사이를 본다
+let middleBandInset = 4
+
+// ocr 단계의 픽셀 루프는 while과 &+로 돈다. swift로 바로 실행하면 최적화가 없어 for와 +가 두 배 넘게 느리다
+
+/// 색을 채널마다 32단계로 묶은 번호
+@inline(__always) func binKey(_ r: Int, _ g: Int, _ b: Int) -> Int {
+  (r &>> 3) &<< 10 | (g &>> 3) &<< 5 | b &>> 3
+}
 
 /// 영역에서 가장 흔한 색. 32단계로 묶어 세고 그 묶음의 평균을 낸다
 func dominantColor(_ pixels: UnsafePointer<UInt8>, _ rowBytes: Int, _ xs: Range<Int>, _ ys: Range<Int>)
@@ -118,7 +130,7 @@ func dominantColor(_ pixels: UnsafePointer<UInt8>, _ rowBytes: Int, _ xs: Range<
       var p = pixels + (y &* rowBytes &+ xs.lowerBound &* 4)
       let end = p + xs.count &* 4
       while p < end {
-        let key = (Int(p[0]) &>> 3) &<< 10 | (Int(p[1]) &>> 3) &<< 5 | Int(p[2]) &>> 3
+        let key = binKey(Int(p[0]), Int(p[1]), Int(p[2]))
         bins[key] &+= 1
         if bins[key] > bins[bestKey] { bestKey = key }
         p += 4
@@ -137,7 +149,7 @@ func dominantColor(_ pixels: UnsafePointer<UInt8>, _ rowBytes: Int, _ xs: Range<
       let r = Int(p[0])
       let g = Int(p[1])
       let b = Int(p[2])
-      if (r &>> 3) &<< 10 | (g &>> 3) &<< 5 | b &>> 3 == bestKey {
+      if binKey(r, g, b) == bestKey {
         red &+= r
         green &+= g
         blue &+= b
@@ -157,6 +169,7 @@ func connectedRuns(
 ) -> [[Run]] {
   let x0 = xs.lowerBound
   let x1 = xs.upperBound
+  let threshold = inkColorDistance
   var runs: [Run] = []
   var parent: [Int] = []
   func root(_ i: Int) -> Int {
@@ -177,7 +190,7 @@ func connectedRuns(
       let dg = Int(p[1]) &- bg.1
       let db = Int(p[2]) &- bg.2
       let diff = (dr < 0 ? 0 &- dr : dr) &+ (dg < 0 ? 0 &- dg : dg) &+ (db < 0 ? 0 &- db : db)
-      if diff > 45 {
+      if diff > threshold {
         if start < 0 { start = x }
       } else if start >= 0 {
         runs.append(Run(a: start, b: x, y: y))
@@ -226,11 +239,12 @@ func inkParts(_ pixels: UnsafePointer<UInt8>, _ rowBytes: Int, _ w: Int, _ h: In
   if bx0 >= bx1 || by0 >= by1 { return [] }
   let bg = dominantColor(pixels, rowBytes, bx0..<bx1, by0..<by1)
 
-  let padX = Int(box.h), padY = Int(box.h * 0.35)
+  let padX = Int(box.h), padY = Int(box.h * verticalPadRatio)
   let xs = max(0, bx0 - padX)..<min(w, bx1 + padX)
   let ys = max(0, by0 - padY)..<min(h, by1 + padY)
   let lineHeight = by1 - by0
-  let middle = by0 + lineHeight / 4..<by1 - lineHeight / 4
+  let inset = lineHeight / middleBandInset
+  let middle = by0 + inset..<by1 - inset
   return connectedRuns(pixels, rowBytes, xs, ys, bg).map { runs in
     let gx0 = runs.map(\.a).min()!, gx1 = runs.map(\.b).max()!
     let gy0 = runs.map(\.y).min()!, gy1 = runs.map(\.y).max()! + 1
@@ -434,7 +448,8 @@ func runPaint(_ input: String, _ planPath: String, _ output: String) {
   struct Colors { var bg: Rgb; var fg: Rgb }
   var colors: [Colors] = []
   for item in plan.items where item.type == "text" {
-    let bg = backgroundColor(base, rowBytes, w, h, item.cover ?? item.box)
+    // 넓게 덮는 칸의 둘레는 칩이나 버튼 바깥일 수 있어 글자 칸의 둘레에서 배경색을 뽑는다
+    let bg = backgroundColor(base, rowBytes, w, h, item.box)
     let fg = foregroundColor(base, rowBytes, w, h, item.box, bg)
     colors.append(Colors(bg: bg, fg: fg))
   }
