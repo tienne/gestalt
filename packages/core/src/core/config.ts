@@ -376,7 +376,7 @@ const codeGraphConfigSchema = z.object({
    * `packages/code-graph/src/code-graph/hooks/settings.ts`가 같은 값을 직접 읽는다. 환경변수 이름과 파싱은
    * 양쪽이 `./hooks-env.ts`를 함께 쓴다.
    */
-  hooks: z.object({ enabled: z.boolean().default(false) }).default({}),
+  hooks: z.object({ enabled: z.boolean().default(false) }).prefault({}),
 });
 
 /** `outcome.reworkWindowDays`의 상한. `gestalt outcome collect --window`도 같은 범위를 받는다 */
@@ -455,7 +455,7 @@ const visualReviewConfigSchema = z
           })
           .strict()
           .refine((p) => p.base !== p.head, { message: 'base와 head 포트는 달라야 합니다' })
-          .default({}),
+          .prefault({}),
         readyPath: z.string().regex(VISUAL_REVIEW_READY_PATH).max(256).default('/'),
         readyTimeoutSec: z
           .number()
@@ -501,7 +501,7 @@ const conductorConfigSchema = z.object({
       review: z.number().int().min(0).max(100).default(5),
       work: z.number().int().min(0).max(100).default(10),
     })
-    .default({}),
+    .prefault({}),
   /**
    * 예전 전체 상한. 구버전 설정 파일이 깨지지 않게 받기만 하고 스케줄러는 안 본다.
    * 전체 한도는 workerLimits의 합이다. 값이 있으면 status와 tick이 workerLimits로 옮기라고 경고한다
@@ -678,7 +678,7 @@ function loadUserJson(file: string): Record<string, unknown> {
 const hostModelSchema = z.object({
   reasoningModel: reasoningModelSchema.default(DEFAULT_REASONING_MODEL),
   reasoningModelFallback: reasoningModelSchema.default(REASONING_MODEL_FALLBACK),
-  tierModels: tierModelsSchema.default({}),
+  tierModels: tierModelsSchema.prefault({}),
 });
 
 /** 레포 설정에 적는 명령 한 줄 */
@@ -759,9 +759,9 @@ export const postDeployChecksSchema = z
   });
 
 const configSchema = z.object({
-  llm: llmConfigSchema.default({}),
-  interview: interviewConfigSchema.default({}),
-  execute: executeConfigSchema.default({}),
+  llm: llmConfigSchema.prefault({}),
+  interview: interviewConfigSchema.prefault({}),
+  execute: executeConfigSchema.prefault({}),
   ...hostModelSchema.shape,
   relatedRepos: z
     .array(
@@ -803,12 +803,12 @@ const configSchema = z.object({
    * 작업 트리에서 읽으면 실행 중인 에이전트가 자기가 돌릴 명령을 목록에 넣을 수 있다
    */
   trustedCommands: trustedCommandsSchema,
-  codeGraph: codeGraphConfigSchema.default({}),
-  webFetchCache: webFetchCacheConfigSchema.default({}),
-  outcome: outcomeConfigSchema.default({}),
-  conductor: conductorConfigSchema.default({}),
-  visualReview: visualReviewConfigSchema.default({}),
-  browser: browserConfigSchema.default({}),
+  codeGraph: codeGraphConfigSchema.prefault({}),
+  webFetchCache: webFetchCacheConfigSchema.prefault({}),
+  outcome: outcomeConfigSchema.prefault({}),
+  conductor: conductorConfigSchema.prefault({}),
+  visualReview: visualReviewConfigSchema.prefault({}),
+  browser: browserConfigSchema.prefault({}),
   // 상수가 아니라 함수다. 모듈을 읽을 때 굳히면 테스트 setupFiles가 GESTALT_HOME을
   // 세우기 전에 값이 정해져서 진짜 홈을 가리킨다
   dbPath: z.string().default(() => gestaltPath('events.db')),
@@ -1214,15 +1214,18 @@ export function loadConfig(
   // 5. Validate with Zod — warn + fallback on invalid values
   const result = parse(merged);
   if (!result.success) {
-    const messages = result.error.issues.map(
-      (i) => `${describeIssuePath(i.path, merged)}: ${i.message}`,
-    );
+    // JSON에서 온 값이라 경로에 심볼이 없다
+    const issues = result.error.issues.map((i) => ({
+      path: i.path as (string | number)[],
+      message: i.message,
+    }));
+    const messages = issues.map((i) => `${describeIssuePath(i.path, merged)}: ${i.message}`);
     console.error(
       `[gestalt] Warning: Invalid configuration, using defaults for invalid fields:\n${messages.join('\n')}`,
     );
     const pruned = pruneInvalidConfig(
       merged,
-      result.error.issues.map((issue) => issue.path),
+      issues.map((issue) => issue.path),
     );
     const broken = messages.filter((m) => m.startsWith('ruleSources'));
     const recovered = parse(pruned);

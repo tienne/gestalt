@@ -30,27 +30,42 @@ export type PassageAnchorResult =
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 
+type ZodIssueInput = Parameters<z.core.$ZodErrorMap>[0];
+
+/** 값이 없을 때와 타입이 틀렸을 때 문구를 가른다 */
+const missingOr = (wrongType: string) => (issue: ZodIssueInput) =>
+  issue.input === undefined ? '빠졌어요' : wrongType;
+
+/** 모르는 키가 있을 때만 이 문구를 쓴다 */
+const unknownKeyOr =
+  (unknownKey: string, rest?: (issue: ZodIssueInput) => string) => (issue: ZodIssueInput) =>
+    issue.code === 'unrecognized_keys' ? unknownKey : rest?.(issue);
+
 const lineNo = z
-  .number({ required_error: '빠졌어요', invalid_type_error: '숫자여야 해요' })
+  .number({ error: missingOr('숫자여야 해요') })
   .int('정수여야 해요')
   .min(1, '1 이상이어야 해요');
 
-const text = z.string({ required_error: '빠졌어요', invalid_type_error: '문자열이어야 해요' });
+const text = z.string({ error: missingOr('문자열이어야 해요') });
 
-const anchorSchema = z
-  .object({
+const anchorSchema = z.strictObject(
+  {
     id: text.regex(ID, '영문, 숫자, -, _만 쓸 수 있어요'),
     passage: text.trim().min(1, '비어 있어요'),
     file: text.trim().min(1, '비어 있어요'),
-    lines: z
-      .object(
-        { start: lineNo, end: lineNo },
-        { required_error: '빠졌어요', invalid_type_error: '{ start, end } 꼴이어야 해요' },
-      )
-      .strict('start와 end 말고 다른 키는 받지 않아요'),
+    lines: z.strictObject(
+      { start: lineNo, end: lineNo },
+      {
+        error: unknownKeyOr(
+          'start와 end 말고 다른 키는 받지 않아요',
+          missingOr('{ start, end } 꼴이어야 해요'),
+        ),
+      },
+    ),
     note: text.trim().min(1, '비어 있어요').optional(),
-  })
-  .strict('id, passage, file, lines, note 말고 다른 키는 받지 않아요');
+  },
+  { error: unknownKeyOr('id, passage, file, lines, note 말고 다른 키는 받지 않아요') },
+);
 
 const setSchema = z.union([
   z.array(z.unknown()),

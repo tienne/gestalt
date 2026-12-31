@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, vi } from 'vitest';
+import { installLegacyZodMessages } from '#core/utils/zod-messages.js';
 
 /**
  * 테스트가 사용자의 진짜 홈을 안 건드리게 한다.
@@ -25,6 +26,9 @@ process.env['GESTALT_TEST_WRITE_GUARD'] = '1';
 
 // 인프라 그림의 벤더 아이콘은 auto면 네트워크로 받으러 간다. 테스트는 캐시만 보고 받지 않는다
 process.env['GESTALT_ARCH_ICONS'] = 'offline';
+
+// 테스트는 CLI 진입점을 안 거치므로 zod 기본 문구를 여기서 맞춘다
+installLegacyZodMessages();
 
 // vitest는 워커를 띄울 때 process.exit을 예외로 바꿔 두고 파일이 끝나면 원래 함수로 되돌린다.
 // 커버리지 없이 돌면 워커를 재사용해서 두 번째 파일부터는 진짜 exit이 불리고 같은 워커의 테스트가 함께 끊긴다

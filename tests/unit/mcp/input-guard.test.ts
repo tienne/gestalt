@@ -606,7 +606,7 @@ describe('마스킹 계약', () => {
         expect(message.match(/JSON으로 안 풀립니다/g)).toHaveLength(1);
       }
     }
-    expect((twice.shape.payload._def as { description?: string }).description).toBe('설명');
+    expect((twice.shape.payload as z.ZodType).description).toBe('설명');
   });
 });
 
@@ -918,7 +918,7 @@ describe('라운드 2에서 나온 경계', () => {
     // 그대로인데 우리가 다른 이름을 집고 있어도 목록끼리는 맞아 통과한다. 그래서 스키마를
     // 실제로 통과시켜 안쪽 잎에 errorMap 이 심겼는지 본다. 이러면 zod 의 필드 개명과 이
     // 파일 안의 오타가 같은 자리에서 걸린다.
-    const cases: Array<[string, () => { root: z.ZodTypeAny; leaves: z.ZodTypeAny[] }]> = [
+    const cases: Array<[string, () => { root: z.ZodType; leaves: z.ZodType[] }]> = [
       [
         'object',
         () => {
@@ -983,10 +983,32 @@ describe('라운드 2에서 나온 경계', () => {
         },
       ],
       [
-        'effects',
+        // zod 4의 refine은 껍질을 안 씌우고 검사가 붙은 새 스키마를 낸다. 그 스키마에 심겨야 한다
+        'refine',
+        () => {
+          const root = z.string().refine(() => true);
+          return { root, leaves: [root] };
+        },
+      ],
+      [
+        'transform',
         () => {
           const leaf = z.string();
-          return { root: leaf.refine(() => true), leaves: [leaf] };
+          return { root: leaf.transform((v) => v), leaves: [leaf] };
+        },
+      ],
+      [
+        'preprocess',
+        () => {
+          const leaf = z.string();
+          return { root: z.preprocess((v) => v, leaf), leaves: [leaf] };
+        },
+      ],
+      [
+        'prefault',
+        () => {
+          const leaf = z.string();
+          return { root: leaf.prefault('x'), leaves: [leaf] };
         },
       ],
       [
@@ -1055,15 +1077,13 @@ describe('라운드 2에서 나온 경계', () => {
     ];
 
     // 케이스가 줄어드는 것도 잡는다. 배열만 비우면 판정이 빈 배열로 통과한다.
-    expect(cases).toHaveLength(18);
+    expect(cases).toHaveLength(21);
 
     const unreached = cases
       .filter(([, build]) => {
         const { root, leaves } = build();
         attachErrorMap(root);
-        return leaves.some(
-          (leaf) => (leaf._def as { errorMap?: z.ZodErrorMap }).errorMap !== verboseErrorMap,
-        );
+        return leaves.some((leaf) => leaf._zod.def.error !== verboseErrorMap);
       })
       .map(([label]) => label);
 
@@ -1074,7 +1094,7 @@ describe('라운드 2에서 나온 경계', () => {
     // 위 판정은 우리가 심었는지만 본다. zod 가 그 값을 읽는지는 따로 확인한다.
     const mark = 'self-check';
     const probe = z.string();
-    (probe._def as { errorMap?: z.ZodErrorMap }).errorMap = () => ({ message: mark });
+    probe._zod.def.error = () => mark;
 
     const result = probe.safeParse(123);
 
@@ -1082,12 +1102,13 @@ describe('라운드 2에서 나온 경계', () => {
     if (!result.success) expect(result.error.issues[0]?.message).toBe(mark);
   });
 
-  it('default 는 팩토리로 남아 있다', () => {
-    // 껍질 복원이 이 값을 그대로 다시 넘긴다. 값이면 모든 요청이 한 인스턴스를 나눠 쓴다.
-    const withDefault = z.array(z.string()).default([]);
-    const def = withDefault._def as unknown as Record<string, unknown>;
+  it('default 는 읽을 때마다 새 값을 낸다', () => {
+    // 껍질 복원이 이 값을 요청마다 다시 읽는다. 같은 값이 나오면 모든 요청이 한 인스턴스를 나눠 쓴다.
+    const withDefault = z.array(z.string()).default(() => []);
+    const def = withDefault._zod.def;
 
-    expect(typeof def['defaultValue']).toBe('function');
+    expect(def.defaultValue).toEqual([]);
+    expect(def.defaultValue).not.toBe(def.defaultValue);
   });
 
   it('describe 가 preprocess 재조립에서 살아남는다', () => {
@@ -1095,6 +1116,6 @@ describe('라운드 2에서 나온 경계', () => {
       guardShape({ payload: z.object({ a: z.string() }).optional().describe('설명') }),
     );
 
-    expect((guarded.shape.payload._def as { description?: string }).description).toBe('설명');
+    expect((guarded.shape.payload as z.ZodType).description).toBe('설명');
   });
 });
