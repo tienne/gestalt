@@ -29,7 +29,10 @@ function repoForPlanning(name: string): string {
 }
 
 describe('인터뷰, 스펙, 실행의 컨덕터 준비 진입점', () => {
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
 
   it('완료한 인터뷰의 Spec과 계획을 생성하고 세 출발점에서 같은 계획을 찾는다', async () => {
     const fx = createExecuteFixture('conductor-entry');
@@ -412,19 +415,56 @@ describe('인터뷰, 스펙, 실행의 컨덕터 준비 진입점', () => {
     },
   );
 
-  it('origin이 없는 레포에서 처음 준비하면 계획을 만들지 않고 다음 조치를 준다', async () => {
-    const fx = createExecuteFixture('conductor-missing-initial-origin');
+  it.each(['codeGraphRepoRoot', 'cwd', undefined] as const)(
+    '없는 폴더에서 처음 준비하면(%s) 그 값을 있는 체크아웃으로 넘기라고 안내한다',
+    async (passedAs) => {
+      const fx = createExecuteFixture('conductor-missing-initial-folder');
+      const root = repoForPlanning('initial');
+      const missing = join(root, 'removed');
+      const prepare = (args: object) =>
+        fx.call({ action: 'prepare_conductor', spec: makeSpec(), ...args });
+      try {
+        // 아무 인자도 안 넘기면 서버를 실행한 폴더를 본다
+        if (!passedAs) vi.spyOn(process, 'cwd').mockReturnValue(missing);
+        const stopped = await prepare(passedAs ? { [passedAs]: missing } : {});
+        expect(stopped).toMatchObject({
+          error: '현재 작업 위치의 폴더가 없어 대상 레포를 확인할 수 없어요',
+          nextStep: `${passedAs ? `${passedAs}로 넘긴` : '서버를 실행한'} 폴더 ${JSON.stringify(missing)}가 없어요. 대상 레포의 체크아웃 중 실제로 있는 폴더의 경로를 ${passedAs ?? 'codeGraphRepoRoot'}로 넘겨 주세요`,
+        });
+        expect(stopped['nextStep']).not.toContain('origin');
+        expect(fx.engine.listSessions()).toHaveLength(0);
+
+        await expect(prepare({ [passedAs ?? 'codeGraphRepoRoot']: root })).resolves.toMatchObject({
+          status: 'started',
+          nextAction: 'plan_submit',
+        });
+      } finally {
+        fx.close();
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it('엔진에서 바로 준비해도 없는 폴더와 origin이 없는 폴더의 안내를 나눈다', () => {
+    const fx = createExecuteFixture('conductor-engine-initial-folder');
     const root = repoForPlanning('initial');
+    const start = (codeGraphRepoRoot: string) =>
+      fx.engine.start(makeSpec(), { codeGraphRepoRoot, conductorPlan: true });
     try {
-      execFileSync('git', ['remote', 'remove', 'origin'], { cwd: root });
-      const stopped = await fx.call({
-        action: 'prepare_conductor',
-        spec: makeSpec(),
-        codeGraphRepoRoot: root,
+      expect(start(join(root, 'removed'))).toMatchObject({
+        ok: false,
+        error: {
+          message: '현재 작업 위치의 폴더가 없어 대상 레포를 확인할 수 없어요',
+          nextStep: expect.stringContaining('실제로 있는 폴더의 경로를 codeGraphRepoRoot로'),
+        },
       });
-      expect(stopped).toMatchObject({
-        error: expect.stringContaining('확인할 수 없어요'),
-        nextStep: expect.stringContaining('origin'),
+      execFileSync('git', ['remote', 'remove', 'origin'], { cwd: root });
+      expect(start(root)).toMatchObject({
+        ok: false,
+        error: {
+          message: '현재 작업 위치의 대상 레포를 확인할 수 없어요',
+          nextStep: '대상 레포의 origin을 확인한 뒤 Spec으로 계획을 준비해 주세요',
+        },
       });
       expect(fx.engine.listSessions()).toHaveLength(0);
     } finally {
@@ -432,6 +472,33 @@ describe('인터뷰, 스펙, 실행의 컨덕터 준비 진입점', () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it.each([
+    ['없는', ['remove', 'origin']],
+    ['GitHub이 아닌', ['set-url', 'origin', 'https://git.example.com/acme/initial.git']],
+  ])(
+    'origin이 %s 레포에서 처음 준비하면 계획을 만들지 않고 다음 조치를 준다',
+    async (_label, args) => {
+      const fx = createExecuteFixture('conductor-missing-initial-origin');
+      const root = repoForPlanning('initial');
+      try {
+        execFileSync('git', ['remote', ...args], { cwd: root });
+        const stopped = await fx.call({
+          action: 'prepare_conductor',
+          spec: makeSpec(),
+          codeGraphRepoRoot: root,
+        });
+        expect(stopped).toMatchObject({
+          error: '현재 작업 위치의 대상 레포를 확인할 수 없어요',
+          nextStep: '대상 레포의 origin을 확인한 뒤 Spec으로 계획을 준비해 주세요',
+        });
+        expect(fx.engine.listSessions()).toHaveLength(0);
+      } finally {
+        fx.close();
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
 
   it('서버가 의존성 순환을 되감은 계획은 접수 준비로 보지 않는다', async () => {
     const fx = createExecuteFixture('conductor-invalid-dag');
