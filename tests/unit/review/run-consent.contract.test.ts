@@ -418,6 +418,24 @@ describe('gestalt run-consent', { timeout: 60_000 }, () => {
       expect(await link(BRANCH, base)).toBe('none');
       expect(await check(LOCAL, base)).toBe('none');
     });
+
+    it('다른 로컬 PR에 다시 이어도 앞 로컬 PR의 no가 따라온다', async () => {
+      await save(OTHER_LOCAL, 'no', base);
+      await link(GITHUB, base, OTHER_LOCAL);
+      await save(LOCAL, 'yes', base);
+      expect(await link(GITHUB, base)).toBe('no');
+      expect(await check(LOCAL, base)).toBe('no');
+    });
+
+    it('앞 로컬 PR의 답을 못 읽으면 다른 로컬 PR의 yes로 다시 잇지 않는다', async () => {
+      await save(OTHER_LOCAL, 'no', base);
+      const otherFile = answerFiles()[0]!;
+      await link(GITHUB, base, OTHER_LOCAL);
+      writeFileSync(join(store(), otherFile), '{');
+      await save(LOCAL, 'yes', base);
+      expect(await link(GITHUB, base)).toBe('none');
+      expect(await check(GITHUB, base)).toBe('none');
+    });
   });
 
   describe('인자', () => {
