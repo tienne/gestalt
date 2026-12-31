@@ -5,6 +5,9 @@ import {
   readHelperState,
 } from './android/helper-build.js';
 import { androidConnectionSteps, type AndroidStepOptions } from './android/steps.js';
+import { buildIosRunner, readRunnerState } from './ios/runner-build.js';
+import { ensureIosAppId, readIosSigningConfig } from './ios/signing-config.js';
+import { iosPreparationSteps, type IosFindings, type IosStepOptions } from './ios/steps.js';
 import {
   pickedDevice,
   runSteps,
@@ -39,10 +42,32 @@ export function androidSetupSteps(options: AndroidSetupOptions = {}): DeviceStep
   ];
 }
 
-/** 기기에 앱을 까는 동작이라 사용자가 직접 요청했을 때만 부른다 */
+/** 러너를 빌드해 두기까지만 한다. 기기에는 띄울 때 xcodebuild가 깐다 */
+export function iosSetupSteps(options: IosStepOptions = {}): DeviceStep[] {
+  const findings: Partial<IosFindings> = {};
+  const signing = () => {
+    ensureIosAppId();
+    return readIosSigningConfig();
+  };
+  return [
+    ...iosPreparationSteps(findings, { ...options, signing, mustBeBooted: false }),
+    {
+      id: 'runner',
+      title: '러너 빌드',
+      run: async () => {
+        const { xcode, target } = findings as IosFindings;
+        if (readRunnerState(xcode, target) === 'current') return '이미 빌드해 뒀어요';
+        const { xctestrun } = await buildIosRunner(xcode, target, { run: options.run });
+        return `빌드했어요. ${xctestrun}`;
+      },
+    },
+  ];
+}
+
+/** 실기기에 앱을 깔거나 애플 계정으로 서명하는 동작이라 사용자가 직접 요청했을 때만 부른다 */
 export function runSetup(
   target: StepTarget,
-  catalog: StepCatalog = { android: () => androidSetupSteps() },
+  catalog: StepCatalog = { android: () => androidSetupSteps(), ios: () => iosSetupSteps() },
 ): Promise<StepReport> {
   return runSteps(target, catalog);
 }
