@@ -569,7 +569,21 @@ export function activeOrderCount(view: ConductorView): number {
   return view.orders.filter((o) => !TERMINAL_ORDER_STATUSES.includes(o.status)).length
 }
 
+// 오르카는 이보다 긴 툴팁이 오면 글자와 아이콘까지 변경을 통째로 거절한다
+const TOOLTIP_MAX = 256
+
+function fitTooltip(text: string): string {
+  if (text.length <= TOOLTIP_MAX) return text
+  // 이모지 한가운데서 잘려 남은 반쪽은 버린다
+  return `${text.slice(0, TOOLTIP_MAX - 1).replace(/[\uD800-\uDBFF]$/, '')}…`
+}
+
 export function statusBarOf(view: ConductorView): StatusBarState {
+  const bar = fullStatusBarOf(view)
+  return { ...bar, tooltip: fitTooltip(bar.tooltip) }
+}
+
+function fullStatusBarOf(view: ConductorView): StatusBarState {
   if (view.state === 'missing')
     return {
       text: '컨덕터 저장소 없음',
