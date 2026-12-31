@@ -393,12 +393,34 @@ describe('덮을 칸의 좌우 끝', () => {
     expect(right(item!.cover)).toBeGreaterThanOrEqual(411);
   });
 
-  it.each([129, 130, 132])(
-    '첫 글자 뒤 틈이 넓고 상자가 %i에서 늦게 시작해도 첫 글자를 앞 단어로 보지 않는다',
+  it.each([129, 130, 132, 132.6])(
+    '첫 글자 뒤 틈이 넓고 상자가 %d에서 늦게 시작해도 첫 글자를 덮는다',
     (edge) => {
       const ink = glyphs([[120, 142], ...evenly(151.5, 17, 23, 12)]);
       const [item] = planLine(line('010-1234-5678', [[edge, 442]], ink));
-      expect(item!.cover!.x).toBeLessThan(edge);
+      expect(item!.cover!.x).toBeLessThanOrEqual(120);
+    },
+  );
+
+  it.each([192, 200, 204])(
+    '밑줄로 이어진 줄에서 상자가 %i에서 시작해도 앞 라벨을 통째로 덮지 않는다',
+    (edge) => {
+      const core: Columns = [
+        [20, 50],
+        [58, 90],
+        [100, 130],
+        [140, 186],
+        [190, 194],
+        ...evenly(199, 17, 23, 13),
+      ];
+      const words: [number, number][] = [
+        [20, 186],
+        [edge, 500],
+      ];
+      const ink: InkPart[] = [{ x: 20, y: TOP, w: 480, h: 36, core }];
+      const [item] = planLine(line('연락전화 010-1234-5678', words, ink));
+      expect(item!.cover!.x).toBeGreaterThan(140);
+      expect(item!.cover!.x).toBeLessThanOrEqual(199);
     },
   );
 

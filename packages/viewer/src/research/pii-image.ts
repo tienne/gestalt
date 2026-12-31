@@ -134,7 +134,8 @@ interface InkCluster {
 const WORD_GAP = 0.2;
 const CLEAR_WORD_GAP = 0.25;
 const NARROW_GLYPH = 0.2;
-// 늦게 시작한 상자의 첫 글자는 밖으로 조금만 나간다. 이보다 멀리 나간 획만 앞 단어로 본다
+// 늦게 시작한 상자의 첫 글자는 밖으로 조금만 나간다. 이보다 멀리 나간 획은 앞 단어일 가능성이 커서
+// 틈 하한을 WORD_GAP으로 낮춘다. 틈을 못 찾았을 때는 이 안에서 시작한 획만 첫 글자로 보고 덮는다
 const OTHER_WORD_OVERSHOOT = 0.3;
 const THIN = 0.15;
 const RULE_LENGTH = 1.2;
@@ -239,7 +240,7 @@ function findEdge(
     // 끝 글자가 상자 밖에 있을 수 있는 쪽에서 바로 뒤에 아이콘이나 테두리가 붙으면 그 앞 틈을 단어 사이로 착각한다
     if (range.reach > 0 && !gaps[clusters.indexOf(maybeLast)]!.isWordEnd) return undefined;
     // 왼쪽 상자는 앞 단어 안에서 시작하는 일이 잦다. OTHER_WORD_OVERSHOOT 넘게 상자 밖으로 나간 획은
-    // 앞 단어로 보고 고정 하한을 WORD_GAP으로 낮춘다. 단어 안쪽 틈과 견주는 조건은 그대로다
+    // 앞 단어일 가능성이 커서 고정 하한만 WORD_GAP으로 낮춘다. 단어 안쪽 틈과 견주는 조건은 그대로다
     const isOtherWord =
       range.reach === 0 && outside.every((c) => c.x1 > word.x1 + h * OTHER_WORD_OVERSHOOT);
     const clearGap = isOtherWord ? WORD_GAP : CLEAR_WORD_GAP;
@@ -278,7 +279,17 @@ function coverWords(line: OcrLine, words: WordBox[]): { box: VisionBox; cover: V
     const floor = Math.max(MIN_PAD_PX, h * MIN_PAD_RATIO);
     return Math.min(Math.max(floor, overhang), e.gap / 2);
   };
-  const x0 = left ? -left.ink - padOf(left) : box.x - h * BLIND_PAD.left;
+  // 상자가 첫 글자 중간에서 시작했으면 그 글자의 시작까지 덮는다. 첫 글자 뒤 틈이 단어 사이만큼 넓으면
+  // 위에서 left를 찾은 것으로 끝나 여기로 안 오고 첫 글자가 남는다. 재 본 이미지에서는 안 나왔다
+  const firstGlyph = clusters.filter(
+    (c) => !c.solid && c.x1 > box.x && c.x0 < box.x && c.x0 >= box.x - h * OTHER_WORD_OVERSHOOT,
+  );
+  const x0 = left
+    ? -left.ink - padOf(left)
+    : Math.min(
+        box.x - h * BLIND_PAD.left,
+        ...firstGlyph.map((c) => Math.max(c.outer[0], c.x0 - h * STROKE_OVERHANG) - 1),
+      );
   const x1 = right ? right.ink + padOf(right) : box.x + box.w + h * BLIND_PAD.right;
   const padY = left && right ? 1 : h * BLIND_PAD.y;
   let y0 = box.y - padY;
