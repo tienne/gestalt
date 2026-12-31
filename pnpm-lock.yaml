@@ -25,7 +25,7 @@ importers:
         version: 1.32.3(supports-color@7.2.0)(zod@4.6.7)
       better-sqlite3:
         specifier: ^13.0.3
-        version: 13.0.3
+        version: 13.2.0
       chokidar:
         specifier: ^4.0.3
         version: 4.0.3
@@ -150,7 +150,7 @@ importers:
         version: 22.19.15
       better-sqlite3:
         specifier: ^13.0.3
-        version: 13.0.3
+        version: 13.2.0
       vitest:
         specifier: ^3.0.9
         version: 3.2.4(@types/node@22.19.15)(happy-dom@21.0.4)(supports-color@7.2.0)(tsx@4.21.0)(yaml@2.9.0)
@@ -196,7 +196,7 @@ importers:
         version: 4.4.0(@types/node@22.19.15)
       better-sqlite3:
         specifier: ^13.0.3
-        version: 13.0.3
+        version: 13.2.0
       chokidar:
         specifier: ^4.0.3
         version: 4.0.3
@@ -1303,8 +1303,8 @@ packages:
   base64-js@1.5.1:
     resolution: {integrity: sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==}
 
-  better-sqlite3@13.0.3:
-    resolution: {integrity: sha512-RbOBxmLBG8uvFUc15X9+9SFemKcQ0WBuISBVkpuiaUB2qblC8UWlHEjdWVoZ8AdhSwmoEgsiXKfopX0CQxaACQ==}
+  better-sqlite3@13.2.0:
+    resolution: {integrity: sha512-Z8Q/9x/uNyKxA1v4FNodyItRVRw1TeKBrmj32JhxhR0ceNcBY+wMobt/Bv7M7TzwPAXjnZRtNaEsATnUZSKWZQ==}
     engines: {node: '>=22'}
 
   bl@4.1.0:
@@ -3477,7 +3477,7 @@ snapshots:
 
   base64-js@1.5.1: {}
 
-  better-sqlite3@13.0.3:
+  better-sqlite3@13.2.0:
     dependencies:
       node-addon-api: 8.9.2
 
