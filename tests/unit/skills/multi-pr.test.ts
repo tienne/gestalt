@@ -7,6 +7,7 @@ const SPEC = 'plugin/skills/spec/SKILL.md';
 const HANDOFF = 'plugin/skills/handoff/SKILL.md';
 const DISPATCH = 'plugin/skills/dispatch/SKILL.md';
 const EXECUTE = 'plugin/skills/execute/SKILL.md';
+const DEFERRED = 'plugin/skills/execute/references/deferred-evaluate.md';
 const DEFERRED_LINK = '../execute/SKILL.md#미룬-evaluate-이어-받기';
 
 function read(path: string): string {
@@ -185,7 +186,10 @@ describe('PR 여러 개로 나뉘는 일', () => {
   it('execute가 미룬 evaluate를 이어 받는 절차를 둔다', () => {
     const raw = read(EXECUTE);
     expect(section(raw, 'Full Pipeline')).toContain('(#미룬-evaluate-이어-받기)');
-    const body = subsection(raw, '미룬 evaluate 이어 받기');
+    expect(subsection(raw, '미룬 evaluate 이어 받기')).toContain(
+      '(./references/deferred-evaluate.md)',
+    );
+    const body = read(DEFERRED);
     // 진입 조건: UUID로 부르고 상태와 남은 태스크를 본다
     expect(body).toContain('`active`나 `latest`로 부르지 않는다');
     expect(body).toContain('`resumeContext.nextTaskIds`가 비었으면 이어 받는다');
@@ -221,7 +225,10 @@ describe('PR 여러 개로 나뉘는 일', () => {
     expect(body).toContain('| Flow B, C |');
     expect(body).toContain('handoff의 PR 여러 개 경로');
     expect(body).toContain('`evolve_re_execute`');
-    expect(relativeLinks(EXECUTE)).toContain(resolve(SHARED));
+    expect(relativeLinks(DEFERRED)).toContain(resolve(SHARED));
+    for (const target of relativeLinks(DEFERRED)) {
+      expect(existsSync(target), target).toBe(true);
+    }
   });
 
   it('공용 문서가 인계 문서에 적을 것을 정한다', () => {

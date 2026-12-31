@@ -67,12 +67,14 @@ describe('review 스킬의 실행 증거 단계', () => {
     expect(step).toContain('외부 포크 PR의 코드를 실행하지 않고 `미증명`으로 표시합니다');
     expect(step).toContain('의존성 설치도 하지 않습니다');
     expect(step).toContain(
-      '쓰기 권한이 없는 저장소, 원격 브랜치에 아직 없는 커밋, 확인하지 못한 경우도 묻지 않고 `미증명`입니다',
+      '쓰기 권한이 없는 저장소, 원격 브랜치에 아직 없는 커밋, 확인하지 못한 경우는 사용자가 허락하지 않으면 `미증명`입니다',
     );
     expect(step).toContain(
       '| `github` | PR 조회가 정확히 `false <headSha>`를 내고 이어서 저장소 확인이 `SAME_REPO`를 낼 때 |',
     );
-    expect(shared).toContain('포크에서 온 PR인지 확인하지 못하면 재현 테스트를 돌리지 않는다');
+    expect(shared).toContain(
+      'GitHub PR 조회로 포크에서 온 PR인지 확인하지 못하면 허락이 있어도 재현 테스트를 돌리지 않는다',
+    );
 
     const check = step.indexOf('--json isCrossRepository');
     expect(check).toBeGreaterThan(-1);
@@ -80,31 +82,37 @@ describe('review 스킬의 실행 증거 단계', () => {
     expect(check).toBeLessThan(step.indexOf('gh repo view'));
   });
 
-  it('원격 브랜치에 이미 있는 커밋만 실행하고 나머지는 묻지 않고 미증명으로 둔다', () => {
+  it('원격 브랜치에 이미 있는 커밋만 실행하고 나머지는 허락이 없으면 미증명으로 둔다', () => {
     expect(step).toContain('| `local`, `none` | 저장소 확인이 `SAME_REPO`를 낼 때 |');
-    expect(step).toContain('조건에 안 맞으면 묻지 않고 `미증명`으로 둡니다');
+    expect(step).toContain('조건에 안 맞고 실행해도 된다는 답도 없으면 `미증명`으로 둡니다');
     expect(step).toContain(
       "`github`이면 `$(git remote)`를 `'<baseRemote>'`로 바꿔 그 하나만 봅니다",
     );
     expect(step).toContain('git remote로 등록해 둔 것은 근거로 쓰지 않습니다');
-    expect(step).toContain('쓰기 권한이 없는 저장소를 clone해서 리뷰해도 `미증명`입니다');
+    expect(step).toContain(
+      '쓰기 권한이 없는 저장소를 clone해서 리뷰해도 허락이 없으면 `미증명`입니다',
+    );
     expect(step.indexOf('gh repo view')).toBeLessThan(step.indexOf('git fetch -q --stdin'));
     expect(step).toContain('다른 계정을 찾아보거나 바꾸지 않습니다');
     expect(step).toContain('`gh` 활성 계정 <계정>에 <저장소> 쓰기 권한이 없어');
     expect(step).toContain('`gh auth status`로 활성 계정을 확인해 주세요');
-    expect(step).toContain('이 확인을 통과하지 못하면 리뷰의 테스트를 하나도 돌리지 않습니다');
+    expect(step).toContain(
+      '이 확인을 통과하지 못했고 `yes`도 아니면 리뷰의 테스트를 하나도 돌리지 않습니다',
+    );
     expect(step).not.toMatch(/git log -g/);
     expect(shared).toContain(
       '내게 쓰기 권한이 있는 저장소의 원격 브랜치에 이미 올라간 커밋만 실행한다',
     );
-    expect(shared).toContain('쓰기 권한이 없는 저장소를 clone해서 리뷰하면 `미증명`이다');
-    expect(shared).toContain('하나라도 확인하지 못하면 묻지 않고 `미증명`으로 둔다');
+    expect(shared).toContain(
+      '쓰기 권한이 없는 저장소를 clone해서 리뷰할 때도 허락이 없으면 `미증명`이다',
+    );
+    expect(shared).toContain('하나라도 확인하지 못하면 `미증명`으로 둔다');
   });
 
   it('푸시 전에 도는 ship의 로컬 리뷰는 대부분 미증명이라고 알린다', () => {
     const notice = /푸시 전에 도는 `ship`의 로컬 리뷰는 대부분 `미증명`으로 나/;
     expect(sectionStartingWith(review, '### 1.1단계')).toContain(
-      '아직 푸시하지 않은 커밋이면 통과하지 못합니다',
+      '푸시하지 않은 커밋은 받아 둔 실행 허락이 있어야 통과합니다',
     );
     for (const text of [step, shared, read('docs/06-code-review.md')]) expect(text).toMatch(notice);
   });

@@ -62,6 +62,13 @@ import {
   shipCiWaitCommand,
 } from './commands/ship.js';
 import {
+  runConsentCheckCommand,
+  runConsentExtendCommand,
+  runConsentLinkCommand,
+  runConsentResetCommand,
+  runConsentSaveCommand,
+} from './commands/run-consent.js';
+import {
   conductorBotBindCommand,
   conductorBotApprovalPolicyCommand,
   conductorBotChatOfferCommand,
@@ -1522,6 +1529,44 @@ export function createCli(): Command {
     .description('모아 둔 결과를 보여 준다. 스펙 번호를 주면 실행별 점수까지 보여 준다')
     .option('--json', '에이전트가 파싱할 JSON으로')
     .action((specId: string | undefined, o) => outcomeShowCommand(specId, o));
+
+  const runConsent = program
+    .command('run-consent')
+    .description('PR의 코드를 이 컴퓨터에서 실행해도 되는지 받은 답을 읽고 써요');
+
+  const withConsentTarget = (command: Command): Command =>
+    command
+      .option('--local-pr <id>', '로컬 PR id')
+      .option('--github <owner/repo#number>', 'GitHub PR')
+      .option('--branch <name>', '아직 PR이 없는 브랜치');
+
+  withConsentTarget(runConsent.command('check'))
+    .description('이 커밋을 실행해도 되는지 yes, no, out-of-scope, none 중 하나로 알려줘요')
+    .requiredOption('--head <sha>', '실행하려는 커밋')
+    .action((o) => runConsentCheckCommand(o));
+
+  withConsentTarget(runConsent.command('save'))
+    .description('사용자에게 받은 답을 남겨요. yes는 저장된 답이 없을 때만 저장해요')
+    .requiredOption('--answer <yes|no>', '받은 답')
+    .requiredOption('--head <sha>', '답할 때의 커밋')
+    .action((o) => runConsentSaveCommand(o));
+
+  withConsentTarget(runConsent.command('extend'))
+    .description('이 워크트리에서 직접 만든 커밋까지 yes의 범위를 늘려요')
+    .requiredOption('--from <sha>', '고치기 전 커밋')
+    .requiredOption('--to <sha>', '고친 뒤 커밋')
+    .action((o) => runConsentExtendCommand(o));
+
+  withConsentTarget(runConsent.command('link'))
+    .description(
+      '브랜치나 GitHub PR의 답을 로컬 PR의 답과 이어요. --local-pr와 함께 --github, --branch 중 하나를 줘요',
+    )
+    .requiredOption('--head <sha>', '지금 커밋')
+    .action((o) => runConsentLinkCommand(o));
+
+  withConsentTarget(runConsent.command('reset'))
+    .description('사용자가 답을 바꾸겠다고 했을 때 저장된 답을 지워요')
+    .action((o) => runConsentResetCommand(o));
 
   const ship = program
     .command('ship')
