@@ -43,6 +43,7 @@ const CONDITIONS: Record<(typeof SKILLS)[number], Record<string, RegExp>> = {
   ship: {
     'resume.md': /`match`나 `mismatch`거나 `EXIT=1`일 때만/,
     'spec-sources-recover.md': /4번 행에 걸렸을 때만/,
+    'run-consent.md': /로컬 라운드를 돌 때나 이번 호출에 실행하지 말라는 답이 있을 때만/,
     'detached-local-pr.md': /공유 문서가 짚은 PR이 있을 때만/,
     'copilot-round.md': /Copilot 리뷰를 빼지 않아 요청을 보낼 때만/,
     'no-copilot-review.md': /`copilotStatus`가 셋 가운데 하나일 때만/,

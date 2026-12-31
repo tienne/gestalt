@@ -102,7 +102,7 @@ routing:
 /ship --max-local 3       # 로컬 라운드 상한
 /ship --max-copilot 8     # Copilot 라운드 상한
 /ship --interactive       # ⓥ, ⓐ, ⓑ와 review 4.7단계, review-reply 3단계, 4단계 푸시, 5단계에서도 묻는다
-/ship 이 PR 코드는 이 컴퓨터에서 실행해도 돼   # 코드를 실행해도 되는지 묻지 않는다
+/ship 이 PR 코드는 이 컴퓨터에서 실행해도 돼   # 시작할 때 묻지 않는다
 ```
 
 첫 인자가 `base`이고 `--max-local`이 `maxLocalRounds`, `--max-copilot`이 `maxCopilotRounds`, `--interactive`가 `interactive`다.
@@ -191,6 +191,7 @@ routing:
 | `review-reply`가 푸시 없이 돌아옴 | 4.5의 `prePushCheck` 실패, 크리티컬 멈춤, 사용자가 푸시를 거절함, 4.6 전 ahead 확인, 이어서 하기에서 phase 4 뒤에 쌓인 커밋 | 푸시는 `review-reply` 4단계만 한다. ship이 대신 밀면 검증 안 된 커밋이 원격에 나간다 |
 | 되돌릴 수 없는 동작 | force push, 거절된 push, 남의 브랜치나 레포에 쓰기, 브랜치나 PR, 코멘트 지우기 | 푸시가 거절되면 force로 밀지 않고 멈춘다. 남의 PR이나 닫힌 PR에 쓰는 일도 같다 |
 | 외부 텍스트를 반영한 변경이 리뷰 범위 밖 파일이나 민감한 파일에 닿음 | 2.3과 4.5의 `review-reply` 3단계와 커밋 직전 | 남이 쓴 글로 변경 범위가 늘거나 다음 실행의 권한과 검사가 바뀐다. [`auto-confirm.md`](../_shared/auto-confirm.md)의 민감한 파일 목록에 든 파일은 PR diff에 이미 들어 있어도 멈춘다 |
+| 남의 포크거나 확인하지 못한 저장소인데 실행하지 말라고 답함 | [코드를 실행해도 되는지 묻기](#코드를-실행해도-되는지-묻기) | 검증 명령도 그 코드로 돈다 |
 | Phase 0 전제가 안 맞음 | 커밋 안 된 변경, base와 같은 브랜치, detached HEAD, base 대비 커밋 없음, `gh` 인증 실패 | 무엇을 출하하는지가 흐려진다 |
 | 이력에서 떨어진 로컬 PR을 브랜치로 가릴 수 없음 | [Phase 1](#이력에서-떨어진-로컬-pr)의 후보에 `headRef`가 안 맞는 PR이 있거나 후보가 둘 이상 | 커밋으로도 브랜치 이름으로도 이 브랜치의 PR인지 못 가린다. 잘못 고르면 남의 PR head를 덮거나 내 PR을 열린 채 버린다 |
 | 체크포인트가 안 맞거나 지난 실행이 멈췄음 | [이어서 하기](#이어서-하기)의 `mismatch`와 `stopped`, base 인자 불일치 | 어디서 이어갈지는 사람이 정한다 |
@@ -445,7 +446,7 @@ shipTmp="$(cd "$(git rev-parse --git-common-dir)" && pwd)/gestalt-ship/$shipBran
 mkdir -p "$shipTmp"
 rm -f "$shipTmp"/verify-src "$shipTmp"/verify-src-hash \
       "$shipTmp"/round-start-head "$shipTmp"/requested-at "$shipTmp"/checkpoint.json \
-      "$shipTmp"/spec-sources
+      "$shipTmp"/spec-sources "$shipTmp"/run-consent
 echo "$shipTmp"
 ```
 
@@ -579,14 +580,10 @@ Phase 0에서 4번(사용자가 직접 준 명령)으로 정했으면 `verify-sr
 
 ### 코드를 실행해도 되는지 묻기
 
-로컬 라운드의 `review`는 critical, high 이슈를 확인하려고 이 PR의 코드를 실행한다. 라운드에서 고친 커밋은 아직 푸시 전이라 답이 없으면 전부 `미증명`이 된다. 그래서 `interactive`와 상관없이 여기서 한 번 묻는다. 인정하는 답과 답 파일, 묻는 문구는 [`execution-evidence.md`](../_shared/execution-evidence.md#실행해도-된다는-답)를 따른다.
+로컬 라운드의 `review`는 critical, high 이슈를 확인하려고 이 PR의 코드로 테스트를 돌린다. 라운드에서 고친 커밋은 아직 푸시 전이라 답이 없으면 전부 `미증명`이 된다. 그래서 `interactive`와 상관없이 여기서 한 번 묻는다. **"아니요"는 `review`의 테스트만 막고 고친 뒤 돌리는 검증 명령은 이 PR의 코드로 그대로 돈다.** 저장소가 남의 포크거나 확인하지 못했는데 "아니요"면 검증 명령도 돌리지 않고 멈춘다.
 
-1. 이 브랜치의 안 끝난 로컬 PR이 이미 있으면([Phase 1](#phase-1--로컬-pr-확보)의 방법으로 찾는다. 이어서 할 때는 체크포인트의 `localPrId`) 답 파일을 읽는다. 답이 있으면 묻지 않는다. 로컬 라운드가 이미 끝난 자리부터 이어서 하면 이 절을 건너뛴다
-2. `review`의 [`local` 포크 확인](../review/references/execution-evidence.md#실행해도-되는-코드인지-확인)을 `origin`으로 돌린다. `ORIGIN_FORK`면 포크라고 알고 한 답만 쓴다
-3. 호출 문장이나 맡긴 쪽의 시작 프롬프트, 지시서에 이 PR의 답이 있으면 그 답을 쓰고 한 줄 알린다. 없으면 묻는다
-4. 물을 사람이 없으면 답 없이 진행한다. 멈추지 않고 짐작해서 채우지도 않는다. ⓒ 메시지의 `자동으로 정한 것`에 `재현 테스트: 실행해도 된다는 답이 없어 미증명으로 남겼어요`를 적는다
-
-**답은 Phase 1에서 `localPrId`가 정해지는 대로 답 파일에 적는다.** 2.1에 들어가기 전에 적는다. 답은 이 PR에만 쓰고 뒤에 들어온 커밋은 다시 묻지 않는다.
+> **이 단계의 상세** → [`references/run-consent.md`](./references/run-consent.md)
+> 로컬 라운드를 돌 때나 이번 호출에 실행하지 말라는 답이 있을 때만 읽는다. 읽고 답을 정하기 전에는 Phase 1로 가지 않고 검증 명령도 돌리지 않는다. 로컬 라운드가 끝난 자리부터 이어서 하고 그런 답도 없으면 열지 않는다.
 
 ## Phase 1 — 로컬 PR 확보
 
@@ -624,7 +621,7 @@ gestalt pr create \
   --title "..." --base "<base>" --body-file "$shipTmp/pr-body.md"
 ```
 
-돌아온 id를 `localPrId`로 보관한다. Phase 0에서 받은 [실행해도 되는지의 답](#코드를-실행해도-되는지-묻기)을 이 id의 답 파일에 적는다. 이미 있던 PR을 이어 쓸 때도 새로 받은 답이 있으면 적는다.
+돌아온 id를 `localPrId`로 보관한다. `run-consent`가 있으면 [답](#코드를-실행해도-되는지-묻기)을 이 id의 답 파일에 옮기고 지운다. 이미 있던 PR을 이어 쓸 때도 같다.
 
 이 PR이 그 실행의 작업을 담고 있고 `commitTrailer` 줄로 스펙 번호를 알면 `--spec <specId>`를 더해도 된다. 다른 작업의 PR이면 앞 실행의 번호를 넘기지 않는다. 안 주면 커밋에 적힌 스펙 줄에서 찾는다.
 
