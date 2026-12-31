@@ -437,8 +437,30 @@ describe('덮을 칸의 좌우 끝', () => {
       ];
       const [item] = planLine(line('to ilhong@company.co.kr', words, ink));
       expect(item!.cover!.x).toBeLessThanOrEqual(120);
-      expect(item!.cover!.x).toBeGreaterThan(88);
+      expect(item!.cover!.x).toBeGreaterThan(112);
     });
+  });
+
+  it('밑줄로 이어진 줄에서 두 획으로 갈라진 첫 글자의 왼쪽 획도 덮는다', () => {
+    const core: Columns = [
+      [20, 50],
+      [58, 90],
+      [100, 130],
+      [140, 186],
+      [190, 194],
+      // 첫 글자의 왼쪽 획과 오른쪽 획
+      [198, 202],
+      [208, 212],
+      ...evenly(217, 17, 23, 12),
+    ];
+    const words: [number, number][] = [
+      [20, 194],
+      [211, 500],
+    ];
+    const ink: InkPart[] = [{ x: 20, y: TOP, w: 480, h: 36, core }];
+    const [item] = planLine(line('연락전화 010-1234-5678', words, ink));
+    expect(item!.cover!.x).toBeLessThanOrEqual(198);
+    expect(item!.cover!.x).toBeGreaterThan(194);
   });
 
   it('틈을 못 찾을 때 멀리서 시작한 앞 글자는 덮지 않는다', () => {
