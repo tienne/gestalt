@@ -93,10 +93,54 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   var LABELED_RUN = sticky(VALUE_PATTERNS.phone + '\\d*');
   var JOINER = sticky('(?:[\\s,/|;&·ㆍ]|및|또는|' + NOTE + '){0,30}');
   var WORDS = sticky('[^\\d\\n+]{0,20}');
+  var BIRTH_PARTS = new RegExp('^(\\d{4})([\\s./년' + DASH + ']+)(\\d{1,2})([\\s./월' + DASH + ']+)(\\d{1,2})(일?)$');
   var RRN = /(?<!\d)\d{6}[- ]?[1-8]\d{6}(?!\d)/g;
   var CARD = /(?<!\d)(?:\d{4}[- ]){3}\d{4}(?!\d)|(?<!\d)\d{16}(?!\d)/g;
   var LONG_CODE = /(?<!\d)\d{4}(?:[- ]?\d{4}){2,}(?!\d)/g;
   var ROAD_ADDRESS = /[가-힣]{2,6}(?:특별시|광역시|특별자치시|특별자치도|도|시)\s[가-힣]{1,6}(?:시|군|구)\s[가-힣0-9]{1,12}(?:로|길)\s?\d{1,4}(?:-\d{1,4})?(?:\s?[0-9가-힣-]{1,12}(?:동|호|층))*/g;
+
+  // 번호 뒤에 날짜, 시간, 가격, 수량을 따로 적는 화면이 많다. 이런 값은 번호에 잇지 않는다
+  var NOT_NEXT_GROUP = '(?!(?:19|20)\\d\\d(?:년|[ ./-] ?(?:0?[1-9]|1[0-2])[ ./-] ?(?:[0-2]?\\d|3[01])(?!\\d))|\\d{1,2}[:시]|\\d{1,3},\\d{3}|\\d+\\s?(?:%|(?:원|건|명|개|회|통|장|박|일|분)(?![가-힣])))';
+  // 날짜나 수량 나열과 겹치지 않게 열 자리부터 본다
+  var SPACED_NUMBER = NOT_NEXT_GROUP + '(?=(?:\\d[ .-]?){10})\\d{2,6}(?:[ .-]' + NOT_NEXT_GROUP + '\\d{2,7}){1,4}(?!\\d)';
+  var SPACED_INLINE = {};
+  ['account', 'order', 'biz'].forEach(function (kind) {
+    SPACED_INLINE[kind] = new RegExp('(?:' + LABELS[kind] + ')(?:\\s*[:：]\\s*|\\s+)(' + SPACED_NUMBER + ')', 'dg');
+  });
+  var ANY_DASH = new RegExp([
+    '(?<=[A-Za-z0-9])[^\\S\\r\\n]{1,3}[' + DASH + ']' + GAP + '(?=[A-Za-z0-9])' + NOT_NEXT_GROUP,
+    '(?<=[A-Za-z0-9])[' + DASH + '][^\\S\\r\\n]{1,3}(?=[A-Za-z0-9])' + NOT_NEXT_GROUP,
+    '(?<=\\S)[' + DASH + '](?=\\S)'
+  ].join('|'), 'g');
+
+  /** 대시를 하이픈 하나로 맞춘 글. at은 맞춘 글의 글자마다 원래 글의 위치를 담는다 */
+  function plainDashes(text) {
+    var out = '';
+    var at = [];
+    var from = 0;
+    function copy(to) {
+      for (var i = from; i < to; i++) at.push(i);
+      out += text.slice(from, to);
+    }
+    text.replace(ANY_DASH, function (dash, index) {
+      copy(index);
+      out += '-';
+      at.push(index);
+      from = index + dash.length;
+      return dash;
+    });
+    copy(text.length);
+    return { text: out, at: at };
+  }
+
+  /** 구분자를 넓혀서 새로 잡힌 값이 가격이나 연도 범위로도 읽히는지 본다 */
+  function looksLikeRange(kind, value) {
+    if (kind === 'rrn') return !/^\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])/.test(value);
+    if (kind !== 'card' && kind !== 'gift') return false;
+    if (/\d{5}/.test(value)) return true;
+    if (/^(?:(?:19|20)\d\d\D*)+$/.test(value)) return true;
+    return /\d \d/.test(value) && /\s[^\s\d]|[^\s\d]\s/.test(value);
+  }
 
   function hashString(str, seedNum) {
     var h1 = 0xdeadbeef ^ seedNum;
@@ -213,7 +257,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
 
     function fakeBirth(value) {
       var p = fakeDateParts(value);
-      var m = /^(\d{4})([.\-/년 ]+)(\d{1,2})([.\-/월 ]+)(\d{1,2})(일?)$/.exec(value);
+      var m = BIRTH_PARTS.exec(value);
       if (m) {
         var mm = m[3].length === 2 ? pad(p.m, 2) : String(p.m);
         var dd = m[5].length === 2 ? pad(p.d, 2) : String(p.d);
@@ -226,7 +270,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
 
     function fakeRrn(value) {
       var p = fakeDateParts(value);
-      var sep = /[- ]/.exec(value);
+      var sep = /\D+/.exec(value);
       return pad(p.y % 100, 2) + pad(p.m, 2) + pad(p.d, 2) + (sep ? sep[0] : '') + '1000000';
     }
 
@@ -396,6 +440,29 @@ export const PII_CORE_SOURCE = String.raw`(function () {
           }
           if (m[0].length === 0) re.lastIndex++;
         }
+      });
+      // 구분자가 다른 대시거나 앞뒤로 띄어 쓴 번호는 대시를 맞춘 글에서 같은 자릿수 조건으로 다시 찾는다
+      var plain = plainDashes(text);
+      function eachPlain(pattern, group, visit) {
+        var again = new RegExp(pattern.source, 'dg');
+        while ((m = again.exec(plain.text)) !== null) {
+          var from = plain.at[m.indices[group][0]];
+          var to = plain.at[m.indices[group][1] - 1] + 1;
+          visit(from, to, text.slice(from, to));
+        }
+      }
+      ['birth', 'account', 'order', 'biz', 'gift'].forEach(function (kind) {
+        [LABEL_INLINE[kind], SPACED_INLINE[kind]].forEach(function (pattern) {
+          if (!pattern) return;
+          eachPlain(pattern, 1, function (from, to, value) {
+            if (/\d/.test(value)) add(kind, from, to, REPLACERS[kind](value));
+          });
+        });
+      });
+      [[RRN, 'rrn'], [CARD, 'card'], [ROAD_ADDRESS, 'address'], [LONG_CODE, 'gift']].forEach(function (entry) {
+        eachPlain(entry[0], 0, function (from, to, value) {
+          if (!looksLikeRange(entry[1], value)) add(entry[1], from, to, REPLACERS[entry[1]](value));
+        });
       });
 
       var re2 = new RegExp(NIM_NAME.source, 'dg');
