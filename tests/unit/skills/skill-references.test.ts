@@ -35,6 +35,7 @@ const CONDITIONS: Record<(typeof SKILLS)[number], Record<string, RegExp>> = {
     'change-inventory.md': /15개를 넘을 때만/,
     'spec-head-worktree.md': /`specInputs`가 있어 이 리뷰어를 띄울 때만/,
     'extra-issues.md': /하나라도 있으면/,
+    'execution-evidence.md': /critical이나 high 이슈가 하나라도 있으면/,
     'github-post.md': /`github`.*`approve-gate`/,
     'fix.md': /수정을 요청했을 때만/,
     'report-sections.md': /하나라도 맞으면/,
