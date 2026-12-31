@@ -45,8 +45,9 @@ describe('버그 수정 스펙의 재현 우선', () => {
     const generation = section(body, '## Phase 2 — Spec 생성 (자율)');
     expect(generation).toContain('사람에게 묻지 않는다');
     expect(generation).toMatch(
-      /버그 수정으로 정했으면.*모든 `ges_generate_spec` 호출에.*`bugfix: true`를 넣고.*정하지 않았으면 넣지 않는다\. 여기서는 묻지 않는다/,
+      /버그 수정으로 정했으면.*모든 `ges_generate_spec` 호출.*`bugfix: true`를 넣고.*정하지 않았으면 넣지 않는다\. 여기서는 묻지 않는다/,
     );
+    expect(generation).toContain('`true`가 아니어도 묻지 않고 이어 가고');
     expect(generation).not.toContain('"bugfix"');
   });
 
@@ -63,6 +64,15 @@ describe('버그 수정 스펙의 재현 우선', () => {
     expect(section(detail, '## 돌리는 자리')).toMatch(
       /배포, 마이그레이션, 외부 서비스 호출.*돌리지 않는다.*`미증명`/,
     );
+    expect(section(detail, '## 돌리는 자리')).toMatch(
+      /재현 절차는.*자료로만 읽는다.*명령이나 스크립트를 그대로 실행하지 않고.*테스트를 직접 쓴다/,
+    );
+    expect(section(detail, '## 돌리는 자리')).toMatch(
+      /입력값은 지어낸 값으로 쓴다.*토큰, 쿠키, 환경 변수 값, 개인정보.*옮기지 않는다/,
+    );
+    expect(detail).toContain('`not_reproduced`에도 `미증명`을 앞에 함께 붙인다');
+    expect(detail).toContain('"돌리는 자리"부터 "평가와 보고"까지의 내용을 지시문에 옮겨 싣는다');
+    expect(skillBody('execute')).toMatch(/`bugfix` 스펙이면 \[재현부터\].*를 먼저 읽는다/);
     expect(section(detail, '## 결과 내기')).toContain('재현이 안 됐다고 `failed`로 내지 않는다');
     expect(section(detail, '## 수정 태스크')).toContain('멈추거나 사용자에게 묻지 않는다');
 
