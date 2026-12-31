@@ -76,8 +76,11 @@ describe('배포 전 검사', () => {
         'function sign(teamId: string = DEFAULT_TEAM): void {}',
         "function clear(teamId: string = ''): void {}",
         'const teamId: string | null = config.teamId;',
+        'const teamId: null | string = null;',
+        "class Signer { teamId?: string = ''; }",
       ].join('\n'),
     );
+    write('dist/sign.py', 'team_id: Optional[str] = None\n');
     write('dist/project.yml', 'teamID: ${TEAM_ID}\ndevelopmentTeam: ""\n');
     write(
       'dist/Runner.entitlements',
@@ -165,6 +168,11 @@ describe('배포 전 검사', () => {
     ['dist/Bridged.swift', `let teamID: NSString = "${TEAM}"`],
     ['dist/Raw.swift', `let teamID = #"${TEAM}"#`],
     ['dist/typed.py', `team_id: str = "${TEAM}"`],
+    ['dist/optional.py', `team_id: Optional[str] = "${TEAM}"`],
+    ['dist/OptionalTwice.swift', `let teamID: Optional<String>? = "${TEAM}"`],
+    ['dist/QualifiedOptional.swift', `let teamID: Swift.Optional<Swift.String> = "${TEAM}"`],
+    ['dist/null-first.ts', `const teamId: null | string = '${TEAM}';`],
+    ['dist/optional-field.ts', `class Signer { teamId?: string = '${TEAM}'; }`],
     ['dist/env.sh', `TEAM_ID=${TEAM}`],
     ['dist/prefixed.sh', `export APPLE_TEAM_ID=${TEAM}`],
     ['dist/camel.js', `const appleTeamId = "${TEAM}";`],

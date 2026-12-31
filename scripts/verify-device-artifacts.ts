@@ -35,7 +35,8 @@ const ASSIGN = `(?:${QUOTE})?\\s*[:=]\\s*`;
 
 /** Swift와 TypeScript, Python은 이름과 값 사이에 타입을 적는다 */
 const STRING_TYPE = '(?:Swift\\.)?(?:StaticString|NSString|String|string|str)';
-const DECLARED_TYPE = `(?:\\s*:\\s*(?:Optional<${STRING_TYPE}>|${STRING_TYPE}[?!]?)(?:\\s*\\|\\s*(?:null|undefined|None))*)?`;
+const NIL = '(?:null|undefined|None)';
+const DECLARED_TYPE = `(?:\\s*\\??\\s*:\\s*(?:${NIL}\\s*\\|\\s*)*(?:(?:Swift\\.|typing\\.)?Optional[<\\[]${STRING_TYPE}[>\\]]|${STRING_TYPE})[?!]?(?:\\s*\\|\\s*${NIL})*)?`;
 /** 따옴표 없이 값을 적는 형식이라 글자만으로 된 팀 ID도 변수 이름과 헷갈리지 않는다 */
 const UNQUOTED_CONFIG = /\.(?:ya?ml|xcconfig|pbxproj)$/i;
 const UNQUOTED_TEAM_ID = new RegExp(`${TEAM_ID_NAME}${ASSIGN}${TEAM_ID}`);
