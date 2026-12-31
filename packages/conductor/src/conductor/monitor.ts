@@ -3,7 +3,13 @@ import type { BotOwner } from './bot-owner.js';
 import { detectOrca, execRunner, type CommandRunner } from './launcher.js';
 
 type RecordValue = Record<string, unknown>;
-type RunState = 'chat-unavailable' | 'precheck-skipped' | 'post-failed' | 'completed' | 'unknown';
+type RunState =
+  | 'chat-unavailable'
+  | 'precheck-skipped'
+  | 'post-failed'
+  | 'completed'
+  | 'no-output'
+  | 'unknown';
 type Run = { id: string; at: number; state: RunState };
 type Monitor = {
   automationId: string;
@@ -12,8 +18,8 @@ type Monitor = {
   latestPosting: Run | null;
 };
 
-const PRECHECK = 'test "$(( $(date +%s) % 1500 ))" -lt 300';
-const PERIOD_MS = 25 * 60_000;
+// 알릴 게 없는 점검은 결과를 안 남긴다. 이력을 적게 읽으면 마지막 게시가 범위 밖으로 밀린다
+const RUN_LIMIT = 100;
 const POST_FAILED =
   "This run's message was answered together with another message, so its result wasn't posted.";
 const time = (v: unknown): v is number =>
@@ -25,8 +31,7 @@ const record = (v: unknown): RecordValue => (isPlainObject(v) ? v : {});
 function targetAutomation(value: unknown, owner: BotOwner): RecordValue | undefined {
   const rows = record(value)['automations'];
   if (!Array.isArray(rows)) return undefined;
-  const matches = rows.filter((row: unknown) => {
-    const automation = record(row);
+  const matches = rows.map(record).filter((automation) => {
     const bot = record(automation['bot']);
     return (
       id(automation['id']) &&
@@ -34,29 +39,26 @@ function targetAutomation(value: unknown, owner: BotOwner): RecordValue | undefi
       bot['runsIn'] === 'chat' &&
       bot['resultsTo'] === 'chat' &&
       record(bot['chat'])['sessionId'] === owner.chatId &&
-      automation['rrule'] === '*/5 * * * *' &&
-      record(automation['precheck'])['command'] === PRECHECK
+      typeof automation['rrule'] === 'string' &&
+      automation['rrule'].trim() !== ''
     );
   });
-  return matches.length === 1 ? record(matches[0]) : undefined;
+  const enabled = matches.filter((automation) => automation['enabled'] === true);
+  const candidates = enabled.length > 0 ? enabled : matches;
+  return candidates.length === 1 ? candidates[0] : undefined;
 }
 
 function nextCheck(automation: RecordValue): number | null {
   const at = automation['nextRunAt'];
-  // Orca는 5분 트리거 시각을 준다. 같은 자동화의 25분 사전 검사 조건이 확인된 때만 통과할 슬롯을 표시한다.
-  if (automation['enabled'] !== true || !time(at) || at % 300_000 !== 0) return null;
-  const next = Math.ceil(at / PERIOD_MS) * PERIOD_MS;
-  return time(next) ? next : null;
+  return automation['enabled'] === true && time(at) ? at : null;
 }
 
 function runState(row: RecordValue, owner: BotOwner): RunState {
   const precheck = record(row['precheckResult']);
-  const snapshot = record(row['outputSnapshot']);
   const dispatchedAt = row['dispatchedAt'];
   if (
     row['status'] === 'skipped_precheck' &&
     row['dispatchedAt'] === null &&
-    precheck['command'] === PRECHECK &&
     precheck['exitCode'] === 1 &&
     precheck['timedOut'] === false &&
     precheck['error'] === null
@@ -78,14 +80,19 @@ function runState(row: RecordValue, owner: BotOwner): RunState {
     row['status'] === 'completed' &&
     row['error'] === null &&
     time(dispatchedAt) &&
-    row['chatSessionId'] === owner.chatId &&
-    time(snapshot['capturedAt']) &&
-    snapshot['capturedAt'] >= dispatchedAt &&
-    snapshot['format'] === 'plain_text' &&
-    typeof snapshot['content'] === 'string' &&
-    snapshot['content'].trim()
-  )
-    return 'completed';
+    row['chatSessionId'] === owner.chatId
+  ) {
+    if (row['outputSnapshot'] === null) return 'no-output';
+    const snapshot = record(row['outputSnapshot']);
+    if (
+      time(snapshot['capturedAt']) &&
+      snapshot['capturedAt'] >= dispatchedAt &&
+      snapshot['format'] === 'plain_text' &&
+      typeof snapshot['content'] === 'string' &&
+      snapshot['content'].trim()
+    )
+      return 'completed';
+  }
   return 'unknown';
 }
 
@@ -140,7 +147,7 @@ export async function readConductorMonitor(
   const automationId = automation?.['id'];
   if (!automation || !id(automationId)) return null;
   const runs = recentRuns(
-    await orcaResult(command, ['runs', '--id', automationId, '--limit', '25'], run),
+    await orcaResult(command, ['runs', '--id', automationId, '--limit', String(RUN_LIMIT)], run),
     automationId,
     owner,
   );
@@ -148,6 +155,7 @@ export async function readConductorMonitor(
     automationId,
     nextCheckAt: nextCheck(automation),
     latestRun: runs[0] ?? null,
-    latestPosting: runs.find((row) => row.state !== 'precheck-skipped') ?? null,
+    latestPosting:
+      runs.find((row) => row.state !== 'precheck-skipped' && row.state !== 'no-output') ?? null,
   };
 }
