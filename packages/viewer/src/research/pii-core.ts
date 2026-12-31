@@ -112,12 +112,16 @@ export const PII_CORE_SOURCE = String.raw`(function () {
 
     /** 가입자 번호 앞에서 남겨도 되는 국가번호, 지역번호, 대표번호의 자릿수. 알아보지 못하면 0이다 */
     function phoneHeadLength(value, digits) {
+      // 뒤에 내선 번호나 시간이 이어져도 대표번호로 읽는다
+      var service = /^\D*(?:\+82\D*)?1[568]\d\d[-–.) ]{0,3}\d{4}(?!\d)/.test(value);
       if (/^\D*\+82/.test(value)) {
         if (digits.length < 10) return 0;
+        if (service) return 6;
         return 2 + /^0?(?:2|50\d|\d\d)/.exec(digits.slice(2))[0].length;
       }
-      var area = digits.length >= 9 ? /^(?:02|050\d|0\d\d)/ : /^1[568]\d\d(?=\d{4}$)/;
-      var m = area.exec(digits);
+      if (service) return 4;
+      if (digits.length < 9) return 0;
+      var m = /^(?:02|050\d|0\d\d)/.exec(digits);
       return m ? m[0].length : 0;
     }
 
@@ -134,6 +138,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
         var kept = group.slice(0, Math.max(0, head - seen));
         seen += group.length;
         if (at < lastStart) return kept + pad('', group.length - kept.length);
+        // 남은 자리가 네 자리보다 적어도 tail은 자르지 않는다. 짧은 조각은 원본보다 길어진다
         return kept + pad(tail, group.length - kept.length);
       });
     }
