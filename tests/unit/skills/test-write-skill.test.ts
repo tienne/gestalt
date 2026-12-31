@@ -251,7 +251,9 @@ describe('test-write 스킬', () => {
     expect(delegate).toContain('케이스 승인, 두 번 실행과 깨보기, 보고는 이 스킬이 한다');
     expect(delegate).toContain('그 스킬이 바로 쓰라고 해도 케이스 승인이 먼저다');
     expect(delegate).toContain('문법과 파일 구조, 실행 방법만 가져온다');
-    expect(delegate).toContain('어긋나면 이 문서를 따른다');
+    expect(delegate).toContain(
+      '이 문서의 돌릴 자리와 데이터, 셀렉터 확인, 쓰는 규칙과 `SKILL.md`의 "4. 작성" 기준은 그대로 지키고 어긋나면 이 문서를 따른다',
+    );
     expect(delegate).toContain('설정 변경이나 추가 설치, 로그인은 하나씩 승인받는다');
     expect(delegate).toContain('설치가 안 돼 있으면 설치해도 되는지 묻는다');
 
@@ -270,7 +272,9 @@ describe('test-write 스킬', () => {
     expect(part('## 2. 러너와 관례 확인')).toContain(
       '읽기 전에는 러너를 고르거나 설치하지 않고 앱도 띄우지 않는다',
     );
-    expect(part('## 하지 않는 일')).toContain('`e2e`에서 승인받은 러너만 예외다');
+    expect(part('## 하지 않는 일')).toContain(
+      '`e2e`에서 승인받은 러너와 그 러너에 필요한 패키지만 예외다',
+    );
   });
 
   it('e2e 케이스 고르기는 순서와 기대값의 모양을 정한다', () => {
@@ -327,14 +331,19 @@ describe('test-write 스킬', () => {
     expect(breaking).toMatch(/앱이 깬 코드를 내보내는지 보고 나서 테스트를 돌린다/);
     expect(breaking).toContain('실패한 것은 잡힘이 아니다');
     expect(breaking).toMatch(/자연어 단계가 있으면 깨보는 실행은 `--no-cache`로 돌린다/);
+    expect(breaking).toContain('테스트가 통과했으면 "안 잡힘"으로 적고 본문대로 단언부터 고친다');
+    expect(breaking).toContain('시간 제한은 녹화 없이 돈 실행의 시간을 기준으로 잡는다');
     expect(breaking).toMatch(/원복한 뒤에도 앱이 원래 코드를 내보내는지/);
-    expect(breaking).toMatch(/단언의 기대값을 뒤집어 실패하는지 보는 것으로 대신한다/);
+    expect(breaking).toContain(
+      '제품 코드를 못 깨면 단언의 기대값을 뒤집어 실패하는지 보는 것으로 대신한다',
+    );
+    expect(breaking).toContain('제품 버그로 이미 실패하는 케이스는 뒤집지 않는다');
     expect(breaking).toMatch(/`기대값 뒤집기`라고 적고 제품 코드를 못 깬 이유를 붙인다/);
     expect(breaking).toContain('"깨본 결과"는 "못 깸"으로 적고 "잡힘"으로 세지 않는다');
     expect(breaking).toContain('(../SKILL.md#원복)');
 
     expect(part('### 깨보기')).toMatch(
-      /로컬에 띄운 앱에서만 깬다\. 로컬에 앱을 못 띄우거나 제품 코드가 이 레포에 없으면 기대값을 뒤집어 확인한 뒤/,
+      /로컬에 띄운 앱에서만 깬다\. 제품 코드를 못 깨면 기대값을 뒤집어 확인한 뒤 .*제품 버그로 이미 실패하는 케이스는 뒤집지 않는다/,
     );
     expect(part('## 6. 보고')).toMatch(/^- `e2e`면 .*기대값 뒤집기로 대신했는지$/m);
   });
