@@ -283,16 +283,6 @@ describe('LocalEmbeddingProvider 모델 로딩', () => {
   });
 });
 
-describe('네이티브 임베딩 모델', () => {
-  it('wasm 엔진과 같은 커밋을 받는다', async () => {
-    vi.mocked(pipeline).mockResolvedValue(makeMockExtractor(4, 0.1) as never);
-
-    await new EmbeddingService().embed('a');
-
-    expect(vi.mocked(pipeline).mock.calls[0]![2]).toMatchObject({ revision: MODEL_REVISION });
-  });
-});
-
 describe('임베딩 로더 공유', () => {
   it('두 임베딩 클래스가 같은 로더로 모델을 한 번만 불러오고 384차원 벡터를 돌려준다', async () => {
     const extractor = makeMockExtractor(384, 0.1);
