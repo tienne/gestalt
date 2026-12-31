@@ -488,6 +488,27 @@ describe('리포트: 실행 증거와 미증명', () => {
       ],
       ['객체 속성의 따옴표 값 안의 ;', `headers: { cookie: 'a="q;r"; session=LEAK' }`],
       ['값에 백슬래시가 든 속성', String.raw`headers: { cookie: 'a=x\073y; session=LEAK' }`],
+      ['감싼 따옴표를 이스케이프해 넣은 헤더', String.raw`"Cookie: a=\"q;r\"; session=LEAK"`],
+      [
+        '감싼 Set-Cookie 값에 든 작은따옴표',
+        `curl -H "Set-Cookie: a=it's; session=LEAK" https://example.com/a`,
+      ],
+      ['대괄호로 넣은 헤더', `headers['cookie'] = 'session=LEAK'`],
+      ['대괄호로 넣은 배열', `headers['set-cookie'] = ['a=1', 'session=LEAK']`],
+      ['백틱 문자열', 'headers: { cookie: `session=LEAK` }'],
+      ['큰따옴표 값에 ]가 든 배열', `'set-cookie': ["a=x]y", "session=LEAK"]`],
+      ['cookies 변수', `const cookies = 'session=LEAK'`],
+      ['cookies 속성', `cookies: 'session=LEAK'`],
+      ['cookieHeader 변수', `const cookieHeader = "session=LEAK"`],
+      ['cookieJar 변수', `const cookieJar = "session=LEAK"`],
+      ['COOKIE_HEADER 환경 변수', `COOKIE_HEADER='session=LEAK' pnpm vitest`],
+      ['속성 값에 든 JSON', `headers: { cookie: 'prefs={"a":1}; session=LEAK' }`],
+      ['호출 인자에 든 JSON', `.set('Cookie', 'prefs={"a":1}; session=LEAK')`],
+      ['배열 항목에 든 JSON', `'set-cookie': ['prefs={"a":1}; session=LEAK']`],
+      ['curl 인자에 든 JSON', `curl -b 'prefs={"a":1}; session=LEAK' https://example.com/a`],
+      ['따옴표 없는 대입의 뒤쪽', 'cookie=a=1; session=LEAK'],
+      ['이스케이프하지 않은 따옴표 값 뒤쪽', '"cookie": "a="q"; session=LEAK"'],
+      ['따옴표 없는 curl 인자의 뒤쪽', 'curl --cookie=a=1; session=LEAK'],
       ['색 코드가 낀 헤더', 'Cookie: \u001b[32msession=LEAK\u001b[39m'],
     ])('%s에 든 쿠키 값을 가린다', (_, output) => {
       expect(render(output)).toContain(SECRET_MASK);
@@ -510,6 +531,9 @@ describe('리포트: 실행 증거와 미증명', () => {
     it('쿠키를 가려도 같은 줄의 URL과 단언은 남긴다', () => {
       expect(render(`curl -b 'session=abc' https://example.com/a`)).toContain(
         `curl -b '${SECRET_MASK}' https://example.com/a`,
+      );
+      expect(render('curl --cookie=session=abc https://example.com/a')).toContain(
+        `curl --cookie=${SECRET_MASK} https://example.com/a`,
       );
       expect(render(`f({ 'set-cookie': ['session=abc'] }); expect(x).toBe(1);`)).toContain(
         `f({ 'set-cookie': ['${SECRET_MASK}'] }); expect(x).toBe(1);`,
@@ -551,6 +575,8 @@ describe('리포트: 실행 증거와 미증명', () => {
         '"cookie: a=',
         'a-cookie ',
         'cookie: Array ',
+        'cookies: "a=',
+        'cookie-',
       ])
         render(unit.repeat(Math.ceil(100_000 / unit.length)));
       expect(performance.now() - started).toBeLessThan(5_000);
