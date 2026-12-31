@@ -78,7 +78,10 @@ describe('review 스킬의 실행 증거 단계', () => {
       '--json isCrossRepository,headRefOid',
     );
     expect(step).toContain('이 확인을 통과하지 못했으면 아무것도 실행하지 않습니다');
-    expect(step).toContain('물을 수 없는 자리면 묻지 않고 `미증명`으로 둡니다');
+    expect(step).toContain(
+      '`autoConfirm`으로 불렸거나 물을 수 없는 자리면 묻지 않고 `미증명`으로 둡니다',
+    );
+    expect(shared).toContain('`autoConfirm`은 이 답을 대신하지 않는다');
     expect(shared).toContain('포크에서 받은 커밋으로 만든 로컬 PR은 제외한다');
   });
 
@@ -90,8 +93,10 @@ describe('review 스킬의 실행 증거 단계', () => {
     const checkout = sectionStartingWith(review, '### 1.1단계');
     expect(checkout.indexOf('3.8단계의 출처 확인')).toBeGreaterThan(-1);
     expect(checkout.indexOf('3.8단계의 출처 확인')).toBeLessThan(
-      checkout.indexOf('테스트를 돌리고 핵심 줄을'),
+      checkout.indexOf('gestalt pr checkout <id> --json'),
     );
+    expect(checkout).toContain('통과하지 못하면 체크아웃도 테스트도 하지 않고 1.15단계로 갑니다');
+    expect(step).toContain('같은 `headSha`로 이미 확인했으면 그 결과와 답을 쓰고');
   });
 
   it('명령에 넣을 값은 형식을 먼저 보고 안 맞으면 실행하지 않는다', () => {

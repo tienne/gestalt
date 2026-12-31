@@ -45,15 +45,15 @@ describe('실행 증거 단계의 출처 확인 명령', { timeout: 60_000 }, ()
     return git(cwd, 'rev-parse', 'HEAD');
   };
   // 문서에 적힌 명령을 그대로 꺼내 자리 표시만 채워 돌린다
-  const runDoc = (needle: string, values: Record<string, string>): string => {
+  const runDoc = (needle: string, values: Record<string, string>, cwd = clone): string => {
     const script = Object.entries(values).reduce(
       (text, [key, value]) => text.replaceAll(`<${key}>`, value),
       block(needle),
     );
-    return run(clone, 'sh', '-c', `${script}\n:`);
+    return run(cwd, 'sh', '-c', `${script}\n:`);
   };
   const origin = (rev: string, baseRemote = 'origin'): string =>
-    runDoc('git ls-remote', { headSha: git(clone, 'rev-parse', rev), baseRemote });
+    runDoc('git rev-list --stdin', { headSha: git(clone, 'rev-parse', rev), baseRemote });
   const branchFrom = (name: string, start: string): void => {
     git(clone, 'checkout', '-q', '--no-track', '-b', name, start);
   };
@@ -177,10 +177,97 @@ describe('실행 증거 단계의 출처 확인 명령', { timeout: 60_000 }, ()
     notMine('reverted');
   });
 
+  // rebase나 pull --rebase가 충돌로 멈춘 자리를 git commit으로 푼다
+  const rebaseWithCommit = (cwd: string, ...args: string[]): void => {
+    expect(() => git(cwd, ...args)).toThrow();
+    writeFileSync(join(cwd, 'same-1.txt'), '합친 내용');
+    git(cwd, 'add', 'same-1.txt');
+    git(cwd, 'commit', '-q', '--no-edit');
+    git(cwd, 'rebase', '--continue');
+  };
+  const forkConflict = (name: string): void => {
+    branchFrom(`${name}-src`, 'origin/main');
+    writeFileSync(join(clone, 'same-1.txt'), '포크 내용');
+    git(clone, 'add', 'same-1.txt');
+    // 포크에서 받은 커밋처럼 이 clone의 reflog에 commit 기록을 남기지 않는다
+    const tree = git(clone, 'write-tree');
+    const sha = git(clone, 'commit-tree', tree, '-p', 'origin/main', '-m', 'evil');
+    git(clone, 'reset', '-q', '--hard', sha);
+  };
+
+  it.each([
+    ['rebase', ['rebase', 'origin/feat/same']],
+    ['pull --rebase', ['pull', '-q', '--rebase', 'origin', 'feat/same']],
+  ])('%s 충돌을 git commit으로 푼 포크 커밋도 내 것으로 안 본다', (name, args) => {
+    const branch = `conflict-${name.replace(/\W+/g, '-')}`;
+    forkConflict(branch);
+    rebaseWithCommit(clone, ...args);
+    expect(git(clone, 'log', '-g', '-3', '--format=%gs', 'HEAD')).toContain('commit: evil');
+    expect(origin(`${branch}-src`)).toBe(`NOT_MINE ${git(clone, 'rev-parse', 'HEAD')}`);
+  });
+
+  it('다른 워크트리에서 한 rebase도 알아본다', () => {
+    forkConflict('elsewhere');
+    git(clone, 'checkout', '-q', '--detach');
+    const other = join(root, 'other');
+    git(clone, 'worktree', 'add', '-q', other, 'elsewhere-src');
+    rebaseWithCommit(other, 'rebase', 'origin/feat/same');
+    expect(origin('elsewhere-src')).toBe(`NOT_MINE ${git(other, 'rev-parse', 'HEAD')}`);
+  });
+
+  it('rebase한 기록이 섞여 있어도 그 밖에서 직접 커밋한 것은 SAME_REPO다', () => {
+    // 브랜치를 지워 HEAD reflog에만 남은 커밋
+    branchFrom('deleted', 'origin/main');
+    commit(clone, 'deleted.txt');
+    git(clone, 'checkout', '-q', '--no-track', '-b', 'kept');
+    git(clone, 'branch', '-q', '-D', 'deleted');
+    // 워크트리를 지워 브랜치 reflog에만 남은 커밋
+    const gone = join(root, 'gone');
+    git(clone, 'worktree', 'add', '-q', '--no-track', '-b', 'z-gone', gone, 'origin/main');
+    commit(gone, 'gone.txt');
+    git(clone, 'worktree', 'remove', gone);
+
+    forkConflict('mixed');
+    rebaseWithCommit(clone, 'pull', '-q', '--rebase', 'origin', 'feat/same');
+    expect(origin('kept')).toBe('SAME_REPO');
+    expect(origin('z-gone')).toBe('SAME_REPO');
+  });
+
+  it('원격 브랜치가 앞서갔어도 문서대로 먼저 받으면 SAME_REPO다', () => {
+    const upstream = join(root, 'upstream.git');
+    const mate = join(root, 'mate');
+    const stale = join(root, 'stale');
+    git(root, 'clone', '-q', '--bare', base, upstream);
+    // main과 feat/same의 커밋을 함께 가진 브랜치가 남아 있으면 앞서간 상태가 가려진다
+    git(upstream, 'branch', '-q', '-D', 'later');
+    git(root, 'clone', '-q', upstream, mate);
+    git(root, 'clone', '-q', upstream, stale);
+    for (const start of ['main', 'feat/same']) {
+      git(stale, 'checkout', '-q', '--no-track', '-b', `on-${start}`, `origin/${start}`);
+      commit(stale, 'stacked.txt', `on ${start}`);
+      git(mate, 'checkout', '-q', start);
+      commit(mate, `more-${start.replace('/', '-')}.txt`);
+      git(mate, 'push', '-q', 'origin', start);
+    }
+    const check = (branch: string, baseRemote: string): string => {
+      const headSha = git(stale, 'rev-parse', branch);
+      return runDoc('git rev-list --stdin', { headSha, baseRemote }, stale);
+    };
+    expect(check('on-main', 'origin')).toContain('NOT_MINE');
+    expect(check('on-feat/same', 'origin')).toContain('NOT_MINE');
+
+    // baseRemote는 원격 이름 대신 URL일 수도 있다
+    runDoc('git fetch -q --stdin', { baseRemote: upstream }, stale);
+    expect(check('on-main', upstream)).toBe('SAME_REPO');
+    expect(check('on-feat/same', 'origin')).toBe('SAME_REPO');
+  });
+
   it('조회가 실패하거나 값이 비면 아무것도 내지 않는다', () => {
     expect(origin('origin/feat/same', 'no-such-remote')).toBe('');
     expect(origin('origin/feat/same', '')).toBe('');
-    expect(runDoc('git ls-remote', { headSha: '0'.repeat(40), baseRemote: 'origin' })).toBe('');
+    expect(runDoc('git rev-list --stdin', { headSha: '0'.repeat(40), baseRemote: 'origin' })).toBe(
+      '',
+    );
   });
 });
 
@@ -232,6 +319,15 @@ describe('실행 증거 단계의 임시 워크트리 명령', { timeout: 60_000
     expect(path.startsWith(join(realpathSync(root), 'gestalt-evidence.'))).toBe(true);
     expect(existsSync(join(path, '.git'))).toBe(true);
     expect(existsSync(join(root, 'hook-ran'))).toBe(false);
+  });
+
+  it('재현 테스트가 남아 있어도 워크트리와 임시 폴더를 함께 지운다', () => {
+    const tmp = mkdtempSync(join(root, 'cleanup-'));
+    const path = create(tmp).split('\n')[0]!;
+    writeFileSync(join(path, 'repro.test.ts'), 'x');
+    sh(block('worktree remove').replaceAll('<echo한 절대 경로>', path), tmp);
+    expect(readdirSync(tmp)).toEqual([]);
+    expect(sh('git worktree list --porcelain', tmp)).not.toContain(path);
   });
 
   it('커밋이 로컬에 없으면 PR ref에서 받아 그 커밋을 꺼낸다', () => {

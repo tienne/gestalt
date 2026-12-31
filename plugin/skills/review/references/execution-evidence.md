@@ -8,7 +8,7 @@
 
 ## 실행해도 되는 코드인지 확인
 
-**워크트리를 만들기 전에 메인이 확인합니다.** 먼저 명령에 넣을 값의 형식을 봅니다. `headSha`는 3.7단계 입력 준비 4번 표의 값이고 `baseSha`와 함께 `^[0-9a-f]{40}$`, PR 번호는 `^[0-9]+$`, 브랜치 이름은 `^[A-Za-z0-9._/-]+$`에 맞아야 합니다. `baseRemote`를 URL로 채웠으면 owner와 repo도 `^[A-Za-z0-9._-]+$`에 맞아야 합니다. 포크 작성자가 정한 브랜치 이름에는 `$(...)`나 `;`가 들어갈 수 있습니다. 하나라도 안 맞으면 명령을 돌리지 않고 `미증명`으로 둡니다.
+**워크트리를 만들기 전에 메인이 확인합니다.** 1.1단계에서 같은 `headSha`로 이미 확인했으면 그 결과와 답을 쓰고 다시 묻지 않습니다. 처음이면 명령에 넣을 값의 형식부터 봅니다. `headSha`는 3.7단계 입력 준비 4번 표의 값이고 `baseSha`와 함께 `^[0-9a-f]{40}$`, PR 번호는 `^[0-9]+$`, 브랜치 이름은 `^[A-Za-z0-9._/-]+$`에 맞아야 합니다. `baseRemote`를 URL로 채웠으면 owner와 repo도 `^[A-Za-z0-9._-]+$`에 맞아야 합니다. 포크 작성자가 정한 브랜치 이름에는 `$(...)`나 `;`가 들어갈 수 있습니다. 하나라도 안 맞으면 명령을 돌리지 않고 `미증명`으로 둡니다.
 
 | `prTarget` | 실행하는 조건 |
 | --- | --- |
@@ -20,7 +20,11 @@
 gh pr view '<번호>' --json isCrossRepository,headRefOid --jq '"\(.isCrossRepository) \(.headRefOid)"'
 ```
 
-base가 `없음`이라 3.7단계가 fetch하지 않은 커밋, 범위 리뷰면 `baseRemote`가 있을 때 먼저 `git fetch -- '<baseRemote>'`를 한 번 돌립니다. 실패해도 이어서 확인합니다.
+`local`과 `none`이면 확인 직전에 원격 브랜치를 한 번 받습니다. 원격이 앞서간 상태로 확인하면 이 레포에서 온 커밋도 `NOT_MINE`으로 나옵니다. `baseRemote`가 비었으면 건너뛰고 실패해도 이어서 확인합니다.
+
+```bash
+git ls-remote '<baseRemote>' 'refs/heads/*' | awk '{ print $2 }' | git fetch -q --stdin -- '<baseRemote>'
+```
 
 ```bash
 # local, none
@@ -29,12 +33,16 @@ new="$({
   echo '<headSha>'
   echo "$refs" | awk '{ print $1 }' | git cat-file --batch-check='%(objectname) %(objecttype)' | awk '$2 == "commit" { print "^" $1 }'
 } | git rev-list --stdin)" &&
-made="$(git log -g --all --no-show-signature --format='made %H %gs')" &&
+made="$(git log -g --all --no-show-signature --format='made %H %gd %gs')" &&
 printf '%s\n' "$made" "$new" | awk '
   $1 == "made" {
-    if (($3 == "commit:" && $4 != "Squashed") || $3 $4 == "commit(merge):" ||
-        ($3 == "merge" && /: Merge made by /) ||
-        /^made [0-9a-f]+ pull( [^:()]*)?: Merge made by the .[a-z-]+. strategy\.$/) mine[$2] = 1
+    # 최신순이라 rebase의 끝을 먼저 만난다. reflog마다 따로 센다
+    sub(/@\{[^}]*\}/, ""); sha = $2; ref = $3; sub(/^made [0-9a-f]+ [^ ]+ /, "")
+    if (/^(rebase|pull)( [^()]*)? \((finish|abort)\)/) rebasing[ref] = 1
+    else if (/^(rebase|pull)( [^()]*)? \(start\)/) rebasing[ref] = 0
+    else if (!rebasing[ref] && ((/^commit: / && $2 != "Squashed") || /^commit \(merge\): / ||
+        /^merge .*: Merge made by / ||
+        /^pull( [^:()]*)?: Merge made by the .[a-z-]+. strategy\.$/)) mine[sha] = 1
     next
   }
   NF && !($1 in mine) { print "NOT_MINE " $1; other = 1 }
@@ -43,9 +51,9 @@ printf '%s\n' "$made" "$new" | awk '
 
 `SAME_REPO`가 아니면 확인하지 못한 것입니다. `baseRemote`가 비었거나 조회가 실패했거나 `headSha`가 로컬에 없으면 아무것도 안 나옵니다.
 
-직접 커밋했는지는 이 컴퓨터의 reflog로 봅니다. 작성자 이메일은 포크 작성자가 꾸밀 수 있지만 reflog는 원격에서 넣을 수 없습니다. amend, rebase, cherry-pick, revert로 만든 커밋과 기본 메시지로 커밋한 squash 병합에는 남의 코드가 그대로 들어 있을 수 있어 `NOT_MINE`으로 둡니다.
+직접 커밋했는지는 이 컴퓨터의 reflog로 봅니다. 작성자 이메일은 포크 작성자가 꾸밀 수 있지만 reflog는 원격에서 넣을 수 없습니다. amend, rebase, cherry-pick, revert로 만든 커밋과 rebase 도중 `git commit`으로 만든 커밋, 기본 메시지로 커밋한 squash 병합에는 남의 코드가 그대로 들어 있을 수 있어 `NOT_MINE`으로 둡니다.
 
-**이 확인으로 못 거르는 경우가 있습니다.** 메시지를 고쳐 쓴 squash 병합, `cherry-pick -n`, `reset --soft` 뒤에 새로 커밋한 포크 코드는 reflog에 직접 쓴 커밋과 똑같이 남습니다. 포크 코드를 이렇게 들여온 브랜치인 걸 알고 있으면 `SAME_REPO`가 나와도 실행하지 않고 `미증명`으로 둡니다.
+**이 확인으로 못 거르는 경우가 있습니다.** 메시지를 고쳐 쓴 squash 병합, `cherry-pick -n`, `reset --soft` 뒤에 새로 커밋한 포크 코드와 `git am` 충돌을 `git commit`으로 푼 커밋은 reflog에 직접 쓴 커밋과 똑같이 남습니다. 포크 코드를 이렇게 들여온 브랜치인 걸 알고 있으면 `SAME_REPO`가 나와도 실행하지 않고 `미증명`으로 둡니다.
 
 추적 ref(`git branch -r`)와 upstream은 근거로 쓰지 않습니다. 포크 커밋을 `origin/pr/7`로 받아 두거나 `main`을 추적하는 브랜치에 pull하면 같은 레포 브랜치처럼 보입니다.
 
