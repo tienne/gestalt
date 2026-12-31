@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { checkoutPrHead } from '#local-pr/local-pr/git.js';
 import { codeBlockContainingIn, loadSkillBody } from '../../helpers/skill-section.js';
 
 const read = (path: string): string => readFileSync(resolve(process.cwd(), path), 'utf8');
@@ -396,17 +397,58 @@ describe('1.1단계의 체크아웃 확인 명령', { timeout: 60_000 }, () => {
       ).trim();
     try {
       git('init', '-q');
+      expect(check('')).toBe('');
       git('commit', '-q', '--allow-empty', '-m', 'old');
       const old = git('rev-parse', 'HEAD');
       git('commit', '-q', '--allow-empty', '-m', 'new');
       const head = git('rev-parse', 'HEAD');
       expect(check(head)).toBe('CHECKOUT_OK');
       expect(check(old)).toBe('');
-      expect(check(head, join(path, 'missing'))).toBe('');
+      expect(check('')).toBe('');
+      for (const sha of [head, '']) expect(check(sha, join(path, 'missing'))).toBe('');
       writeFileSync(join(path, 'left.txt'), 'x');
+      expect(check(head)).toBe('');
+      // 인덱스가 깨지면 git status가 아무것도 못 찍고 죽는다. 남은 변경이 없는 것으로 보면 안 된다
+      writeFileSync(join(path, '.git/index'), 'broken');
+      expect(git('rev-parse', 'HEAD')).toBe(head);
       expect(check(head)).toBe('');
     } finally {
       rmSync(path, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('1.1단계 확인 명령에 넣는 headSha', { timeout: 60_000 }, () => {
+  it('전에 떼어 둔 워크트리가 PR의 headSha와 다른 커밋이면 막힌다', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'evidence-stale-'));
+    const git = (...args: string[]): string =>
+      execFileSync('git', ['-C', repo, ...args], { env, encoding: 'utf8', stdio: 'pipe' }).trim();
+    const check = (path: string, headSha: string): string =>
+      execFileSync(
+        'sh',
+        [
+          '-c',
+          `${codeBlockContainingIn(review, CHECKOUT, 'CHECKOUT_OK')
+            .replaceAll('<path>', path)
+            .replaceAll('<headSha>', headSha)}\n:`,
+        ],
+        { env, encoding: 'utf8', stdio: 'pipe' },
+      ).trim();
+    try {
+      git('init', '-q');
+      git('commit', '-q', '--allow-empty', '-m', 'old');
+      const old = git('rev-parse', 'HEAD');
+      const first = checkoutPrHead(repo, 'abcd1234', old);
+      expect(check(first.path, old)).toBe('CHECKOUT_OK');
+      git('commit', '-q', '--allow-empty', '-m', 'new');
+      const head = git('rev-parse', 'HEAD');
+
+      const again = checkoutPrHead(repo, 'abcd1234', head);
+      // 응답의 headSha는 PR의 커밋이 아니라 남아 있던 워크트리의 HEAD다
+      expect(again).toEqual({ path: first.path, created: false, headSha: old });
+      expect(check(again.path, head)).toBe('');
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
     }
   });
 });

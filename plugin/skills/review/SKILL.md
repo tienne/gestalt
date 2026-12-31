@@ -393,16 +393,16 @@ git diff --name-only <baseSha>..<headSha>            # 점 두 개 — pr diff�
 
 체크아웃 전에 [3.8단계의 출처 확인](./references/execution-evidence.md#실행해도-되는-코드인지-확인)을 거칩니다. 통과하지 못하면 체크아웃도 테스트도 하지 않고 1.15단계로 갑니다. 아직 푸시하지 않은 커밋이면 통과하지 못합니다.
 
-리뷰어의 워크트리는 자기 브랜치에 올라타 있어서 PR 코드가 거기 없습니다. 떼어냅니다.
+리뷰어의 워크트리는 자기 브랜치라 PR 코드가 거기 없습니다. 떼어냅니다.
 
 ```bash
-gestalt pr checkout <id> --json   # { path, created, headSha }
+gestalt pr checkout <id> --json   # path만 씁니다
 ```
 
-전에 떼어 둔 워크트리는 예전 커밋에 머물러 있을 수 있어 의존성을 설치하거나 테스트를 돌리기 전에 봅니다. 설치할 때는 `--ignore-scripts`를 붙입니다.
+전에 떼어 둔 워크트리는 예전 커밋일 수 있어 의존성을 설치하거나 테스트를 돌리기 전에 봅니다. `<headSha>`는 위 응답이 아니라 `show`의 값입니다. 설치할 때는 `--ignore-scripts`를 붙입니다.
 
 ```bash
-[ "$(git -C '<path>' rev-parse HEAD)" = '<headSha>' ] && [ -z "$(git -C '<path>' status --porcelain -uall)" ] && echo CHECKOUT_OK
+out="$(git -C '<path>' rev-parse HEAD && git -C '<path>' status --porcelain -uall)" && [ "$out" = '<headSha>' ] && echo CHECKOUT_OK
 ```
 
 `CHECKOUT_OK`가 안 나오면 설치도 테스트도 정리도 하지 않고 [안내 문장](./references/execution-evidence.md#떼어-둔-워크트리가-다를-때)을 알린 뒤 1.15단계로 갑니다.
