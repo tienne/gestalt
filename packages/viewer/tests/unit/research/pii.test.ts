@@ -113,6 +113,36 @@ describe('개인정보 가짜 값 치환', () => {
     expect(pii.redactText(value, 'phone').text).toMatch(shape);
   });
 
+  it.each([
+    '1588\u00a0-\u00a01234',
+    '1588\u00a01234',
+    '1588\t1234',
+    '1588\n1234',
+    '1588\u20101234',
+    '1588\u22121234',
+    '1588\uFF0D1234',
+    '1588  -  1234',
+    '1588\u00a01234 내선 1',
+  ])('구분자가 다른 공백이나 대시여도 대표번호 앞자리를 남긴다: %j', (value) => {
+    const { text } = pii.redactText(value, 'phone');
+    expect(text).toMatch(/^1588\D/);
+    expect(text).not.toContain('1234');
+  });
+
+  it.each(['1) 612-3456', '집1 612-3456'])(
+    '앞에 따로 적힌 숫자를 합쳐 대표번호로 읽지 않는다: %s',
+    (value) => {
+      expect(pii.redactText(value, 'phone').text).toMatch(/000-\d{4}$/);
+    },
+  );
+
+  it.each([
+    ['010-1588-1234', /^010-0000-\d{4}$/],
+    ['010 1612 3456', /^010 0000 \d{4}$/],
+  ])('가운데가 대표번호 꼴인 휴대폰 번호는 가운데를 남기지 않는다: %s', (value, shape) => {
+    expect(pii.redactText(value, 'phone').text).toMatch(shape);
+  });
+
   it('가운데가 세 자리인 지역번호도 가입자 번호를 남기지 않는다', () => {
     expect(pii.redactText('02-123-4567', 'phone').text).toMatch(/^02-000-(?!4567)\d{4}$/);
   });
@@ -121,6 +151,7 @@ describe('개인정보 가짜 값 치환', () => {
     ['hong12@gmail.com', /^user\d{3}@example\.com$/],
     ['hong@gmail.com', /^user\d{3}@example\.com$/],
     ['010-1234-5678 / hong12@gmail.com', /^010-0000-\d{4} \/ user\d{3}@example\.com$/],
+    ['hong12@gmail.com / 010-1234-5678', /^user\d{3}@example\.com \/ 010-0000-\d{4}$/],
     ['user100@example.com', /^user100@example\.com$/],
   ])('전화번호 라벨 옆에 이메일이 있으면 이메일 가명으로 바꾼다: %s', (value, shape) => {
     expect(pii.redactText(value, 'phone').text).toMatch(shape);

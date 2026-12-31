@@ -113,7 +113,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
     /** 가입자 번호 앞에서 남겨도 되는 국가번호, 지역번호, 대표번호의 자릿수. 알아보지 못하면 0이다 */
     function phoneHeadLength(value, digits) {
       // 뒤에 내선 번호나 시간이 이어져도 대표번호로 읽는다
-      var service = /^\D*(?:\+82\D*)?1[568]\d\d[-–.) ]{0,3}\d{4}(?!\d)/.test(value);
+      var service = /^\D*(?:\+82\D*)?1[568]\d\d[\s\-\u2010-\u2015\u2212\uFF0D.)]{0,5}\d{4}(?!\d)/.test(value);
       if (/^\D*\+82/.test(value)) {
         if (digits.length < 10) return 0;
         if (service) return 6;
