@@ -156,8 +156,12 @@ describe('pr 스킬의 iOS 시뮬레이터 녹화', () => {
     );
   });
 
-  it('기기 도구는 device 스킬 표로 고르고 idb로 설치해 띄운 뒤 녹화한다', () => {
+  it('device 스킬 표의 도구가 녹화를 못 해서 idb로 설치해 띄운 뒤 녹화한다', () => {
     expect(ios).toContain('../device/SKILL.md#step-2--도구-고르기');
+    expect(ios).toContain(
+      '`check` 줄이 맞지만 그 줄의 `gestalt device`는 녹화를 못 합니다. 그래서 녹화는 idb로 합니다',
+    );
+    expect(ios).toContain('../device/references/tools.md#idb-check와-qa-ios-시뮬레이터');
     expect(ios).not.toMatch(/mobile[-_]/);
     for (const cmd of [
       'idb list-targets',
