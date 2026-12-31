@@ -355,6 +355,12 @@ describe('덮을 칸의 좌우 끝', () => {
     expect(item!.cover!.x).toBeLessThan(start);
   });
 
+  it.each([121, 123])('Vision 상자가 첫 글자보다 늦은 %i에서 시작해도 그 글자를 덮는다', (edge) => {
+    const ink = glyphs([[120, 140], ...evenly(149.5, 17, 23, 12)]);
+    const [item] = planLine(line('010-1234-5678', [[edge, 442]], ink));
+    expect(item!.cover!.x).toBeLessThanOrEqual(120);
+  });
+
   it('테두리와 한 덩어리가 된 가는 첫 글자까지 덮는다', () => {
     const ink = [solid([[116, 122]]), ...glyphs(evenly(125, 17, 23, 12))];
     const [item] = planLine(line('010-1234-5678', [[118, 418]], ink));
