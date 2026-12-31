@@ -125,7 +125,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
       return m ? m[0].length : 0;
     }
 
-    function fakePhone(value) {
+    function fakePhoneDigits(value) {
       var digits = digitsOf(value);
       if (!digits) return value;
       var tail = tail4('phone', digits);
@@ -141,6 +141,18 @@ export const PII_CORE_SOURCE = String.raw`(function () {
         // 남은 자리가 네 자리보다 적어도 tail은 자르지 않는다. 짧은 조각은 원본보다 길어진다
         return kept + pad(tail, group.length - kept.length);
       });
+    }
+
+    /** 연락처 라벨 옆에는 이메일도 온다. 숫자만 바꾸면 아이디와 도메인이 남아서 이메일은 이메일 가명으로 바꾼다 */
+    function fakePhone(value) {
+      var out = '';
+      var from = 0;
+      value.replace(EMAIL, function (email, at) {
+        out += fakePhoneDigits(value.slice(from, at)) + (/@example\.com$/i.test(email) ? email : fakeEmail(email));
+        from = at + email.length;
+        return email;
+      });
+      return out + fakePhoneDigits(value.slice(from));
     }
 
     function fakeEmail(value) {

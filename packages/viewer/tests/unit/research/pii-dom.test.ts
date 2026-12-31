@@ -26,6 +26,11 @@ describe('DOM 전화번호 치환', () => {
     expect(doc.getElementById('v')!.textContent).toMatch(/^\+82 100000(?!5678)\d{4}$/);
   });
 
+  it('연락처 라벨 다음 글자에 있는 이메일을 바꾼다', () => {
+    const doc = redact('<span>연락처</span><span id="v">hong12@gmail.com</span>');
+    expect(doc.getElementById('v')!.textContent).toMatch(/^user\d{3}@example\.com$/);
+  });
+
   it('전화번호 입력칸에 있는 국가번호 붙은 번호를 바꾼다', () => {
     const doc = redact('<input type="tel" value="+82 1012345678">');
     expect(doc.querySelector('input')!.value).toMatch(/^\+82 100000(?!5678)\d{4}$/);

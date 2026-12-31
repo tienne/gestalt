@@ -58,7 +58,8 @@ describe('이미지 개인정보 치환 계획', () => {
   it.each([
     [['0', '567'], /^\d{4}$/],
     [['+82 1012345678'], /^\+82 100000(?!5678)\d{4}$/],
-  ])('전화 라벨 옆 값이 %j여도 계획을 세우고 원래 숫자를 바꾼다', (values, shape) => {
+    [['hong12@gmail.com'], /^user\d{3}@example\.com$/],
+  ])('전화 라벨 옆 값이 %j여도 계획을 세우고 원래 값을 바꾼다', (values, shape) => {
     const lines = ['전화', ...values].map((text, i) => line(text, 20 + i * 100, 100, 60));
     const { items } = planRedaction({ ...ocr, lines, faces: [], barcodes: [] }, pii);
     expect(items).toHaveLength(1);

@@ -117,6 +117,15 @@ describe('개인정보 가짜 값 치환', () => {
     expect(pii.redactText('02-123-4567', 'phone').text).toMatch(/^02-000-(?!4567)\d{4}$/);
   });
 
+  it.each([
+    ['hong12@gmail.com', /^user\d{3}@example\.com$/],
+    ['hong@gmail.com', /^user\d{3}@example\.com$/],
+    ['010-1234-5678 / hong12@gmail.com', /^010-0000-\d{4} \/ user\d{3}@example\.com$/],
+    ['user100@example.com', /^user100@example\.com$/],
+  ])('전화번호 라벨 옆에 이메일이 있으면 이메일 가명으로 바꾼다: %s', (value, shape) => {
+    expect(pii.redactText(value, 'phone').text).toMatch(shape);
+  });
+
   it('이메일은 example.com 가명으로 바꾸고 이미 가명이면 건너뛴다', () => {
     const out = pii.redactText('문의 hong.real@company.co.kr').text;
     expect(out).toMatch(/user\d{3}@example\.com/);
