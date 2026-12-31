@@ -200,12 +200,12 @@ exec "${realGit}" "$@"
   const outcomeLogs = () => logs.filter((line) => line.includes('[outcome]')).join('\n');
 
   /** 실행 기준점이 없는 세션을 cwd에서 적는다. 브랜치를 읽는 git이 안 끝나 branch 칸은 빈다 */
-  function recordWithoutBranch(cwd: string): ExecuteSession {
+  function recordWithoutBranch(cwd: string, limitMs = LIMIT_MS): ExecuteSession {
     const { sessionId } = fx.plannedSession(undefined, undefined, worktree);
     const session = { ...fx.engine.getSession(sessionId), workingTreeBaseline: undefined };
     writeFileSync(join(binDir, `delay-${READ_BRANCH}`), `${FOREVER_SEC}\n`);
     try {
-      recordExecutionOutcome(session, cwd, { deadline: Date.now() + LIMIT_MS });
+      recordExecutionOutcome(session, cwd, { deadline: Date.now() + limitMs });
     } finally {
       clearObstacles();
     }
@@ -373,6 +373,29 @@ exec "${realGit}" "$@"
     },
     TEST_TIMEOUT_MS,
   );
+
+  it(
+    '브랜치를 읽는 git이 마감 전에 시간 초과로 끊겨도 branch 칸을 비운다',
+    () => {
+      // git 자체의 상한(3초)이 먼저 걸려서 끊긴 뒤에도 마감까지 한참 남는다
+      const session = recordWithoutBranch(worktree, TEST_TIMEOUT_MS);
+
+      expect(outcomeLogs()).toContain('ran out of time reading the branch');
+      expect(recordOf(session.sessionId)).toMatchObject({ worktreePath: worktree });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it('마감이 있어도 detached HEAD면 branch를 null로 적는다', () => {
+    repo.git('-C', worktree, 'checkout', '-q', '--detach');
+    const { sessionId } = fx.plannedSession(undefined, undefined, worktree);
+
+    recordExecutionOutcome(fx.engine.getSession(sessionId), worktree, {
+      deadline: Date.now() + TEST_TIMEOUT_MS,
+    });
+
+    expect(recordOf(sessionId)).toMatchObject({ branch: null, worktreePath: worktree });
+  });
 
   it(
     '본체 안에 둔 워크트리의 기록을 본체에서 다시 적어도 본체의 브랜치와 경로를 안 적는다',
