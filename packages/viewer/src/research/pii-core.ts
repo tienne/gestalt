@@ -400,8 +400,14 @@ export const PII_CORE_SOURCE = String.raw`(function () {
         if (!prev || f.start >= prev.end) {
           kept.push(f);
         } else if (f.end > prev.end && f.kind === 'email') {
-          prev.end = f.start;
-          prev.replacement = REPLACERS[prev.kind](text.slice(prev.start, prev.end));
+          while (prev && prev.start >= f.start) {
+            kept.pop();
+            prev = kept[kept.length - 1];
+          }
+          if (prev && prev.end > f.start) {
+            prev.end = f.start;
+            prev.replacement = REPLACERS[prev.kind](text.slice(prev.start, prev.end));
+          }
           kept.push(f);
         } else if (f.end > prev.end) {
           kept.push({ kind: f.kind, start: prev.end, end: f.end, replacement: REPLACERS[f.kind](text.slice(prev.end, f.end)) });
