@@ -10,7 +10,7 @@ import {
   type StructureChangeSummary,
 } from '#core/core/structure-summary.js';
 import { formatRiskLine, type RiskAssessment } from '#core/core/risk-assessment.js';
-import { evidenceMarkdown, fenceFor } from './evidence.js';
+import { evidenceMarkdown, fenced } from './evidence.js';
 import { SnippetReader, type CodeSnippet } from './snippet-reader.js';
 import { verificationStats } from './verification.js';
 
@@ -219,11 +219,7 @@ export class ReviewReportGenerator {
       lines.push(`- **뺀 이유**: ${issue.dropReason}`);
       lines.push('');
       // text 펜스에 넣어 4.5단계 윤문과 어투 스캔이 증거 원문을 건드리지 않게 한다
-      const fence = fenceFor(issue.dropEvidence);
-      lines.push(`${fence}text`);
-      lines.push(...issue.dropEvidence.split('\n'));
-      lines.push(fence);
-      lines.push('');
+      lines.push(...fenced(issue.dropEvidence).split('\n'), '');
     }
   }
 

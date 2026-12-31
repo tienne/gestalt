@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ReviewReportGenerator } from '#engine/review/report-generator.js';
 import type { DroppedReviewIssue, ReviewConsensusResult, ReviewIssue } from '#core/core/types.js';
@@ -411,6 +411,34 @@ describe('리포트: 실행 증거와 미증명', () => {
 
     expect(report.markdown).not.toContain(token);
     expect(report.markdown.split(SECRET_MASK)).toHaveLength(6);
+  });
+
+  it('증거에 섞인 홈 경로와 쿠키 값만 가리고 나머지는 남긴다', () => {
+    const output = [
+      `at ${homedir()}/app/a.test.ts:3`,
+      'at apps/web/src/home/page.tsx:4',
+      `at /srv${homedir()}/b.ts:5`,
+      'Set-Cookie: session=abc; Path=/',
+      `curl -H "Cookie: session=abc" https://example.com/home/list`,
+      `fetch(url, { headers: { cookie: 'session=abc' } }); expect(status).toBe(200);`,
+    ].join('\n');
+    const report = generator.generate(
+      consensus([
+        issue({ id: 'a', evidence: { status: 'reproduced', test: 't', command: 'c', output } }),
+      ]),
+      1,
+    );
+
+    expect(report.markdown).toContain(
+      [
+        'at ~/app/a.test.ts:3',
+        'at apps/web/src/home/page.tsx:4',
+        `at /srv${homedir()}/b.ts:5`,
+        `Set-Cookie: ${SECRET_MASK}`,
+        `curl -H "Cookie: ${SECRET_MASK}" https://example.com/home/list`,
+        `fetch(url, { headers: { cookie: '${SECRET_MASK}' } }); expect(status).toBe(200);`,
+      ].join('\n'),
+    );
   });
 
   it('evidence가 없는 이슈의 리포트에는 아무 표시도 붙지 않는다', () => {

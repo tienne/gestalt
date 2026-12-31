@@ -1,19 +1,32 @@
+import { homedir } from 'node:os';
 import type { ReviewIssueEvidence } from '#core/core/types.js';
-import { maskSecretsKeepLines } from '#core/utils/secret-mask.js';
+import { maskSecretsKeepLines, SECRET_MASK } from '#core/utils/secret-mask.js';
 
-/** 본문 안에 백틱 펜스가 들어 있어도 닫히지 않게 한 칸 더 긴 펜스를 쓴다 */
-export function fenceFor(text: string): string {
+// 본문 안에 백틱 펜스가 들어 있어도 닫히지 않게 한 칸 더 긴 펜스를 쓴다
+function fenceFor(text: string): string {
   const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
   return '`'.repeat(Math.max(3, longest + 1));
 }
 
-function fenced(text: string): string {
+/** 원문을 text 펜스로 감싼다 */
+export function fenced(text: string): string {
   const fence = fenceFor(text);
   return `${fence}text\n${text.trimEnd()}\n${fence}`;
 }
 
-// 실제 명령 출력이라 토큰이 섞일 수 있다. PR 코멘트로 나가기 전에 거치는 마지막 자리가 여기다
-const masked = (text: string): string => maskSecretsKeepLines(text).text;
+// 값까지만 가린다. 같은 줄 뒤의 단언이나 URL이 지워지면 증거로 다시 돌려볼 수 없다
+const COOKIE_VALUE = /\b((?:set-)?cookie["'`]?[ \t]*:[ \t]*\[?["'`]?)(?=[\w.-]+=)[^"'`\n]+/gi;
+
+function maskHome(text: string): string {
+  const home = homedir();
+  if (home.length < 2) return text;
+  const escaped = home.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.replace(new RegExp(`(?<![\\w.-])${escaped}(?![\\w-])`, 'g'), '~');
+}
+
+// 실제 명령 출력이라 토큰이나 계정 이름이 섞일 수 있다. PR 코멘트로 나가기 전에 거치는 마지막 자리가 여기다
+const masked = (text: string): string =>
+  maskHome(maskSecretsKeepLines(text).text.replace(COOKIE_VALUE, `$1${SECRET_MASK}`));
 
 /** 리포트와 로컬 PR 코멘트가 같은 문구를 쓰도록 한 자리에서 그린다 */
 export function evidenceMarkdown(evidence: ReviewIssueEvidence): string {
