@@ -123,22 +123,32 @@ function wordBoxes(line: OcrLine): WordBox[] {
 interface InkCluster {
   x0: number;
   x1: number;
+  /** 긴 가로획처럼 열을 다 채우지 않아 x0, x1에서 빠진 획까지 넣은 좌우 끝 */
+  outer: [number, number];
   /** 글자가 아니라 테두리나 그림처럼 글자보다 큰 덩어리다 */
   solid: boolean;
 }
 
-// 아래 비율은 모두 줄 높이 기준이다. 합성 이미지에서 Vision 상자의 오른쪽 끝은 0.3까지 짧고
+// 줄 높이에 곱하는 비율. 합성 이미지에서 Vision 상자의 오른쪽 끝은 0.3까지 짧고
 // 왼쪽 끝은 0.5까지 앞 단어 쪽으로 일찍 시작했다. 단어 사이는 0.3 안팎이고 글자 사이는 대개 0.1 아래다
 const WORD_GAP = 0.2;
 const GAP_CAP = 0.5;
-const SIMILAR_GAP = 0.7;
+const NARROW_GLYPH = 0.2;
 const THIN = 0.15;
+const RULE_LENGTH = 1.2;
+const LINE_OVERSHOOT = 0.25;
 const BORDER_FACE = 0.8;
 const BORDER_INWARD = 0.2;
-const RIGHT_EDGE = { inward: 0.6, outward: 0.7, expected: 0.1 };
-const LEFT_EDGE = { inward: 0.7, outward: 0.5, expected: -0.25 };
+const MIN_PAD = 0.05;
+const STROKE_OVERHANG = 0.3;
+// inward와 outward는 상자 끝에서 단어 사이를 찾아볼 거리, reach는 끝 글자가 상자 밖으로 나갈 수 있는 거리다
+const RIGHT_EDGE = { inward: 0.6, outward: 0.7, reach: 0.3 };
+const LEFT_EDGE = { inward: 0.7, outward: 0.5, reach: 0 };
 // 단어 경계를 못 찾았을 때 넓히는 폭. 옆 글자가 지워져도 원래 글자가 남는 것보다 낫다
 const BLIND_PAD = { left: 0.1, right: 0.5, y: 0.15 };
+
+// 단어 안쪽에서 가장 넓은 틈에 곱하는 비율. 이보다 넓어야 단어 사이로 본다
+const CLEARLY_WIDER = 1.3;
 
 function isGlyphOf(line: VisionBox, part: InkPart): boolean {
   const top = Math.max(line.y, part.y);
@@ -148,14 +158,15 @@ function isGlyphOf(line: VisionBox, part: InkPart): boolean {
 
 /** 밑줄이나 테두리 가로선처럼 납작하고 긴 덩어리. 모든 열을 채우므로 단어 사이를 찾을 때 뺀다 */
 function isRule(line: VisionBox, part: InkPart): boolean {
-  return part.h <= line.h * THIN && part.w > line.h * 1.2;
+  return part.h <= line.h * THIN && part.w > line.h * RULE_LENGTH;
 }
 
 /** 줄보다 큰 덩어리(버튼 바깥, 사진, 입력창 테두리)인지 본다 */
 function isSolid(line: VisionBox, part: InkPart): boolean {
   if (!part.core) return false;
-  const reachesOut = part.y <= line.y - line.h * 0.25 || part.y + part.h >= line.y + line.h * 1.25;
-  return part.h > line.h * 1.25 || reachesOut;
+  const over = line.h * LINE_OVERSHOOT;
+  const reachesOut = part.y <= line.y - over || part.y + part.h >= line.y + line.h + over;
+  return part.h > line.h + over || reachesOut;
 }
 
 function inkClusters(line: OcrLine): InkCluster[] {
@@ -166,7 +177,9 @@ function inkClusters(line: OcrLine): InkCluster[] {
     if (!solid && !isGlyphOf(line.box, part)) continue;
     // 줄 높이보다 넓은 덩어리는 밑줄로 이어진 글자나 테두리일 수 있어 칸 전체가 찼다고 보지 않는다
     const columns = part.core ?? [[part.x, part.x + part.w] as [number, number]];
-    for (const [x0, x1] of columns) spans.push({ x0, x1, solid });
+    for (const [x0, x1] of columns) {
+      spans.push({ x0, x1, solid, outer: solid ? [x0, x1] : [part.x, part.x + part.w] });
+    }
   }
   spans.sort((a, b) => a.x0 - b.x0);
   const merged: InkCluster[] = [];
@@ -175,11 +188,18 @@ function inkClusters(line: OcrLine): InkCluster[] {
     if (last && s.x0 <= last.x1) {
       last.x1 = Math.max(last.x1, s.x1);
       last.solid ||= s.solid;
+      last.outer = [Math.min(last.outer[0], s.outer[0]), Math.max(last.outer[1], s.outer[1])];
     } else {
       merged.push({ ...s });
     }
   }
   return merged;
+}
+
+interface WordEdge {
+  ink: number;
+  gap: number;
+  outer: number;
 }
 
 /**
@@ -191,7 +211,10 @@ function findEdge(
   word: { x0: number; x1: number },
   h: number,
   range: typeof RIGHT_EDGE,
-): { ink: number; gap: number } | undefined {
+): WordEdge | undefined {
+  const limit = word.x1 + h * range.reach;
+  // 여기보다 앞에서 시작하는 획은 단어의 끝 글자일 수 있다
+  const lastGlyphStart = limit - h * NARROW_GLYPH;
   const gaps = clusters.map((c, i) => {
     const next = clusters[i + 1];
     const width = next ? next.x0 - c.x1 : Infinity;
@@ -199,33 +222,35 @@ function findEdge(
     // 입력창 세로선이나 버튼 바깥 면은 글자에 바짝 붙어 있어도 경계다.
     // 상자 안쪽에 있으면 단어의 끝 글자가 테두리와 한 덩어리가 된 것일 수 있어 경계로 안 본다
     const beforeBorder =
-      border > 0 &&
-      (border < h * THIN || border > h * BORDER_FACE) &&
-      c.x1 >= word.x1 - h * BORDER_INWARD;
-    return { at: c.x1, width, word: !c.solid && (width >= h * WORD_GAP || beforeBorder) };
+      (border > 0 && border < h * THIN && c.x1 >= word.x1 - h * BORDER_INWARD) ||
+      (border > h * BORDER_FACE && c.x1 >= lastGlyphStart);
+    const isWordEnd = !c.solid && (width >= h * WORD_GAP || beforeBorder);
+    return { at: c.x1, width, outer: c.outer[1], isWordEnd };
   });
   const near = gaps.filter(
-    (g) => g.word && g.at >= word.x1 - h * range.inward && g.at <= word.x1 + h * range.outward,
+    (g) => g.isWordEnd && g.at >= word.x1 - h * range.inward && g.at <= word.x1 + h * range.outward,
   );
-  if (near.length === 0) return undefined;
-  const capped = (g: { width: number }) => Math.min(g.width, h * GAP_CAP);
-  const widest = Math.max(...near.map(capped));
-  const expected = word.x1 + h * range.expected;
-  const best = near
-    .filter((g) => capped(g) >= widest * SIMILAR_GAP)
-    .reduce((a, b) => (Math.abs(b.at - expected) < Math.abs(a.at - expected) ? b : a));
+  // 좁은 끝 글자가 이웃으로 남지 않게 끝 글자가 닿을 수 있는 거리 안에서 가장 바깥 틈을 고른다
+  const best = near.filter((g) => g.at <= limit).at(-1) ?? near[0];
+  if (!best) return undefined;
 
-  // 상자 안쪽의 글자를 이웃으로 보고 남기려면 그 틈이 단어 안쪽 틈보다 뚜렷이 넓어야 한다
-  const leavesInk = clusters.some((c) => c.x0 >= best.at && c.x0 < word.x1 - h * 0.1);
-  if (leavesInk) {
-    const inner = gaps.filter((g) => g.at > word.x0 && g.at < word.x1 - h * range.inward);
-    const widestInner = Math.max(0, ...inner.map(capped));
-    if (capped(best) < widestInner * 1.3) return undefined;
+  const outside = clusters.filter((c) => c.x0 >= best.at && c.x0 < lastGlyphStart);
+  if (best.width >= h * WORD_GAP && outside.some((c) => c.solid)) return undefined;
+  // 끝 글자일 수 있는 획을 이웃으로 보고 남기려면 그 틈이 단어 안쪽 틈보다 뚜렷이 넓어야 한다
+  if (outside.some((c) => !c.solid)) {
+    const capped = (g: { width: number }) => Math.min(g.width, h * GAP_CAP);
+    const inner = gaps.filter((g) => g.at > word.x0 && g.at < best.at);
+    if (capped(best) < Math.max(0, ...inner.map(capped)) * CLEARLY_WIDER) return undefined;
   }
-  return { ink: best.at, gap: best.width };
+  return { ink: best.at, gap: best.width, outer: best.outer };
 }
 
-const mirror = (c: InkCluster): InkCluster => ({ x0: -c.x1, x1: -c.x0, solid: c.solid });
+const mirror = (c: InkCluster): InkCluster => ({
+  x0: -c.x1,
+  x1: -c.x0,
+  outer: [-c.outer[1], -c.outer[0]],
+  solid: c.solid,
+});
 
 /** 단어들의 원래 글자를 남김없이 지울 칸과 가짜 값을 그릴 칸을 정한다 */
 function coverWords(line: OcrLine, words: WordBox[]): { box: VisionBox; cover: VisionBox } {
@@ -242,9 +267,11 @@ function coverWords(line: OcrLine, words: WordBox[]): { box: VisionBox; cover: V
     LEFT_EDGE,
   );
 
-  const pad = Math.max(2, h * 0.05);
-  const x0 = left ? -left.ink - Math.min(pad, left.gap / 2) : box.x - h * BLIND_PAD.left;
-  const x1 = right ? right.ink + Math.min(pad, right.gap / 2) : box.x + box.w + h * BLIND_PAD.right;
+  // 튀어나온 획까지 덮되 옆 단어와의 틈 절반은 넘지 않는다
+  const padOf = (e: WordEdge) =>
+    Math.min(Math.max(2, h * MIN_PAD, Math.min(e.outer - e.ink, h * STROKE_OVERHANG)), e.gap / 2);
+  const x0 = left ? -left.ink - padOf(left) : box.x - h * BLIND_PAD.left;
+  const x1 = right ? right.ink + padOf(right) : box.x + box.w + h * BLIND_PAD.right;
   const padY = left && right ? 1 : h * BLIND_PAD.y;
   let y0 = box.y - padY;
   let y1 = box.y + box.h + padY;
