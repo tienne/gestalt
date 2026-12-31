@@ -289,6 +289,7 @@ describe('임베딩 로더 공유', () => {
     expect(pipeline).toHaveBeenCalledTimes(1);
     expect(pipeline).toHaveBeenCalledWith('feature-extraction', 'Xenova/all-MiniLM-L6-v2', {
       dtype: 'q8',
+      session_options: { graphOptimizationLevel: 'basic' },
     });
     expect(extractor).toHaveBeenCalledTimes(3);
     for (const call of extractor.mock.calls) {
