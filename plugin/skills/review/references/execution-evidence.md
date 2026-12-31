@@ -20,7 +20,7 @@
 gh pr view '<번호>' --json isCrossRepository,headRefOid --jq '"\(.isCrossRepository) \(.headRefOid)"'
 ```
 
-`local`과 `none`이면 `baseRemote`가 남의 포크인지부터 봅니다. 남의 포크를 clone한 레포에서는 포크 커밋이 모두 base 저장소의 브랜치에 있어 다음 확인을 그냥 통과합니다.
+`local`과 `none`이면 `baseRemote`가 남의 포크인지부터 봅니다. 남의 포크를 clone한 레포에서는 포크 커밋이 모두 base 저장소의 브랜치에 들어 있으므로 다음 확인을 그냥 통과합니다.
 
 ```bash
 # local, none
