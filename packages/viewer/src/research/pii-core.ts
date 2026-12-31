@@ -165,7 +165,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
     }
     text.replace(ANY_SEPARATOR, function (found, index) {
       copy(index);
-      out += /[·ㆍ・]/.test(found) ? '.' : /\S|\u00AD/.test(found) ? '-' : ' ';
+      out += /[·ㆍ・]/.test(found) ? '.' : /\S/.test(found) ? '-' : ' ';
       at.push(index);
       from = index + found.length;
       return found;
