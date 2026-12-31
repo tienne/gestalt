@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.212.2] - 2026-12-31
+
+### Fixed
+
+- **CLI 오류 문구가 길어도 오르카 상태 표시줄에 컨덕터 오류가 떠요.** 오르카는 툴팁이 256자를 넘으면 변경을 통째로 거절해서 상태 표시줄에 오류 전의 주문 수가 그대로 남았어요. 이제 툴팁을 256자 안으로 줄여서 보내요.
+
 ## [0.212.1] - 2026-12-31
 
 ### Changed
