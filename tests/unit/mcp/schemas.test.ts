@@ -19,6 +19,12 @@ describe('MCP schema exports', () => {
     expect(executeInputSchema.shape.client.safeParse('gemini').success).toBe(false);
   });
 
+  it('버전 자리가 표준과 다른 옛 planId도 받는다', () => {
+    const planId = '11111111-1111-1111-1111-111111111111';
+    const parsed = executeInputSchema.parse({ action: 'prepare_conductor', planId });
+    expect(parsed.planId).toBe(planId);
+  });
+
   it('leaves client undefined when omitted', () => {
     const parsed = executeInputSchema.parse({ action: 'status' });
     expect(parsed.client).toBeUndefined();

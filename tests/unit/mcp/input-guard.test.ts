@@ -24,6 +24,7 @@ import {
   secretPatternsForTest,
   tokenRulesForTest,
 } from '#core/utils/redact-secrets.js';
+import { maxUnits } from '#core/utils/zod-formats.js';
 
 const dbPaths: string[] = [];
 
@@ -941,6 +942,13 @@ describe('라운드 2에서 나온 경계', () => {
         },
       ],
       [
+        'nonoptional',
+        () => {
+          const leaf = z.string();
+          return { root: z.nonoptional(leaf.optional()), leaves: [leaf] };
+        },
+      ],
+      [
         'nullable',
         () => {
           const leaf = z.string();
@@ -1077,7 +1085,7 @@ describe('라운드 2에서 나온 경계', () => {
     ];
 
     // 케이스가 줄어드는 것도 잡는다. 배열만 비우면 판정이 빈 배열로 통과한다.
-    expect(cases).toHaveLength(21);
+    expect(cases).toHaveLength(22);
 
     const unreached = cases
       .filter(([, build]) => {
@@ -1109,6 +1117,22 @@ describe('라운드 2에서 나온 경계', () => {
 
     expect(def.defaultValue).toEqual([]);
     expect(def.defaultValue).not.toBe(def.defaultValue);
+  });
+
+  it('prefault 를 붙인 칸도 JSON 문자열을 풀고 빠지면 안쪽 기본값을 채운다', () => {
+    const schema = z.object(
+      guardShape({ p: z.object({ a: z.string().default('x') }).prefault({}) }),
+    );
+    expect(schema.parse({ p: '{"a":"y"}' })).toEqual({ p: { a: 'y' } });
+    expect(schema.parse({})).toEqual({ p: { a: 'x' } });
+  });
+
+  it('UTF-16 길이 상한에 걸린 문구에도 경로와 받은 값이 붙는다', () => {
+    const schema = z.object(guardShape({ p: z.string().check(...maxUnits(2)) }));
+    const issues = schema.safeParse({ p: '\u{1F680}\u{1F680}' }).error?.issues ?? [];
+    expect(issues.map((i) => i.message)).toEqual([
+      expect.stringMatching(/^String must contain at most 2 character\(s\) at p \(received: /),
+    ]);
   });
 
   it('describe 가 preprocess 재조립에서 살아남는다', () => {
