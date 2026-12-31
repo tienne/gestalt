@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      # 1.0부터 기본 API 버전이 2026-10-21로 바뀌고 이 버전은 temperature를 보내면 400을 준다.
+      # packages/core/src/llm/adapter.ts가 temperature를 보내므로 그 코드를 고치면서 손으로 올린다
+      - dependency-name: '@anthropic-ai/sdk'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope

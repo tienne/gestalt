@@ -157,6 +157,12 @@ describe('verifyScriptNames', () => {
       'verify:rules',
     ]);
   });
+
+  it('레지스트리를 조회하는 verify:audit은 뺀다', () => {
+    expect(verifyScriptNames({ 'verify:audit': 'x', 'verify:rules': 'y' })).toEqual([
+      'verify:rules',
+    ]);
+  });
 });
 
 describe('runRelated', () => {

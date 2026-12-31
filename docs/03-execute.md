@@ -190,11 +190,13 @@ ges_execute({ action: "plan_complete", sessionId: "<id>" })
 ges_execute({ action: "execute_start", sessionId: "<id>", cwd: "/path/to/project" })
 → 첫 번째 태스크 컨텍스트 반환
   cwd를 전달하면 client 설정에 맞는 active context 파일과 .gestalt/active-session.json을 자동 생성해요.
+  워크트리를 나눠 일하면 워크트리마다 그 경로를 cwd로 넣어 한 번씩 불러요.
 
 // 태스크 결과 제출 (태스크가 남아있는 동안 반복)
 ges_execute({
   action: "execute_task",
   sessionId: "<id>",
+  cwd: "/path/to/project",   // 이 태스크를 구현한 워크트리. 빼면 처음 execute_start를 부른 곳
   taskResult: {
     taskId: "task-001",
     status: "completed",
@@ -210,7 +212,7 @@ ges_execute({
 
 ## 완료 보고 대조
 
-`execute_task`와 `evolve_re_execute`에 `completed`를 내면 서버가 보고를 git 작업 트리와 견줘요. 기준점은 그 태스크가 처음 착수 가능해진 때의 작업 트리예요. 재실행 태스크는 Spec 패치를 낸 때 새로 잡고 앞 태스크를 기다리던 태스크는 열릴 때 잡아요.
+`execute_task`와 `evolve_re_execute`에 `completed`를 내면 서버가 보고를 git 작업 트리와 견줘요. 기준점은 그 태스크가 처음 착수 가능해진 때의 작업 트리예요. 재실행 태스크는 Spec 패치를 낸 때 새로 잡고 앞 태스크를 기다리던 태스크는 열릴 때 잡아요. 워크트리를 나눠 일하면 그때 시작 기준이 있는 워크트리마다 하나씩 잡고 결과를 낸 워크트리의 것과 견줘요.
 
 | 상황 | 결과 |
 | :--- | :--- |
@@ -233,6 +235,36 @@ taskResult: {
 ```
 
 git 레포가 아니면 대조하지 않아요. 실행 권한만 바뀐 파일은 못 잡고 태스크 도중 다른 브랜치를 merge하면 들어온 파일이 전부 바뀐 파일로 잡혀요. `evolve_fix`로 낸 결과는 대조하지 않아요.
+
+### 워크트리를 나눠 일할 때
+
+시작 기준은 워크트리마다 따로 잡아요. 워크트리에서 일을 시작하기 전에 그 경로를 `cwd`로 넣어 `execute_start`를 한 번 부르고 그곳에서 낸 `execute_task`에도 같은 `cwd`를 넣어요. 그러면 서버가 그 워크트리의 변경만 보고 대조해요. `execute_task`에서 `cwd`를 빼면 처음 `execute_start`를 부른 워크트리와 대조해요.
+
+실행 중에 다시 부른 `execute_start`는 기준만 더하고 끝난 태스크나 다른 워크트리의 기준은 건드리지 않아요. 응답의 `artifactCheck.baseline`은 새로 잡았으면 `captured`, 이미 있으면 `already_captured`예요. 이미 있는 기준은 다시 불러도 안 바뀌어요. 이미 있지만 커밋 안 된 파일이 너무 많아 이 서버 프로세스가 기준을 불러오지 못했으면 `baseline_truncated`가 오고 그 워크트리는 대조하지 않아요. 처음 `execute_start`에서 git이 실패해 기준을 못 잡은 워크트리도 다시 부르면 `baseline_failed`만 오고 대조하지 않아요.
+
+실행 중에는 `cwd`가 꼭 있어야 하고 처음 시작한 레포의 워크트리나 그 하위 모듈만 더할 수 있어요. `cwd`가 없거나 따로 clone한 폴더, 다른 레포를 넣으면 오류가 와요. git 밖의 폴더에서 시작한 실행이면 견줄 레포가 없어 어느 레포의 워크트리든 더할 수 있어요. 더하는 도중에 git이 실패해도 오류가 오니 다시 부르고 계속 실패하면 사람에게 알려요.
+
+기준이 없는 워크트리에서 `completed`를 내면 기록하지 않고 이렇게 돌려줘요. 연속 실패로도 세지 않아요.
+
+```json
+{
+  "status": "worktree_not_started",
+  "sessionId": "<id>",
+  "taskId": "task-001",
+  "recorded": false,
+  "message": "/path/to/worktree가 있는 워크트리는 시작 기준이 없어 완료 보고를 대조할 수 없습니다. ... 이 cwd로 execute_start를 부른 뒤 다시 제출하세요. ...",
+  "nextAction": "execute_start",
+  "nextActionParams": { "sessionId": "<id>", "cwd": "/path/to/worktree" }
+}
+```
+
+기준은 `execute_start`를 부른 때의 작업 트리라서 이미 고친 파일은 바뀌지 않은 것으로 나와요. 이미 고쳤다면 변경을 WIP 커밋으로 옮겨 두고 고치기 전 커밋으로 돌아가 `execute_start`를 불러요. 그다음 WIP 커밋을 다시 가져온 뒤 제출해요. stash 목록은 워크트리끼리 공유해서 다른 세션의 변경과 섞일 수 있으니 `git stash`는 쓰지 않아요.
+
+`cwd`가 git 작업 트리로 확인되지 않으면 `worktree_not_found`가 와요. 폴더가 지워졌거나 경로를 잘못 적었을 때예요. 이때도 기록하지 않고 연속 실패로 세지 않으니 `cwd`를 바로잡아 다시 내면 돼요. git 밖에서 시작한 실행은 git 작업 트리가 아닌 `cwd`의 결과를 전처럼 대조 없이 받아요. 그런 실행도 git 워크트리를 `cwd`로 넣으려면 그곳에서 `execute_start`를 먼저 불러야 해요.
+
+`noCodeChange: true`로 낸 결과는 바꾼 파일이 없다는 보고라 어느 워크트리의 것인지까지는 확인하지 못해요. 실제로 고친 태스크라면 `artifacts`를 적어서 내요.
+
+`evolve_re_execute`는 `cwd`를 보지 않고 처음 `execute_start`를 부른 워크트리와 대조해요. 다른 머신에서 도는 워커는 이벤트 DB가 달라서 이 세션에 결과를 못 내요.
 
 견주기에서 빼는 파일과 끄는 방법은 [설정 문서](./configuration.md#완료-보고-대조-executetaskbaseline-executechangecheckignore)를, 응답 칸은 [MCP 레퍼런스](./mcp-reference.md#execute_task--example-request--response)를 보세요.
 
@@ -285,7 +317,7 @@ gestalt conductor decision resolve <id> --choose <retry|manual|skip|abort>
 
 ## Active Session Rule File
 
-`execute_start`에 `cwd`를 전달하면 active context 파일과 세션 힌트를 자동으로 생성하고 관리해요.
+`execute_start`에 `cwd`를 전달하면 active context 파일과 세션 힌트를 자동으로 생성하고 관리해요. 다른 워크트리에서 다시 부르면 그 워크트리에도 같은 파일이 생겨요.
 
 | 파일                              | 위치                   | 내용                                                                                     |
 | :-------------------------------- | :--------------------- | :--------------------------------------------------------------------------------------- |
@@ -394,8 +426,8 @@ ges_execute({
 | `plan_step`      | 각 원리 단계 결과를 하나씩 제출                                                                 |
 | `plan_complete`  | 네 단계를 다 낸 세션의 계획 확정 → ExecutionPlan 반환                                           |
 | `plan_amend`     | 확정한 계획에 빠진 공개 API 이름을 이유와 함께 추가                                             |
-| `execute_start`  | Execution Phase 시작 → 첫 태스크 컨텍스트. `cwd` 전달 시 client에 맞는 active context 자동 생성 |
-| `execute_task`   | 태스크 결과 제출 → driftScore + 다음 태스크. 완료 5개 초과 시 `compressionAvailable: true`      |
+| `execute_start`  | Execution Phase 시작 → 첫 태스크 컨텍스트. `cwd` 전달 시 client에 맞는 active context 자동 생성. 실행 중에 다른 워크트리에서 부르면 그곳의 기준을 더함 |
+| `execute_task`   | `cwd`의 워크트리와 대조하며 태스크 결과 제출 → driftScore + 다음 태스크. 완료 5개 초과 시 `compressionAvailable: true`      |
 | `role_match`     | Role Agent 매칭 (2-Call)                                                                        |
 | `role_consensus` | 다중 관점 합의 (2-Call)                                                                         |
 | `status`         | 세션 상태 조회                                                                                  |

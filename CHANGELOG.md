@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.212.1] - 2026-12-31
+
+### Changed
+
+- **컨덕터 문서를 주제별 파일로 나눴어요.** `docs/conductor.md`는 절 목록을 담은 입구만 남기고 본문은 `docs/conductor/` 아래 파일로 문장을 고치지 않고 옮겼어요.
+
+### Fixed
+
+- **컨덕터 패널이 정기 점검 주기가 바뀌어도 다음 점검 시각을 보여줘요.** 5분 트리거에 25분 사전 검사를 붙인 설정만 찾아서 10분 주기로 바꾸면 "다음 정기 점검 예정"과 "최근 결과 게시"가 `알 수 없음`으로 나왔어요. 이제 운영 채팅에 연결된 정기 자동화를 찾고 Orca가 알려준 다음 실행 시각을 그대로 써요.
+  - 알릴 게 없어 게시 없이 끝난 점검은 `알 수 없음`과 구분하고 최근 실행 100개 안에서 직전 게시 결과를 찾아요.
+- **다른 워크트리에서 끝낸 태스크의 완료 보고도 받게 했어요(#280).** 전에는 처음 `execute_start`를 부른 워크트리하고만 대조해서 다른 워크트리에서 고친 파일이 모두 안 바뀐 것으로 나왔어요. 이제 워크트리마다 `execute_start`를 `cwd`와 함께 한 번씩 부르고 `execute_task`에도 같은 `cwd`를 넣으면 그 워크트리의 변경과 대조해요. 기준이 없는 워크트리에서 낸 완료 보고는 기록하지 않고 `execute_start`를 부르라고 안내해요.
+- **npm 패키지 정보에 라이선스가 표시돼요.** `package.json`에 `license` 항목이 없어서 MIT로 적었어요.
+
+### Security
+
+- **취약점이 보고된 의존성을 패치된 버전으로 올렸어요(#410).** `pnpm audit --prod`의 high 이상 권고가 34건에서 10건으로 줄었어요. 남은 10건은 zod, sharp, protobufjs에서 나오고 이 세 패키지는 따로 올려요.
+  - `@modelcontextprotocol/sdk`를 1.32.3으로, `@anthropic-ai/sdk`를 0.137.0으로 올렸어요. 두 SDK와 gray-matter가 쓰는 하위 패키지(hono, express, js-yaml 등)도 같이 올라갔어요. `openai`가 쓰는 ws도 8.23.4로 올렸어요.
+  - `@anthropic-ai/sdk` 1.x로는 아직 안 올렸어요. 1.x가 쓰는 API 버전은 `temperature`를 보내면 요청을 거절하는데 지금 어댑터가 이 값을 보내요.
+- **운영 의존성의 취약점을 하루에 한 번 확인해요(#410).** 새 `pnpm verify:audit`이 high 이상 권고를 예외 목록과 대조해요. 정해진 시간에만 돌아서 PR과 `pnpm gate`는 막지 않아요.
+  - Dependabot이 npm과 GitHub Actions 의존성을 한 주에 한 번 확인해 갱신 PR을 올려요.
+
 ## [0.212.0] - 2026-12-31
 
 ### Added
