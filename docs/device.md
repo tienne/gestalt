@@ -17,9 +17,10 @@
 
 | 필요한 것 | 언제 필요한가 |
 | --- | --- |
-| `adb`(Android SDK `platform-tools`) | 항상. `ANDROID_HOME`, `ANDROID_SDK_ROOT`, 기본 설치 위치, `PATH`에서 찾는다 |
-| USB 디버깅을 켠 기기나 떠 있는 에뮬레이터 | 항상 |
-| build-tools 30 이상, platforms `android-26` 이상, JDK 11 이상 | 보조 앱을 깔 때 |
+| `adb`(Android SDK `platform-tools`) | Android를 쓸 때. `ANDROID_HOME`, `ANDROID_SDK_ROOT`, 기본 설치 위치, `PATH`에서 찾는다 |
+| USB 디버깅을 켠 기기나 떠 있는 에뮬레이터 | Android를 쓸 때 |
+| build-tools 30 이상, platforms `android-26` 이상, JDK 11 이상 | Android 보조 앱을 깔 때 |
+| macOS와 Xcode 16 이상, iOS 15.0 이상 시뮬레이터나 기기 | iOS 러너를 빌드할 때([iOS 러너](../packages/device/native/README.md#ios-러너)) |
 | macOS와 `swift` | 개인정보를 가린 캡처를 찍을 때 |
 
 연결을 점검한다.
@@ -59,7 +60,7 @@ gestalt device setup --platform android
 
 | 옵션 | 뜻 |
 | --- | --- |
-| `--device <id>` | `list`가 보여준 기기 id. 쓸 수 있는 기기가 둘 이상이면 꼭 필요하다 |
+| `--device <id>` | `list`가 보여준 기기 id. 쓸 수 있는 기기가 둘 이상이면 꼭 필요하다. iOS 기기는 아직 `list`에 안 나온다. iOS의 `setup`과 `doctor`에서는 비워 두고 `--target real`이나 `--target simulator`로 고른다. 기기가 여럿이라고 실패하면 메시지에 나온 id를 준다 |
 | `--platform <android\|ios>` | 플랫폼으로 좁힌다. `ios`는 `setup`과 `doctor`(러너 빌드와 점검)만 되고 화면을 읽거나 조작하는 명령은 아직 `unsupported`로 실패한다 |
 | `--target <real\|emulator\|simulator>` | 기기 종류로 좁힌다 |
 | `--json` | 결과를 JSON으로 낸다 |
@@ -100,11 +101,12 @@ Ctrl+C를 누르거나 터미널을 닫으면 원본 캡처와 띄운 세션을 
 
 | `failReason.code` | 원인 | 고치는 방법 |
 | --- | --- | --- |
-| `tool_missing` | `adb`나 빌드 도구를 못 찾았다. iOS는 Xcode가 없거나 버전이 낮다 | Android는 SDK를 깔고 `ANDROID_HOME`이나 `PATH`를 맞춘다. iOS는 메시지에 나온 버전 이상의 Xcode를 깐다 |
-| `device_not_found` | 조건에 맞는 기기가 없다 | `list`로 id와 연결을 확인한다 |
-| `device_unavailable` | 기기가 있지만 못 쓰는 상태다 | `list`가 보여주는 이유를 본다. 디버깅 허용 창이 떠 있을 때가 많다 |
-| `helper_required` | Android는 보조 앱 없이 한글을 넣으려 했다. iOS는 러너나 앱 ID가 없거나 러너의 서명이 만료됐다 | `setup`을 한다. 만료됐는데 프로파일을 직접 지정했으면 [`~/.gestalt/device.json`](./configuration.md#기기-제어-gestaltdevicejson)에서 새 프로파일로 바꾼 뒤에 한다 |
-| `invalid_input` | 라벨이 없거나 여러 곳에 있다. 기기를 골라야 할 때도 나온다 | 메시지에 나온 라벨이나 좌표, 기기 id로 다시 부른다 |
+| `tool_missing` | `adb`나 빌드 도구를 못 찾았다. iOS는 Xcode를 못 찾았거나 실행이 안 되거나 버전이 낮다 | Android는 SDK를 깔고 `ANDROID_HOME`이나 `PATH`를 맞춘다. iOS는 Xcode 16 이상을 깐다. `DEVELOPER_DIR`을 정했으면 그 경로를 확인한다. 자세한 원인은 메시지를 본다 |
+| `device_not_found` | 조건에 맞는 기기가 없다 | Android는 `list`로 id와 연결을 확인한다. iOS는 `setup`이나 `doctor`의 "기기 상태" 단계에 나온 메시지를 본다 |
+| `device_unavailable` | 기기가 있지만 못 쓰는 상태다 | Android는 `list`가 보여주는 이유를 본다. 디버깅 허용 창이 떠 있을 때가 많다. iOS는 "기기 상태" 단계에 나온 이유를 본다 |
+| `helper_required` | Android에서는 보조 앱 없이 한글을 넣으려 했다. iOS는 러너나 앱 ID가 없거나 러너의 서명이 만료됐다 | `setup`을 한다. 만료됐는데 프로파일을 직접 지정했으면 [`~/.gestalt/device.json`](./configuration.md#기기-제어-gestaltdevicejson)에서 새 프로파일로 바꾼 뒤에 한다 |
+| `invalid_input` | 라벨이 없거나 여러 곳에 있다. 기기를 골라야 할 때도 나온다. iOS는 개발 팀이나 프로파일이 없거나 `device.json`의 값이 틀렸을 때도 나온다 | 메시지에 나온 라벨이나 좌표, 기기 id로 다시 부른다. iOS 서명 때문이면 메시지를 따라 [`~/.gestalt/device.json`](./configuration.md#기기-제어-gestaltdevicejson)을 고친다 |
+| `rejected` | 기기나 애플이 요청을 거절했다. iOS는 기기가 개발 팀에 등록돼 있지 않거나 러너의 앱 ID를 다른 팀이나 앱이 이미 쓰고 있다 | 메시지의 안내를 따른다 |
 | `unsupported` | 이 기기나 환경에서 안 되는 동작이다 | 메시지의 안내를 따른다 |
 
 ## research 캡처

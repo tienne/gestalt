@@ -1,6 +1,6 @@
 import XCTest
 
-/// XCTest에 공개되지 않은 이름들. 없는 Xcode에서는 optional 호출이 nil을 돌려줘서 앱이 죽지 않는다.
+/// XCTest와 iOS에 공개되지 않은 이름들. 없는 Xcode에서는 optional 호출이 nil을 돌려줘서 앱이 죽지 않는다.
 @objc private protocol AutomationDevice {
   @objc optional func accessibilityInterface() -> NSObject?
 }
