@@ -25,7 +25,7 @@ describe('readModelFile', () => {
 
   beforeEach(() => {
     cacheDir = resolve(`.gestalt-test/model-files-${randomUUID()}`);
-    cached = join(cacheDir, MODEL_PATH, FILE);
+    cached = join(cacheDir, MODEL_PATH, MODEL_REVISION, FILE);
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
     vi.stubEnv('HF_ENDPOINT', '');
