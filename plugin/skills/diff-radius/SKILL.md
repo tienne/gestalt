@@ -159,7 +159,7 @@ ges_code_graph {
 **같이 봐야 할 파일** (M개):
 - [둘 다]   src/auth.test.ts       import 1홉 + 함께 바뀜 12회
 - [이력]    docs/auth-flow.md      함께 바뀜 7회 (import 관계 없음)
-- [import]  src/api/routes.ts      2홉
+- [import]  src/api/routes.ts      1홉
 
 **위험도**: 0.23 (낮음)
 **요약**: {summary}
