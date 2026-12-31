@@ -311,7 +311,7 @@ export function handoffNotice(status: HandoffStatus | undefined): string | undef
 }
 
 /**
- * 컨덕터 반복에 거는 문장. SKILL.md와 docs/conductor.md에 같은 문장이 있고 테스트가 둘이 같은지 본다
+ * 컨덕터 반복에 거는 문장. SKILL.md와 docs/conductor/의 loops.md, session.md에 같은 문장이 있고 테스트가 그 횟수를 본다
  */
 export const CONDUCTOR_LOOP_PROMPT =
   '컨덕터 tick: 맥락에 있는 gestalt:conductor 스킬의 깨어날 때마다 절차대로 gestalt conductor tick --json 돌리고 hostActions 처리, 반복은 다시 걸지 않음';

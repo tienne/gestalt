@@ -33,6 +33,9 @@ export type DndReading =
  * 읽기(listDevices, readScreen, capture, readDnd)는 실패하면 DeviceError를 던진다.
  * 조작은 던지지 않고 SendResult로 알린다. 보냈는지 모르는 상태를 호출하는 쪽이 놓치지 않게 하려는 것이다.
  * 드라이버는 스스로 조작을 다시 보내지 않는다.
+ * 조작을 보내기 전에 준비가 필요하면 준비를 cleanup.open으로 감싸고 보내기 직전에 signal을 다시 본다.
+ * 준비하는 사이에 중단됐는데 그대로 보내면 멈춘 작업이 기기를 바꾼다. 이때는 not_sent를 돌려준다.
+ * setDnd는 정리할 때 켜기 전 상태로 되돌리는 데도 쓰여서 signal을 보지 않는다.
  */
 export interface Driver {
   readonly kind: string;
@@ -41,7 +44,11 @@ export interface Driver {
   readonly priority: number;
   readonly capabilities: ReadonlySet<Capability>;
 
-  listDevices(): Promise<Device[]>;
+  /** 이 기기를 맡을 수 있는지. 없으면 platform이 같은 기기를 모두 맡는다 */
+  supports?(device: Device): boolean;
+
+  /** deviceId를 주면 그 기기만 본다. 지정하지 않은 기기에는 명령을 보내지 않는다 */
+  listDevices(deviceId?: string): Promise<Device[]>;
   readScreen(deviceId: string): Promise<ScreenTree>;
   tap(deviceId: string, point: Point): Promise<SendResult>;
   inputText(deviceId: string, text: string): Promise<SendResult>;

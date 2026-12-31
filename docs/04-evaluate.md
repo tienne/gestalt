@@ -88,7 +88,7 @@ Call 2에서는 `acChecks`로 받은 항목을 `acId`와 `run`을 바꾸지 않�
 
 ##### 승인 대기 목록
 
-대기 목록은 `~/.gestalt/command-trust/pending.json`이에요. 컨덕터의 [배포 뒤 확인](./conductor.md#배포-뒤-운영-상태-확인)이 올린 명령도 이 목록에 들어가요. 같은 레포의 같은 명령은 항목 하나로 모여요. 30일 동안 평가에도 배포 뒤 확인에도 안 나온 항목은 다음 평가나 확인이 목록을 갱신할 때 지워져요.
+대기 목록은 `~/.gestalt/command-trust/pending.json`이에요. 컨덕터의 [배포 뒤 확인](./conductor/jira-deploy.md#배포-뒤-운영-상태-확인)이 올린 명령도 이 목록에 들어가요. 같은 레포의 같은 명령은 항목 하나로 모여요. 30일 동안 평가에도 배포 뒤 확인에도 안 나온 항목은 다음 평가나 확인이 목록을 갱신할 때 지워져요.
 
 ```bash
 gestalt commands pending          # 기다리는 명령 보기 (--json)
@@ -430,7 +430,7 @@ ges_execute({ action: 'evaluate', sessionId: 'exec-456', humanVerdicts: [] });
 | 하나라도 아님     | 성공이 아니에요. 거절한 AC를 미충족으로 바꾸고 `gaps`에 `사람이 확인하고 거절했다`를 넣은 뒤 `nextAction: "evolve"`를 돌려줘요. 고치고 다시 평가하면 또 물어요 |
 | `--reject`로 답함 | 어느 AC가 문제인지 적을 수 없어서 함께 물은 AC가 모두 미충족이 돼요. 일부만 거절하려면 평가한 세션에서 `humanVerdicts`로 답해요                                |
 
-컨덕터 주문이면 답이 없거나 거절한 동안 머지 승인도 막혀요. 막히는 자리와 못 막는 자리는 [컨덕터 문서](./conductor.md#humaneye-사람-확인과-머지)를 보세요.
+컨덕터 주문이면 답이 없거나 거절한 동안 머지 승인도 막혀요. 막히는 자리와 못 막는 자리는 [컨덕터 문서](./conductor/workers.md#humaneye-사람-확인과-머지)를 보세요.
 
 #### 확인이 유효한 범위
 

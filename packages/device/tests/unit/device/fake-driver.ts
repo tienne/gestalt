@@ -67,9 +67,10 @@ export class FakeDriver implements Driver {
     return this.calls.filter((c) => c.method === method).length;
   }
 
-  async listDevices(): Promise<Device[]> {
-    this.record('listDevices');
-    return this.options.devices ?? [];
+  async listDevices(deviceId?: string): Promise<Device[]> {
+    this.record('listDevices', deviceId);
+    const devices = this.options.devices ?? [];
+    return deviceId === undefined ? devices : devices.filter(({ id }) => id === deviceId);
   }
 
   async readScreen(deviceId: string): Promise<ScreenTree> {

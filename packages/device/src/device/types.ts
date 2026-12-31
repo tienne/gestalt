@@ -75,7 +75,10 @@ export type Action =
   | { type: 'swipe'; from: Point; to: Point; durationMs?: number }
   | { type: 'back' }
   | { type: 'launch_app'; appId: string }
-  | { type: 'capture'; purpose: Purpose }
+  /** outputPath가 없으면 임시 폴더에 찍는다. 지우는 쪽은 부른 쪽이다 */
+  | { type: 'capture'; purpose: 'default'; outputPath?: string }
+  /** slug와 captureId는 가린 사본을 둘 자리를 정하는 값이다. 뜻은 가리는 구현만 안다 */
+  | { type: 'capture'; purpose: 'research'; slug?: string; captureId?: string }
   | { type: 'dnd'; mode: 'on' | 'off' | 'status' };
 
 export type ActionType = Action['type'];
@@ -105,6 +108,8 @@ export interface FailReason {
   code: FailCode;
   message: string;
 }
+
+export const ABORTED: FailReason = { code: 'failed', message: '도중에 중단했어요' };
 
 /** 실제로 누른 자리. 좌표로 눌렀으면 label이 없다 */
 export interface PressedTarget {

@@ -150,10 +150,10 @@ interface GestaltConfig {
 | `GESTALT_NOTIFICATIONS`                   | boolean                                              | `false`                     | 완료/실패 시 OS 알림 전송 여부 (`"true"` 문자열로 설정)                                                                                                                                                                                       |
 | `GESTALT_CODE_GRAPH_HOOKS`                | `"1"` \| `"true"` \| `"0"` \| `"false"`              | —                           | Claude Code 플러그인 훅의 코드 그래프 자동 주입을 켜고 끈다. `0`/`false`는 `gestalt.json` 설정보다 우선해서 끈다. 앞뒤 공백과 대소문자는 따지지 않는다. 동작은 [Claude Code 훅 (자동 주입)](./code-graph.md#claude-code-훅-자동-주입)                         |
 | `GESTALT_WEBFETCH_CACHE`                  | `"1"` \| `"true"` \| `"0"` \| `"false"`              | —                           | WebFetch 디스크 캐시 훅을 켜고 끈다. `0`/`false`는 `gestalt.json` 설정보다 우선해서 끈다. 앞뒤 공백과 대소문자는 따지지 않는다. 동작은 [WebFetch 디스크 캐시](./webfetch-cache.md)                                                                            |
-| `GESTALT_CONDUCTOR_WRITE_GUARD` | `"1"` \| `"true"` \| `"0"` \| `"false"` | — | 컨덕터 세션과 봇 채팅의 파일 편집 차단 훅을 켜고 끈다. 기본은 켜짐이고 `~/.gestalt/conductor.json`의 `writeGuard`보다 우선한다. 앞뒤 공백과 대소문자는 따지지 않는다. 동작은 [컨덕터 세션의 파일 편집 차단](./conductor.md#컨덕터-세션의-파일-편집-차단) |
+| `GESTALT_CONDUCTOR_WRITE_GUARD` | `"1"` \| `"true"` \| `"0"` \| `"false"` | — | 컨덕터 세션과 봇 채팅의 파일 편집 차단 훅을 켜고 끈다. 기본은 켜짐이고 `~/.gestalt/conductor.json`의 `writeGuard`보다 우선한다. 앞뒤 공백과 대소문자는 따지지 않는다. 동작은 [컨덕터 세션의 파일 편집 차단](./conductor/session.md#컨덕터-세션의-파일-편집-차단) |
 | `GESTALT_CONDUCTOR_MAX_WORKERS`           | number                                               | —                           | 옛 동시 워커 상한. 받아 두기만 하고 스케줄러는 안 본다. 유형별 상한은 `conductor.workerLimits`로 정한다                                                                                                                                       |
 | `GESTALT_DB_PATH`                         | string                                               | `"~/.gestalt/events.db"`    | SQLite 이벤트 스토어 파일 경로                                                                                                                                                                                                                |
-| `GESTALT_SKILLS_DIR`                      | string                                               | `"skills"`                  | 스킬 SKILL.md 파일들이 위치한 디렉터리                                                                                                                                                                                                        |
+| `GESTALT_SKILLS_DIR`                      | string                                               | `"skills"`                  | 스킬 SKILL.md 파일들이 위치한 디렉터리. 개인정보를 가리는 스크립트는 이 값과 상관없이 gestalt에 든 것을 쓴다 |
 | `GESTALT_AGENTS_DIR`                      | string                                               | `"agents"`                  | 커스텀 에이전트 정의 디렉터리                                                                                                                                                                                                                 |
 | `GESTALT_ROLE_AGENTS_DIR`                 | string                                               | `"role-agents"`             | Role Agent 정의 디렉터리                                                                                                                                                                                                                      |
 | `GESTALT_REVIEW_AGENTS_DIR`               | string                                               | `"review-agents"`           | Review Agent 정의 디렉터리                                                                                                                                                                                                                    |
@@ -443,28 +443,28 @@ Desktop/IDE의 이름은 캡처하지 않았다.
 
 레포 `gestalt.json`에 이 칸들을 적으면 버리고 버린 칸 이름을 경고로 알린다. 남이 만든 레포 안에서 컨덕터 세션을 열었다고 머지 승인이 꺼지거나 워커가 남이 정한 경로와 계정으로 뜨면 안 되기 때문이다.
 
-- `workerLimits`는 조회, 리뷰, 작업 유형마다 동시 워커 상한을 정하고 전체 한도는 그 합이다. 적지 않은 유형은 기본값(5, 5, 10)을 쓴다. 자기 유형 상한을 넘는 주문은 큐에 쌓였다가 자리가 나면 뜬다. 0으로 두면 그 유형 주문은 계속 큐에 남는다. 컨덕터가 진행을 볼 때마다 다시 읽으므로 돌고 있는 중에 바꿔도 다음 감시부터 적용된다. 유형을 고르는 규칙은 [컨덕터](./conductor.md#동시-상한과-큐)에 있다
+- `workerLimits`는 조회, 리뷰, 작업 유형마다 동시 워커 상한을 정하고 전체 한도는 그 합이다. 적지 않은 유형은 기본값(5, 5, 10)을 쓴다. 자기 유형 상한을 넘는 주문은 큐에 쌓였다가 자리가 나면 뜬다. 0으로 두면 그 유형 주문은 계속 큐에 남는다. 컨덕터가 진행을 볼 때마다 다시 읽으므로 돌고 있는 중에 바꿔도 다음 감시부터 적용된다. 유형을 고르는 규칙은 [컨덕터](./conductor/workers.md#동시-상한과-큐)에 있다
 - 옛 `maxConcurrentWorkers`는 받아 두기만 하고 스케줄러는 보지 않는다. 남아 있으면 `conductor status`와 `conductor tick`이 경고를 띄운다
 - `defaultScope`는 주문에 범위를 안 적었을 때 쓴다. `merge-through`는 머지까지 승인 없이 가고 `approval`은 머지 전에 사람 승인을 받는다. `interview-first`는 인터뷰 답을 사람이 직접 한다
 - `defaultAgent`(기본 `claude`)와 `repoAgents`는 오르카 워커의 에이전트를 고른다. 주문의 `--agent`가 있으면 가장 먼저 쓰고 재개는 앞 워커의 에이전트를 유지한다. ID는 영문자나 숫자로 시작하고 영문자, 숫자, `.`, `_`, `:`, `-`만 쓴 64자 이하여야 한다. subagent와 git-worktree에서는 무시한다
 - `accounts`에 적힌 레포는 워커를 띄우기 전에 그 계정으로 맞춘다. 맞추는 절차가 없으면 사람에게 올린다. 키는 아래 `repoPaths`와 같은 규칙으로 찾는다. 대소문자만 다른 키 여럿에 서로 다른 계정이 적혀 있으면 전역 계정으로 넘어가지 않는다. 그 레포의 워커를 띄우지 않고 겹친 키를 적어 사람에게 올리며 PR 감시에서도 뺀다. 적지 않은 레포는 전역 계정을 쓴다
 - `repoPaths`는 오르카가 없을 때 git 워크트리를 만들 원본 체크아웃 경로다. 오르카가 있으면 레포를 가리키는 데 쓰고 비어 있으면 레포 이름으로 찾는다. 주문에 부모 워크트리를 주면 그 워크트리가 이 경로와 같은 레포인지도 여기로 확인한다. 비어 있으면 `origin` 주소로 확인한다. PR 감시는 켜지 않는다. 키는 철자가 같은 것을 먼저 쓰고 없으면 대소문자를 무시하고 찾는다. 대소문자만 다른 키 여럿이 서로 다른 경로를 가리키면 경로가 없는 것으로 본다
-- `prWatchRepos`에 적은 레포만 tick이 열린 PR을 감시해 리뷰 답글과 재리뷰 주문을 만든다. 기본은 빈 배열이라 감시하지 않는다. gh를 그 레포 체크아웃에서 부르므로 `repoPaths`에도 그 레포의 경로가 있어야 하고 없으면 tick 보고의 `errors`에 이유를 남긴다. `owner/name` 꼴이 아닌 항목도 빼고 `errors`에 남긴다. 자세한 조건은 [PR 감시](./conductor.md#pr-감시)에 있다
-- `removeMergedOrcaWorktrees`(기본 `false`)를 켜면 머지된 주문의 오르카 워커는 정리 단계에서 터미널을 거둔 뒤 워크트리까지 지운다. 끄면 지금처럼 워크트리를 남긴다. 머지 안 된 주문의 워크트리는 켜도 남긴다. 자세한 조건은 [워커 정리](./conductor.md#워커-정리)에 있다
+- `prWatchRepos`에 적은 레포만 tick이 열린 PR을 감시해 리뷰 답글과 재리뷰 주문을 만든다. 기본은 빈 배열이라 감시하지 않는다. gh를 그 레포 체크아웃에서 부르므로 `repoPaths`에도 그 레포의 경로가 있어야 하고 없으면 tick 보고의 `errors`에 이유를 남긴다. `owner/name` 꼴이 아닌 항목도 빼고 `errors`에 남긴다. 자세한 조건은 [PR 감시](./conductor/jira-deploy.md#pr-감시)에 있다
+- `removeMergedOrcaWorktrees`(기본 `false`)를 켜면 머지된 주문의 오르카 워커는 정리 단계에서 터미널을 거둔 뒤 워크트리까지 지운다. 끄면 지금처럼 워크트리를 남긴다. 머지 안 된 주문의 워크트리는 켜도 남긴다. 자세한 조건은 [워커 정리](./conductor/workers.md#워커-정리)에 있다
 - `removeDoneOrcaWorktrees`(기본 `false`)를 켜면 머지 없이 `done`으로 끝난 주문의 오르카 워크트리도 지운다. 머지를 확인 못 해서 브랜치는 남긴다. `failed`, `cancelled`, `parked` 주문은 켜도 남긴다
-- `archive.enabled`(기본 `true`)를 끄면 tick이 끝난 주문을 보관하지 않는다. 그때는 `gestalt conductor archive`를 사람이 부른다. 파일을 지우는 일이라 레포 `gestalt.json`의 값은 받지 않는다. 자세한 동작은 [tick이 하루 한 번 보관](./conductor.md#tick이-하루-한-번-보관)에 있다
+- `archive.enabled`(기본 `true`)를 끄면 tick이 끝난 주문을 보관하지 않는다. 그때는 `gestalt conductor archive`를 사람이 부른다. 파일을 지우는 일이라 레포 `gestalt.json`의 값은 받지 않는다. 자세한 동작은 [tick이 하루 한 번 보관](./conductor/state-store.md#tick이-하루-한-번-보관)에 있다
 - `staleAfterSec`(기본 1800초) 동안 보고도 체크포인트도 없는 워커는 끊긴 것으로 보고 마지막 체크포인트부터 다시 띄운다. 사람 결정을 기다리는 `waiting-gate` 주문의 워커와 `--status waiting`으로 대기를 알린 워커는 이 셈에서 빠진다. CI 대기처럼 15분 넘게 걸릴 수 있는 대기는 워커가 앞뒤로 체크포인트를 남긴다. 오르카 워커는 이 시간이 지나면 터미널을 먼저 확인해서 출력 중이면 그대로 두고 세션 한도 표시가 보이면 재개하지 않는다
-- `rateLimitEscalateAfterSec`(기본 21600초, 600~604800)는 세션 한도에 걸린 오르카 워커를 기다려 주는 상한이다. 넘으면 게이트로 사람에게 올린다. 자세한 흐름은 [오르카 워커의 세션 한도](./conductor.md#오르카-워커의-세션-한도)에 있다
+- `rateLimitEscalateAfterSec`(기본 21600초, 600~604800)는 세션 한도에 걸린 오르카 워커를 기다려 주는 상한이다. 넘으면 게이트로 사람에게 올린다. 자세한 흐름은 [오르카 워커의 세션 한도](./conductor/workers.md#오르카-워커의-세션-한도)에 있다
 - `waitingEscalateAfterSec`(기본 21600초, 600~604800)는 `--status waiting`으로 대기를 알린 워커를 기다려 주는 상한이다. 넘거나 워커가 적은 기한이 지나고 `staleAfterSec`만큼 더 소식이 없으면 게이트로 사람에게 올린다
 - `gateStallAfterSec`(기본 900초, 60~86400)는 워커가 gate를 백그라운드로 띄우고 턴을 끝낸 채 멈춰 있을 때 알리기까지 기다리는 시간이다. 트랜스크립트로 그 상태를 보고 넘으면 포그라운드로 다시 돌리라는 말을 워커당 한 번 보낸다
 - `overlapGateFiles`(기본 5개, 1~10000)는 같은 레포에서 도는 워커 둘이 함께 고친 파일 수의 상한이다. 겹치기만 하면 tick `warnings`에 한 줄이 남고 이 수를 넘으면 뒤에 뜬 주문에 파일 겹침 확인 게이트를 연다.
 - `deployWaitMaxSec`(기본 86400초, 양의 정수)는 머지 뒤 배포 신호를 기다리는 상한이다. `mergedAt`을 기준으로 센다. 그 값이 없는 주문은 `updatedAt`을 쓴다. 기한에 배포가 여전히 대기 중이면 지라 이동 없이 주문을 `done`으로 바꾸고 tick에 경고를 남긴다
 - `orcaReleaseRetryMaxSec`(기본 7200초, 양의 정수)는 살아 있는 오르카 워커의 release가 처음 거절된 때부터 재시도를 이어가는 상한이다. 그때까지 거절이 이어지면 게이트를 연다. 오르카가 생존 여부를 확인하지 못하면 바로 게이트를 연다
-- `humanOwnedPollSec`(기본 900초, 60~86400)는 사람이 넘겨받은 `human-owned` 주문의 PR을 tick이 gh로 다시 볼 간격이다. 주문마다 따로 센다. `humanOwnedParkAfterSec`(기본 86400초, 600~2592000)가 지나도 머지나 닫힘이 없으면 `parked`로 내리고 더 안 본다. 자세한 전이는 [주문 상태](./conductor.md#주문-상태)에 있다
-- `handoffContextPercent`(기본 70)는 컨덕터 세션이 컴팩트를 한 번 거친 뒤 컨텍스트를 이 비율 이상 쓰면 다음 tick을 마친 자리에서 새 세션으로 인계하는 기준이다. `contextWindowTokens`를 비우면 Claude settings의 `autoCompactWindow`를 창으로 쓰고(모델 창보다 크면 모델 창) 그것도 없으면 모델 id와 사용량으로 200k나 1M 창을 고른다. 새 지휘자에 `[1m]`을 붙일지는 이 창과 따로 모델 창으로만 가른다. 자세한 흐름은 [세션 인계](./conductor.md#세션-인계)에 있다
+- `humanOwnedPollSec`(기본 900초, 60~86400)는 사람이 넘겨받은 `human-owned` 주문의 PR을 tick이 gh로 다시 볼 간격이다. 주문마다 따로 센다. `humanOwnedParkAfterSec`(기본 86400초, 600~2592000)가 지나도 머지나 닫힘이 없으면 `parked`로 내리고 더 안 본다. 자세한 전이는 [주문 상태](./conductor/workers.md#주문-상태)에 있다
+- `handoffContextPercent`(기본 70)는 컨덕터 세션이 컴팩트를 한 번 거친 뒤 컨텍스트를 이 비율 이상 쓰면 다음 tick을 마친 자리에서 새 세션으로 인계하는 기준이다. `contextWindowTokens`를 비우면 Claude settings의 `autoCompactWindow`를 창으로 쓰고(모델 창보다 크면 모델 창) 그것도 없으면 모델 id와 사용량으로 200k나 1M 창을 고른다. 새 지휘자에 `[1m]`을 붙일지는 이 창과 따로 모델 창으로만 가른다. 자세한 흐름은 [세션 인계](./conductor/session.md#세션-인계)에 있다
 - `handoffEffort`(기본 `high`)는 인계로 띄우는 새 지휘자 세션의 추론 수준이고 `low`, `medium`, `high`, `xhigh`, `max`를 받는다. 오르카가 `--effort`를 `--model`과 함께만 받아서 `handoffModel`을 같이 싣는다. `handoffModel`은 적힌 그대로 쓰므로 1M 창이 필요하면 `opus[1m]`처럼 접미까지 적는다. 비우면 이전 세션 트랜스크립트의 모델을 잇고 그것도 모르면 effort 없이 띄운 뒤 직접 맞추라고 알린다. 새 세션 에이전트가 claude일 때만 싣는다. 쓰는 모델이 비용을 정하므로 레포 `gestalt.json`으로는 못 바꾼다
-- `handoffCloseAfterSec`(기본 600, 0~86400)는 인계로 새 세션을 띄운 뒤 이전 지휘자 탭을 닫기까지 기다리는 초다. 새 세션이 이 시간 안에 첫 tick을 돌렸을 때만 기한 뒤 tick이 이전 터미널 탭을 닫는다. 0이면 닫지 않는다. 채팅 탭은 오르카 CLI로 닫을 수 없어 경고만 남긴다. 남의 레포가 탭을 닫게 하면 안 돼서 레포 `gestalt.json`으로는 못 바꾼다. 자세한 조건은 [세션 인계](./conductor.md#세션-인계)의 6번에 있다
-- `writeGuard`(기본 `true`)를 끄면 컨덕터 세션이나 봇 채팅이 파일 편집 도구로 코드를 고치려 해도 막지 않는다. 훅 런처가 이 파일을 직접 읽으므로 `true`나 `false`를 따옴표 없이 적는다. 환경변수 `GESTALT_CONDUCTOR_WRITE_GUARD`가 있으면 그 값이 앞선다. 한 세션이나 채팅에서만 풀 때는 `gestalt conductor allow-edits`를 쓴다. 자세한 동작은 [컨덕터 세션의 파일 편집 차단](./conductor.md#컨덕터-세션의-파일-편집-차단)에 있다
+- `handoffCloseAfterSec`(기본 600, 0~86400)는 인계로 새 세션을 띄운 뒤 이전 지휘자 탭을 닫기까지 기다리는 초다. 새 세션이 이 시간 안에 첫 tick을 돌렸을 때만 기한 뒤 tick이 이전 터미널 탭을 닫는다. 0이면 닫지 않는다. 채팅 탭은 오르카 CLI로 닫을 수 없어 경고만 남긴다. 남의 레포가 탭을 닫게 하면 안 돼서 레포 `gestalt.json`으로는 못 바꾼다. 자세한 조건은 [세션 인계](./conductor/session.md#세션-인계)의 6번에 있다
+- `writeGuard`(기본 `true`)를 끄면 컨덕터 세션이나 봇 채팅이 파일 편집 도구로 코드를 고치려 해도 막지 않는다. 훅 런처가 이 파일을 직접 읽으므로 `true`나 `false`를 따옴표 없이 적는다. 환경변수 `GESTALT_CONDUCTOR_WRITE_GUARD`가 있으면 그 값이 앞선다. 한 세션이나 채팅에서만 풀 때는 `gestalt conductor allow-edits`를 쓴다. 자세한 동작은 [컨덕터 세션의 파일 편집 차단](./conductor/session.md#컨덕터-세션의-파일-편집-차단)에 있다
 - `resultMaxChars`를 넘는 결과 요약이나 diff, 스택 트레이스가 섞인 결과는 받지 않고 요약을 다시 달라고 돌려보낸다
 
 동작 전체는 [컨덕터](./conductor.md)에 있다.
@@ -784,7 +784,7 @@ Makefile 타깃과 justfile 레시피, `scripts/` 아래 셸 파일은 레포에
 
 거절은 이미 믿는 명령을 다시 막는 장치다. 거절에서 빠져나가도 목록에 없던 명령이 새로 믿어지지는 않는다. 확실히 막으려면 막을 명령을 실제로 부르는 꼴 그대로 한 번 더 거절한다.
 
-평가나 컨덕터의 배포 뒤 확인이 사람 승인이 필요한 명령을 만나면 `~/.gestalt/command-trust/pending.json`의 승인 대기 목록에 올린다. 모르는 명령과 위험 명령, 거절한 명령과 이름만 겹친 명령, 앞 명령의 실패를 가릴 수 있는 명령(`pnpm test || true`)이 올라간다([명령을 돌리지 않는 경우](./04-evaluate.md#명령을-돌리지-않는-경우)). 배포 뒤 확인 명령은 배포를 기다리는 주문이 머지되면 배포하기 전에 미리 올린다. `gestalt commands pending [--json]`으로 보고 `gestalt commands approve <id>`나 `reject <id>`로 답한다. 승인하면 다음 평가나 다음 확인 차례부터 명령을 돌려 종료 코드로 판정한다(평가에서 `judge: "human"`은 사람이 판정한다). 거절한 명령은 다시 올라오지 않고 평가에서는 `manual`로 남는다. 배포 뒤 확인에서 거절한 명령이 어떻게 되는지는 [배포 뒤 운영 상태 확인](./conductor.md#배포-뒤-운영-상태-확인)에 있다.
+평가나 컨덕터의 배포 뒤 확인이 사람 승인이 필요한 명령을 만나면 `~/.gestalt/command-trust/pending.json`의 승인 대기 목록에 올린다. 모르는 명령과 위험 명령, 거절한 명령과 이름만 겹친 명령, 앞 명령의 실패를 가릴 수 있는 명령(`pnpm test || true`)이 올라간다([명령을 돌리지 않는 경우](./04-evaluate.md#명령을-돌리지-않는-경우)). 배포 뒤 확인 명령은 배포를 기다리는 주문이 머지되면 배포하기 전에 미리 올린다. `gestalt commands pending [--json]`으로 보고 `gestalt commands approve <id>`나 `reject <id>`로 답한다. 승인하면 다음 평가나 다음 확인 차례부터 명령을 돌려 종료 코드로 판정한다(평가에서 `judge: "human"`은 사람이 판정한다). 거절한 명령은 다시 올라오지 않고 평가에서는 `manual`로 남는다. 배포 뒤 확인에서 거절한 명령이 어떻게 되는지는 [배포 뒤 운영 상태 확인](./conductor/jira-deploy.md#배포-뒤-운영-상태-확인)에 있다.
 
 ### 워커 세션에서는 답하지 못한다
 
@@ -811,9 +811,9 @@ Makefile 타깃과 justfile 레시피, `scripts/` 아래 셸 파일은 레포에
 
 배포가 끝난 환경이 정상인지 확인할 명령과 주기를 환경별로 적는다. 종료 코드 0을 정상으로 본다.
 
-배포에 성공하면 컨덕터의 tick이 이 명령을 돌리고 연달아 실패하면 사람에게 알린다. 언제 시작하고 끝나는지, 확인하지 않은 이유가 어디에 나오는지는 [배포 뒤 운영 상태 확인](./conductor.md#배포-뒤-운영-상태-확인)에 있다. 적은 명령은 [믿는 명령](#믿는-명령-trustedcommands)의 출처로도 쓴다. 다만 `curl`처럼 [위험 패턴](#위험-패턴)이 든 명령은 여기 적어도 사람 승인을 받아야 돈다. 주문이 머지되면 배포 전에 승인 대기 목록에 올라오므로 미리 승인해 둘 수 있다.
+배포에 성공하면 컨덕터의 tick이 이 명령을 돌리고 연달아 실패하면 사람에게 알린다. 언제 시작하고 끝나는지, 확인하지 않은 이유가 어디에 나오는지는 [배포 뒤 운영 상태 확인](./conductor/jira-deploy.md#배포-뒤-운영-상태-확인)에 있다. 적은 명령은 [믿는 명령](#믿는-명령-trustedcommands)의 출처로도 쓴다. 다만 `curl`처럼 [위험 패턴](#위험-패턴)이 든 명령은 여기 적어도 사람 승인을 받아야 돈다. 주문이 머지되면 배포 전에 승인 대기 목록에 올라오므로 미리 승인해 둘 수 있다.
 
-어느 환경에 배포했는지는 배포 신호에 남긴다. `gestalt conductor deploy report --env <dev|stage|prod>`로 적고 여기 적은 환경 이름과 같은 값을 쓴다. 환경을 안 적은 신호로는 확인을 시작하지 않는다. 신호 파일의 자리와 내용은 [배포 신호의 환경](./conductor.md#배포-신호의-환경)에 있다.
+어느 환경에 배포했는지는 배포 신호에 남긴다. `gestalt conductor deploy report --env <dev|stage|prod>`로 적고 여기 적은 환경 이름과 같은 값을 쓴다. 환경을 안 적은 신호로는 확인을 시작하지 않는다. 신호 파일의 자리와 내용은 [배포 신호의 환경](./conductor/jira-deploy.md#배포-신호의-환경)에 있다.
 
 ```json
 {
@@ -844,7 +844,7 @@ Makefile 타깃과 justfile 레시피, `scripts/` 아래 셸 파일은 레포에
 
 환경마다 `command`는 꼭 적는다. 1~500자이고 줄바꿈은 못 넣는다. 위 네 숫자를 환경 안에 적으면 그 환경에서만 공통 값을 덮어쓴다.
 
-- `durationSec`은 배포 신호를 처리한 때부터 센다. 명령을 한 번도 안 돌린 채 승인을 기다린 시간은 빼고 승인된 뒤 명령을 처음 돌린 차례부터 센다. 승인을 얼마나 기다리는지는 [못 믿는 명령](./conductor.md#배포-뒤-운영-상태-확인) 설명에 있다
+- `durationSec`은 배포 신호를 처리한 때부터 센다. 명령을 한 번도 안 돌린 채 승인을 기다린 시간은 빼고 승인된 뒤 명령을 처음 돌린 차례부터 센다. 승인을 얼마나 기다리는지는 [못 믿는 명령](./conductor/jira-deploy.md#배포-뒤-운영-상태-확인) 설명에 있다
 - `intervalSec`은 `durationSec`보다 클 수 없다. 공통 값끼리 한 번 비교하고 환경마다 덮어쓴 값을 합쳐 다시 비교한다. `durationSec`을 300보다 작게 적으면 `intervalSec`도 같이 줄여야 한다
 - 모르는 키는 거절한다. `environments`에 `qa`를 적거나 칸 이름에 오타가 있으면 형식이 틀린 것으로 본다
 - 형식이 하나라도 틀리면 `postDeployChecks`를 통째로 안 믿고 판정 결과의 `sourceErrors`에 이유를 남긴다. `trustedCommands`를 비롯한 다른 설정은 그대로 읽는다

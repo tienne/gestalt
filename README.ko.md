@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@tienne/gestalt"><img src="https://img.shields.io/npm/v/@tienne/gestalt" alt="npm version" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
   <a href="https://github.com/tienne/gestalt/actions/workflows/ci.yml"><img src="https://github.com/tienne/gestalt/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
 </p>
 
@@ -51,9 +51,6 @@ Gestalt는 Claude Code 안에서 실행되는 MCP(Model Context Protocol) 서버
 # Spec을 실행 계획으로 만들고 실행
 /execute
 ```
-
-![Gestalt 데모](./docs/demo.gif)
-_(데모 영상 준비 중)_
 
 ---
 
@@ -151,7 +148,7 @@ claude plugin install gestalt@gestalt
 
 | 항목 | 내용 |
 |------|------|
-| **MCP 도구** | `ges_interview`, `ges_generate_spec`, `ges_execute`, `ges_create_agent`, `ges_agent`, `ges_status`, `ges_code_graph`, `ges_graph_visualize`, `ges_benchmark`, `ges_generate_kb`, `ges_search`, `ges_sync`, `ges_pr`, `ges_peer`, `ges_architecture`, `ges_blick`, `ges_research`, `ges_digest`, `ges_prd`, `ges_onboarding` — [MCP 레퍼런스](./docs/mcp-reference.md) 참고 |
+| **MCP 도구** | `ges_interview`, `ges_generate_spec`, `ges_execute`, `ges_create_agent`, `ges_agent`, `ges_status`, `ges_code_graph`, `ges_graph_visualize`, `ges_benchmark`, `ges_generate_kb`, `ges_search`, `ges_sync`, `ges_pr`, `ges_peer`, `ges_architecture`, `ges_blick`, `ges_research`, `ges_digest`, `ges_prd`, `ges_onboarding`, `ges_device` — [MCP 레퍼런스](./docs/mcp-reference.md) 참고 |
 | **슬래시 커맨드** | 워크플로 스킬 — `/interview`, `/spec`, `/execute`, `/review`, `/pr`, `/brief`, `/jira-create`, `/slack-send` 등. 전체 목록은 [스킬](#스킬) |
 | **에이전트** | 파이프라인 에이전트, [Role 에이전트와 Review 에이전트](#6단계--code-review-코드-리뷰) |
 | **CLAUDE.md** | 프로젝트 컨텍스트 및 MCP 사용 가이드 자동 추가 |
@@ -662,7 +659,7 @@ Claude Code에서는 스킬마다 슬래시 커맨드로 불러요. Codex에서�
 | `/research` | 경쟁사 조사부터 화면 캡처, 비교표, 판단, 열린 질문까지 한 문서로 내요. 근거 없는 칸은 채우지 않고 확인 못함으로 적어요. [경쟁사 리서치](./docs/research-pipeline.md) 참고 |
 | `/market-scan` | 같은 기능을 하는 서비스 지형을 훑어 레퍼런스 후보를 골라요. 화면 캡처와 분석은 하지 않아요 |
 | `/screen-ref` | 경쟁 서비스의 화면만 수집해요. 화면 지도를 만들고 개인정보를 가짜 값으로 바꿔 캡처하며 결제나 확정 직전에서 멈춰요. 해석은 쓰지 않아요 |
-| `/device` | 실기기나 에뮬레이터, 시뮬레이터에서 모바일 앱 화면을 읽고 조작해요. 용도와 OS 버전으로 도구(iph, mobile-mcp, Maestro, idb, adb)를 고르고 승인받아 설치한 뒤 읽고 누르고 다시 읽어요. 결제나 예약 확정처럼 되돌리기 어려운 동작 앞에서 멈춰요. `research`와 `screen-ref`가 앱 화면이 필요할 때 이 스킬을 불러요 |
+| `/device` | 실기기나 에뮬레이터, 시뮬레이터에서 모바일 앱 화면을 읽고 조작해요. 용도와 OS 버전으로 도구(gestalt device, iph, mobile-mcp, Maestro, idb)를 고르고 승인받아 설치한 뒤 읽고 누르고 다시 읽어요. 시키지 않은 결제나 예약 확정, 삭제, 게시 앞에서 멈춰요. `research`와 `screen-ref`가 앱 화면이 필요할 때 이 스킬을 불러요 |
 | `/ux-research` | 모아 둔 화면을 사용자와 비즈니스 관점으로 읽고 와우 포인트와 페인 포인트를 써요. 관찰은 캡처에 연결하고 효과 예측에는 해석 표시를 붙여요 |
 | `/reverse-plan` | 경쟁 서비스의 화면이 왜 그렇게 만들어졌는지 본업에서 거꾸로 짚고 가져올 것과 안 가져올 것을 갈라요. 전부 해석으로 써요 |
 | `/explain` | 개념이나 에러, 코드를 정한 대상에게 맞춰 설명하고 `explain-check`로 판정해요 |
@@ -821,9 +818,6 @@ Anthropic(standard/frontier)과 Ollama(frugal)를 혼합하는 예시예요:
 ---
 
 ## 아키텍처
-
-![Gestalt 아키텍처](./docs/architecture.png)
-_(다이어그램 준비 중)_
 
 ```
 Claude Code
