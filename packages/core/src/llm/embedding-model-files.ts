@@ -7,7 +7,8 @@ import { EMBEDDING_MODEL_ID } from './embedding-model.js';
 
 const DEFAULT_HOST = 'https://huggingface.co';
 
-// 해시를 고정하므로 받는 커밋도 고정한다. main을 받으면 원격 파일이 바뀌는 날부터 새로 받는 쪽이 다 실패한다
+// 두 엔진이 같이 쓴다. main을 받으면 원격 파일이 바뀐 뒤에 새로 받는 쪽부터 네이티브는 저장된 벡터와
+// 어긋날 수 있고 wasm은 아래 해시와 안 맞아 실패한다. 커밋을 바꾸면 해시도 같이 바꾼다
 export const MODEL_REVISION = '751bff37182d3f1213fa05d7196b954e230abad9';
 const MODEL_SHA256 = {
   'tokenizer.json': 'da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0',
@@ -86,7 +87,8 @@ export async function readModelFile(
   cacheDir = transformersCacheDir(),
   sha256: string = MODEL_SHA256[file],
 ): Promise<Buffer> {
-  const path = join(cacheDir, EMBEDDING_MODEL_ID, file);
+  // transformers.js가 커밋을 고정해 받은 파일을 두는 자리다
+  const path = join(cacheDir, EMBEDDING_MODEL_ID, MODEL_REVISION, file);
   const cached = await readCache(path, file, sha256);
   if (cached) return cached;
   const bytes = await download(file, sha256);

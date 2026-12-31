@@ -7,6 +7,7 @@ vi.mock('@huggingface/transformers', () => ({
 
 import { pipeline } from '@huggingface/transformers';
 import type { EmbeddingService as EmbeddingServiceClass } from '#core/llm/embedding.js';
+import { MODEL_REVISION } from '#core/llm/embedding-model-files.js';
 
 let EmbeddingService: typeof import('#core/llm/embedding.js').EmbeddingService;
 let LocalEmbeddingProvider: typeof import('#core/llm/local-embedding.js').LocalEmbeddingProvider;
@@ -297,6 +298,7 @@ describe('임베딩 로더 공유', () => {
 
     expect(pipeline).toHaveBeenCalledTimes(1);
     expect(pipeline).toHaveBeenCalledWith('feature-extraction', 'Xenova/all-MiniLM-L6-v2', {
+      revision: MODEL_REVISION,
       dtype: 'q8',
       session_options: { graphOptimizationLevel: 'basic' },
     });
