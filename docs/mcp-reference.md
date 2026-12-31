@@ -854,7 +854,7 @@ ges_execute({
 }
 ```
 
-`worktree_not_started`를 받고 부른 `execute_start`는 그때의 작업 트리를 기준으로 잡으므로 이미 고친 파일은 `unchanged`로 나온다. 이미 고쳤을 때 기준을 다시 잡는 순서는 [태스크 실행 문서](./03-execute.md#워크트리를-나눠-일할-때)에 있다. git 밖의 폴더에서 시작한 세션이나 시작 기준을 기록하지 않던 이전 버전에서 시작한 세션은 git 작업 트리가 아닌 `cwd`의 `completed`를 `worktree_not_found`로 돌려보내지 않고 대조 없이 받는다.
+`worktree_not_started`를 받고 부른 `execute_start`는 그때의 작업 트리를 기준으로 잡으므로 이미 고친 파일은 `unchanged`로 나온다. 이미 고쳤을 때 기준을 다시 잡는 순서는 [태스크 실행 문서](./03-execute.md#워크트리를-나눠-일할-때)에 있다. git 밖의 폴더에서 시작한 세션은 git 작업 트리가 아닌 `cwd`의 `completed`를 `worktree_not_found`로 돌려보내지 않고 대조 없이 받는다. 시작 기준을 기록하지 않던 이전 버전에서 시작한 세션도 실행 중에 워크트리를 더하기 전까지는 그렇다.
 
 git은 `-c core.fsmonitor=false`로 부른다. 다만 `hash-object`의 clean 필터는 끄면 HEAD blob과 해시가 어긋나서 끌 수 없다. 대조 중에 `cwd` 레포의 `filter.*.clean` 설정이 실행되므로 믿지 않는 레포를 `cwd`로 넘기지 않는다.
 
