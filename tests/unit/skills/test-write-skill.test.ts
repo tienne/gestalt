@@ -346,11 +346,17 @@ describe('test-write 스킬', () => {
 
     const writing = section(e2e, '## 쓰는 규칙');
     expect(writing).toMatch(/^- 테스트 하나에 행동 하나만 본다/m);
+    expect(writing).toContain(
+      '새로고침하거나 다른 화면에 다녀온 뒤에 남는지 사라지는지 보는 케이스만 예외다',
+    );
+    expect(writing).toContain('한 테스트에 쓰고 그 뒤에는 다른 행동을 잇지 않는다');
     expect(writing).toMatch(
       /^- 정해진 시간만큼 기다리지 않는다\. 기존 테스트가 .*따라 하지 않는다/m,
     );
     expect(writing).toContain('그 화면이 다 그려졌다는 표시를 먼저 확인한다');
-    expect(writing).toContain('볼 요소와 함께 그려지고 서버 응답이 없어도 나오는 것으로 고른다');
+    expect(writing).toContain('볼 요소와 같은 데이터로 함께 그려지는 것으로 고른다');
+    expect(writing).toContain('서버 응답으로 그려지면 응답이 반영된 뒤에만 나오는 것을');
+    expect(writing).toContain('응답 없이 그려지면 응답이 없어도 나오는 것을 고른다');
     expect(writing).toMatch(/바꿀 수 있는 조건은 확인하는 순간까지 유지되게 만든다/);
     expect(writing).toContain('재시도 횟수와 시간 제한을 늘려서 통과시키지 않는다');
     expect(writing).toContain('두 번 실행할 때는 재시도를 0으로 둔다');
