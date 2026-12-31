@@ -252,6 +252,26 @@ describe('실행 증거 단계의 출처 확인 명령', { timeout: 60_000 }, ()
     expect(origin('fresh')).toBe('SAME_REPO');
   });
 
+  it('브랜치 이름에 괄호가 있어도 끝나지 않은 pull --rebase를 알아본다', () => {
+    git(clone, 'push', '-q', 'origin', 'origin/feat/same:refs/heads/feat(x)');
+    forkConflict('paren');
+    git(clone, 'checkout', '-q', '--detach');
+    const other = join(root, 'paren');
+    git(clone, 'worktree', 'add', '-q', other, 'paren-src');
+    commitInRebase(other, 'pull', '-q', '--rebase', 'origin', 'feat(x)');
+    const evil = git(other, 'rev-parse', 'HEAD');
+    expect(origin(evil)).toBe(`NOT_MINE ${evil}`);
+
+    git(other, 'rebase', '--quit');
+    git(other, 'checkout', '-q', '-b', 'paren-quit');
+    expect(origin('paren-quit')).toBe(`NOT_MINE ${evil}`);
+    git(other, 'checkout', '-q', '--no-track', '-b', 'paren-fresh', 'origin/main');
+    commit(other, 'paren-fresh.txt');
+    expect(origin('paren-fresh')).toBe('SAME_REPO');
+    // 남겨 두면 feat/same의 커밋을 함께 가진 브랜치라 앞서간 원격 테스트가 가려진다
+    git(clone, 'push', '-q', 'origin', '--delete', 'feat(x)');
+  });
+
   it('rebase한 기록이 섞여 있어도 그 밖에서 직접 커밋한 것은 SAME_REPO다', () => {
     // 브랜치를 지워 HEAD reflog에만 남은 커밋
     branchFrom('deleted', 'origin/main');
@@ -305,6 +325,67 @@ describe('실행 증거 단계의 출처 확인 명령', { timeout: 60_000 }, ()
     expect(runDoc('git rev-list --stdin', { headSha: '0'.repeat(40), baseRemote: 'origin' })).toBe(
       '',
     );
+  });
+});
+
+describe('실행 증거 단계의 포크 원격 확인 명령', { timeout: 60_000 }, () => {
+  let root: string;
+  const check = (url: string | null, answer: string): string => {
+    execFileSync('sh', ['-c', 'git remote remove origin 2>/dev/null; :'], { cwd: root, env });
+    if (url) execFileSync('git', ['remote', 'add', 'origin', url], { cwd: root, env });
+    const script = block('gh repo view').replaceAll('<baseRemote>', 'origin');
+    return execFileSync('sh', ['-c', `${script}\n:`], {
+      cwd: root,
+      env: { ...env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, GH_ANSWER: answer },
+      encoding: 'utf8',
+      stdio: 'pipe',
+    }).trim();
+  };
+  const asked = (): string => readFileSync(join(root, 'asked'), 'utf8').trim();
+
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'evidence-fork-'));
+    mkdirSync(join(root, 'bin'));
+    execFileSync('git', ['init', '-q', root], { env });
+    const stub = (name: string, body: string): void =>
+      writeFileSync(join(root, 'bin', name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    // 조회 대상을 남기고 정해 둔 답을 낸다. 답이 비면 조회 실패로 끝난다
+    stub('gh', 'echo "$3" > asked\n[ -n "$GH_ANSWER" ] || exit 1\necho "$GH_ANSWER"');
+    stub('ssh', 'case "$2" in work) echo "hostname github.com" ;; *) echo "hostname $2" ;; esac');
+  });
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  it.each([
+    'https://github.com/acme/app.git',
+    'https://user@github.com/acme/app',
+    'git@github.com:acme/app.git',
+    'ssh://git@github.com/acme/app.git',
+    'ssh://git@ssh.github.com:443/acme/app.git',
+    'git@work:acme/app.git',
+  ])('포크가 아니면 ORIGIN_OK다: %s', (url) => {
+    expect(check(url, 'false READ')).toBe('ORIGIN_OK');
+    expect(asked()).toBe('github.com/acme/app');
+  });
+
+  it('포크면 내가 관리하는 포크일 때만 ORIGIN_OK다', () => {
+    const url = 'https://github.com/someone/app.git';
+    expect(check(url, 'true ADMIN')).toBe('ORIGIN_OK');
+    for (const answer of ['true READ', 'true WRITE', 'true null', '']) {
+      expect(check(url, answer)).toBe('');
+    }
+  });
+
+  it.each([
+    ['GitHub이 아닌 원격', 'https://gitlab.example.com/acme/app.git'],
+    ['별칭이 아닌 다른 SSH 호스트', 'git@example.com:acme/app.git'],
+    ['github.com으로 끝나는 다른 호스트', 'https://notgithub.com/acme/app.git'],
+    ['호스트가 github.com인 HTTP 주소', 'http://github.com/acme/app.git'],
+    ['로컬 경로', '/srv/github.com/acme/app.git'],
+    ['명령이 든 주소', 'https://github.com/acme/$(touch pwned).git'],
+    ['없는 원격', null],
+  ])('%s이면 아무것도 내지 않는다', (_, url) => {
+    expect(check(url, 'false READ')).toBe('');
+    expect(existsSync(join(root, 'pwned'))).toBe(false);
   });
 });
 

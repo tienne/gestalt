@@ -13,14 +13,32 @@
 | `prTarget` | 실행하는 조건 |
 | --- | --- |
 | `github` | 아래 조회가 정확히 `false <headSha>`를 낼 때만 실행합니다 |
-| `local`, `none` | 아래 확인이 `SAME_REPO`를 낼 때만 바로 실행합니다. base 저장소의 브랜치(`refs/heads`)에 없는 커밋마다 이 컴퓨터에서 직접 커밋한 기록이 있다는 뜻입니다 |
+| `local`, `none` | `ORIGIN_OK`가 나온 뒤 아래 확인이 `SAME_REPO`를 낼 때만 바로 실행합니다. base 저장소의 브랜치(`refs/heads`)에 없는 커밋마다 이 컴퓨터에서 직접 커밋한 기록이 있다는 뜻입니다 |
 
 ```bash
 # github
 gh pr view '<번호>' --json isCrossRepository,headRefOid --jq '"\(.isCrossRepository) \(.headRefOid)"'
 ```
 
-`local`과 `none`이면 확인 직전에 원격 브랜치를 한 번 받습니다. 원격이 앞서간 상태로 확인하면 이 레포에서 온 커밋도 `NOT_MINE`으로 나옵니다. `baseRemote`가 비었으면 건너뛰고 실패해도 이어서 확인합니다.
+`local`과 `none`이면 `baseRemote`가 남의 포크인지부터 봅니다. 남의 포크를 clone한 레포에서는 포크 커밋이 모두 base 저장소의 브랜치에 있어 다음 확인을 그냥 통과합니다.
+
+```bash
+# local, none
+url="$(git remote get-url '<baseRemote>')" &&
+slug="$(printf '%s\n' "$url" | sed -nE 's#^((https|ssh)://)?([^@/]+@)?([A-Za-z0-9][A-Za-z0-9._-]*)(:[0-9]+)?[:/]([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/?$#\4 \6/\7#p')" &&
+host="${slug%% *}" && repo="${slug#* }" && repo="${repo%.git}" &&
+# SSH 주소의 호스트는 ~/.ssh/config에 적은 별칭일 수 있습니다
+case "$url" in https://*) ;; *) host="$(ssh -G "$host" </dev/null 2>/dev/null | awk '$1 == "hostname" { print $2 }')" ;; esac
+case "$host" in github.com | ssh.github.com)
+  case "$(gh repo view "github.com/$repo" --json isFork,viewerPermission --jq '"\(.isFork) \(.viewerPermission)"')" in
+    'false '* | 'true ADMIN') echo ORIGIN_OK ;;
+  esac ;;
+esac
+```
+
+포크가 아니거나 내가 관리하는 포크(`true ADMIN`)일 때만 `ORIGIN_OK`가 나옵니다. 안 나오면 확인하지 못한 것이니 아래 명령을 건너뛰고 바로 묻습니다. GitHub이 아닌 원격과 `gh` 로그인이 안 된 자리도 여기 걸립니다.
+
+`ORIGIN_OK`가 나왔으면 확인 직전에 원격 브랜치를 한 번 받습니다. 원격이 앞서간 상태로 확인하면 이 레포에서 온 커밋도 `NOT_MINE`으로 나옵니다. `baseRemote`가 비었으면 건너뛰고 실패해도 이어서 확인합니다.
 
 ```bash
 git ls-remote '<baseRemote>' 'refs/heads/*' | awk '{ print $2 }' | git fetch -q --stdin -- '<baseRemote>'
@@ -44,6 +62,8 @@ printf '%s\n' "$made" "$new" | awk '
       if (!rebasing[ref]) unsure[ref, part[ref] + 0] = 1
       rebasing[ref] = 0; part[ref]++
     }
+    # 브랜치 이름에 괄호가 있는 pull --rebase의 시작. 커밋 제목으로 꾸밀 수 있어 의심만 더한다
+    else if (/^pull .*\(start\): checkout /) { if (!rebasing[ref]) unsure[ref, part[ref] + 0] = 1 }
     else if (!rebasing[ref] && ((/^commit: / && $2 != "Squashed") || /^commit \(merge\): / ||
         /^merge .*: Merge made by / ||
         /^pull( [^:()]*)?: Merge made by the .[a-z-]+. strategy\.$/)) { own[++n] = sha; at[n] = ref SUBSEP (part[ref] + 0) }

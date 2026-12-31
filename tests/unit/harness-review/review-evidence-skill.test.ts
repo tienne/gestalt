@@ -74,7 +74,12 @@ describe('review 스킬의 실행 증거 단계', () => {
     expect(check).toBeGreaterThan(-1);
     expect(check).toBeLessThan(step.indexOf('worktree add --detach'));
 
-    expect(step).toContain('| `local`, `none` | 아래 확인이 `SAME_REPO`를 낼 때만 바로 실행합니다');
+    expect(step).toContain(
+      '| `local`, `none` | `ORIGIN_OK`가 나온 뒤 아래 확인이 `SAME_REPO`를 낼 때만 바로 실행합니다',
+    );
+    expect(step).toContain('안 나오면 확인하지 못한 것이니 아래 명령을 건너뛰고 바로 묻습니다');
+    expect(step.indexOf('gh repo view')).toBeGreaterThan(-1);
+    expect(step.indexOf('gh repo view')).toBeLessThan(step.indexOf('git fetch -q --stdin'));
     expect(step).toContain('`SAME_REPO`가 아니면 확인하지 못한 것입니다');
     expect(codeBlockContainingIn(review, HEADING, 'gh pr view')).toContain(
       '--json isCrossRepository,headRefOid',
