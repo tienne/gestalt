@@ -143,16 +143,20 @@ export const PII_CORE_SOURCE = String.raw`(function () {
       });
     }
 
-    /** 연락처 라벨 옆에는 이메일도 온다. 숫자만 바꾸면 아이디와 도메인이 남아서 이메일은 이메일 가명으로 바꾼다 */
-    function fakePhone(value) {
+    /** 번호가 올 자리에 이메일도 온다. 숫자만 바꾸면 아이디와 도메인이 남아서 이메일은 이메일 가명으로 바꾼다 */
+    function fakeAroundEmails(value, fakeRest) {
       var out = '';
       var from = 0;
       value.replace(EMAIL, function (email, at) {
-        out += fakePhoneDigits(value.slice(from, at)) + (/@example\.com$/i.test(email) ? email : fakeEmail(email));
+        out += fakeRest(value.slice(from, at)) + (/^user\d{3}@example\.com$/i.test(email) ? email : fakeEmail(email));
         from = at + email.length;
         return email;
       });
-      return out + fakePhoneDigits(value.slice(from));
+      return out + fakeRest(value.slice(from));
+    }
+
+    function fakePhone(value) {
+      return fakeAroundEmails(value, fakePhoneDigits);
     }
 
     function fakeEmail(value) {
@@ -231,12 +235,12 @@ export const PII_CORE_SOURCE = String.raw`(function () {
     var REPLACERS = {
       email: function (v) { return fakeEmail(v); },
       phone: function (v) { return fakePhone(v); },
-      card: function (v) { return fakeCard(v); },
-      birth: function (v) { return fakeBirth(v); },
+      card: function (v) { return fakeAroundEmails(v, fakeCard); },
+      birth: function (v) { return fakeAroundEmails(v, fakeBirth); },
       address: function (v) { return fakeAddress(v); },
-      account: function (v) { return maskDigits('account', v, true); },
-      order: function (v) { return maskDigits('order', v, true); },
-      biz: function (v) { return maskDigits('biz', v, true); },
+      account: function (v) { return fakeAroundEmails(v, function (rest) { return maskDigits('account', rest, true); }); },
+      order: function (v) { return fakeAroundEmails(v, function (rest) { return maskDigits('order', rest, true); }); },
+      biz: function (v) { return fakeAroundEmails(v, function (rest) { return maskDigits('biz', rest, true); }); },
       gift: function (v) { return maskDigits('gift', v, false); }
     };
 
