@@ -34,7 +34,7 @@ const RULES: readonly SigningFailureRule[] = [
     ],
     code: 'helper_required',
     guide: () =>
-      '러너의 서명이 만료됐어요. device setup을 다시 해 주세요. 무료 애플 계정은 7일마다 만료돼요',
+      '러너의 서명이 만료됐어요. Xcode 설정의 계정에서 인증서를 확인하고, ios.provisioningProfile을 지정했으면 새 프로파일로 바꾼 뒤 device setup을 다시 해 주세요. 무료 애플 계정으로 서명한 러너는 7일 뒤에 만료돼요',
   },
   {
     failure: 'app_id_conflict',
@@ -97,16 +97,20 @@ export function classifySigningFailure(output: string): SigningFailure | null {
   return matchRule(output)?.rule.failure ?? null;
 }
 
-/** 원인은 대개 error 줄에 있다. 그런 줄이 없으면 끝부분을 보여준다 */
-function originalError(output: string): string {
+/** 원인은 대개 error 줄에 있다. first는 맨 앞에 두고 보여줄 것이 하나도 없으면 끝부분을 보여준다 */
+function originalError(output: string, first: readonly string[] = []): string {
   const lines = output
     .split(/\r?\n/)
-    .map((line) => line.trim().slice(0, MAX_LINE_LENGTH))
+    .map((line) => line.trim())
     .filter(Boolean);
-  const errors = [...new Set(lines.filter((line) => /\berror:/i.test(line)))];
-  return errors.length > 0
-    ? errors.slice(0, MAX_DETAIL_LINES).join('\n')
-    : lines.slice(-MAX_DETAIL_LINES).join('\n');
+  const errors = [...new Set([...first, ...lines.filter((line) => /\berror:/i.test(line))])];
+  const shown =
+    errors.length > 0 ? errors.slice(0, MAX_DETAIL_LINES) : lines.slice(-MAX_DETAIL_LINES);
+  const omitted = errors.length - MAX_DETAIL_LINES;
+  return [
+    ...shown.map((line) => line.slice(0, MAX_LINE_LENGTH)),
+    ...(omitted > 0 ? [`외 ${omitted}줄 생략`] : []),
+  ].join('\n');
 }
 
 /** xcodebuild가 실패하며 낸 출력을 사용자가 할 일로 바꾼다. 모르는 실패는 원래 오류를 그대로 보여준다 */
@@ -114,7 +118,8 @@ export function xcodebuildError(output: string): DeviceError {
   const matched = matchRule(output);
   if (matched) {
     const { rule, line } = matched;
-    return new DeviceError(rule.code, `${rule.guide()}\n${line.slice(0, MAX_LINE_LENGTH)}`);
+    // 앱 ID 한도처럼 분류에 없는 진짜 원인이 다른 줄에 있을 수 있다
+    return new DeviceError(rule.code, `${rule.guide()}\n${originalError(output, [line])}`);
   }
   return new DeviceError('failed', `iOS 러너 빌드가 실패했어요\n${originalError(output)}`);
 }

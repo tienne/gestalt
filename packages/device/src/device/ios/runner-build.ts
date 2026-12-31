@@ -7,6 +7,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { runCommand, type CommandRunner } from '../command.js';
@@ -15,6 +16,7 @@ import {
   resolveCompanion,
   type NativeCompanion,
 } from '../native-companion.js';
+import { DeviceError } from '../types.js';
 import {
   deviceSigningArgs,
   simulatorSigningArgs,
@@ -30,6 +32,15 @@ export const MIN_IOS_VERSION = '15.0';
 const PROJECT = 'GestaltDeviceRunner.xcodeproj';
 const SCHEME = 'GestaltDeviceRunner';
 const BUILD_TIMEOUT_MS = 15 * 60_000;
+const WORK_PREFIX = 'build-';
+/** 도는 중인 빌드는 이 시간을 넘길 수 없다 */
+const ABANDONED_AFTER_MS = 4 * BUILD_TIMEOUT_MS;
+/** 이 파일들이 다 있어야 러너를 띄울 수 있다 */
+const RUNNER_FILES = [
+  '.xctestrun',
+  join('GestaltDeviceRunner.app', 'GestaltDeviceRunner'),
+  join('GestaltDeviceRunnerUITests-Runner.app', 'GestaltDeviceRunnerUITests-Runner'),
+];
 const PRIVATE_DIR_MODE = 0o700;
 const KEY_LENGTH = 12;
 
@@ -101,8 +112,9 @@ function profileExpiration(path: string): Date | null {
 
 function readBuilt(outputDir: string): BuiltRunner | null {
   const files = filesIn(outputDir);
-  const xctestrun = files.find((path) => path.endsWith('.xctestrun'));
-  if (xctestrun === undefined) return null;
+  const required = RUNNER_FILES.map((name) => files.find((path) => path.endsWith(name)));
+  const xctestrun = required[0];
+  if (xctestrun === undefined || required.includes(undefined)) return null;
   const [expiresAt = null] = files
     .filter((path) => path.endsWith('.mobileprovision'))
     .flatMap((path) => profileExpiration(path) ?? [])
@@ -129,6 +141,21 @@ export function readRunnerState(
   return stateOf(readBuilt(planBuild(xcode, target, companion, arch).outputDir), now());
 }
 
+/** 빌드하다 꺼지면 작업 폴더가 남는다. 소스가 바뀌면 캐시 폴더도 바뀌므로 예전 소스의 폴더까지 본다 */
+function removeAbandonedBuilds(cacheRoot: string, now: Date): void {
+  for (const version of readdirSync(cacheRoot, { withFileTypes: true })) {
+    if (!version.isDirectory()) continue;
+    const dir = join(cacheRoot, version.name);
+    for (const name of readdirSync(dir)) {
+      if (!name.startsWith(WORK_PREFIX)) continue;
+      const startedAt = statSync(join(dir, name), { throwIfNoEntry: false })?.mtimeMs;
+      if (startedAt !== undefined && now.getTime() - startedAt > ABANDONED_AFTER_MS) {
+        rmSync(join(dir, name), { recursive: true, force: true });
+      }
+    }
+  }
+}
+
 /**
  * 빌드해 둔 것이 있으면 다시 쓴다. 서명이 끝났으면 다시 빌드한다.
  * Xcode가 프로젝트 폴더에 파일을 만들고 패키지 폴더에는 못 쓸 수도 있어 소스를 캐시로 옮겨 빌드한다.
@@ -149,7 +176,8 @@ export async function buildIosRunner(
   if (existing !== null && stateOf(existing, now()) === 'current') return existing;
 
   mkdirSync(companion.buildCacheDir, { recursive: true, mode: PRIVATE_DIR_MODE });
-  const work = join(companion.buildCacheDir, `build-${randomUUID()}`);
+  removeAbandonedBuilds(dirname(companion.buildCacheDir), now());
+  const work = join(companion.buildCacheDir, `${WORK_PREFIX}${randomUUID()}`);
   try {
     const source = join(work, 'source');
     for (const path of listCompanionSources(companion.sourceDir)) {
@@ -179,7 +207,12 @@ export async function buildIosRunner(
     rmSync(work, { recursive: true, force: true });
   }
   const built = readBuilt(outputDir);
-  if (built === null) throw xcodebuildError('error: 빌드가 끝났는데 .xctestrun 파일이 없어요');
+  if (built === null) {
+    throw new DeviceError(
+      'failed',
+      `iOS 러너 빌드가 끝났는데 있어야 할 파일이 없어요: ${RUNNER_FILES.join(', ')}`,
+    );
+  }
   return built;
 }
 

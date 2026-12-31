@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -66,11 +67,14 @@ function write(path: string, content = ''): void {
 }
 
 /** 앱 폴더에 Xcode를 놓고 DEVELOPER_DIR로 쓸 경로를 돌려준다 */
-function placeXcode(name: string): string {
-  const developerDir = join(dir, 'apps', name, 'Contents', 'Developer');
+function placeXcode(name: string, licenseType = 'GM'): string {
+  const contents = join(dir, 'apps', name, 'Contents');
+  const developerDir = join(contents, 'Developer');
   const xcodebuild = join(developerDir, 'usr', 'bin', 'xcodebuild');
   write(xcodebuild);
   chmodSync(xcodebuild, 0o755);
+  const license = `<plist><dict>\n<key>licenseType</key>\n\t<string>${licenseType}</string></dict></plist>`;
+  write(join(contents, 'Resources', 'LicenseInfo.plist'), license);
   return developerDir;
 }
 
@@ -112,10 +116,46 @@ describe('Xcode 찾기', () => {
     const versions = new Map([
       [placeXcode('Xcode.app'), '26.10 26K1'],
       [placeXcode('Xcode-26.9.app'), '26.9 26J1'],
-      [placeXcode('Xcode-beta.app'), '27.0 27A5209h'],
+      [placeXcode('Xcode-beta.app', 'Beta'), '27.0 27A5209h'],
     ]);
     const { found } = search(COMMAND_LINE_TOOLS, {}, versions);
     expect(await found).toMatchObject({ version: '26.10' });
+  });
+
+  it.each([
+    ['16.2 16C5032a', '16.1 16B40', 'GM', '16.2'],
+    ['16.0 16A242d', '27.0 27A5209h', 'Beta', '16.0'],
+  ])('빌드 번호가 소문자로 끝나도 정식판이면 고른다(%s)', async (release, other, type, version) => {
+    const versions = new Map([
+      [placeXcode('Xcode.app'), release],
+      [placeXcode('Xcode-other.app', type), other],
+    ]);
+    const { found } = search(COMMAND_LINE_TOOLS, {}, versions);
+    expect(await found).toMatchObject({ version });
+  });
+
+  it('정식판인지 알 수 없으면 정식판보다 뒤에 둔다', async () => {
+    const unknown = placeXcode('Xcode-27.app');
+    rmSync(join(unknown, '..', 'Resources'), { recursive: true });
+    const versions = new Map([
+      [unknown, '27.0 27A1'],
+      [placeXcode('Xcode-26.app'), '26.0 26A1'],
+    ]);
+    const { found } = search(COMMAND_LINE_TOOLS, {}, versions);
+    expect(await found).toMatchObject({ version: '26.0' });
+  });
+
+  it('하나가 실행이 안 돼도 나머지에서 고른다', async () => {
+    const broken = placeXcode('Xcode-beta.app');
+    const working = placeXcode('Xcode.app');
+    const { run } = fakeRunner(({ file, options }) => {
+      if (file.endsWith('xcode-select')) return { stdout: COMMAND_LINE_TOOLS };
+      if (options.env!['DEVELOPER_DIR'] === broken) return { code: 69 };
+      return { stdout: 'Xcode 26.0\nBuild version 26A1\n' };
+    });
+    const applicationDirs = [join(dir, 'apps')];
+    const found = await findXcode({ env: {}, run, applicationDirs, platform: 'darwin' });
+    expect(found.developerDir).toBe(working);
   });
 
   it('xcode-select로 고른 Xcode가 있으면 더 높은 버전이 있어도 그것을 쓴다', async () => {
@@ -237,6 +277,31 @@ describe('기기 목록', () => {
     expect(calls[0]!.options.env).toEqual({ DEVELOPER_DIR: xcode.developerDir });
   });
 
+  it.each(['{', '[]', '{}', '{"devices":[]}'])(
+    'simctl 출력의 형식이 다르면(%s) 기기가 없다고 하지 않고 알린다',
+    async (stdout) => {
+      const { run } = fakeRunner(() => ({ stdout }));
+      await expect(listSimulators(xcode, run)).rejects.toMatchObject({
+        code: 'failed',
+        message: expect.stringContaining('simctl'),
+      });
+    },
+  );
+
+  it.each(['{', '{}', '{"result":{}}', '{"result":{"devices":{}}}'])(
+    'devicectl 출력의 형식이 다르면(%s) 기기가 없다고 하지 않고 알린다',
+    async (output) => {
+      const { run } = fakeRunner(({ args }) => {
+        writeFileSync(args.at(-1)!, output);
+        return {};
+      });
+      await expect(listRealDevices(xcode, run)).rejects.toMatchObject({
+        code: 'failed',
+        message: expect.stringContaining('devicectl'),
+      });
+    },
+  );
+
   it.each([
     ['바로 쓸 수 있으면 ready다', {}, 'ready', undefined],
     [
@@ -281,6 +346,7 @@ function argAfter(args: readonly string[], name: string): string {
 function produceRunner({ args }: Call, expiration?: string): void {
   const products = join(argAfter(args, '-derivedDataPath'), 'Build', 'Products');
   write(join(products, 'GestaltDeviceRunner.xctestrun'), randomUUID());
+  write(join(products, 'Release', 'GestaltDeviceRunner.app', 'GestaltDeviceRunner'));
   const app = join(products, 'Release', 'GestaltDeviceRunnerUITests-Runner.app');
   write(join(app, 'GestaltDeviceRunnerUITests-Runner'));
   if (expiration) {
@@ -361,13 +427,67 @@ describe('러너 빌드', () => {
     expect(readRunnerState(xcode, real)).toBe('current');
   });
 
-  it('빌드해 둔 폴더에서 파일이 빠졌으면 다시 빌드해 채운다', async () => {
+  it('프로파일이 여럿이면 가장 먼저 끝나는 날을 따른다', async () => {
+    const { run } = fakeRunner((call) => {
+      produceRunner(call, VALID);
+      const products = join(argAfter(call.args, '-derivedDataPath'), 'Build', 'Products');
+      write(
+        join(products, 'Release', 'Z.app', 'embedded.mobileprovision'),
+        `<key>ExpirationDate</key><date>${EXPIRED}</date>`,
+      );
+      return {};
+    });
+    expect((await buildIosRunner(xcode, real, { run })).expiresAt).toEqual(new Date(EXPIRED));
+    expect(readRunnerState(xcode, real)).toBe('expired');
+  });
+
+  it('인텔 맥에서는 x86_64용으로 따로 빌드한다', async () => {
+    const { run, calls } = fakeRunner((call) => {
+      produceRunner(call);
+      return {};
+    });
+    await buildIosRunner(xcode, simulator, { run, arch: 'x64' });
+    expect(calls[0]!.args).toEqual(
+      expect.arrayContaining(['generic/platform=iOS Simulator', 'ARCHS=x86_64']),
+    );
+    expect(readdirSync(resolveCompanion(RUNNER_NAME).buildCacheDir)).toEqual([
+      'simulator-27A1-x86_64',
+    ]);
+  });
+
+  it('빌드하다 꺼져 남은 폴더는 지우고 도는 중인 것은 둔다', async () => {
+    const { buildCacheDir } = resolveCompanion(RUNNER_NAME);
+    const abandoned = [
+      join(buildCacheDir, 'build-old'),
+      join(buildCacheDir, '..', 'older-source', 'build-old'),
+    ];
+    const running = join(buildCacheDir, 'build-running');
+    const kept = join(buildCacheDir, '..', 'older-source', 'simulator-old');
+    for (const path of [...abandoned, running, kept]) mkdirSync(path, { recursive: true });
+    for (const path of [...abandoned, kept]) utimesSync(path, new Date(0), new Date(0));
+    const { run } = fakeRunner((call) => {
+      produceRunner(call);
+      return {};
+    });
+    await buildIosRunner(xcode, simulator, { run });
+    expect(abandoned.filter((path) => existsSync(path))).toEqual([]);
+    expect([running, kept].every((path) => existsSync(path))).toBe(true);
+  });
+
+  it.each([
+    ['xctestrun', ({ xctestrun }: { xctestrun: string }) => xctestrun],
+    [
+      '러너 앱',
+      ({ xctestrun }: { xctestrun: string }) =>
+        join(dirname(xctestrun), 'Release', 'GestaltDeviceRunnerUITests-Runner.app'),
+    ],
+  ])('빌드해 둔 폴더에서 %s이 빠졌으면 다시 빌드해 채운다', async (_name, missing) => {
     const { run, calls } = fakeRunner((call) => {
       produceRunner(call);
       return {};
     });
     const first = await buildIosRunner(xcode, simulator, { run });
-    rmSync(first.xctestrun);
+    rmSync(missing(first), { recursive: true });
     expect(readRunnerState(xcode, simulator)).toBe('missing');
 
     const rebuilt = await buildIosRunner(xcode, simulator, { run });
@@ -377,13 +497,29 @@ describe('러너 빌드', () => {
   });
 
   it('동시에 빌드해도 먼저 놓인 하나를 같이 쓴다', async () => {
+    const produced: string[] = [];
     const { run } = fakeRunner((call) => {
       produceRunner(call);
+      const products = join(argAfter(call.args, '-derivedDataPath'), 'Build', 'Products');
+      produced.push(readFileSync(join(products, 'GestaltDeviceRunner.xctestrun'), 'utf8'));
       return {};
     });
     const built = await Promise.all([1, 2].map(() => buildIosRunner(xcode, simulator, { run })));
     const contents = built.map(({ xctestrun }) => readFileSync(xctestrun, 'utf8'));
-    expect(contents[0]).toBe(contents[1]);
+    expect(produced).toHaveLength(2);
+    expect(contents).toEqual([produced[0], produced[0]]);
+  });
+
+  it('성공했다는데 러너가 없으면 빠진 파일을 알린다', async () => {
+    const { run } = fakeRunner(({ args }) => {
+      const products = join(argAfter(args, '-derivedDataPath'), 'Build', 'Products');
+      write(join(products, 'GestaltDeviceRunner.xctestrun'));
+      return {};
+    });
+    await expect(buildIosRunner(xcode, simulator, { run })).rejects.toMatchObject({
+      code: 'failed',
+      message: expect.stringContaining('GestaltDeviceRunnerUITests-Runner'),
+    });
   });
 
   it('실패하면 이유를 알리고 캐시에 아무것도 남기지 않는다', async () => {
@@ -401,18 +537,23 @@ describe('러너 빌드', () => {
 });
 
 describe('iOS 셋업과 점검', () => {
-  /** 시뮬레이터 하나와 폰 하나가 있는 컴퓨터 */
-  function computer(simulatorState: 'Booted' | 'Shutdown' = 'Booted') {
+  /** 따로 안 주면 시뮬레이터 하나와 폰 하나가 있는 컴퓨터 */
+  function computer(
+    simulatorState: 'Booted' | 'Shutdown' = 'Booted',
+    { runtime = 'iOS-27-0', phones = [realDevice()] } = {},
+  ) {
     const developerDir = placeXcode('Xcode-27.app');
-    const simulators = structuredClone(SIMCTL_DEVICES);
-    simulators.devices['com.apple.CoreSimulator.SimRuntime.iOS-27-0'][0]!.state = simulatorState;
+    const simulator = { udid: SIMULATOR_27, name: 'iPhone 18 Pro', state: simulatorState };
+    const simulators = {
+      devices: { [`com.apple.CoreSimulator.SimRuntime.${runtime}`]: [simulator] },
+    };
     const { run, calls } = fakeRunner((call) => {
       const { file, args } = call;
       if (file.endsWith('xcode-select')) return { stdout: COMMAND_LINE_TOOLS };
       if (args[0] === '-version') return { stdout: 'Xcode 27.1\nBuild version 27A1\n' };
       if (args[0] === 'simctl') return { stdout: JSON.stringify(simulators) };
       if (args[0] === 'devicectl') {
-        writeFileSync(args.at(-1)!, JSON.stringify({ result: { devices: [realDevice()] } }));
+        writeFileSync(args.at(-1)!, JSON.stringify({ result: { devices: phones } }));
         return {};
       }
       produceRunner(call, call.args.includes('CODE_SIGN_IDENTITY=-') ? undefined : VALID);
@@ -484,6 +625,68 @@ describe('iOS 셋업과 점검', () => {
       expect.arrayContaining([`id=${PHONE}`, `DEVELOPMENT_TEAM=${TEAM}`]),
     );
     expect((await mac.doctor({ kind: 'real' })).exitCode).toBe(0);
+  });
+
+  it('점검은 앱 ID가 없으면 setup을 안내하고 설정 파일을 바꾸지 않는다', async () => {
+    const settings = JSON.stringify({ ios: { teamId: TEAM } });
+    write(deviceSettingsPath(), settings);
+    const report = await computer().doctor({ kind: 'real' });
+    expect(report.steps[2]).toMatchObject({
+      id: 'signing',
+      status: 'failed',
+      code: 'helper_required',
+    });
+    expect(readFileSync(deviceSettingsPath(), 'utf8')).toBe(settings);
+  });
+
+  it('대상을 안 정했는데 쓸 수 있는 기기가 없으면 시뮬레이터용으로 빌드한다', async () => {
+    const mac = computer('Shutdown', { phones: [] });
+    expect((await mac.setup({})).exitCode).toBe(0);
+    expect(mac.builds()[0]!.args).toContain('CODE_SIGN_IDENTITY=-');
+    expect((await mac.doctor({})).steps[1]).toMatchObject({ status: 'failed' });
+  });
+
+  it('못 쓰는 폰이 있으면 시뮬레이터용으로 빌드하면서 이유를 알린다', async () => {
+    const phones = [realDevice({ connectionProperties: { pairingState: 'unpaired' } })];
+    const mac = computer('Shutdown', { phones });
+    const report = await mac.setup({});
+    expect(report.exitCode).toBe(0);
+    expect(report.steps[1]!.detail).toMatch(/시뮬레이터용.*시험용 폰.*신뢰.*--target real/);
+    expect(mac.builds()[0]!.args).toContain('CODE_SIGN_IDENTITY=-');
+  });
+
+  it('꺼진 시뮬레이터를 지정하면 셋업은 하고 점검은 켜라고 알린다', async () => {
+    const mac = computer('Shutdown');
+    expect((await mac.setup({ deviceId: SIMULATOR_27 })).exitCode).toBe(0);
+    expect((await mac.doctor({ deviceId: SIMULATOR_27 })).steps[1]).toMatchObject({
+      status: 'failed',
+      code: 'device_unavailable',
+    });
+  });
+
+  it('러너가 못 도는 낮은 iOS는 빌드하기 전에 알린다', async () => {
+    const phones = [realDevice({ deviceProperties: { osVersionNumber: '9.3' } })];
+    const withPhone = computer('Shutdown', { phones });
+    expect((await withPhone.setup({ kind: 'real' })).steps[1]).toMatchObject({
+      status: 'failed',
+      code: 'unsupported',
+    });
+    const withSimulator = computer('Booted', { runtime: 'iOS-14-5' });
+    expect((await withSimulator.setup({ kind: 'simulator' })).steps[1]).toMatchObject({
+      status: 'failed',
+      code: 'device_not_found',
+    });
+    expect([...withPhone.builds(), ...withSimulator.builds()]).toEqual([]);
+  });
+
+  it('platform이 ios면 셋업과 점검이 iOS 단계를 돈다', async () => {
+    vi.stubEnv('DEVELOPER_DIR', '/nowhere');
+    const steps = ['xcode', 'device', 'signing', 'runner'];
+    for (const start of [runSetup, runDoctor]) {
+      const report = await start({ platform: 'ios' });
+      expect(report.steps.map(({ id }) => id)).toEqual(steps);
+      expect(report.exitCode).not.toBe(0);
+    }
   });
 
   it('켜진 시뮬레이터와 폰이 다 있으면 고르지 않고 묻는다', async () => {

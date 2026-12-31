@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { isExecutableFile, runCommand, type CommandRunner } from '../command.js';
@@ -71,14 +71,22 @@ async function probe(developerDir: string, run: CommandRunner): Promise<Xcode> {
   return { developerDir, version, build };
 }
 
-/** 시험판의 빌드 번호는 소문자로 끝난다(27A5209h) */
-function isBeta({ build }: Xcode): boolean {
-  return /[a-z]$/.test(build);
+/** 빌드 번호로는 못 가린다. 정식판인 Xcode 16.0도 시험판처럼 소문자로 끝난다(16A242d) */
+function isRelease({ developerDir }: Xcode): boolean {
+  try {
+    const license = readFileSync(
+      join(developerDir, '..', 'Resources', 'LicenseInfo.plist'),
+      'utf8',
+    );
+    return /<key>licenseType<\/key>\s*<string>GM<\/string>/.test(license);
+  } catch {
+    return false;
+  }
 }
 
 function preferred(a: Xcode, b: Xcode): number {
   return (
-    Number(isBeta(a)) - Number(isBeta(b)) ||
+    Number(isRelease(b)) - Number(isRelease(a)) ||
     b.version.localeCompare(a.version, 'en', { numeric: true })
   );
 }

@@ -129,9 +129,11 @@ describe('iOS 서명 설정', () => {
     const appId = ensureIosAppId();
     const config = { teamId: null, appId, provisioningProfile: null };
     expect(() => deviceSigningArgs(config)).toThrow(/ios\.teamId/);
-    expect(deviceSigningArgs({ ...config, provisioningProfile: 'Runner Dev' })).toContain(
+    expect(deviceSigningArgs({ ...config, provisioningProfile: 'Runner Dev' })).toEqual([
+      `GESTALT_RUNNER_APP_ID=${appId}`,
+      'CODE_SIGN_STYLE=Manual',
       'PROVISIONING_PROFILE_SPECIFIER=Runner Dev',
-    );
+    ]);
   });
 
   it('시뮬레이터는 설정 없이 계정이 필요 없는 서명을 쓴다', () => {

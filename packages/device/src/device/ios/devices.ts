@@ -7,14 +7,16 @@ import { runCommand, type CommandRunner } from '../command.js';
 import { DeviceError, type Device } from '../types.js';
 import { runXcodeTool, type Xcode } from './xcode.js';
 
-function parseJson(text: string, tool: string): Record<string, unknown> {
+function unreadable(tool: string, cause?: unknown): DeviceError {
+  return new DeviceError('failed', `${tool} 출력을 읽지 못했어요`, { cause });
+}
+
+function parseJson(text: string, tool: string): unknown {
   try {
-    const parsed: unknown = JSON.parse(text);
-    if (isPlainObject(parsed)) return parsed;
-  } catch {
-    // 아래에서 같은 오류로 던진다
+    return JSON.parse(text);
+  } catch (cause) {
+    throw unreadable(tool, cause);
   }
-  throw new DeviceError('failed', `${tool} 출력을 읽지 못했어요`);
 }
 
 function section(value: unknown, key: string): Record<string, unknown> {
@@ -32,7 +34,9 @@ export async function listSimulators(
   run: CommandRunner = runCommand,
 ): Promise<Device[]> {
   const output = await runXcodeTool(xcode, 'simctl', ['list', 'devices', '--json'], run);
-  const byRuntime = section(parseJson(output, 'simctl'), 'devices');
+  const parsed = parseJson(output, 'simctl');
+  const byRuntime = isPlainObject(parsed) ? parsed['devices'] : undefined;
+  if (!isPlainObject(byRuntime)) throw unreadable('simctl');
   return Object.entries(byRuntime).flatMap(([runtime, simulators]) => {
     const osVersion = /\.iOS-([\d-]+)$/.exec(runtime)?.[1]?.replaceAll('-', '.');
     if (osVersion === undefined || !Array.isArray(simulators)) return [];
@@ -67,7 +71,7 @@ function unavailableReason(device: Record<string, unknown>): string | null {
   return null;
 }
 
-/** 이 컴퓨터와 짝지은 적 있는 iPhone과 iPad 전부. 지금 못 쓰는 것은 이유가 들어 있다 */
+/** devicectl이 알려주는 iPhone과 iPad 전부. 짝짓지 않았거나 지금 못 쓰는 것은 이유가 들어 있다 */
 export async function listRealDevices(
   xcode: Xcode,
   run: CommandRunner = runCommand,
@@ -78,7 +82,7 @@ export async function listRealDevices(
   try {
     await runXcodeTool(xcode, 'devicectl', ['list', 'devices', '--json-output', file], run);
     const { devices } = section(parseJson(readFileSync(file, 'utf8'), 'devicectl'), 'result');
-    if (!Array.isArray(devices)) return [];
+    if (!Array.isArray(devices)) throw unreadable('devicectl');
     return devices.filter(isPlainObject).flatMap((device): Device[] => {
       const hardware = section(device, 'hardwareProperties');
       const id = text(hardware['udid']);

@@ -13,6 +13,8 @@ export interface IosStepOptions extends FindXcodeOptions {
 /** 앞 단계가 알아낸 것. 뒤 단계가 이어서 쓴다 */
 export interface IosFindings {
   xcode: Xcode;
+  /** 시뮬레이터는 하나를 고르지 않을 수 있어 기기와 따로 적는다 */
+  kind: RunnerTarget['kind'];
   target: RunnerTarget;
 }
 
@@ -43,12 +45,36 @@ function describeSimulators(simulators: readonly Device[], mustBeBooted: boolean
   return `켜진 시뮬레이터가 없어요. 쓰기 전에 하나 켜 주세요 (쓸 수 있는 것 ${usable.length}개)`;
 }
 
+interface FoundDevice {
+  kind: RunnerTarget['kind'];
+  device: Device | null;
+  detail: string;
+}
+
+/** 셋업은 쓸 수 있는 기기가 하나도 없어도 시뮬레이터용으로 빌드해 둔다 */
+function fallBackToSimulators(
+  simulators: readonly Device[],
+  real: readonly Device[],
+): FoundDevice | null {
+  const ready = [...simulators, ...real].some((device) => device.state === 'ready');
+  if (ready || !simulators.some(runsRunner)) return null;
+  const blocked = real.map(({ name, stateDetail }) => `${name} (${stateDetail})`).join(', ');
+  const detail = `시뮬레이터용으로 빌드해요. ${describeSimulators(simulators, false)}`;
+  return {
+    kind: 'simulator',
+    device: null,
+    detail: blocked
+      ? `${detail}. 지금 못 쓰는 기기: ${blocked}. 이 기기에서 쓰려면 고친 뒤 --target real로 다시 해 주세요`
+      : detail,
+  };
+}
+
 async function findDevice(
   { target }: StepContext,
   xcode: Xcode,
   options: IosStepOptions,
   mustBeBooted: boolean,
-): Promise<{ device: Device | null; detail: string }> {
+): Promise<FoundDevice> {
   const { kind, deviceId } = target;
   if (kind === 'emulator') {
     throw new DeviceError('invalid_input', 'iOS의 대상은 simulator나 real이에요');
@@ -57,12 +83,17 @@ async function findDevice(
   if (kind === 'simulator' && deviceId === undefined) {
     const booted = simulators.filter((device) => device.state === 'ready' && runsRunner(device));
     return {
+      kind,
       device: booted.length === 1 ? booted[0]! : null,
       detail: describeSimulators(simulators, mustBeBooted),
     };
   }
   const named = simulators.find((simulator) => simulator.id === deviceId);
   const real = kind === 'simulator' || named ? [] : await listRealDevices(xcode, options.run);
+  if (kind === undefined && deviceId === undefined && !mustBeBooted) {
+    const fallback = fallBackToSimulators(simulators, real);
+    if (fallback) return fallback;
+  }
   const device = named && !mustBeBooted ? named : pickDevice([...simulators, ...real], target);
   if (!runsRunner(device)) {
     throw new DeviceError(
@@ -70,12 +101,16 @@ async function findDevice(
       `iOS ${MIN_IOS_VERSION} 이상만 다뤄요. ${describe(device)}`,
     );
   }
-  return { device, detail: describe(device) };
+  return {
+    kind: device.kind === 'simulator' ? 'simulator' : 'real',
+    device,
+    detail: describe(device),
+  };
 }
 
 function describeSigning({ teamId, provisioningProfile }: IosSigningConfig): string {
   if (provisioningProfile !== null) return `프로파일 ${provisioningProfile}로 서명해요`;
-  return `팀 ${teamId}로 Xcode가 자동 서명해요`;
+  return `팀 ${teamId}로 Xcode가 자동 서명해요. setup을 하면 이 기기가 팀에 등록되고 러너의 앱 ID가 애플 계정에 생겨요`;
 }
 
 /**
@@ -103,6 +138,7 @@ export function iosPreparationSteps(
       run: async (context) => {
         const found = await findDevice(context, findings.xcode!, options, mustBeBooted);
         context.device = found.device;
+        findings.kind = found.kind;
         return found.detail;
       },
     },
@@ -110,7 +146,7 @@ export function iosPreparationSteps(
       id: 'signing',
       title: '서명 설정',
       run: async (context) => {
-        if ((context.device?.kind ?? context.target.kind) === 'simulator') {
+        if (findings.kind === 'simulator') {
           findings.target = { kind: 'simulator' };
           return '시뮬레이터는 서명 설정이 필요 없어요';
         }
