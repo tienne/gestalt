@@ -262,6 +262,8 @@ git 레포가 아니면 대조하지 않아요. 실행 권한만 바뀐 파일�
 
 `cwd`가 git 작업 트리로 확인되지 않으면 `worktree_not_found`가 와요. 폴더가 지워졌거나 경로를 잘못 적었을 때예요. 이때도 기록하지 않고 연속 실패로 세지 않으니 `cwd`를 바로잡아 다시 내면 돼요. git 밖에서 시작한 실행은 git 작업 트리가 아닌 `cwd`의 결과를 전처럼 대조 없이 받아요. 그런 실행도 git 워크트리를 `cwd`로 넣으려면 그곳에서 `execute_start`를 먼저 불러야 해요.
 
+컨덕터용 세션(`prepare_conductor`나 `conductor: true`로 준비했거나 워크트리를 배정받은 세션)은 달라요. 지워진 폴더를 `cwd`로 넘기거나 계획에 기록된 체크아웃이 지워졌으면 `worktree_not_found` 대신 `error`와 `nextStep`으로 거절해요. `failed`와 `skipped`도 기록하지 않으니 `nextStep`에 적힌 대로 해요.
+
 `noCodeChange: true`로 낸 결과는 바꾼 파일이 없다는 보고라 어느 워크트리의 것인지까지는 확인하지 못해요. 실제로 고친 태스크라면 `artifacts`를 적어서 내요.
 
 `evolve_re_execute`는 `cwd`를 보지 않고 처음 `execute_start`를 부른 워크트리와 대조해요. 다른 머신에서 도는 워커는 이벤트 DB가 달라서 이 세션에 결과를 못 내요.

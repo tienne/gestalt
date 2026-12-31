@@ -841,6 +841,8 @@ ges_execute({
 | `worktree_not_started` | `cwd`의 워크트리에 시작 기준이 없다 | `execute_start` |
 | `worktree_not_found` | `cwd`가 git 작업 트리로 확인되지 않는다. 폴더가 지워졌거나 경로가 틀렸을 때다 | `execute_task` |
 
+컨덕터용 세션(`prepare_conductor`나 `conductor: true`로 준비했거나 워크트리를 배정받은 세션)에서는 지워진 폴더를 `cwd`로 넘기거나 계획에 기록된 체크아웃이 지워졌으면 `worktree_not_found` 대신 `error`와 `nextStep`으로 거절한다. 이때는 `failed`와 `skipped`도 기록하지 않는다.
+
 ```json
 {
   "status": "worktree_not_started",
