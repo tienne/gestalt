@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { integerNumber, maxUnits, minUnits, urlString } from '#core/utils/zod-formats.js';
 import { citeSchema, idSchema, textSchema } from './schema-base.js';
 
 /**
@@ -9,8 +10,8 @@ import { citeSchema, idSchema, textSchema } from './schema-base.js';
 /** 원문 표의 한 칸. row와 col은 머리줄까지 센 0부터의 자리다 */
 export const cellRefSchema = z.object({
   table: idSchema,
-  row: z.number().int().nonnegative(),
-  col: z.number().int().nonnegative(),
+  row: integerNumber().nonnegative(),
+  col: integerNumber().nonnegative(),
 });
 
 /** 의심 표시와 한계 단락의 근거. 원문 표 칸이나 원문 문단 범위다 */
@@ -81,10 +82,7 @@ export type Limit = z.infer<typeof limitSchema>;
 export const isCellRef = (e: Evidence): e is CellRef => 'table' in e;
 
 /** 바깥 자료 주소. 뷰어가 새 탭 링크로 싣는다. javascript: 같은 주소가 끼지 않게 http(s)만 받는다 */
-const webUrl = z
-  .string()
-  .url()
-  .refine((u) => /^https?:\/\//i.test(u), 'http(s) 주소만 받는다');
+const webUrl = urlString().refine((u) => /^https?:\/\//i.test(u), 'http(s) 주소만 받는다');
 
 export const cardSourceSchema = z.object({
   id: idSchema,
@@ -162,7 +160,7 @@ export const knowledgeLinkSchema = z.object({
   note: textSchema,
   path: z.string().min(1),
   line: z.number().int().positive().optional(),
-  quote: z.string().min(4).max(400),
+  quote: z.string().check(minUnits(4), ...maxUnits(400)),
   /** 노션처럼 원래 자리가 웹에 있는 노트면 그 주소. 스냅샷 파일 첫 줄의 source 주소를 옮긴다 */
   url: webUrl.optional(),
 });

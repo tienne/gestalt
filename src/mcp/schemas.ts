@@ -4,10 +4,12 @@ import {
   acceptanceCriterionInputSchema,
 } from '#engine/spec/acceptance-criteria.js';
 import { z } from 'zod';
-import { guardObject, verboseErrorMap } from './input-guard.js';
+import { legacyIssueMessage } from '#core/utils/zod-messages.js';
+import { formatPath, guardObject, verboseErrorMap } from './input-guard.js';
 import { ARCHITECTURE_VIEWS } from '#viewer/architecture/types.js';
 import { NAME_REF_MATCHERS } from '#viewer/architecture/name-ref-match.js';
 import { AUDIENCES, type Audience } from '#engine/explain/audience.js';
+import { maxUnits } from '#core/utils/zod-formats.js';
 
 // ─── Shared Spec Sub-schemas ────────────────────────────────────
 // Spec의 ontology/gestaltAnalysis 필드를 구체화한 로컬 스키마.
@@ -217,6 +219,10 @@ const droppedIssueSchema = mergedIssueSchema
     dropEvidence: z.string().min(1).describe('그 판단의 증거. 파일:줄이나 명령 출력'),
   });
 
+/** 칸이 빠졌을 때만 이 안내를 쓴다. 값이 틀렸으면 기본 문구를 그대로 둔다 */
+const requiredOr = (message: string) => (issue: z.core.$ZodRawIssue) =>
+  issue.input === undefined ? message : legacyIssueMessage(issue);
+
 /**
  * continuity-judge가 같은 뜻을 다른 이름으로 돌려준 칸만 제자리로 옮긴다. 값이 이미 있으면 안 건드린다.
  * `verdict: "pass" | "block"`은 coherent를, 항목의 `summary`는 message를 그대로 말한 것이라
@@ -280,21 +286,21 @@ const PUBLIC_API_REASON_MAX = 500;
 const PUBLIC_API_ADDITIONS_MAX = 50;
 
 /** union 이슈에는 Invalid input만 남는다. 배열로 냈으면 어느 항목의 어느 칸이 틀렸는지 꺼내 보인다 */
-const evidenceErrorMap: z.ZodErrorMap = (issue, ctx) => {
-  if (issue.code !== z.ZodIssueCode.invalid_union || !Array.isArray(ctx.data)) {
-    return verboseErrorMap(issue, ctx);
-  }
-  const itemIssues = issue.unionErrors
-    .flatMap((error) => error.issues)
-    .filter((i) => i.path.length > issue.path!.length);
-  if (itemIssues.length === 0) return verboseErrorMap(issue, ctx);
-  const shown = itemIssues.slice(0, MAX_EVIDENCE_ISSUES).map((i) => i.message);
+const evidenceErrorMap = (issue: z.core.$ZodRawIssue): string => {
+  if (issue.code !== 'invalid_union' || !Array.isArray(issue.input)) return verboseErrorMap(issue);
+  const itemIssues = issue.errors.flat().filter((i) => i.path.length > 0);
+  if (itemIssues.length === 0) return verboseErrorMap(issue);
+  const base = issue.path ?? [];
+  const shown = itemIssues.slice(0, MAX_EVIDENCE_ISSUES).map((i) =>
+    // union 안쪽 문구는 union 기준 경로로 이미 만들어져 온다. 도구 입력 기준 경로로 바꿔 적는다
+    i.message.replace(` at ${formatPath(i.path)}`, () => ` at ${formatPath([...base, ...i.path])}`),
+  );
   const hidden = itemIssues.length - shown.length;
-  return { message: [...shown, ...(hidden > 0 ? [`and ${hidden} more`] : [])].join('; ') };
+  return [...shown, ...(hidden > 0 ? [`and ${hidden} more`] : [])].join('; ');
 };
 
 const evidenceSchema = z
-  .union([z.string(), z.array(evidenceItemSchema)], { errorMap: evidenceErrorMap })
+  .union([z.string(), z.array(evidenceItemSchema)], { error: evidenceErrorMap })
   .describe(
     'Evidence items checked by the server. A satisfied AC needs at least one code or test location that matches the file, except a command AC whose check already ran or a manual humanEye AC; note and command items do not count as a location. A plain string is read as a single note',
   );
@@ -382,7 +388,7 @@ export const executeInputSchema = guardObject(
       .describe(
         "Execute session ID. 'active'(현재 활성 세션) 또는 'latest'(가장 최근 갱신)도 가능.",
       ),
-    planId: z.string().uuid().optional().describe('Select an existing plan for prepare_conductor'),
+    planId: z.string().guid().optional().describe('Select an existing plan for prepare_conductor'),
     conductor: z.boolean().optional().describe('Return the finished plan for conductor handoff'),
     changedFiles: z
       .array(z.string())
@@ -422,8 +428,16 @@ export const executeInputSchema = guardObject(
       .array(
         z
           .object({
-            name: z.string().trim().min(1).max(PUBLIC_API_NAME_MAX),
-            reason: z.string().trim().min(1).max(PUBLIC_API_REASON_MAX),
+            name: z
+              .string()
+              .trim()
+              .min(1)
+              .check(...maxUnits(PUBLIC_API_NAME_MAX)),
+            reason: z
+              .string()
+              .trim()
+              .min(1)
+              .check(...maxUnits(PUBLIC_API_REASON_MAX)),
           })
           .strict(),
       )
@@ -726,8 +740,9 @@ export const executeInputSchema = guardObject(
     reviewConsensus: z
       .object({
         mergedIssues: z.array(mergedIssueSchema, {
-          required_error:
+          error: requiredOr(
             'Required at reviewConsensus.mergedIssues — 3.7단계 검증을 반영한 이슈 배열을 reviewConsensus 안에 넣는다. 이슈가 없으면 []다. review_submit에 critical이나 security 이슈가 있으면 []도 거부한다. issues 같은 다른 이름은 받지 않는다.',
+          ),
         }),
         approvedBy: z
           .array(z.string())
@@ -765,14 +780,16 @@ export const executeInputSchema = guardObject(
         normalizeContinuityVerdict,
         z.object({
           coherent: z.boolean({
-            required_error:
+            error: requiredOr(
               'Required at continuityVerdict.coherent — 정합 심급을 통과하면 true, 막으면 false를 적는다.',
+            ),
           }),
           driftFindings: z.array(
             z.object({
               axis: z.enum(['goal', 'consistency', 'drift'], {
-                required_error:
+                error: requiredOr(
                   'Required at continuityVerdict.driftFindings[].axis — 항목마다 goal, consistency, drift 중 하나를 적는다. 엔진이 대신 고르지 않는다.',
+                ),
               }),
               file: z.string().optional(),
               message: z.string(),
@@ -1609,7 +1626,7 @@ export const researchInputSchema = guardObject(
         'figma_plan: 캔버스 배치. board(기본)는 가로 3열이다. 왼쪽은 레퍼런스별 캡처 줄과 와우, 페인 메모, 가운데는 종합과 판단과 검증 제안과 열린 질문, 오른쪽은 전제와 비교표와 이유 같은 근거다. page는 한 페이지에 세로로 쌓는다',
       ),
     source: z
-      .record(z.unknown())
+      .record(z.string(), z.unknown())
       .optional()
       .describe(
         'create_source: 새 출처 정의(name, description, stage, axis, access, requires, evidence, limits, fallback, steps, stops). 비우면 질문 목록과 예시를 돌려준다. 비밀번호와 키 값은 넣지 않는다',
@@ -1635,7 +1652,7 @@ export const researchInputSchema = guardObject(
       .optional()
       .describe('profile: 제품 이름(소문자, 숫자, -). 읽을 프로필을 고른다'),
     profile: z
-      .record(z.unknown())
+      .record(z.string(), z.unknown())
       .optional()
       .describe(
         'profile: 저장할 프로필(product, repo, commit, scannedAt, sdk, keyLocation, amplitudeProject, events[{ name, screen, action, file, properties }]). 키 값은 넣지 않고 키가 있는 파일 경로만 적는다',
@@ -1762,19 +1779,19 @@ export const onboardingInputSchema = guardObject(
       ),
     slug: z
       .string()
-      .max(128)
+      .check(...maxUnits(128))
       .optional()
       .describe('저장 폴더 이름. .gestalt/onboarding/<slug>/onboarding.json을 읽는다'),
     irPath: z
       .string()
-      .max(ONBOARDING_PATH_MAX)
+      .check(...maxUnits(ONBOARDING_PATH_MAX))
       .optional()
       .describe(
         'validate, render: 다른 자리에 쓴 onboarding.json 경로. repoRoot 안만 받고 render하면 저장소로 옮겨 둔다',
       ),
     repoRoot: z
       .string()
-      .max(ONBOARDING_PATH_MAX)
+      .check(...maxUnits(ONBOARDING_PATH_MAX))
       .optional()
       .describe('기본은 현재 디렉토리. .git이나 .gestalt가 있는 폴더여야 한다'),
   }),

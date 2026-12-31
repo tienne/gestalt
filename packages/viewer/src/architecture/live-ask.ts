@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ARCHITECTURE_VIEWS, type ArchitectureIr } from './types.js';
+import { maxUnits } from '#core/utils/zod-formats.js';
 
 /** 질문 글자 수 상한. 본문 상한(2KB) 안에 한글 질문과 나머지 칸이 들어가게 둔다 */
 export const LIVE_QUESTION_MAX = 500;
@@ -8,7 +9,10 @@ export const LIVE_QUESTION_MAX = 500;
 const HIDDEN =
   // eslint-disable-next-line no-control-regex
   /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
-const idText = z.string().min(1).max(200);
+const idText = z
+  .string()
+  .min(1)
+  .check(...maxUnits(200));
 // level id는 drilldown이 만드는 꼴(`root`, `lane:<키>`, `group:<id>`, `flow:<id>` 등)만 받는다. 띄어쓰기를 막아 문장이 끼어들 수 없게 한다
 export const LEVEL_ID_PATTERN = /^[A-Za-z0-9_.:>/-]{1,200}$/;
 
@@ -16,7 +20,10 @@ export const LEVEL_ID_PATTERN = /^[A-Za-z0-9_.:>/-]{1,200}$/;
 export const liveAskSchema = z
   .object({
     view: z.enum(ARCHITECTURE_VIEWS),
-    question: z.string().min(1).max(LIVE_QUESTION_MAX),
+    question: z
+      .string()
+      .min(1)
+      .check(...maxUnits(LIVE_QUESTION_MAX)),
     level: z.string().regex(LEVEL_ID_PATTERN).optional(),
     node: idText.optional(),
   })

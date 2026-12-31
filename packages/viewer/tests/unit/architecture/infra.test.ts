@@ -162,6 +162,13 @@ describe('IR 스키마 — live 근거와 인프라 필드', () => {
     }
   });
 
+  it('초와 시간대 콜론을 뺀 observedAt도 받는다', () => {
+    const ir = withNode(fixture(), 'cdn-prod', {
+      evidence: [{ ...liveEv(LIST_DIST), observedAt: '2026-12-31T10:00+0900' }],
+    });
+    expect(parseArchitectureIr(ir).ok).toBe(true);
+  });
+
   it('observedAt은 ISO 시각이어야 하고 live가 아닌 근거에는 command를 못 쓴다', () => {
     const bad = withNode(fixture(), 'cdn-prod', {
       evidence: [{ ...liveEv(LIST_DIST), observedAt: '어제' }],

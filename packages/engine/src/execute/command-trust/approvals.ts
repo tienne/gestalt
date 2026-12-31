@@ -60,7 +60,7 @@ const RepoRecordsSchema = z.object({
 });
 const RecordsFileSchema = z.object({
   version: z.literal(RECORDS_VERSION),
-  repos: z.record(z.unknown()),
+  repos: z.record(z.string(), z.unknown()),
 });
 
 interface CommandRecordsFile {

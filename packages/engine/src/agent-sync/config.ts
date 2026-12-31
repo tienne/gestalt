@@ -3,11 +3,11 @@ import { isAbsolute, resolve } from 'node:path';
 import { z } from 'zod';
 import { gestaltPath } from '#core/core/home.js';
 
-const toolList = z.array(z.string().min(1)).default([]);
+const toolList = z.array(z.string().min(1)).optional();
 
 const schema = z.object({
   /** 호스트에 있어야 하는 도구. 이 목록에 없는 도구는 doctor가 보지 않는다 */
-  tools: z.object({ all: toolList, claude: toolList, codex: toolList }).partial().default({}),
+  tools: z.object({ all: toolList, claude: toolList, codex: toolList }).default({}),
   /** 오르카 계정 id별 출력 이름과 제외 여부 */
   accounts: z
     .record(z.string(), z.object({ label: z.string().optional(), skip: z.boolean().optional() }))
@@ -26,7 +26,7 @@ const schema = z.object({
       /** CLAUDE.md를 나눌 때 Claude 쪽에 남길 줄. 줄에 이 문자열이 들어 있으면 남긴다 */
       claudeOnly: z.array(z.string().min(1)).default([]),
     })
-    .default({}),
+    .prefault({}),
 });
 
 export type AgentSyncConfig = z.infer<typeof schema>;

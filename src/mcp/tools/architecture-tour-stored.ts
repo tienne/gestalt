@@ -215,7 +215,7 @@ const storedTourSchema = z.object({
 });
 
 // 스키마가 StoredTour 모양에서 벗어나면 여기서 타입 오류가 난다
-const _shape: z.ZodType<StoredTour, z.ZodTypeDef, unknown> = storedTourSchema;
+const _shape: z.ZodType<StoredTour, unknown> = storedTourSchema;
 void _shape;
 
 export type StoredTourResult = { ok: true; data: StoredTour } | { ok: false; message: string };
