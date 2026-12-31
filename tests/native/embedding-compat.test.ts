@@ -16,7 +16,7 @@ const MODEL_DOWNLOAD_TIMEOUT = 120_000;
 const { sentences, dimensions } = readBaseline();
 const texts = sentences.map((s) => s.text);
 
-// 이 값을 낮추면 이미 색인해 둔 벡터와 새 벡터가 어긋난다
+// 이 값을 낮추면 색인해 둔 벡터와 어긋나는 변경이 테스트를 통과한다
 it('유사도 기준은 네이티브 0.999와 0.995, wasm 0.99다', () => {
   expect(MIN_SIMILARITY).toEqual({
     native: { single: 0.999, batch: 0.995 },
