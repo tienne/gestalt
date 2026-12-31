@@ -137,7 +137,7 @@ mock은 네트워크와 시간 같은 외부 경계에만 쓴다. 같은 레포�
 
 첫 자리를 깨기 전에 `git -C "$ROOT" status --porcelain` 출력을 `$TMP/status.before`에 적어 둔다. 파일마다 아래 "못 깸"에 해당하는지도 먼저 본다.
 
-적용하기 직전에는 사용자에게 한 줄로 알린다. 세션이 끊겨도 이 줄을 보고 되돌릴 수 있다. 대상 파일, 패치 절대 경로, 깨기 전 해시, 깬 사본 해시, 원복 명령을 적는다. 깬 사본 해시는 `git -C "$ROOT" hash-object --no-filters -- "$TMP/b/$F"`로 구한다.
+적용하기 직전에는 대상 파일, 패치 절대 경로, 깨기 전 해시, 깬 사본 해시, 원복 명령을 사용자에게 한 줄로 알린다. 그래야 세션이 끊겨도 이 줄을 보고 되돌릴 수 있다. 깬 사본 해시는 `git -C "$ROOT" hash-object --no-filters -- "$TMP/b/$F"`로 구한다.
 
 ```bash
 # 1. 깨기 전 해시를 적고 사본 두 벌을 뜬다
@@ -161,7 +161,7 @@ git -C "$ROOT" -c core.autocrlf=false apply --check --whitespace=nowarn "$TMP/m1
 - **잡힘**: 그 케이스의 테스트가 단언에서 실패했다. 문법 오류나 import 실패로 멈춘 것은 잡힌 것이 아니니 다르게 깬다
 - **안 잡힘**: 테스트가 통과했다. 단언을 고쳐 두 번 실행부터 다시 한다. 고쳐도 안 잡히면 이유를 보고한다. 깨도 동작이 같은 자리면 다른 자리를 깬다
 - **시간 제한**: 제한에 걸려 끊겼다. 잡힘으로 세지 않고 따로 적는다
-- **못 깸**: 깨면 위험하거나 깰 방법이 없거나 제품 버그로 이미 실패하는 케이스다. 이유를 적는다. 실제 외부 호출을 막는 조건은 그 호출이 mock일 때만 깬다. `.gitattributes`가 `eol=crlf`인데 실제 줄바꿈이 다른 파일은 패치가 줄바꿈을 바꾸므로 깨지 않는다(`git ls-files --eol -- <파일>`). `git -C "$ROOT" check-attr ident filter working-tree-encoding eol -- "$F"`에서 ident, filter, working-tree-encoding 중 하나라도 값이 있는 파일도 원복 결과가 달라질 수 있어 깨지 않는다
+- **못 깸**: 깨면 위험하거나 깰 방법이 없거나 제품 버그로 이미 실패하는 케이스다. 이유를 적는다. 실제 외부 호출을 막는 조건은 그 호출이 mock일 때만 깬다. `.gitattributes`가 `eol=crlf`인데 실제 줄바꿈이 다른 파일은 패치가 줄바꿈을 바꾸므로 깨지 않는다(`git ls-files --eol -- <파일>`). `git -C "$ROOT" check-attr ident filter working-tree-encoding eol -- "$F"`에서 ident, filter, working-tree-encoding 중 하나라도 `unspecified`나 `unset`이 아닌 파일도 원복 결과가 달라질 수 있어 깨지 않는다
 
 ### 원복
 
