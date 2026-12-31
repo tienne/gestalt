@@ -85,7 +85,7 @@ describe.skipIf(!(await isVisionAvailable()))('실제 Vision과 paint의 픽셀'
     const face = ocr.lines.find((l) => rowOf(l.box) === 10);
     expect(face?.ink?.some((p) => p.x <= 470 && p.x + p.w >= 500)).toBe(true);
 
-    // 밑줄을 뺀 획에서 단어 사이를 찾았으면 다음 단어(430) 앞에서 멈춘다
+    // 밑줄이 두 단어를 이어도 단어 사이를 찾았으면 다음 단어(430) 앞에서 멈춘다
     const { items } = planRedaction(ocr, createPiiRedactor('paint-seed'));
     const underlined = items.find((i) => rowOf(i.box) === 8 && i.box.x < 200);
     const { x, w } = underlined!.cover!;
@@ -117,5 +117,22 @@ describe.skipIf(!(await isVisionAvailable()))('실제 Vision과 paint의 픽셀'
     const both = await paint('both', [phone, mail]);
     expect(alone.secret).toBeGreaterThan(500);
     expect(both).toEqual({ secret: alone.secret, neighbor: 0 });
+  });
+
+  it('칩 밖까지 덮어도 칩 색으로 지운다', { timeout: 60_000 }, async () => {
+    const chip = resolve(dir, 'chip.png');
+    const plan = resolve(dir, 'chip.json');
+    const out = resolve(dir, 'chip-out.png');
+    const cover = { x: 90, y: 20, w: 340, h: 80 };
+    const item: PaintItem = {
+      type: 'text',
+      text: '',
+      box: { x: 110, y: 40, w: 300, h: 40 },
+      cover,
+    };
+    await sample(['chip', chip]);
+    writeFileSync(plan, JSON.stringify({ items: [item] }));
+    await vision(['paint', chip, plan, out]);
+    expect(await count(out)).toEqual([{ secret: 0, neighbor: cover.w * cover.h }]);
   });
 });

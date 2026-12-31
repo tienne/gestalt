@@ -1,6 +1,7 @@
 // 개인정보만 빨강, 나머지 글자는 파랑으로 그린 시험 이미지를 만들고(make) 색별 픽셀 수를 줄마다 센다(count).
 //
 //   swift pii-leak-sample.swift make  <출력.png>
+//   swift pii-leak-sample.swift chip  <출력.png>  흰 바탕에 하늘색 칩(x 100~420, y 30~90) 하나
 //   swift pii-leak-sample.swift count <이미지>   → [{"secret":n,"neighbor":n}] 를 stdout으로
 import AppKit
 
@@ -41,6 +42,11 @@ func drawDeco(_ deco: Deco, _ text: NSRect) {
   }
 }
 
+func write(_ ctx: CGContext, _ path: String) {
+  let png = NSBitmapImageRep(cgImage: ctx.makeImage()!).representation(using: .png, properties: [:])!
+  try! png.write(to: URL(fileURLWithPath: path))
+}
+
 func make(_ path: String) {
   let width = 1080
   let height = rowHeight * samples.count
@@ -61,8 +67,16 @@ func make(_ path: String) {
     drawDeco(s.deco, NSRect(origin: at, size: line.size()))
     line.draw(at: at)
   }
-  let png = NSBitmapImageRep(cgImage: ctx.makeImage()!).representation(using: .png, properties: [:])!
-  try! png.write(to: URL(fileURLWithPath: path))
+  write(ctx, path)
+}
+
+func makeChip(_ path: String) {
+  let ctx = canvas(1080, rowHeight)
+  ctx.setFillColor(CGColor(gray: 1, alpha: 1))
+  ctx.fill(CGRect(x: 0, y: 0, width: 1080, height: rowHeight))
+  ctx.setFillColor(CGColor(red: 0.6, green: 0.7, blue: 1, alpha: 1))
+  ctx.fill(CGRect(x: 100, y: rowHeight - 90, width: 320, height: 60))
+  write(ctx, path)
 }
 
 func count(_ path: String) {
@@ -71,7 +85,7 @@ func count(_ path: String) {
   ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
   let pixels = ctx.data!.assumingMemoryBound(to: UInt8.self)
   var rows: [[String: Int]] = []
-  for row in 0..<samples.count {
+  for row in 0..<image.height / rowHeight {
     var secret = 0
     var neighbor = 0
     for y in row * rowHeight..<(row + 1) * rowHeight {
@@ -88,4 +102,8 @@ func count(_ path: String) {
 }
 
 let args = CommandLine.arguments
-if args[1] == "make" { make(args[2]) } else { count(args[2]) }
+switch args[1] {
+case "make": make(args[2])
+case "chip": makeChip(args[2])
+default: count(args[2])
+}
