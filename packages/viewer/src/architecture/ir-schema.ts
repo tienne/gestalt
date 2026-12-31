@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ValidationError } from '#core/core/errors.js';
 import { err, ok, type Result } from '#core/core/result.js';
-import { offsetDateTimeString } from '#core/utils/zod-formats.js';
+import { maxUnits, offsetDateTimeString } from '#core/utils/zod-formats.js';
 import { KNOWLEDGE_DOC_KINDS } from './packs/knowledge.js';
 import { RENDER_CLASSES } from './packs/types.js';
 import { suggestOne } from './did-you-mean.js';
@@ -87,7 +87,12 @@ const captureSchema = z.object({
   image: z
     .string()
     .regex(/^data:image\/(png|jpeg|webp);base64,/)
-    .max(CAPTURE_MAX_CHARS, `캡처는 ${CAPTURE_MAX_CHARS}자 이하여야 한다. 폭 360px JPEG로 줄인다`),
+    .check(
+      ...maxUnits(
+        CAPTURE_MAX_CHARS,
+        `캡처는 ${CAPTURE_MAX_CHARS}자 이하여야 한다. 폭 360px JPEG로 줄인다`,
+      ),
+    ),
   capturedAt: z.string().min(1),
   env: z.string().min(1),
   source: z.enum(['browser', 'figma']),

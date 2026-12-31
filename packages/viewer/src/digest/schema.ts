@@ -23,6 +23,7 @@ import {
   type Doubt,
 } from './lens-schema.js';
 import { analogyMapSchema, widgetSchema } from './lens-widget-schema.js';
+import { maxUnits, minUnits } from '#core/utils/zod-formats.js';
 
 export {
   DIAGRAM_KINDS,
@@ -305,15 +306,27 @@ export const reportOptionsSchema = z.object({
     // 요청문 해시(p+8자)는 하위 태그 8자 상한에서 이미 막혀서 es-PA 같은 지역 태그까지 거절하지 않는다
     .refine((v) => !/-r\d+-\d+$/i.test(v), '언어 태그 끝이 구간(-r숫자-숫자)처럼 생기면 안 된다')
     .default('ko'),
-  prompt: z.string().trim().min(1).max(2000).optional(),
+  prompt: z
+    .string()
+    .trim()
+    .min(1)
+    .check(...maxUnits(2000))
+    .optional(),
 });
 
 export const followupSchema = z.object({
   kind: z.enum(['clarification', 'correction']),
   anchor: citeSchema,
   cite: citeSchema,
-  quote: z.string().trim().min(8).max(600),
-  note: z.string().trim().min(1).max(500),
+  quote: z
+    .string()
+    .trim()
+    .check(minUnits(8), ...maxUnits(600)),
+  note: z
+    .string()
+    .trim()
+    .min(1)
+    .check(...maxUnits(500)),
 });
 
 export const FOLLOWUP_LABEL = { clarification: '구체화', correction: '정정' } as const;

@@ -8,6 +8,7 @@ import { youtubeWatchUrl } from './schema.js';
 import { DigestStore, readRaw } from './store.js';
 import { runCommand, ytdlp, type RunCommand } from './ytdlp.js';
 import { errorMessage } from '#core/core/errors.js';
+import { maxUnits } from '#core/utils/zod-formats.js';
 
 /**
  * 유튜브 댓글을 받아 comments.json으로 둔다. 댓글 분석 템플릿이 이 파일을 읽는다.
@@ -21,7 +22,10 @@ const COMMENT_TEXT_MAX = 2000;
 
 export const storedCommentSchema = z.object({
   id: commentIdSchema,
-  text: z.string().min(1).max(COMMENT_TEXT_MAX),
+  text: z
+    .string()
+    .min(1)
+    .check(...maxUnits(COMMENT_TEXT_MAX)),
   likes: z.number().int().min(0),
   pinned: z.boolean().optional(),
   byUploader: z.boolean().optional(),

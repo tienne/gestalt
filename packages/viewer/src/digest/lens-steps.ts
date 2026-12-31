@@ -1,16 +1,23 @@
 import { z } from 'zod';
 import type { DigestIssue } from './lint.js';
 import { citeSchema, idSchema, textSchema } from './schema-base.js';
+import { maxUnits } from '#core/utils/zod-formats.js';
 
 /**
  * 단계형 그림이 같이 쓰는 단계 모델. 요소 목록은 위젯에 한 번 적고 단계에는 그 위의 변화만 적는다.
  * 렌더러가 단계마다 그림을 미리 그려 두고 뷰어는 보일 단계만 바꾼다. 단계 사이를 보간하지 않는다
  */
 
-const stateKey = z.string().min(1).max(30);
+const stateKey = z
+  .string()
+  .min(1)
+  .check(...maxUnits(30));
 
 export const stepSchema = z.object({
-  label: z.string().min(1).max(60),
+  label: z
+    .string()
+    .min(1)
+    .check(...maxUnits(60)),
   note: textSchema.optional(),
   /** 이 단계가 옮긴 원문 문단. D 그림은 단계마다 단다 */
   cite: citeSchema.optional(),
@@ -21,7 +28,15 @@ export const stepSchema = z.object({
   focus: z.array(idSchema).max(40).optional(),
   /** 그림 옆 상태 칸. 키 목록은 첫 단계가 정한다 */
   state: z
-    .array(z.object({ key: stateKey, value: z.string().min(1).max(60) }))
+    .array(
+      z.object({
+        key: stateKey,
+        value: z
+          .string()
+          .min(1)
+          .check(...maxUnits(60)),
+      }),
+    )
     .max(6)
     .optional(),
 });

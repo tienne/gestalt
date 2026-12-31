@@ -17,6 +17,7 @@ import {
   type FactColumnPreset,
   type RepoKind,
 } from './presets.js';
+import { maxUnits } from '#core/utils/zod-formats.js';
 
 /**
  * 레포 온보딩 IR. 세션(모델)은 이 JSON만 채우고 HTML은 서버가 정해진 틀로 그린다.
@@ -43,7 +44,10 @@ export const EVIDENCE_KINDS = ['doc', 'commit', 'pr', 'code'] as const;
 export const copySchema = z.object({ developer: textSchema, nontech: textSchema });
 export type Copy = z.infer<typeof copySchema>;
 
-const label = z.string().min(1).max(40);
+const label = z
+  .string()
+  .min(1)
+  .check(...maxUnits(40));
 const anchorHref = z.string().regex(/^#[A-Za-z0-9_-]{1,64}$/, '링크는 페이지 안 앵커(#id)만 쓴다');
 
 /** 판별 union에서 kind가 맞는 객체 스키마를 고른다 */
@@ -103,7 +107,11 @@ function sequenceData(): z.ZodType<OnboardingSequence, unknown> {
   const withNote = messages.clone({
     ...messages._zod.def,
     element: messages.element.extend({
-      note: z.string().min(1).max(SEQUENCE_NOTE_MAX).optional(),
+      note: z
+        .string()
+        .min(1)
+        .check(...maxUnits(SEQUENCE_NOTE_MAX))
+        .optional(),
     }) as unknown as z.ZodObject,
   });
   return (widgetData('sequence') as unknown as z.ZodObject).extend({
@@ -269,7 +277,10 @@ export type Command = z.infer<typeof commandSchema>;
 
 /** 칩 하나. 개념 칩의 evidence는 그 개념을 정의하는 코드나 문서를 가리킨다 */
 export const factChipSchema = z.object({
-  text: z.string().min(1).max(60),
+  text: z
+    .string()
+    .min(1)
+    .check(...maxUnits(60)),
   evidence: z.array(idSchema).max(4).default([]),
   verified: z.boolean(),
 });

@@ -21,6 +21,7 @@ import {
   HANDOFF_EFFORTS,
   HANDOFF_MODEL_RE,
 } from './constants.js';
+import { maxUnits } from '../utils/zod-formats.js';
 
 /** `conductor wait` 상한(초)의 최댓값. 설정과 `--max-wait-sec`가 같이 쓴다 */
 export const WAIT_MAX_SEC_LIMIT = 1500;
@@ -228,7 +229,12 @@ const ruleSourceSchema = z
       .string()
       .min(1)
       .transform((value) => value.normalize('NFC'))
-      .pipe(z.string().min(1).max(64)),
+      .pipe(
+        z
+          .string()
+          .min(1)
+          .check(...maxUnits(64)),
+      ),
     kind: z.enum(['mcp', 'file', 'skill']),
     /**
      * kind별 대상 — mcp면 도구 이름, file이면 경로, skill이면 스킬 이름.
@@ -245,9 +251,22 @@ const ruleSourceSchema = z
       .min(1)
       .transform((value) => value.normalize('NFC'))
       // 상한은 변환 뒤에 건다. 앞에 두면 NFC 로 길어지는 글자가 상한을 넘겨 저장된다
-      .pipe(z.string().min(1).max(512)),
+      .pipe(
+        z
+          .string()
+          .min(1)
+          .check(...maxUnits(512)),
+      ),
     /** 이 태그가 걸린 작업에서만 읽는다. 비면 항상 읽는다 */
-    scope: z.array(z.string().min(1).max(32)).max(16).default([]),
+    scope: z
+      .array(
+        z
+          .string()
+          .min(1)
+          .check(...maxUnits(32)),
+      )
+      .max(16)
+      .default([]),
     /** convention=형식을 따른다, delegate=그 작업을 넘긴다 */
     trust: z.enum(['convention', 'delegate']).default('convention'),
     /** 못 읽었을 때. warn 이상은 결과에 남는다 */
@@ -439,15 +458,31 @@ const visualReviewConfigSchema = z
     enabled: z.boolean().default(true),
     preview: z
       .object({
-        head: z.string().min(1).max(512).optional(),
-        base: z.string().min(1).max(512).optional(),
+        head: z
+          .string()
+          .min(1)
+          .check(...maxUnits(512))
+          .optional(),
+        base: z
+          .string()
+          .min(1)
+          .check(...maxUnits(512))
+          .optional(),
       })
       .strict()
       .optional(),
     local: z
       .object({
-        install: z.string().min(1).max(512).optional(),
-        dev: z.string().min(1).max(512).optional(),
+        install: z
+          .string()
+          .min(1)
+          .check(...maxUnits(512))
+          .optional(),
+        dev: z
+          .string()
+          .min(1)
+          .check(...maxUnits(512))
+          .optional(),
         ports: z
           .object({
             base: visualReviewPortSchema(VISUAL_REVIEW_PORT.base),
@@ -470,14 +505,25 @@ const visualReviewConfigSchema = z
       .array(
         z
           .object({
-            files: z.string().min(1).max(256),
+            files: z
+              .string()
+              .min(1)
+              .check(...maxUnits(256)),
             path: z
               .string()
               .min(1)
-              .max(512)
+              .check(...maxUnits(512))
               .startsWith('/')
               .refine((v) => !v.startsWith('//'), { message: '경로는 //로 시작할 수 없습니다' }),
-            states: z.array(z.string().min(1).max(80)).max(8).optional(),
+            states: z
+              .array(
+                z
+                  .string()
+                  .min(1)
+                  .check(...maxUnits(80)),
+              )
+              .max(8)
+              .optional(),
           })
           .strict(),
       )
@@ -685,7 +731,7 @@ const hostModelSchema = z.object({
 const repoCommandSchema = z
   .string()
   .min(1)
-  .max(500)
+  .check(...maxUnits(500))
   .refine((c) => !/[\r\n]/.test(c), { message: '명령에 줄바꿈을 넣을 수 없습니다' });
 
 /** `gestalt.json`의 `trustedCommands` 칸. 커밋에서 직접 읽는 판정 모듈도 같은 조건으로 검사한다 */
@@ -768,7 +814,7 @@ const configSchema = z.object({
       z
         .string()
         .regex(/^[^/]+\/[^/]+$/)
-        .max(256),
+        .check(...maxUnits(256)),
     )
     .max(64)
     .default([]),

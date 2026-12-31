@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { integerNumber, urlString } from '#core/utils/zod-formats.js';
+import { integerNumber, maxUnits, minUnits, urlString } from '#core/utils/zod-formats.js';
 import { citeSchema, idSchema, textSchema } from './schema-base.js';
 
 /**
@@ -160,7 +160,7 @@ export const knowledgeLinkSchema = z.object({
   note: textSchema,
   path: z.string().min(1),
   line: z.number().int().positive().optional(),
-  quote: z.string().min(4).max(400),
+  quote: z.string().check(minUnits(4), ...maxUnits(400)),
   /** 노션처럼 원래 자리가 웹에 있는 노트면 그 주소. 스냅샷 파일 첫 줄의 source 주소를 옮긴다 */
   url: webUrl.optional(),
 });

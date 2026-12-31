@@ -9,6 +9,7 @@ import { formatPath, guardObject, verboseErrorMap } from './input-guard.js';
 import { ARCHITECTURE_VIEWS } from '#viewer/architecture/types.js';
 import { NAME_REF_MATCHERS } from '#viewer/architecture/name-ref-match.js';
 import { AUDIENCES, type Audience } from '#engine/explain/audience.js';
+import { maxUnits } from '#core/utils/zod-formats.js';
 
 // ─── Shared Spec Sub-schemas ────────────────────────────────────
 // Spec의 ontology/gestaltAnalysis 필드를 구체화한 로컬 스키마.
@@ -403,8 +404,16 @@ export const executeInputSchema = guardObject(
       .array(
         z
           .object({
-            name: z.string().trim().min(1).max(PUBLIC_API_NAME_MAX),
-            reason: z.string().trim().min(1).max(PUBLIC_API_REASON_MAX),
+            name: z
+              .string()
+              .trim()
+              .min(1)
+              .check(...maxUnits(PUBLIC_API_NAME_MAX)),
+            reason: z
+              .string()
+              .trim()
+              .min(1)
+              .check(...maxUnits(PUBLIC_API_REASON_MAX)),
           })
           .strict(),
       )
@@ -1746,19 +1755,19 @@ export const onboardingInputSchema = guardObject(
       ),
     slug: z
       .string()
-      .max(128)
+      .check(...maxUnits(128))
       .optional()
       .describe('저장 폴더 이름. .gestalt/onboarding/<slug>/onboarding.json을 읽는다'),
     irPath: z
       .string()
-      .max(ONBOARDING_PATH_MAX)
+      .check(...maxUnits(ONBOARDING_PATH_MAX))
       .optional()
       .describe(
         'validate, render: 다른 자리에 쓴 onboarding.json 경로. repoRoot 안만 받고 render하면 저장소로 옮겨 둔다',
       ),
     repoRoot: z
       .string()
-      .max(ONBOARDING_PATH_MAX)
+      .check(...maxUnits(ONBOARDING_PATH_MAX))
       .optional()
       .describe('기본은 현재 디렉토리. .git이나 .gestalt가 있는 폴더여야 한다'),
   }),
