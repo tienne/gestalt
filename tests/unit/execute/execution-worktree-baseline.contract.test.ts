@@ -665,6 +665,7 @@ describe('워크트리마다 잡는 execute_start 기준', { timeout: 30_000 }, 
         expect(reply.status).toBeUndefined();
       }
       expect(session().taskResults).toEqual([]);
+      expect(await reExecute()).toMatchObject({ artifactCheck: 'worktree_missing' });
     });
   });
 
