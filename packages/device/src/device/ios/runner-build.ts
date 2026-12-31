@@ -127,18 +127,31 @@ function stateOf(built: BuiltRunner | null, now: Date): RunnerState {
   return built.expiresAt !== null && built.expiresAt <= now ? 'expired' : 'current';
 }
 
-/** 지금 소스와 Xcode, 서명 설정으로 빌드해 둔 러너가 있는지 본다. 빌드하지 않는다 */
-export function readRunnerState(
+/** 지금 소스와 Xcode, 서명 설정으로 빌드해 둔 러너를 찾는다. 빌드하지 않는다 */
+export function findBuiltRunner(
   xcode: Xcode,
   target: RunnerTarget,
   options: RunnerBuildOptions = {},
-): RunnerState {
+): { state: 'current'; built: BuiltRunner } | { state: Exclude<RunnerState, 'current'> } {
   const {
     companion = resolveCompanion(RUNNER_NAME),
     arch = process.arch,
     now = () => new Date(),
   } = options;
-  return stateOf(readBuilt(planBuild(xcode, target, companion, arch).outputDir), now());
+  const built = readBuilt(planBuild(xcode, target, companion, arch).outputDir);
+  const state = stateOf(built, now());
+  if (built === null || state !== 'current') {
+    return { state: state === 'expired' ? 'expired' : 'missing' };
+  }
+  return { state, built };
+}
+
+export function readRunnerState(
+  xcode: Xcode,
+  target: RunnerTarget,
+  options: RunnerBuildOptions = {},
+): RunnerState {
+  return findBuiltRunner(xcode, target, options).state;
 }
 
 /** 빌드하다 꺼지면 작업 폴더가 남는다. 소스가 바뀌면 캐시 폴더도 바뀌므로 예전 소스의 폴더까지 본다 */

@@ -79,7 +79,9 @@ export type Action =
   | { type: 'capture'; purpose: 'default'; outputPath?: string }
   /** slug와 captureId는 가린 사본을 둘 자리를 정하는 값이다. 뜻은 가리는 구현만 안다 */
   | { type: 'capture'; purpose: 'research'; slug?: string; captureId?: string }
-  | { type: 'dnd'; mode: 'on' | 'off' | 'status' };
+  | { type: 'dnd'; mode: 'on' | 'off' | 'status' }
+  /** 다음 명령이 이어 쓰려고 켜 둔 세션을 끈다 */
+  | { type: 'stop' };
 
 export type ActionType = Action['type'];
 

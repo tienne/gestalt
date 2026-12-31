@@ -116,13 +116,16 @@ function originalError(output: string, first: readonly string[] = []): string {
   );
 }
 
-/** xcodebuild가 실패하며 낸 출력을 사용자가 할 일로 바꾼다. 모르는 실패는 원래 오류를 그대로 보여준다 */
-export function xcodebuildError(output: string): DeviceError {
+/** xcodebuild가 실패하며 낸 출력을 사용자가 할 일로 바꾼다. 모르는 실패는 summary와 원래 오류를 보여준다 */
+export function xcodebuildError(
+  output: string,
+  summary = 'iOS 러너 빌드가 실패했어요',
+): DeviceError {
   const matched = matchRule(output);
   if (matched) {
     const { rule, line } = matched;
     // 앱 ID 한도처럼 분류에 없는 진짜 원인이 다른 줄에 있을 수 있다
     return new DeviceError(rule.code, `${rule.guide()}\n${originalError(output, [line])}`);
   }
-  return new DeviceError('failed', `iOS 러너 빌드가 실패했어요\n${originalError(output)}`);
+  return new DeviceError('failed', `${summary}\n${originalError(output)}`);
 }
