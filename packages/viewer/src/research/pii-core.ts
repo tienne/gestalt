@@ -166,8 +166,8 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   // 나머지는 앞 번호와 숫자와 글자의 배열이 같을 때만 같은 종류로 본다
   var LIST_GAP = '[^\\S\\n]{0,3}';
   var LIST_JOINER = '(?![A-Za-z0-9])' + CLOSE + '?(?:' + LIST_GAP + NOTE + ')?' + LIST_GAP;
-  var LIST_SEPARATOR = '(?:[.,/|;&+' + DASH + ']|및|또는|[와과](?=\\s))' + LIST_GAP;
-  var LISTED_ACCOUNT = '(?:[가-힣A-Za-z]{2,12}' + LIST_GAP + ')?' + OPEN + '?' + NOT_NEXT_GROUP
+  var LIST_SEPARATOR = '(?:[.,/|;&+·ㆍ・' + DASH + ']|및|또는|[와과](?=\\s))' + LIST_GAP;
+  var LISTED_ACCOUNT = '(?:[가-힣A-Za-z]{2,12}(?:' + LIST_GAP + NOTE + ')?' + LIST_GAP + '(?:[:：]' + LIST_GAP + ')?){0,2}' + OPEN + '?' + NOT_NEXT_GROUP
     + '((?=(?:\\d[ .-]?){9})(?:\\d[\\d-]{7,24}\\d(?!-?\\d)|' + SPACED_NUMBER + '))';
   // 값 정규식의 길이 상한에서 잘린 번호의 나머지
   var REST = { account: sticky('[\\d-]*\\d'), order: sticky('[A-Za-z0-9-]*[A-Za-z0-9]'), biz: sticky('[\\d-]*\\d'), gift: sticky('[A-Za-z0-9-]*[A-Za-z0-9]') };
@@ -581,6 +581,8 @@ export const PII_CORE_SOURCE = String.raw`(function () {
             listedAfter(kind, plain.text, at[0], at[1], seen).forEach(function (span) {
               var start = plain.at[span[0]];
               var end = plain.at[span[1] - 1] + 1;
+              // 전화번호와 카드 번호 꼴은 뒤에서 제 종류로 찾는다
+              if (/^(?:0\d{1,2}[-. ]?\d{3,4}[-. ]?\d{4}|1[568]\d\d[-. ]?\d{4}|(?:\d{4}[- ]){3}\d{4})$/.test(text.slice(start, end))) return;
               add(kind, start, end, REPLACERS[kind](text.slice(start, end)));
             });
           });
