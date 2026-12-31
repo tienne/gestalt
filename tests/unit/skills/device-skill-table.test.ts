@@ -56,7 +56,8 @@ describe('device 스킬의 도구 선택표', () => {
     const documented = [...section(tools, '## gestalt device').matchAll(/`gestalt device (\w+)/g)];
     const names = new Set(documented.map((match) => match[1]!));
     expect(names.size).toBe(11);
-    for (const name of names) expect(cli, name).toMatch(new RegExp(`deviceCommand\\('${name}[ ']`));
+    for (const name of names)
+      expect(cli, name).toMatch(new RegExp(`deviceCommand\\(\\s*'${name}[ ']`));
   });
 
   it('시킨 확정과 시키지 않은 확정을 나누고 도구가 막지 않는다고 적는다', () => {
