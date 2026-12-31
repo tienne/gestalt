@@ -115,7 +115,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
     SPACED_INLINE[kind] = new RegExp('(?:' + LABELS[kind] + ')' + LABEL_END + '(' + SPACED_NUMBER + ')', 'dg');
   });
   // 계좌번호는 라벨과 번호 사이에 은행 이름이나 예금주를 적는 일이 많다
-  var BANK_ACCOUNT = new RegExp('(?:' + LABELS.account + ')' + NUMBER_MARK + '\\s*[:：' + DASH + ']?\\s*(?:[가-힣A-Za-z]{2,12}(?:\\s*' + NOTE + ')?\\s*[:：/,]?\\s*){1,2}'
+  var BANK_ACCOUNT = new RegExp('(?:' + LABELS.account + ')' + NUMBER_MARK + '\\s*(?:[:：' + DASH + ']\\s*)?(?:[가-힣A-Za-z]{2,12}(?:\\s*' + NOTE + ')?\\s*(?:[:：/,]\\s*)?){1,2}'
     + NOT_NEXT_GROUP + '(' + VALUE_PATTERNS.account + '(?![\\d-]|\\s?원)|' + SPACED_NUMBER + ')', 'dg');
   var ANY_DASH = new RegExp([
     '(?<=[A-Za-z0-9])[^\\S\\r\\n]{1,3}[' + DASH + ']' + GAP + '(?=[A-Za-z0-9])' + NOT_NEXT_GROUP,
@@ -353,11 +353,14 @@ export const PII_CORE_SOURCE = String.raw`(function () {
     /** 전화 라벨 옆에 이어진 번호들의 구간. 앞 번호에서 멈추면 둘째 번호가 원문으로 남아서 번호마다 따로 찾는다 */
     function labeledPhones(text) {
       var spans = [];
+      // 앞 라벨이 이미 지나간 번호의 끝. 라벨마다 같은 번호를 끝까지 다시 따라가면 긴 글에서 느려진다
+      var passed = {};
       var label;
       PHONE_LABEL.lastIndex = 0;
       while ((label = PHONE_LABEL.exec(text)) !== null) {
         var from = label.index + label[0].length;
         var pos = from;
+        var chain = { end: from };
         for (;;) {
           var first = pos === from;
           var start = first ? from : matchEnd(JOINER, text, pos);
@@ -371,7 +374,12 @@ export const PII_CORE_SOURCE = String.raw`(function () {
           }
           if (end < 0) break;
           spans.push([start, end]);
-          pos = end;
+          if (passed[end]) {
+            pos = chain.end = passed[end].end;
+            break;
+          }
+          passed[end] = chain;
+          pos = chain.end = end;
         }
         var runEnd = matchEnd(LABELED_RUN, text, from);
         var rest = text.slice(pos, Math.max(pos, runEnd));
