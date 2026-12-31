@@ -26,6 +26,7 @@ describe('임베딩 라이브러리를 못 읽는 환경', () => {
     vi.stubEnv('HF_ENDPOINT', '');
   });
   afterEach(() => {
+    vi.doUnmock('#core/llm/embedding-native.js');
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
@@ -65,6 +66,28 @@ describe('임베딩 라이브러리를 못 읽는 환경', () => {
     for (const text of [logged, inspect(error)]) {
       expect(text).toContain(`HF_ENDPOINT ${reason}`);
       expect(text).toContain('ERR_DLOPEN_FAILED');
+      expect(text).not.toContain('s3cr');
+    }
+  });
+
+  // 위 mock처럼 팩토리에서 던지면 vitest가 새 에러로 감싸 code가 cause로 밀린다
+  it.each([
+    ['에러에 직접 붙은 코드를 남긴다', 'ERR_DIRECT', 'ERR_DIRECT'],
+    ['주소가 섞인 코드는 버린다', 'ERR_X https://user:s3cr@t@mirror.example', 'unknown'],
+  ])('HF_ENDPOINT에 문제가 있을 때 %s', async (_, code, shown) => {
+    vi.stubEnv('HF_ENDPOINT', 'https://user:s3cr@t@mirror.example');
+    const loadError = Object.assign(new Error('로딩 실패'), { code });
+    vi.doMock('#core/llm/embedding-native.js', () => ({
+      loadNativeEmbedder: () => Promise.reject(loadError),
+    }));
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const embed = createEmbedder({ platform: 'linux', arch: 'x64' });
+
+    const error = await embed(['a'], 1).catch((e: unknown) => e);
+
+    const logged = stderr.mock.calls.map((args) => args.join(' ')).join('\n');
+    for (const text of [logged, inspect(error)]) {
+      expect(text).toContain(`(code: ${shown})`);
       expect(text).not.toContain('s3cr');
     }
   });
