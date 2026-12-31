@@ -110,24 +110,49 @@ export const PII_CORE_SOURCE = String.raw`(function () {
       return text.replace(/\D/g, '');
     }
 
+    /** 가입자 번호 앞에서 남겨도 되는 국가번호, 지역번호, 대표번호의 자릿수. 알아보지 못하면 0이다 */
+    function phoneHeadLength(value, digits) {
+      // 뒤에 내선 번호나 시간이 이어져도 대표번호로 읽는다
+      var service = /^\D*(?:\+82\D*)?1[568]\d\d[\s\-\u2010-\u2015\u2212\uFF0D.)]{0,5}\d{4}(?!\d)/.test(value);
+      if (/^\D*\+82/.test(value)) {
+        if (digits.length < 10) return 0;
+        if (service) return 6;
+        return 2 + /^0?(?:2|50\d|\d\d)/.exec(digits.slice(2))[0].length;
+      }
+      if (service) return 4;
+      if (digits.length < 9) return 0;
+      var m = /^(?:02|050\d|0\d\d)/.exec(digits);
+      return m ? m[0].length : 0;
+    }
+
+    function fakePhoneDigits(value) {
+      var digits = digitsOf(value);
+      if (!digits) return value;
+      var tail = tail4('phone', digits);
+      // 우연히 원래 끝자리와 같으면 원문이 그대로 남는다
+      if (digits.slice(-4) === tail) tail = pad((Number(tail) + 1) % 10000, 4);
+      var head = phoneHeadLength(value, digits);
+      var lastStart = value.search(/\d+\D*$/);
+      var seen = 0;
+      return value.replace(/\d+/g, function (group, at) {
+        var kept = group.slice(0, Math.max(0, head - seen));
+        seen += group.length;
+        if (at < lastStart) return kept + pad('', group.length - kept.length);
+        // 남은 자리가 네 자리보다 적어도 tail은 자르지 않는다. 짧은 조각은 원본보다 길어진다
+        return kept + pad(tail, group.length - kept.length);
+      });
+    }
+
+    /** 연락처 라벨 옆에는 이메일도 온다. 숫자만 바꾸면 아이디와 도메인이 남아서 이메일은 이메일 가명으로 바꾼다 */
     function fakePhone(value) {
-      var key = digitsOf(value);
-      var groups = value.split(/(\d+)/);
-      var numericIdx = [];
-      for (var i = 0; i < groups.length; i++) if (/^\d+$/.test(groups[i])) numericIdx.push(i);
-      var tail = tail4('phone', key);
-      if (numericIdx.length === 1) {
-        var only = groups[numericIdx[0]];
-        var head = only.length <= 10 && only.indexOf('02') === 0 ? 2 : 3;
-        groups[numericIdx[0]] = only.slice(0, head) + new Array(only.length - head - 3).join('0') + tail;
-        return groups.join('');
-      }
-      var keep = value.indexOf('+82') === 0 ? 2 : 1;
-      for (var j = keep; j < numericIdx.length; j++) {
-        var idx = numericIdx[j];
-        groups[idx] = j === numericIdx.length - 1 ? tail : new Array(groups[idx].length + 1).join('0');
-      }
-      return groups.join('');
+      var out = '';
+      var from = 0;
+      value.replace(EMAIL, function (email, at) {
+        out += fakePhoneDigits(value.slice(from, at)) + (/@example\.com$/i.test(email) ? email : fakeEmail(email));
+        from = at + email.length;
+        return email;
+      });
+      return out + fakePhoneDigits(value.slice(from));
     }
 
     function fakeEmail(value) {
