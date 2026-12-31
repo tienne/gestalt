@@ -259,6 +259,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
 
     /** 번호가 올 자리에 이메일도 온다. 숫자만 바꾸면 아이디와 도메인이 남아서 이메일은 이메일 가명으로 바꾼다 */
     function fakeAroundEmails(value, fakeRest) {
+      if (value.indexOf('@') < 0) return fakeRest(value);
       var out = '';
       var from = 0;
       value.replace(EMAIL, function (email, at) {
