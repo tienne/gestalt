@@ -1,0 +1,71 @@
+// 개인정보만 빨강, 나머지 글자는 파랑으로 그린 시험 이미지를 만들고(make) 색별 픽셀 수를 줄마다 센다(count).
+//
+//   swift pii-leak-sample.swift make  <출력.png>
+//   swift pii-leak-sample.swift count <이미지>   → [{"secret":n,"neighbor":n}] 를 stdout으로
+import AppKit
+
+let rowHeight = 110
+let samples: [(font: String, size: Double, before: String, secret: String, after: String)] = [
+  ("system", 42, "", "010-1234-5678", " hong@example.com"),
+  ("Helvetica", 52, "", "010-1234-5678", " hong@example.com"),
+  ("Helvetica", 42, "", "010-1234-5678", " hong@example.com"),
+  ("system", 52, "카드 ", "9410-1234-5678-9012", " 결제"),
+  ("Helvetica", 42, "카드 ", "9410-1234-5678-9012", " 결제"),
+  ("AppleSDGothicNeo-Regular", 42, "받는분: ", "김민준", " 고객님"),
+  ("AppleSDGothicNeo-Regular", 32, "전화 ", "010 1234 5678", " 로 연락"),
+  ("system", 38, "", "kim.minsu@company.co.kr", " 문의"),
+]
+
+func canvas(_ width: Int, _ height: Int) -> CGContext {
+  CGContext(
+    data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+    space: CGColorSpaceCreateDeviceRGB(),
+    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+}
+
+func make(_ path: String) {
+  let width = 1080
+  let height = rowHeight * samples.count
+  let ctx = canvas(width, height)
+  ctx.setFillColor(CGColor(gray: 1, alpha: 1))
+  ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+  NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+  let red = NSColor(deviceRed: 0.75, green: 0, blue: 0, alpha: 1)
+  let blue = NSColor(deviceRed: 0, green: 0, blue: 0.75, alpha: 1)
+  for (i, s) in samples.enumerated() {
+    let font =
+      s.font == "system" ? NSFont.systemFont(ofSize: s.size) : NSFont(name: s.font, size: s.size)!
+    let line = NSMutableAttributedString()
+    for (text, color) in [(s.before, blue), (s.secret, red), (s.after, blue)] {
+      line.append(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color]))
+    }
+    line.draw(at: NSPoint(x: 120, y: Double(height - rowHeight * (i + 1) + 25)))
+  }
+  let png = NSBitmapImageRep(cgImage: ctx.makeImage()!).representation(using: .png, properties: [:])!
+  try! png.write(to: URL(fileURLWithPath: path))
+}
+
+func count(_ path: String) {
+  let image = NSBitmapImageRep(data: try! Data(contentsOf: URL(fileURLWithPath: path)))!.cgImage!
+  let ctx = canvas(image.width, image.height)
+  ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+  let pixels = ctx.data!.assumingMemoryBound(to: UInt8.self)
+  var rows: [[String: Int]] = []
+  for row in 0..<samples.count {
+    var secret = 0
+    var neighbor = 0
+    for y in row * rowHeight..<(row + 1) * rowHeight {
+      for x in 0..<image.width {
+        let p = pixels + y * ctx.bytesPerRow + x * 4
+        let diff = Int(p[0]) - Int(p[2])
+        if diff > 20 { secret += 1 }
+        if diff < -20 { neighbor += 1 }
+      }
+    }
+    rows.append(["secret": secret, "neighbor": neighbor])
+  }
+  FileHandle.standardOutput.write(try! JSONEncoder().encode(rows))
+}
+
+let args = CommandLine.arguments
+if args[1] == "make" { make(args[2]) } else { count(args[2]) }
