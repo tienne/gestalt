@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { executeInputSchema, executeToolSchema } from '../../../src/mcp/schemas.js';
+import {
+  executeInputSchema,
+  executeToolSchema,
+  onboardingInputSchema,
+} from '../../../src/mcp/schemas.js';
 
 describe('MCP schema exports', () => {
   it('exposes execute continuity actions through the public tool schema', () => {
@@ -23,6 +27,30 @@ describe('MCP schema exports', () => {
     const planId = '11111111-1111-1111-1111-111111111111';
     const parsed = executeInputSchema.parse({ action: 'prepare_conductor', planId });
     expect(parsed.planId).toBe(planId);
+  });
+
+  it.each([
+    ['slug', 128, onboardingInputSchema.shape.slug, (v: string) => v],
+    ['irPath', 4096, onboardingInputSchema.shape.irPath, (v: string) => v],
+    ['repoRoot', 4096, onboardingInputSchema.shape.repoRoot, (v: string) => v],
+    [
+      'publicApiAdditions.name',
+      2000,
+      executeInputSchema.shape.publicApiAdditions,
+      (v: string) => [{ name: v, reason: '이유' }],
+    ],
+    [
+      'publicApiAdditions.reason',
+      500,
+      executeInputSchema.shape.publicApiAdditions,
+      (v: string) => [{ name: 'a', reason: v }],
+    ],
+  ])('%s의 이모지를 UTF-16 길이로 세어 %i자까지 받는다', (_name, max, schema, input) => {
+    const rocket = '\u{1F680}';
+    expect(schema.safeParse(input(rocket.repeat(max / 2))).success).toBe(true);
+    expect(
+      schema.safeParse(input(rocket.repeat(max / 2 + 1))).error?.issues.map((i) => i.message),
+    ).toContainEqual(expect.stringContaining(`String must contain at most ${max} character(s)`));
   });
 
   it('leaves client undefined when omitted', () => {
