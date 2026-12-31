@@ -32,11 +32,12 @@ func drawDeco(_ deco: Deco, _ text: NSRect) {
   NSColor(deviceWhite: 0.5, alpha: 1).setFill()
   switch deco {
   case .none: break
-  case .underline: NSRect(x: text.minX, y: text.minY + 5, width: text.width, height: 2).fill()
+  case .underline: NSRect(x: text.minX, y: text.minY + 1, width: text.width, height: 2).fill()
   case .field: text.insetBy(dx: -4, dy: -8).frame(withWidth: 2)
   case .face:
-    // 마지막 글자 획에 닿는 자리에서 시작하는 버튼 면
-    NSRect(x: text.maxX - 6, y: text.minY - 10, width: 80, height: text.height + 20).fill()
+    // 마지막 글자 획에 겹쳐 시작해 한 덩어리가 되는 버튼 면. 경계 판정 회귀는 pii-cover.test.ts가 지키고
+    // 이 줄은 실제 이미지에서 지운 결과만 본다
+    NSRect(x: text.maxX - 10, y: text.minY - 10, width: 80, height: text.height + 20).fill()
   }
 }
 

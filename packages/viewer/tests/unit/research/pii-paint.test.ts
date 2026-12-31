@@ -5,8 +5,10 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   isVisionAvailable,
+  planRedaction,
   redactImageFile,
   swiftRunner,
+  type OcrResult,
   type PaintItem,
   type VisionRunner,
 } from '#viewer/research/pii-image.js';
@@ -73,6 +75,21 @@ describe.skipIf(!(await isVisionAvailable()))('실제 Vision과 paint의 픽셀'
     expect(before.every((r) => r.secret > 500 && r.neighbor > 500)).toBe(true);
     expect(after.map((r) => r.secret)).toEqual(before.map(() => 0));
     expect(after.map((r) => r.neighbor)).toEqual(before.map((r) => r.neighbor));
+  });
+
+  it('밑줄과 버튼 면 표본이 노린 모양으로 읽힌다', { timeout: 60_000 }, async () => {
+    const ocr = JSON.parse(await readAgain(['ocr', input])) as OcrResult;
+    const rowOf = (box: { y: number }) => Math.floor(box.y / 110);
+
+    // 마지막 글자와 버튼 면이 한 덩어리가 안 되면 이 줄은 아무것도 확인하지 못한다
+    const face = ocr.lines.find((l) => rowOf(l.box) === 10);
+    expect(face?.ink?.some((p) => p.x <= 470 && p.x + p.w >= 500)).toBe(true);
+
+    // 밑줄을 뺀 획에서 단어 사이를 찾았으면 다음 단어(430) 앞에서 멈춘다
+    const { items } = planRedaction(ocr, createPiiRedactor('paint-seed'));
+    const underlined = items.find((i) => rowOf(i.box) === 8 && i.box.x < 200);
+    const { x, w } = underlined!.cover!;
+    expect(x + w).toBeLessThan(425);
   });
 
   it('덮는 칸이 앞 항목과 겹쳐도 앞 항목의 가짜 값이 안 잘린다', { timeout: 120_000 }, async () => {
