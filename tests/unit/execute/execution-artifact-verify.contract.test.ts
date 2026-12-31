@@ -371,6 +371,16 @@ describe('execute_task 완료 보고 대조', { timeout: 30_000 }, () => {
     expect(engine.getSession(sessionId).completedTaskIds).toEqual([]);
   });
 
+  it('작업 폴더가 지워진 뒤 cwd 없이 내면 서버 쪽 실패로 알리고 기록하지 않는다', async () => {
+    const sessionId = await startInRepo();
+    rmSync(repo, { recursive: true, force: true });
+
+    const res = await submit(sessionId, { taskId: 'task-0', artifacts: ['app.ts'] });
+
+    expect(res).toMatchObject({ status: 'verification_failed', serverError: true });
+    expect(engine.getSession(sessionId).completedTaskIds).toEqual([]);
+  });
+
   it('dirty 파일이 상한을 넘으면 이벤트에 해시를 안 남기고 재시작 뒤에는 그 사유로 통과시킨다', async () => {
     mkdirSync(join(repo, 'gen'));
     for (let i = 0; i <= BASELINE_EVENT_DIRTY_LIMIT; i++) {

@@ -571,6 +571,103 @@ describe('워크트리마다 잡는 execute_start 기준', { timeout: 30_000 }, 
     });
   });
 
+  describe('작업 폴더가 지워진 컨덕터 세션', () => {
+    const REPO = 'acme/widget';
+
+    beforeEach(() => gitAt(first, 'remote', 'add', 'origin', `https://github.com/${REPO}.git`));
+
+    /** 컨덕터에 넘기려고 확정한 계획. 주문으로 배정되기 전의 원본 세션이다 */
+    const conductorPlan = async (root: string) => {
+      const planned = fx.plannedSession(TASKS, undefined, root);
+      const ready = await fx.call({
+        action: 'plan_complete',
+        sessionId: planned.sessionId,
+        conductor: true,
+      });
+      expect(ready).toMatchObject({ status: 'ready_for_conductor' });
+      return planned.sessionId;
+    };
+
+    /** 주문을 받은 워커가 배정된 워크트리에서 복원한 세션 */
+    const assignedWorker = async (root: string) => {
+      const source = fx.engine.getSession(fx.plannedSession(TASKS, undefined, root).sessionId);
+      const worker = fx.engine
+        .getSessionManager()
+        .restorePreparedPlan(
+          randomUUID(),
+          source.spec,
+          structuredClone(source.executionPlan!),
+          root,
+          REPO,
+        );
+      expect(worker.assignedWorktree).toBe(root);
+      expect(worker.conductorPlan).toBeUndefined();
+      return worker.sessionId;
+    };
+
+    const reExecute = (cwd?: string) =>
+      fx.call<TaskReply>({
+        action: 'evolve_re_execute',
+        sessionId,
+        ...(cwd ? { cwd } : {}),
+        reExecuteTaskResult: {
+          taskId: 'task-0',
+          status: 'completed',
+          output: '끝',
+          artifacts: ['app.ts'],
+        },
+      });
+
+    it.each([
+      ['컨덕터에 넘기려고 확정한 계획', conductorPlan],
+      ['워크트리를 배정받은 워커', assignedWorker],
+    ])(
+      '%s의 기록된 체크아웃이 지워지면 cwd와 상관없이 오류로 거절한다',
+      async (_label, prepare) => {
+        sessionId = await prepare(second);
+        expect((await start(second)).artifactCheck?.baseline).toBe('captured');
+        rmSync(second, { recursive: true, force: true });
+
+        for (const cwd of [undefined, second, first]) {
+          const replies = [
+            await submit({ taskId: 'task-0', artifacts: ['app.ts'] }, cwd),
+            await reExecute(cwd),
+          ];
+          for (const reply of replies) {
+            expect(reply).toMatchObject({
+              error: `기록된 체크아웃 ${JSON.stringify(second)}에서 대상 레포 ${REPO}을 확인할 수 없어요`,
+              nextStep: expect.stringContaining('Spec으로 계획을 다시 준비해 주세요'),
+            });
+            expect(reply.status).toBeUndefined();
+          }
+        }
+        expect(session().taskResults).toEqual([]);
+        expect(session().taskFailures).toBeUndefined();
+      },
+    );
+
+    it('기록된 체크아웃은 남고 실행한 워크트리만 지워지면 그 폴더를 cwd로 넘길 때만 거절한다', async () => {
+      sessionId = await conductorPlan(first);
+      expect((await start(second)).artifactCheck?.baseline).toBe('captured');
+      rmSync(second, { recursive: true, force: true });
+
+      expect(await submit({ taskId: 'task-0', artifacts: ['app.ts'] })).toMatchObject({
+        status: 'verification_failed',
+        serverError: true,
+      });
+      for (const reply of [
+        await submit({ taskId: 'task-0', artifacts: ['app.ts'] }, second),
+        await reExecute(second),
+      ]) {
+        expect(reply).toMatchObject({
+          error: `계획의 대상 레포 ${REPO}을 현재 작업 위치에서 확인할 수 없어요`,
+        });
+        expect(reply.status).toBeUndefined();
+      }
+      expect(session().taskResults).toEqual([]);
+    });
+  });
+
   describe('바뀐 파일 대조', () => {
     it('보고에 없는 파일은 그 워크트리에서 찾아 이유를 요구한다', async () => {
       await restart([planned('task-0', [], ['app.ts'])]);
