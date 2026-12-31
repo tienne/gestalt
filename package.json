@@ -88,6 +88,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.137.0",
+    "@huggingface/tokenizers": "^0.3.0",
     "@huggingface/transformers": "^4.4.0",
     "@marcbachmann/cel-js": "^8.0.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
@@ -100,6 +101,7 @@
     "gray-matter": "^4.0.3",
     "node-notifier": "^10.0.1",
     "node-pty": "^1.1.0",
+    "onnxruntime-web": "1.31.1",
     "open": "^11.0.0",
     "openai": "^6.27.0",
     "quickjs-emscripten": "^0.32.0",

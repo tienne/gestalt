@@ -6,6 +6,7 @@ vi.mock('@huggingface/transformers', () => {
 });
 
 import { EmbeddingService } from '#core/llm/embedding.js';
+import { pickEmbeddingEngine } from '#core/llm/embedding-loader.js';
 import { LocalEmbeddingProvider } from '#core/llm/local-embedding.js';
 
 describe('임베딩 라이브러리를 못 읽는 환경', () => {
@@ -15,5 +16,17 @@ describe('임베딩 라이브러리를 못 읽는 환경', () => {
 
     await expect(service.embed('a')).rejects.toThrow();
     await expect(provider.embed(['a'])).rejects.toThrow();
+  });
+});
+
+describe('pickEmbeddingEngine', () => {
+  it.each([
+    ['darwin', 'x64', 'wasm'],
+    ['darwin', 'arm64', 'native'],
+    ['linux', 'x64', 'native'],
+    ['linux', 'arm64', 'native'],
+    ['win32', 'x64', 'native'],
+  ])('%s/%s는 %s 엔진을 쓴다', (platform, arch, engine) => {
+    expect(pickEmbeddingEngine({ platform, arch })).toBe(engine);
   });
 });

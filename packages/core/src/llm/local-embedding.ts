@@ -1,4 +1,5 @@
-import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL_ID, embedTexts } from './embedding-loader.js';
+import { embedTexts } from './embedding-loader.js';
+import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL_ID } from './embedding-model.js';
 import type { EmbeddingProvider } from './embedding-provider.js';
 
 export class LocalEmbeddingProvider implements EmbeddingProvider {
