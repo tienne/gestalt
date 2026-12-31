@@ -605,9 +605,14 @@ describe('iOS 셋업과 점검', () => {
     expect(mac.builds()).toHaveLength(1);
     expect(mac.tools()).not.toContain('devicectl');
     expect(existsSync(deviceSettingsPath())).toBe(false);
+    expect(report.steps.at(-1)!.detail).toContain('빌드했어요');
 
+    const abandoned = join(resolveCompanion(RUNNER_NAME).buildCacheDir, 'build-old');
+    mkdirSync(abandoned);
+    utimesSync(abandoned, new Date(0), new Date(0));
     const again = await mac.setup({ kind: 'simulator' });
     expect(again.steps.at(-1)!.detail).toBe('이미 빌드해 뒀어요');
+    expect(existsSync(abandoned)).toBe(false);
     expect(mac.builds()).toHaveLength(1);
   });
 
@@ -675,7 +680,9 @@ describe('iOS 셋업과 점검', () => {
     const mac = computer('Shutdown', { phones });
     const report = await mac.setup({});
     expect(report.exitCode).toBe(0);
-    expect(report.steps[1]!.detail).toMatch(/시뮬레이터용.*시험용 폰.*신뢰.*--target real.*kind: "real"/);
+    expect(report.steps[1]!.detail).toMatch(
+      /시뮬레이터용.*시험용 폰.*신뢰.*--target real.*kind: "real"/,
+    );
     expect(mac.builds()[0]!.args).toContain('CODE_SIGN_IDENTITY=-');
   });
 
