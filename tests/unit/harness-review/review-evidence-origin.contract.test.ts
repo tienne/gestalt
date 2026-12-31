@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -10,6 +18,7 @@ const review = loadSkillBody('plugin/skills/review/SKILL.md', read);
 const HEADING = '### 3.8단계: 실행 증거 (critical, high 이슈만)';
 const block = (needle: string): string => codeBlockContainingIn(review, HEADING, needle);
 
+// 이메일은 포크 작성자가 꾸밀 수 있어서 모든 커밋이 같은 이메일을 쓴다
 const env = {
   ...process.env,
   GIT_CONFIG_GLOBAL: '/dev/null',
@@ -28,10 +37,10 @@ describe('실행 증거 단계의 출처 확인 명령', { timeout: 60_000 }, ()
   const run = (cwd: string, command: string, ...args: string[]): string =>
     execFileSync(command, args, { cwd, env, encoding: 'utf8', stdio: 'pipe' }).trim();
   const git = (cwd: string, ...args: string[]): string => run(cwd, 'git', ...args);
-  const commit = (cwd: string, name: string): string => {
+  const commit = (cwd: string, name: string, message = name): string => {
     writeFileSync(join(cwd, name), name);
     git(cwd, 'add', name);
-    git(cwd, 'commit', '-qm', name);
+    git(cwd, 'commit', '-qm', message);
     return git(cwd, 'rev-parse', 'HEAD');
   };
   // 문서에 적힌 명령을 그대로 꺼내 자리 표시만 채워 돌린다
@@ -40,17 +49,13 @@ describe('실행 증거 단계의 출처 확인 명령', { timeout: 60_000 }, ()
       (text, [key, value]) => text.replaceAll(`<${key}>`, value),
       block(needle),
     );
-    return run(clone, 'sh', '-c', `${script}\ntrue`);
+    return run(clone, 'sh', '-c', `${script}\n:`);
   };
-  const sameRepo = (headSha: string, baseRemote = 'origin'): string =>
-    runDoc('git ls-remote --heads', { headSha, baseRemote });
-  const forkMark = (headRef: string, baseRemote = 'origin'): string =>
-    runDoc('refs/pull/*/head', {
-      headRef,
-      baseRemote,
-      headSha: git(clone, 'rev-parse', headRef),
-      baseSha: git(clone, 'rev-parse', 'origin/main'),
-    });
+  const origin = (rev: string, baseRemote = 'origin'): string =>
+    runDoc('git ls-remote', { headSha: git(clone, 'rev-parse', rev), baseRemote });
+  const branchFrom = (name: string, start: string): void => {
+    git(clone, 'checkout', '-q', '--no-track', '-b', name, start);
+  };
 
   beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), 'evidence-origin-'));
@@ -69,58 +74,110 @@ describe('실행 증거 단계의 출처 확인 명령', { timeout: 60_000 }, ()
     git(author, 'push', '-q', 'origin', 'feat/same', 'HEAD:refs/pull/3/head');
     // GitHub처럼 포크 커밋은 base 저장소의 refs/pull/N/head에만 있다
     git(author, 'checkout', '-q', '-b', 'fork', 'main');
-    commit(author, 'fork.txt');
+    commit(author, 'fork.txt', "merge x: Merge made by the 'ort' strategy.");
     git(author, 'push', '-q', 'origin', 'HEAD:refs/pull/7/head');
 
     git(root, 'clone', '-q', base, clone);
-    git(
-      clone,
-      'config',
-      '--add',
-      'remote.origin.fetch',
-      '+refs/pull/*/head:refs/remotes/origin/pr/*',
-    );
+    const prRefs = '+refs/pull/*/head:refs/remotes/origin/pr/*';
+    git(clone, 'config', '--add', 'remote.origin.fetch', prRefs);
     git(clone, 'fetch', '-q', 'origin');
-    git(clone, 'branch', '-q', '--no-track', 'pr7', 'origin/pr/7');
-    git(clone, 'checkout', '-q', '-b', 'pulled', 'origin/main');
-    git(clone, 'pull', '-q', '--ff-only', 'origin', 'pull/7/head');
-    git(clone, 'checkout', '-q', '--no-track', '-b', 'mine', 'origin/main');
-    commit(clone, 'mine.txt');
+    // 받아 둔 뒤 포크 작성자가 커밋을 더 올려 PR ref가 옮겨 간 상태
+    git(author, 'checkout', '-q', 'fork');
+    commit(author, 'fork-more.txt');
+    git(author, 'push', '-q', 'origin', 'HEAD:refs/pull/7/head');
   }, 60_000);
 
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-  it('base 저장소의 브랜치에 있는 커밋만 SAME_REPO다', () => {
-    const middle = git(clone, 'rev-parse', 'origin/feat/same~1');
-    expect(sameRepo(git(clone, 'rev-parse', 'origin/feat/same'))).toBe('SAME_REPO');
-    expect(sameRepo(middle)).toBe('SAME_REPO');
-    expect(sameRepo(middle, base)).toBe('SAME_REPO');
+  it('base 저장소의 브랜치에 있는 커밋은 누가 썼든 SAME_REPO다', () => {
+    expect(origin('origin/feat/same')).toBe('SAME_REPO');
+    expect(origin('origin/feat/same~1')).toBe('SAME_REPO');
+    expect(origin('origin/feat/same~1', base)).toBe('SAME_REPO');
   });
 
-  it('포크 커밋은 추적 ref나 upstream이 있어도 SAME_REPO가 아니다', () => {
-    expect(git(clone, 'branch', '-r', '--contains', 'pr7')).toContain('origin/pr/7');
-    expect(sameRepo(git(clone, 'rev-parse', 'pr7'))).toBe('');
+  it('푸시하지 않은 커밋은 여기서 직접 커밋한 것만 SAME_REPO다', () => {
+    branchFrom('mine', 'origin/main');
+    commit(clone, 'mine.txt');
+    expect(origin('mine')).toBe('SAME_REPO');
 
-    expect(git(clone, 'config', 'branch.pulled.merge')).toBe('refs/heads/main');
-    expect(sameRepo(git(clone, 'rev-parse', 'pulled'))).toBe('');
+    git(clone, 'merge', '-q', '--no-edit', 'origin/feat/same');
+    expect(origin('mine')).toBe('SAME_REPO');
   });
 
-  it('푸시하지 않은 커밋과 조회 실패도 SAME_REPO가 아니다', () => {
-    expect(sameRepo(git(clone, 'rev-parse', 'mine'))).toBe('');
-    expect(sameRepo(git(clone, 'rev-parse', 'origin/feat/same'), 'no-such-remote')).toBe('');
-  });
+  it('PR ref가 옮겨 간 뒤에도 받아 둔 포크 커밋을 알아본다', () => {
+    const forkSha = git(clone, 'rev-parse', 'origin/pr/7');
+    expect(git(clone, 'ls-remote', 'origin')).not.toContain(forkSha);
+    expect(origin('origin/pr/7')).toBe(`NOT_MINE ${forkSha}`);
 
-  it('로컬 PR은 포크 PR의 커밋이 들어 있거나 조회가 실패할 때만 포크 표시가 나온다', () => {
-    git(clone, 'branch', '-q', 'same', 'origin/feat/same');
-    expect(forkMark('mine')).not.toContain('FORK_');
-    expect(forkMark('same')).not.toContain('FORK_');
-
-    const forkSha = git(clone, 'rev-parse', 'pr7');
-    expect(forkMark('pr7')).toContain(`FORK_COMMIT ${forkSha}`);
-    git(clone, 'checkout', '-q', '--no-track', '-b', 'on-fork', 'pr7');
+    branchFrom('on-fork', 'origin/pr/7');
     commit(clone, 'on-fork.txt');
-    expect(forkMark('on-fork')).toContain(`FORK_COMMIT ${forkSha}`);
+    expect(origin('on-fork')).toBe(`NOT_MINE ${forkSha}`);
+  });
 
-    expect(forkMark('mine', 'no-such-remote')).toContain('FORK_CHECK_FAILED');
+  it('포크 커밋을 병합하거나 fast-forward로 받아도 알아본다', () => {
+    const forkSha = git(clone, 'rev-parse', 'origin/pr/7');
+    branchFrom('merged-fork', 'origin/main');
+    git(clone, 'merge', '-q', '--ff-only', 'origin/pr/7');
+    expect(origin('merged-fork')).toBe(`NOT_MINE ${forkSha}`);
+
+    git(clone, 'reset', '-q', '--hard', 'origin/main');
+    commit(clone, 'before-merge.txt');
+    git(clone, 'merge', '-q', '--no-edit', 'origin/pr/7');
+    expect(origin('merged-fork')).toBe(`NOT_MINE ${forkSha}`);
+  });
+
+  it('cherry-pick과 amend로 다시 만든 포크 커밋은 제목을 꾸며도 내 것으로 안 본다', () => {
+    branchFrom('picked', 'origin/feat/same');
+    git(clone, 'cherry-pick', 'origin/pr/7');
+    expect(git(clone, 'log', '-g', '-1', '--format=%gs', 'picked')).toContain('Merge made by');
+    expect(origin('picked')).toBe(`NOT_MINE ${git(clone, 'rev-parse', 'picked')}`);
+
+    git(clone, 'commit', '-q', '--amend', '--no-edit', '--reset-author');
+    expect(origin('picked')).toBe(`NOT_MINE ${git(clone, 'rev-parse', 'picked')}`);
+  });
+
+  it('조회가 실패하거나 값이 비면 아무것도 내지 않는다', () => {
+    expect(origin('origin/feat/same', 'no-such-remote')).toBe('');
+    expect(origin('origin/feat/same', '')).toBe('');
+    expect(runDoc('git ls-remote', { headSha: '0'.repeat(40), baseRemote: 'origin' })).toBe('');
+  });
+});
+
+describe('실행 증거 단계의 임시 워크트리 명령', { timeout: 60_000 }, () => {
+  let root: string;
+  let repo: string;
+  const sh = (script: string, tmp: string): string =>
+    execFileSync('sh', ['-c', script], {
+      cwd: repo,
+      env: { ...env, TMPDIR: tmp },
+      encoding: 'utf8',
+      stdio: 'pipe',
+    }).trim();
+
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'evidence-worktree-'));
+    repo = join(root, 'repo');
+    mkdirSync(repo);
+    sh('git init -q && git commit -q --allow-empty -m a', root);
+    const hook = join(repo, '.git/hooks/post-checkout');
+    mkdirSync(join(repo, '.git/hooks'), { recursive: true });
+    writeFileSync(hook, `#!/bin/sh\ntouch '${join(root, 'hook-ran')}'\n`, { mode: 0o755 });
+  });
+
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  const create = (tmp: string): string =>
+    sh(block('worktree add').replaceAll('<headSha>', sh('git rev-parse HEAD', root)), tmp);
+
+  it('레포 밖에 워크트리를 만들고 checkout 훅은 돌리지 않는다', () => {
+    const path = create(root).split('\n')[0]!;
+    expect(path.startsWith(join(realpathSync(root), 'gestalt-evidence.'))).toBe(true);
+    expect(existsSync(join(path, '.git'))).toBe(true);
+    expect(existsSync(join(root, 'hook-ran'))).toBe(false);
+  });
+
+  it('임시 폴더를 못 만들면 멈추고 레포 안에 아무것도 만들지 않는다', () => {
+    expect(create(join(root, 'missing'))).toBe('EVIDENCE_WORKTREE_FAILED');
+    expect(existsSync(join(repo, 'head'))).toBe(false);
   });
 });

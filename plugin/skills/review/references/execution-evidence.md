@@ -12,9 +12,8 @@
 
 | `prTarget` | 실행하는 조건 |
 | --- | --- |
-| `local` | 아래 `local` 확인에서 포크 표시가 안 나왔을 때 바로 실행합니다 |
 | `github` | 아래 조회가 정확히 `false <headSha>`를 낼 때만 실행합니다 |
-| `none` | 아래 조회가 `SAME_REPO`를 낼 때, 곧 `headSha`가 base 저장소의 실제 브랜치(`refs/heads`)에 들어 있을 때 바로 실행합니다 |
+| `local`, `none` | 아래 확인이 `SAME_REPO`를 낼 때만 바로 실행합니다. base 저장소의 브랜치(`refs/heads`)에 없는 커밋이 모두 이 컴퓨터에서 직접 커밋한 것이라는 뜻입니다 |
 
 ```bash
 # github
@@ -22,34 +21,33 @@ gh pr view '<번호>' --json isCrossRepository,headRefOid --jq '"\(.isCrossRepos
 ```
 
 ```bash
-# none
-git ls-remote --heads '<baseRemote>' | while read -r tip _; do
-  git merge-base --is-ancestor '<headSha>' "$tip" 2>/dev/null && { echo SAME_REPO; break; }
-done
+# local, none
+refs="$(git ls-remote '<baseRemote>' 'refs/heads/*')" &&
+new="$({
+  echo '<headSha>'
+  echo "$refs" | awk '{ print $1 }' | git cat-file --batch-check='%(objectname) %(objecttype)' | awk '$2 == "commit" { print "^" $1 }'
+} | git rev-list --stdin)" &&
+made="$(git log -g --all --no-show-signature --format='made %H %gs')" &&
+printf '%s\n' "$made" "$new" | awk '
+  $1 == "made" { if ($3 == "commit:" || $3 $4 == "commit(merge):" || ($3 == "merge" && /: Merge made by /)) mine[$2] = 1; next }
+  NF && !($1 in mine) { print "NOT_MINE " $1; other = 1 }
+  END { if (!other) print "SAME_REPO" }' | head -20
 ```
 
-```bash
-# local — FORK_로 시작하는 줄이 하나라도 나오면 포크 표시입니다. baseRemote가 비었으면 안 돌립니다
-refs="$(git ls-remote '<baseRemote>' 'refs/heads/*' 'refs/pull/*/head')" || echo FORK_CHECK_FAILED
-{ git rev-list '<baseSha>..<headSha>'; echo "$refs"; } | awk '
-  NF == 1 { mine[$1] = 1; next }
-  $2 ~ /^refs\/heads\// { branch[$1] = 1; next }
-  NF == 2 { pull[$1] = 1 }
-  END { for (sha in pull) if (mine[sha] && !branch[sha]) print "FORK_COMMIT " sha }'
-# headRef가 브랜치 이름일 때. merge가 refs/pull/*이거나 remote가 base 저장소도 .도 아닌 값이면 포크 표시입니다
-git config --get 'branch.<headRef>.remote'; git config --get 'branch.<headRef>.merge'
-```
+`SAME_REPO`가 아니면 확인하지 못한 것입니다. `baseRemote`가 비었거나 조회가 실패했거나 `headSha`가 로컬에 없으면 아무것도 안 나옵니다.
 
-추적 ref(`git branch -r`)와 upstream은 `none`의 근거로 쓰지 않습니다. 포크 커밋을 `origin/pr/7`로 받아 두거나 `main`을 추적하는 브랜치에 pull하면 같은 레포 브랜치처럼 보입니다.
+직접 커밋했는지는 이 컴퓨터의 reflog로 봅니다. 작성자 이메일은 포크 작성자가 꾸밀 수 있지만 reflog는 원격에서 넣을 수 없습니다. amend, rebase, cherry-pick으로 만든 커밋에는 남의 코드가 그대로 들어 있을 수 있어 `NOT_MINE`으로 둡니다.
 
-**`local`에서 포크 표시가 나왔거나 `none`에서 `SAME_REPO`가 안 나왔으면 사용자에게 한 번 묻습니다.** 아직 푸시하지 않은 브랜치도 여기 걸립니다.
+추적 ref(`git branch -r`)와 upstream은 근거로 쓰지 않습니다. 포크 커밋을 `origin/pr/7`로 받아 두거나 `main`을 추적하는 브랜치에 pull하면 같은 레포 브랜치처럼 보입니다.
+
+**`local`과 `none`에서 확인하지 못했으면 사용자에게 한 번 묻습니다.** 다른 컴퓨터에서 만든 커밋이나 rebase한 커밋을 아직 푸시하지 않은 브랜치도 여기 걸립니다.
 
 ```
 이 커밋이 이 레포의 브랜치에서 왔는지 확인하지 못했어요. 직접 쓰거나 이 레포에서 받은 코드인가요?
 그렇다면 재현 테스트를 돌릴게요. 아니면 미증명으로 표시할게요.
 ```
 
-맞다고 답했을 때만 실행합니다. `autoConfirm`으로 불렸거나 물을 수 없는 자리면 묻지 않고 `미증명`으로 둡니다. 게시 의사를 미리 받은 것과 남의 코드를 돌려도 된다는 허락은 다른 일입니다.
+맞다고 답했을 때만 실행합니다. `autoConfirm`으로 불렸거나 물을 수 없는 자리면 묻지 않고 `미증명`으로 둡니다. `autoConfirm`이면 [`post-confirm.md`](post-confirm.md)의 표대로 한 줄 남깁니다. 게시 의사를 미리 받은 것과 남의 코드를 돌려도 된다는 허락은 다른 일입니다.
 
 **외부 포크 PR이거나 이 확인을 통과하지 못했으면 아무것도 실행하지 않습니다.** 워크트리를 만들지 않고 의존성도 설치하지 않습니다. 고른 이슈 전부에 `evidence: { status: "unproven", reason: "외부 포크 PR이라 코드를 실행하지 않았습니다." }`를 붙이고 4단계로 갑니다. 포크인지 확인하지 못했으면 `reason`에 그렇게 적습니다.
 
@@ -57,12 +55,14 @@ git config --get 'branch.<headRef>.remote'; git config --get 'branch.<headRef>.m
 
 ```bash
 # .git 아래에 두지 않습니다. Jest는 경로에 /.git/이 들어간 파일을 찾지 못합니다
-evidenceTmp="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/gestalt-evidence.XXXXXX")" && pwd -P)/head"
-echo "$evidenceTmp"
-# GitHub PR일 때만 돕니다
-git cat-file -e '<headSha>^{commit}' || git fetch -- '<baseRemote>' 'pull/<번호>/head'
-git -c core.hooksPath=/dev/null worktree add --detach "$evidenceTmp" '<headSha>' ||
-  { rmdir "$(dirname "$evidenceTmp")"; echo EVIDENCE_WORKTREE_FAILED; }
+evidenceDir="$(mktemp -d "${TMPDIR:-/tmp}/gestalt-evidence.XXXXXX")" && evidenceDir="$(cd "$evidenceDir" && pwd -P)" || evidenceDir=
+if [ -z "$evidenceDir" ]; then echo EVIDENCE_WORKTREE_FAILED; else
+  echo "$evidenceDir/head"
+  # 커밋이 로컬에 없는 건 GitHub PR일 때뿐입니다
+  git cat-file -e '<headSha>^{commit}' || git fetch -- '<baseRemote>' 'pull/<번호>/head'
+  git -c core.hooksPath=/dev/null worktree add --detach "$evidenceDir/head" '<headSha>' ||
+    { rmdir "$evidenceDir"; echo EVIDENCE_WORKTREE_FAILED; }
+fi
 ```
 
 한 호출로 돌리고 echo한 절대 경로를 받아 둡니다. 로컬 PR도 1.1단계 체크아웃을 쓰지 않고 따로 만듭니다. 리뷰 대상 작업 트리에 재현 테스트나 설치 결과가 섞이면 안 되기 때문입니다. `EVIDENCE_WORKTREE_FAILED`가 찍히면 고른 이슈 전부를 `미증명`으로 두고 4단계로 갑니다.
@@ -74,6 +74,8 @@ git -c core.hooksPath=/dev/null worktree add --detach "$evidenceTmp" '<headSha>'
 ```
 Agent {
   subagent_type: "general-purpose",
+  model: "<tierModels.standard>",
+  effort: "medium",
   prompt: "
     리뷰 이슈가 실제로 일어나는지 재현 테스트로 확인한다. 새 이슈를 찾거나 이슈를
     고치거나 심각도를 평가하지 않는다.

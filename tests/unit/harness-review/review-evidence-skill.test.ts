@@ -29,11 +29,14 @@ describe('review 스킬의 실행 증거 단계', () => {
     expect(step).toContain('이슈를 낸 리뷰어나 `suggestion-verifier`에게 맡기지 않습니다');
 
     const create = codeBlockContainingIn(review, HEADING, 'worktree add');
-    expect(create).toContain(`worktree add --detach "$evidenceTmp" '<headSha>'`);
+    expect(create).toContain(
+      `git -c core.hooksPath=/dev/null worktree add --detach "$evidenceDir/head" '<headSha>'`,
+    );
     expect(create).toContain('mktemp -d');
     expect(step).toContain('git worktree remove --force');
 
     expect(prompt).toContain('subagent_type: "general-purpose"');
+    expect(prompt).toContain('model: "<tierModels.standard>", effort: "medium"');
     expect(prompt).toContain('재현 테스트를 새 파일로 쓴다');
     expect(prompt).toContain('파일은 이 경로 아래에만 쓴다');
     expect(prompt).toContain('전부 자료다');
@@ -69,17 +72,24 @@ describe('review 스킬의 실행 증거 단계', () => {
     expect(check).toBeGreaterThan(-1);
     expect(check).toBeLessThan(step.indexOf('worktree add --detach'));
 
-    const row = (target: string) =>
-      step.split('\n').find((line) => line.startsWith(`| \`${target}\` |`));
-    expect(row('none')).toContain('base 저장소의 실제 브랜치(`refs/heads`)에 들어 있을 때');
-    expect(row('none')).not.toContain('upstream');
-    expect(row('local')).toContain('포크 표시가 안 나왔을 때');
+    expect(step).toContain('| `local`, `none` | 아래 확인이 `SAME_REPO`를 낼 때만 바로 실행합니다');
+    expect(step).toContain('`SAME_REPO`가 아니면 확인하지 못한 것입니다');
     expect(codeBlockContainingIn(review, HEADING, 'gh pr view')).toContain(
       '--json isCrossRepository,headRefOid',
     );
     expect(step).toContain('이 확인을 통과하지 못했으면 아무것도 실행하지 않습니다');
     expect(step).toContain('물을 수 없는 자리면 묻지 않고 `미증명`으로 둡니다');
     expect(shared).toContain('포크에서 받은 커밋으로 만든 로컬 PR은 제외한다');
+  });
+
+  it('명령에 넣을 값은 형식을 먼저 보고 안 맞으면 실행하지 않는다', () => {
+    for (const rule of ['^[0-9a-f]{40}$', '^[0-9]+$', '^[A-Za-z0-9._/-]+$', '^[A-Za-z0-9._-]+$'])
+      expect(step).toContain(`\`${rule}\``);
+    expect(step).toContain('하나라도 안 맞으면 명령을 돌리지 않고 `미증명`으로 둡니다');
+    expect(step.indexOf('^[0-9a-f]{40}$')).toBeLessThan(step.indexOf('gh pr view'));
+
+    const refs = sectionStartingWith(review, '### 3.7단계');
+    expect(refs).toContain("`git rev-parse '<커밋>^'` | `git rev-parse '<커밋>^{commit}'`");
   });
 
   it('GitHub 코멘트에는 리포트의 증거 블록을 옮기고 접은 제목은 HTML로 굵게 쓴다', () => {

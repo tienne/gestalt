@@ -944,7 +944,7 @@ continuityVerdict = {
    | 로컬 PR | `gestalt pr --json show`의 `baseRef` (null이면 `없음`) | `baseSha` | `headSha` |
    | 브랜치 또는 생략 | `main` | `git merge-base main <브랜치 또는 HEAD>` | `git rev-parse <브랜치 또는 HEAD>` |
    | 범위 `A..B` | A가 브랜치면 A, 아니면 `없음` | `git rev-parse A` | `git rev-parse B` |
-   | 커밋 | `없음` | `<커밋>^` | `<커밋>` |
+   | 커밋 | `없음` | `git rev-parse '<커밋>^'` | `git rev-parse '<커밋>^{commit}'` |
 
    GitHub PR은 대상 판별 5번에서 base와 head의 sha를 이미 받아 뒀습니다. 판별 2번으로 확정돼 그 조회를 안 거쳤으면 여기서 한 번 부릅니다. base sha를 `gh pr view --json`으로 받지 않는 이유는 대상 판별 5번에 있습니다.
 
