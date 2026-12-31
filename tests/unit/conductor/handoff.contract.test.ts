@@ -371,10 +371,8 @@ describe('인계 파일과 띄우기', () => {
 
   it('스킬 문서와 docs에 반복 문장이 상수와 같게 적혀 있다', () => {
     expect(occurrences('plugin/skills/conductor/SKILL.md', CONDUCTOR_LOOP_PROMPT)).toBe(2);
-    expect(
-      occurrences('docs/conductor/loops.md', CONDUCTOR_LOOP_PROMPT) +
-        occurrences('docs/conductor/session.md', CONDUCTOR_LOOP_PROMPT),
-    ).toBe(2);
+    expect(occurrences('docs/conductor/loops.md', CONDUCTOR_LOOP_PROMPT)).toBe(1);
+    expect(occurrences('docs/conductor/session.md', CONDUCTOR_LOOP_PROMPT)).toBe(1);
   });
 
   it('무변화 간격 규칙과 보고 문구가 SKILL.md의 깨어날 때마다 블록과 7절 반복 간격, docs에 같게 적혀 있다', () => {
