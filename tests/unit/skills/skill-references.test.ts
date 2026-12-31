@@ -52,6 +52,7 @@ const CONDITIONS: Record<(typeof SKILLS)[number], Record<string, RegExp>> = {
   },
   'test-write': {
     'unit.md': /`mode`가 `unit`일 때만/,
+    'e2e.md': /`mode`가 `e2e`일 때만/,
   },
 };
 
