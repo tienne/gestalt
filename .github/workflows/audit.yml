@@ -1,0 +1,34 @@
+name: Audit
+
+# 레지스트리를 조회하는 검사라 PR과 push에는 걸지 않는다. 새 권고가 올라오거나 레지스트리가 죽었을 때
+# 상관없는 PR이 막히면 안 되기 때문이다
+on:
+  schedule:
+    # 한국 시간 새벽 4시
+    - cron: '0 19 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 9
+
+      - name: Use Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Audit production dependencies
+        run: pnpm verify:audit

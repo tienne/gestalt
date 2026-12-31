@@ -473,9 +473,11 @@ export interface TaskCheckpoint {
   reason: TaskCheckpointReason;
   /** 이 기준점을 잡게 한 결과의 태스크. task_recorded에만 있다 */
   taskId?: string;
-  /** execution_start는 세션의 workingTreeBaseline을 그대로 쓰고 배정할 태스크가 없는 기준점은 견줄 일이 없어 비어 있다 */
+  /** 기준점을 잡은 워크트리(git 최상위 폴더). 없으면 처음 시작한 워크트리이거나 견줄 시작 기준이 하나도 없던 때의 기록이다 */
+  worktree?: string;
+  /** execution_start는 결과를 낸 워크트리의 시작 기준을 쓰고 배정할 태스크가 없는 기준점은 견줄 일이 없어 비어 있다 */
   baseline?: WorkingTreeBaseline;
-  /** baseline을 못 쓰는 이유. 있으면 세션 기준점으로 견준다 */
+  /** baseline을 못 쓰는 이유. 있으면 결과를 낸 워크트리의 시작 기준으로 견준다 */
   baselineSkipped?: BaselineSkipReason;
   /** 이때 착수할 수 있었거나 막혀 있던 태스크. 형제 태스크를 가릴 때 쓴다 */
   activeTaskIds: string[];
@@ -533,6 +535,8 @@ export interface ArtifactCheck {
 /**
  * 기준 트리 없이 실행하는 이유.
  * no_baseline은 git 레포가 아닌 경우, baseline_failed는 git 호출이 실패한 경우다.
+ * 태스크 기준점의 no_baseline은 견줄 시작 기준이 있는 워크트리가 하나도 없어 git을 안 부른 경우다.
+ * 시작 기준을 기록하지 않던 때의 세션도 대조를 건너뛴 이유로 no_baseline을 돌려준다.
  * baseline_truncated는 dirty 파일이 너무 많아 이벤트에 못 남겨서 재시작 뒤로는 대조할 수 없는 경우다.
  */
 export type BaselineSkipReason = 'no_baseline' | 'baseline_failed' | 'baseline_truncated';
@@ -540,9 +544,17 @@ export type BaselineSkipReason = 'no_baseline' | 'baseline_failed' | 'baseline_t
 /** execute_start가 잡은 기준 트리. baseline이 없으면 skipped에 이유가 있다 */
 export interface BaselineCapture {
   repoRoot: string;
+  /** 기준을 못 잡았을 때 그 워크트리(git 최상위 폴더). git이 최상위도 못 알려주면 없다 */
+  worktree?: string;
   baseline?: WorkingTreeBaseline;
   skipped?: BaselineSkipReason;
   error?: string;
+}
+
+/** 워크트리 하나의 시작 기준. baseline이 없으면 skipped에 이유가 있다 */
+export interface WorktreeBaseline {
+  baseline?: WorkingTreeBaseline;
+  skipped?: BaselineSkipReason;
 }
 
 export interface ArtifactVerification {
@@ -981,8 +993,11 @@ export interface ExecuteSession {
   codeGraphRepoRoot?: string;
   /** 시작 이벤트에 남긴 레포 정보. 옛 세션에는 없다 */
   origin?: SessionOrigin;
+  /** 처음 execute_start가 잡은 기준. 다른 워크트리가 늘어도 안 바뀐다 */
   workingTreeBaseline?: WorkingTreeBaseline;
   workingTreeBaselineSkipped?: BaselineSkipReason;
+  /** 워크트리(git 최상위 폴더)별 시작 기준. 처음 잡은 기준도 들어 있다 */
+  worktreeBaselines?: Record<string, WorktreeBaseline>;
   /** 세션을 시작할 때의 execute.taskBaseline. 시작 이벤트에 없는 옛 세션은 읽는 쪽의 설정을 쓴다 */
   taskBaseline?: 'per_task' | 'session';
   /** 쌓은 순서대로다. 태스크별 기준점이 없던 옛 세션에는 없다 */

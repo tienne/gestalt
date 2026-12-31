@@ -3,14 +3,13 @@ import { readConductorMonitor } from '#conductor/conductor/monitor.js';
 import type { CommandRunner } from '#conductor/conductor/launcher.js';
 
 const owner = { botId: 'bot-test', name: '컨덕터 fixture', chatId: 'chat-test' };
-const precheck = 'test "$(( $(date +%s) % 1500 ))" -lt 300';
 const slot = 1_795_537_500_000;
 const automation = {
   id: 'automation-test',
   bot: { botId: owner.botId, runsIn: 'chat', resultsTo: 'chat', chat: { sessionId: owner.chatId } },
-  rrule: '*/5 * * * *',
-  precheck: { command: precheck },
-  nextRunAt: slot + 300_000,
+  rrule: '*/10 * * * *',
+  precheck: null,
+  nextRunAt: slot + 600_000,
   enabled: true,
 };
 const run = {
@@ -39,17 +38,24 @@ const chatUnavailable = {
 const skipped = {
   ...run,
   id: 'run-skip',
-  scheduledFor: slot + 300_000,
+  scheduledFor: slot + 600_000,
   status: 'skipped_precheck',
   dispatchedAt: null,
   chatSessionId: null,
-  precheckResult: { command: precheck, exitCode: 1, timedOut: false, error: null },
+  precheckResult: { command: 'test -f ready', exitCode: 1, timedOut: false, error: null },
 };
 const completed = {
   ...run,
   status: 'completed',
   error: null,
   outputSnapshot: { format: 'plain_text', content: '합성 결과', capturedAt: slot + 9_000 },
+};
+const quiet = {
+  ...completed,
+  id: 'run-quiet',
+  scheduledFor: slot + 600_000,
+  dispatchedAt: slot + 600_020,
+  outputSnapshot: null,
 };
 
 function cli(rows: unknown[], automations: unknown[] = [automation]) {
@@ -74,13 +80,13 @@ describe('readConductorMonitor', () => {
     }
   });
 
-  it('최근 점검이 건너뜀이어도 직전 결과와 실제 25분 정책의 다음 슬롯을 보여준다', async () => {
+  it('최근 점검이 건너뜀이어도 직전 결과와 Orca가 알려준 다음 실행 시각을 보여준다', async () => {
     const fake = cli([skipped, completed]);
     const result = await readConductorMonitor(owner, 'orca-fixture', fake);
     expect(result).toEqual({
       automationId: automation.id,
-      nextCheckAt: slot + 1_500_000,
-      latestRun: { id: 'run-skip', at: slot + 300_000, state: 'precheck-skipped' },
+      nextCheckAt: slot + 600_000,
+      latestRun: { id: 'run-skip', at: slot + 600_000, state: 'precheck-skipped' },
       latestPosting: { id: run.id, at: slot, state: 'completed' },
     });
     expect(fake.mock.calls.map(([, args]) => args)).toEqual([
@@ -91,7 +97,7 @@ describe('readConductorMonitor', () => {
         '--id',
         automation.id,
         '--limit',
-        '25',
+        '100',
         '--environment',
         'local',
         '--json',
@@ -114,19 +120,60 @@ describe('readConductorMonitor', () => {
         await readConductorMonitor(
           owner,
           'orca-fixture',
-          cli([{ ...completed, outputSnapshot: null }]),
+          cli([{ ...completed, outputSnapshot: { format: 'plain_text', content: ' ' } }]),
         )
       )?.latestPosting?.state,
     ).toBe('unknown');
   });
 
-  it('운영 자동화가 둘이거나 정책을 식별할 수 없으면 Orca 실행 이력을 요청하지 않는다', async () => {
+  it('사전 검사 명령이 잘못돼 건너뛴 실행은 정상 건너뜀으로 보지 않는다', async () => {
+    for (const exitCode of [2, 127]) {
+      const broken = { ...skipped, precheckResult: { ...skipped.precheckResult, exitCode } };
+      const result = await readConductorMonitor(owner, 'orca-fixture', cli([broken, completed]));
+      expect(result?.latestPosting).toMatchObject({ id: broken.id, state: 'unknown' });
+    }
+  });
+
+  it('게시 없이 끝난 점검은 최근 실행으로만 두고 직전 게시 결과를 찾는다', async () => {
+    const result = await readConductorMonitor(owner, 'orca-fixture', cli([quiet, completed]));
+    expect(result?.latestRun).toEqual({ id: quiet.id, at: slot + 600_000, state: 'no-output' });
+    expect(result?.latestPosting).toEqual({ id: run.id, at: slot, state: 'completed' });
+    const none = await readConductorMonitor(owner, 'orca-fixture', cli([quiet]));
+    expect(none?.latestRun?.state).toBe('no-output');
+    expect(none?.latestPosting).toBeNull();
+  });
+
+  it('주기와 사전 검사가 달라도 운영 채팅의 정기 점검을 찾는다', async () => {
+    for (const change of [
+      { rrule: '*/5 * * * *', precheck: { command: 'test -f ready' } },
+      { rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0' },
+      { nextRunAt: slot + 123_456 },
+    ]) {
+      const target = { ...automation, ...change };
+      const result = await readConductorMonitor(owner, 'orca-fixture', cli([], [target]));
+      expect(result?.nextCheckAt).toBe(target.nextRunAt);
+    }
+  });
+
+  it('꺼진 옛 점검이 남아 있어도 켜진 점검을 고른다', async () => {
+    const old = { ...automation, id: 'old', enabled: false };
+    const result = await readConductorMonitor(owner, 'orca-fixture', cli([], [old, automation]));
+    expect(result?.automationId).toBe(automation.id);
+  });
+
+  it('운영 자동화가 둘이거나 정기 일정이나 운영 채팅이 아니면 Orca 실행 이력을 요청하지 않는다', async () => {
     const ambiguous = cli([completed], [automation, { ...automation, id: 'other' }]);
     expect(await readConductorMonitor(owner, 'orca-fixture', ambiguous)).toBeNull();
     expect(ambiguous).toHaveBeenCalledTimes(1);
-    expect(
-      await readConductorMonitor(owner, 'orca-fixture', cli([], [{ ...automation, precheck: {} }])),
-    ).toBeNull();
+    for (const change of [
+      { rrule: null },
+      { bot: { ...automation.bot, chat: { sessionId: 'other-chat' } } },
+      { bot: { ...automation.bot, resultsTo: 'none' } },
+    ]) {
+      const other = cli([completed], [{ ...automation, ...change }]);
+      expect(await readConductorMonitor(owner, 'orca-fixture', other)).toBeNull();
+      expect(other).toHaveBeenCalledTimes(1);
+    }
   });
 
   it('Orca 조회 실패와 비활성 일정은 알 수 없음으로 남긴다', async () => {
