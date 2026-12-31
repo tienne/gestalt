@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
@@ -10,6 +10,12 @@ import {
   loadRoutedSkills,
   renderSkillTable,
 } from '../../../scripts/build-skill-routing.js';
+import {
+  PROMPTS_FILE,
+  buildProbes,
+  evaluateProbes,
+  loadAllSkills,
+} from '../../../scripts/verify-skill-confusion.js';
 
 const dirs: string[] = [];
 
@@ -82,5 +88,21 @@ describe('findTriggerOverlaps', () => {
 
   it('같은 스킬 안의 포함 관계는 겹침으로 안 본다', () => {
     expect(findTriggerOverlaps([{ name: 'pr', triggers: ['PR', 'PR 만들어'] }])).toEqual([]);
+  });
+});
+
+describe('실제 스킬 라우팅', () => {
+  it('반복 실수를 검사로 바꿔 달라는 예문이 새 스킬로 라우팅된다', () => {
+    const skills = loadAllSkills();
+    const fixture = JSON.parse(readFileSync(PROMPTS_FILE, 'utf-8')) as Record<string, string[]>;
+    const probes = buildProbes(skills, fixture).filter(
+      (p) => p.skill === 'recurring-mistake' && p.source === 'fixture',
+    );
+    expect(probes.length).toBeGreaterThanOrEqual(2);
+    for (const result of evaluateProbes(skills, probes)) {
+      expect(result.top.name, result.prompt).toBe('recurring-mistake');
+      expect(result.rank, result.prompt).toBe(1);
+    }
+    expect(loadRoutedSkills('plugin/skills').map((s) => s.name)).toContain('recurring-mistake');
   });
 });

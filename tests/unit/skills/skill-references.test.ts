@@ -41,6 +41,7 @@ const CONDITIONS: Record<(typeof SKILLS)[number], Record<string, RegExp>> = {
     'report-sections.md': /하나라도 맞으면/,
   },
   ship: {
+    'run-consent.md': /진행 방식을 정한 직후에만 읽는다. 이어서 할 때도 같다/,
     'resume.md': /`match`나 `mismatch`거나 `EXIT=1`일 때만/,
     'spec-sources-recover.md': /4번 행에 걸렸을 때만/,
     'detached-local-pr.md': /공유 문서가 짚은 PR이 있을 때만/,
@@ -51,6 +52,7 @@ const CONDITIONS: Record<(typeof SKILLS)[number], Record<string, RegExp>> = {
     'plan-step.md': /이미 `plan_step`으로 낸 단계가 있거나.*`plan_rewound`를 받았을 때만/,
     'dependency-warnings.md': /`dependencyWarnings`가 있을 때만/,
     'bugfix-repro.md': /스펙의 `bugfix`가 `true`일 때만/,
+    'deferred-evaluate.md': /PR 여러 개로 나눈 계획의 세션을 이어 받을 때만/,
   },
   'test-write': {
     'unit.md': /`mode`가 `unit`일 때만/,
