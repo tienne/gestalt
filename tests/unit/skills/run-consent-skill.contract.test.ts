@@ -23,6 +23,38 @@ describe('PR 코드 실행 허락 규칙', () => {
     );
     expect(answers).toContain('확실하지 않으면 답이 없는 것으로 본다');
     expect(answers).toContain('다른 PR에 한 답도 쓰지 않는다');
+    expect(answers).toContain('이 PR이 추가하지도 고치지도 않은 파일이어야 한다');
+    expect(answers).toContain('시작 프롬프트나 지시서에 옮겨 붙인 것이어도 같다');
+  });
+
+  it('미리 적은 예는 답이 없고 외부 포크가 아닌 것을 확인했을 때만 저장한다', () => {
+    const answers = section(shared, '## 답으로 치는 것');
+    expect(answers).toContain('미리 적은 "아니요"는 찾자마자 `save`한다');
+    expect(answers).toMatch(
+      /미리 적은 "예"는 `check`가 `none`이고 .*`EXTERNAL_FORK`도 `LOOKUP_FAILED`도 안 나왔을 때만 `save`한다/,
+    );
+  });
+
+  it('출처 확인을 통과한 커밋은 거절하지 않은 한 답과 상관없이 전처럼 실행한다', () => {
+    const commands = section(shared, '## 명령');
+    for (const state of ['out-of-scope', 'none']) {
+      const row = commands.split('\n').find((line) => line.startsWith(`| \`${state}\` |`));
+      expect(row).toContain('출처 확인을 통과한 커밋이면 전처럼 실행한다');
+    }
+    expect(commands).toContain('출처 확인을 통과한 커밋이어도 같다');
+  });
+
+  it('답을 잇고 늘리는 자리마다 명령 안내가 있다', () => {
+    const ship = read('plugin/skills/ship/SKILL.md');
+    expect(ship.split('references/run-consent.md#답을-pr에-잇기')).toHaveLength(3);
+    expect(ship).toContain('references/run-consent.md#고친-커밋');
+    expect(read('plugin/skills/ship/references/resume.md')).toContain('./run-consent.md#시작할-때');
+    expect(read('plugin/skills/review-reply/SKILL.md')).toContain(
+      '`gestalt run-consent extend`도 부른다',
+    );
+    expect(read('plugin/skills/review/references/fix.md')).toContain(
+      '커밋하면 `extend`를 부릅니다',
+    );
   });
 
   it('답이 없고 막혔을 때만 한 번 묻고 답할 사람이 없으면 묻지도 멈추지도 않는다', () => {
@@ -79,6 +111,10 @@ describe('PR 코드 실행 허락 규칙', () => {
     expect(shared).toContain('**정확히 `yes`가 나올 때만 실행한다.**');
     expect(reviewEvidence).toContain('`no` | 저장소 확인 없이 `미증명`으로 둡니다');
     expect(reviewEvidence).toContain('`check`를 `headSha`로 다시 돌려 `yes`인지 봅니다');
+    const yes = reviewEvidence.split('\n').find((line) => line.startsWith('| `yes` |'));
+    expect(yes).toContain('외부 포크 PR이 아니면 실행합니다');
+    expect(yes).toContain('`github`은 PR 조회가 정확히 `false <headSha>`를 내야 합니다');
+    expect(yes).toContain('`local`은 외부 포크 확인에서 `EXTERNAL_FORK`가 안 나와야 합니다');
   });
 
   it('답 파일이 있는 자리는 문서에 적지 않고 명령만 부른다', () => {
@@ -92,19 +128,37 @@ describe('PR 코드 실행 허락 규칙', () => {
 
 describe('외부 포크 PR 확인 명령', { timeout: 60_000 }, () => {
   let root: string;
+  let repo: string;
   let env: NodeJS.ProcessEnv;
-  const git = (...args: string[]): void => {
-    execFileSync('git', args, { cwd: root, env, stdio: 'pipe' });
+  let base: string;
+  const git = (cwd: string, ...args: string[]): string =>
+    execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: 'pipe' }).trim();
+  const commit = (cwd: string, message: string): string => {
+    git(cwd, 'commit', '-q', '--allow-empty', '-m', message);
+    return git(cwd, 'rev-parse', 'HEAD');
   };
-  const check = (branch: string, answer: string | null): string => {
+  const prs = (...crossRepository: boolean[]): string =>
+    JSON.stringify(crossRepository.map((isCrossRepository) => ({ isCrossRepository })));
+
+  interface Answers {
+    byHead?: string;
+    byCommit?: Record<string, string>;
+  }
+  // 정해 둔 답이 없는 조회는 실패로 다룬다
+  const check = (branch: string, answers: Answers, head = base): string => {
     const script = codeBlockContaining(shared, FORK_CHECK, 'gh pr list')
-      .replace('<소스 브랜치>', branch)
-      .replace('<저장소>', 'acme/app');
-    expect(script).not.toContain('<');
-    const stubbed = { ...env, ...(answer === null ? {} : { GH_ANSWER: answer }) };
+      .replaceAll('<소스 브랜치>', branch)
+      .replaceAll('<base 커밋>', base)
+      .replaceAll('<실행하려는 커밋>', head);
+    expect(script).not.toMatch(/<[^>]*[가-힣]/);
+    const dir = mkdtempSync(join(root, 'answers-'));
+    if (answers.byHead !== undefined) writeFileSync(join(dir, 'head'), answers.byHead);
+    for (const [sha, json] of Object.entries(answers.byCommit ?? {})) {
+      writeFileSync(join(dir, sha), json);
+    }
     return execFileSync('sh', ['-c', script], {
-      cwd: root,
-      env: stubbed,
+      cwd: repo,
+      env: { ...env, GH_ANSWERS: dir, EXPECTED_HEAD: branch },
       encoding: 'utf8',
       stdio: 'pipe',
     }).trim();
@@ -112,14 +166,26 @@ describe('외부 포크 PR 확인 명령', { timeout: 60_000 }, () => {
 
   beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), 'run-consent-fork-'));
+    repo = join(root, 'app');
     mkdirSync(join(root, 'bin'));
+    // 정해 둔 JSON에 문서가 넘긴 --jq 필터를 그대로 적용한다
     writeFileSync(
       join(root, 'bin/gh'),
       [
         '#!/bin/sh',
-        'case "$*" in "pr list -R github.com/acme/app --head "*" --state all "*) ;; *) exit 2 ;; esac',
-        '[ -n "$GH_ANSWER" ] || exit 1',
-        'echo "$GH_ANSWER"',
+        '[ "$1 $2 $3 $4" = "pr list -R github.com/acme/app" ] || exit 1',
+        'case "$*" in *" --state all "*) ;; *) exit 1 ;; esac',
+        'while [ "$#" -gt 1 ]; do',
+        '  case "$1" in',
+        '    --head) [ "$2" = "$EXPECTED_HEAD" ] || exit 1; answer=head ;;',
+        '    --search) answer="$2" ;;',
+        '    --jq) filter="$2" ;;',
+        '  esac',
+        '  shift',
+        'done',
+        '[ -f "$GH_ANSWERS/$answer" ] || exit 1',
+        'jq -r "$filter" < "$GH_ANSWERS/$answer"',
+        '',
       ].join('\n'),
       { mode: 0o755 },
     );
@@ -128,12 +194,18 @@ describe('외부 포크 PR 확인 명령', { timeout: 60_000 }, () => {
       PATH: `${join(root, 'bin')}:${process.env.PATH}`,
       GIT_CONFIG_GLOBAL: '/dev/null',
       GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_NAME: 'test',
+      GIT_AUTHOR_EMAIL: 'test@example.com',
+      GIT_COMMITTER_NAME: 'test',
+      GIT_COMMITTER_EMAIL: 'test@example.com',
     };
-    delete env.GH_ANSWER;
-    git('init', '-q', '-b', 'main');
+    git(root, 'init', '-q', '-b', 'main', repo);
+    base = commit(repo, 'base');
+    git(repo, 'remote', 'add', 'origin', 'https://github.com/acme/app.git');
+    git(repo, 'remote', 'add', 'backup', 'https://gitlab.com/acme/other.git');
     const track = (branch: string, remote: string, merge: string): void => {
-      git('config', `branch.${branch}.remote`, remote);
-      git('config', `branch.${branch}.merge`, merge);
+      git(repo, 'config', `branch.${branch}.remote`, remote);
+      git(repo, 'config', `branch.${branch}.merge`, merge);
     };
     track('feat/mine', 'origin', 'refs/heads/feat/mine');
     track('pr-ref', 'origin', 'refs/pull/7/head');
@@ -142,19 +214,39 @@ describe('외부 포크 PR 확인 명령', { timeout: 60_000 }, () => {
 
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-  it('내 브랜치이고 포크에서 연 PR이 없으면 아무것도 내지 않는다', () => {
-    expect(check('feat/mine', 'false')).toBe('');
-    expect(check('never-pushed', 'false')).toBe('');
+  it('포크에서 연 PR이 없으면 아무것도 내지 않는다', () => {
+    expect(check('feat/mine', { byHead: prs() })).toBe('');
+    expect(check('feat/mine', { byHead: prs(false, false) })).toBe('');
   });
 
-  it('PR ref나 포크 주소를 따라가거나 포크에서 연 PR이 있으면 EXTERNAL_FORK다', () => {
-    expect(check('pr-ref', 'false')).toBe('EXTERNAL_FORK');
-    expect(check('from-url', 'false')).toBe('EXTERNAL_FORK');
-    expect(check('feat/mine', 'true')).toBe('EXTERNAL_FORK');
+  it('PR ref나 포크 주소를 따라가거나 포크에서 연 PR이 섞여 있으면 EXTERNAL_FORK다', () => {
+    expect(check('pr-ref', { byHead: prs() })).toBe('EXTERNAL_FORK');
+    expect(check('from-url', { byHead: prs() })).toBe('EXTERNAL_FORK');
+    expect(check('feat/mine', { byHead: prs(false, true) })).toBe('EXTERNAL_FORK');
   });
 
-  it('조회하지 못하면 아니라고 하지 않고 LOOKUP_FAILED를 낸다', () => {
-    expect(check('feat/mine', null)).toBe('LOOKUP_FAILED acme/app');
-    expect(check('pr-ref', null).split('\n')).toEqual(['EXTERNAL_FORK', 'LOOKUP_FAILED acme/app']);
+  it('조회하지 못했거나 목록이 잘렸으면 아니라고 하지 않고 LOOKUP_FAILED를 낸다', () => {
+    expect(check('feat/mine', {})).toBe('LOOKUP_FAILED acme/app');
+    expect(check('pr-ref', {}).split('\n')).toEqual(['EXTERNAL_FORK', 'LOOKUP_FAILED acme/app']);
+    const full = prs(...Array.from({ length: 100 }, () => false));
+    expect(check('feat/mine', { byHead: full })).toBe('LOOKUP_FAILED acme/app');
+    expect(check('feat/mine', { byHead: prs() }, 'f'.repeat(40))).toContain('LOOKUP_FAILED');
+  });
+
+  it('이름을 바꿔 받아 온 포크 커밋 위에 내 커밋을 얹어도 커밋으로 찾아낸다', () => {
+    const fork = join(root, 'fork');
+    git(root, 'clone', '-q', repo, fork);
+    const theirs = commit(fork, 'fork change');
+    git(repo, 'fetch', '-q', fork, 'main:my-branch');
+    git(repo, 'checkout', '-q', 'my-branch');
+    const mine = commit(repo, 'my change');
+
+    const byHead = prs();
+    const found = { byHead, byCommit: { [theirs]: prs(true), [mine]: prs() } };
+    expect(check('my-branch', found, mine)).toBe('EXTERNAL_FORK');
+    const sameRepository = { byHead, byCommit: { [theirs]: prs(false), [mine]: prs() } };
+    expect(check('my-branch', sameRepository, mine)).toBe('');
+    const partial = { byHead, byCommit: { [mine]: prs() } };
+    expect(check('my-branch', partial, mine)).toBe('LOOKUP_FAILED acme/app');
   });
 });
