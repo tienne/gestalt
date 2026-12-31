@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MODEL_REVISION, readModelFile } from '#core/llm/embedding-model-files.js';
 
@@ -34,6 +35,10 @@ describe('readModelFile', () => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     rmSync(cacheDir, { recursive: true, force: true });
+  });
+
+  it('받는 리비전은 브랜치가 아니라 커밋이다', () => {
+    expect(MODEL_REVISION).toMatch(/^[0-9a-f]{40}$/);
   });
 
   it('캐시에 있으면 내려받지 않는다', async () => {
@@ -89,13 +94,27 @@ describe('readModelFile', () => {
     });
   });
 
-  it('HF_ENDPOINT에 계정 정보가 있으면 값을 드러내지 않고 거절한다', async () => {
-    vi.stubEnv('HF_ENDPOINT', 'https://user:s3cret@mirror.example');
+  it.each([
+    ['https://user:s3cret@mirror.example', 'must not contain credentials'],
+    ['https://user:s3cret/x@mirror.example', 'must not contain credentials'],
+    ['https://user:12/s3cret@mirror.example', 'must not contain credentials'],
+    ['user:s3cret@mirror.example', 'must not contain credentials'],
+    ['mirror.example/s3cret', 'is not a valid URL'],
+  ])('HF_ENDPOINT가 %s면 값을 드러내지 않고 거절한다', async (endpoint, reason) => {
+    vi.stubEnv('HF_ENDPOINT', endpoint);
 
-    const error = await read().catch((e: unknown) => e as Error);
-    expect(String(error)).toContain('HF_ENDPOINT must not contain credentials');
-    expect(String(error)).not.toContain('s3cret');
+    const error = await read().catch((e: unknown) => e);
+    expect(inspect(error)).toContain(`HF_ENDPOINT ${reason}`);
+    expect(inspect(error)).not.toContain('s3cret');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('HF_ENDPOINT 앞뒤 공백은 떼고 경로의 %40은 받아들인다', async () => {
+    vi.stubEnv('HF_ENDPOINT', ' https://mirror.example/%40team/ ');
+    fetchMock.mockResolvedValue(new Response('model'));
+
+    await read();
+    expect(fetchMock).toHaveBeenCalledWith(urlOf('https://mirror.example/%40team'));
   });
 
   it('쓰다가 실패하면 받은 내용은 돌려주고 잘린 파일은 남기지 않는다', async () => {

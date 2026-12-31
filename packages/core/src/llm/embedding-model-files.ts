@@ -27,13 +27,22 @@ function matches(bytes: Buffer, sha256: string): boolean {
   return createHash('sha256').update(bytes).digest('hex') === sha256;
 }
 
-async function download(file: ModelFile, sha256: string): Promise<Buffer> {
-  const endpoint = (process.env['HF_ENDPOINT'] || DEFAULT_HOST).replace(/\/+$/, '');
-  const url = new URL(`${endpoint}/${EMBEDDING_MODEL_ID}/resolve/${MODEL_REVISION}/${file}`);
-  if (url.username || url.password) {
-    // fetch가 거절하면서 주소를 비밀번호째 메시지에 담으므로 부르기 전에 막는다
-    throw new Error('embedding: HF_ENDPOINT must not contain credentials');
+// URL 파싱 에러와 fetch 에러에는 주소가 비밀번호째 담기므로 값을 넣지 않은 문구로 대신한다.
+// 비밀번호에 '/'가 있거나 scheme이 빠지면 파싱한 username으로는 못 가려서 '@'가 있는지로 본다
+export function endpointProblem(): string | null {
+  const endpoint = process.env['HF_ENDPOINT']?.trim();
+  if (!endpoint) return null;
+  if (endpoint.includes('@')) {
+    return 'embedding: HF_ENDPOINT must not contain credentials (write @ in a path as %40)';
   }
+  return URL.canParse(endpoint) ? null : 'embedding: HF_ENDPOINT is not a valid URL';
+}
+
+async function download(file: ModelFile, sha256: string): Promise<Buffer> {
+  const problem = endpointProblem();
+  if (problem) throw new Error(problem);
+  const endpoint = (process.env['HF_ENDPOINT']?.trim() || DEFAULT_HOST).replace(/\/+$/, '');
+  const url = new URL(`${endpoint}/${EMBEDDING_MODEL_ID}/resolve/${MODEL_REVISION}/${file}`);
   const failed = `embedding: failed to download ${file} from ${url.host}`;
   let response: Response;
   let bytes: Buffer;
