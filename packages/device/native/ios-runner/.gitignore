@@ -1,0 +1,11 @@
+# 산출물은 사용자 캐시에 만든다. Xcode로 열거나 손으로 빌드하다 여기 생겨도 커밋되지 않게 한다
+build/
+DerivedData/
+xcuserdata/
+project.xcworkspace/
+*.app
+*.ipa
+*.xctest
+*.xctestrun
+*.xcresult
+*.mobileprovision

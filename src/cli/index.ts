@@ -828,7 +828,9 @@ export function createCli(): Command {
 
   const device = program
     .command('device')
-    .description('실기기와 에뮬레이터 화면을 읽고 조작한다 (지금은 Android만)');
+    .description(
+      '실기기와 에뮬레이터 화면을 읽고 조작한다 (지금은 Android만. iOS는 setup과 doctor만)',
+    );
 
   const deviceCommand = (nameAndArgs: string, description: string, platformRequired = false) => {
     const platform = new Option('--platform <platform>', '기기 플랫폼').choices(['android', 'ios']);
@@ -843,7 +845,10 @@ export function createCli(): Command {
           'simulator',
         ]),
       )
-      .option('--device <id>', 'list가 보여준 기기 id. 쓸 수 있는 기기가 둘 이상이면 필요하다')
+      .option(
+        '--device <id>',
+        'list가 보여준 기기 id. 쓸 수 있는 기기가 둘 이상이면 필요하다. iOS는 list에 안 나오니 setup이나 doctor의 메시지에 나온 id를 준다',
+      )
       .option('--json', '에이전트가 파싱할 JSON으로');
   };
 
@@ -892,9 +897,11 @@ export function createCli(): Command {
     .addArgument(new Argument('<mode>', '할 일').choices(['on', 'off', 'status']))
     .action((mode, o) => deviceActionCommand({ type: 'dnd', mode }, o));
 
-  deviceCommand('setup', '보조 앱을 이 컴퓨터에서 빌드해 기기에 깐다', true).action((o) =>
-    deviceStepsCommand('setup', o),
-  );
+  deviceCommand(
+    'setup',
+    'Android는 보조 앱을 빌드해 기기에 깔고 iOS는 러너를 빌드만 한다. iOS 실기기를 자동 서명으로 빌드하면 기기가 애플 개발 팀에 등록되고 앱 ID가 생긴다',
+    true,
+  ).action((o) => deviceStepsCommand('setup', o));
 
   deviceCommand('doctor', '기기 연결과 셋업 상태를 점검한다', true).action((o) =>
     deviceStepsCommand('doctor', o),
