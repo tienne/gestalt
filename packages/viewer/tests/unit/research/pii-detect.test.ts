@@ -460,8 +460,10 @@ describe('긴 입력', () => {
     ['라벨', '전화 0   0   0   0 '.repeat(LENGTH / 18)],
     ['번호', '전화 ' + '010 – 1111 – 2222 / '.repeat(LENGTH / 20)],
   ])('%s만 이어진 2만 자도 금방 끝난다', (_, text) => {
-    const started = performance.now();
+    // 벽시계로 재면 다른 작업이 CPU를 나눠 쓸 때 코드가 그대로여도 깨진다
+    const started = process.cpuUsage();
     pii.detect(text);
-    expect(performance.now() - started).toBeLessThan(5_000);
+    const { user, system } = process.cpuUsage(started);
+    expect((user + system) / 1_000).toBeLessThan(5_000);
   });
 });
