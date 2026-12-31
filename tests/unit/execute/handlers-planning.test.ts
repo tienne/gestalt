@@ -4,12 +4,13 @@ import {
   figureGround,
   planningSteps,
   linearTasks,
+  makeSpec,
   makeTask,
   type ExecuteFixture,
 } from '../../helpers/execute-fixture.js';
 import { BANNED_SURFACE_TERMS } from '#core/gestalt/surface-labels.js';
 import { executeInputSchema } from '../../../src/mcp/schemas.js';
-import type { AtomicTask } from '#core/core/types.js';
+import type { AtomicTask, Spec } from '#core/core/types.js';
 
 /**
  * plan_step, plan_complete를 핸들러 입구(handleExecutePassthrough)에서 부른다.
@@ -156,6 +157,108 @@ describe('ges_execute plan_step 핸들러', () => {
       stepResult: closure,
     });
     expect(res.error).toContain('Expected principle "figure_ground"');
+  });
+});
+
+describe('버그 수정 표시와 계획 프롬프트', () => {
+  let fx: ExecuteFixture;
+
+  beforeEach(() => {
+    fx = createExecuteFixture('handlers-planning-bugfix');
+  });
+  afterEach(() => fx.close());
+
+  // 계획을 한 번에 낼 때 쓰는 프롬프트와 closure 단계만 낼 때 쓰는 프롬프트
+  async function planningPrompts(spec: Spec): Promise<string[]> {
+    const started = await fx.call<PlanStepResponse & { sessionId: string }>({
+      action: 'start',
+      spec: executeInputSchema.parse({ action: 'start', spec }).spec,
+    });
+    const closure = await fx.call<PlanStepResponse>({
+      action: 'plan_step',
+      sessionId: started.sessionId,
+      stepResult: figureGround(spec),
+    });
+    return [
+      started.executeContext!['planSubmitPrompt'] as string,
+      closure.executeContext!['planningPrompt'] as string,
+    ];
+  }
+
+  it('버그 수정 스펙이면 재현 태스크를 맨 앞에 두라는 지시가 실리고 아니면 실리지 않는다', async () => {
+    const spec = makeSpec();
+    const plain = await planningPrompts(spec);
+    const unmarked = await planningPrompts({ ...spec, bugfix: false });
+    const bugfix = await planningPrompts({ ...spec, bugfix: true });
+
+    expect(unmarked).toEqual(plain);
+    for (const [i, prompt] of bugfix.entries()) {
+      expect(prompt).toContain('The first item of atomicTasks must be a reproduction task');
+      expect(prompt).toContain('미증명');
+      expect(plain[i]).not.toMatch(/reproduc|미증명/i);
+
+      // 표시가 있을 때 더해진 줄만 걷으면 표시가 없을 때와 같다
+      const plainLines = new Set(plain[i]!.split('\n'));
+      const added = prompt.split('\n').filter((line) => !plainLines.has(line));
+      expect(added).toHaveLength(4);
+      expect(
+        prompt
+          .split('\n')
+          .filter((line) => !added.includes(line))
+          .join('\n'),
+      ).toBe(plain[i]);
+    }
+  });
+
+  it('재현 태스크를 앞에 둔 계획은 의존 경고 없이 확정되고 재현 태스크만 먼저 열린다', async () => {
+    const spec: Spec = { ...makeSpec(['버그가 고쳐진다']), bugfix: true };
+    const { sessionId } = fx.startedSession(spec);
+    const repro: AtomicTask = {
+      ...makeTask('task-0', [], 0),
+      sourceAC: [],
+      isImplicit: true,
+      files: ['tests/bug.test.ts'],
+    };
+    const fix: AtomicTask = {
+      ...makeTask('task-1', ['task-0'], 0),
+      files: ['src/bug.ts'],
+      dependencyEvidence: [
+        { taskId: 'task-0', uses: ['tests/bug.test.ts'], reason: '재현 테스트로 수정을 확인한다' },
+      ],
+    };
+    let res: PlanStepResponse = {};
+    for (const step of planningSteps(spec, [repro, fix])) {
+      res = await fx.call<PlanStepResponse>({ action: 'plan_step', sessionId, stepResult: step });
+    }
+    expect(res).not.toHaveProperty('dependencyWarnings');
+
+    const done = await fx.call<PlanCompleteResponse>({ action: 'plan_complete', sessionId });
+    expect(done.executionPlan!.dagValidation.topologicalOrder).toEqual(['task-0', 'task-1']);
+    expect(done.executionPlan!.parallelGroups).toEqual([['task-0'], ['task-1']]);
+  });
+
+  it('재현 태스크를 파일 없이 completed로 내도 수정 태스크가 이어진다', async () => {
+    const spec: Spec = { ...makeSpec(['버그가 고쳐진다']), bugfix: true };
+    const { sessionId } = fx.executingSession(
+      [
+        { ...makeTask('task-0', [], 0), sourceAC: [], isImplicit: true, files: [] },
+        makeTask('task-1', ['task-0'], 0),
+      ],
+      spec,
+    );
+    const res = await fx.call<{ nextTaskIds?: string[] }>({
+      action: 'execute_task',
+      sessionId,
+      taskResult: {
+        taskId: 'task-0',
+        status: 'completed',
+        output: '미증명: 배포 환경에서만 나는 문제라 로컬에서 돌리지 못했다',
+        artifacts: [],
+        noCodeChange: true,
+      },
+    });
+    expect(res).not.toHaveProperty('error');
+    expect(res.nextTaskIds).toEqual(['task-1']);
   });
 });
 
