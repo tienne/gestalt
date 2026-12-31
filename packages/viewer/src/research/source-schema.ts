@@ -2,6 +2,7 @@ import matter from 'gray-matter';
 import { z } from 'zod';
 import { ValidationError, errorMessage } from '#core/core/errors.js';
 import { err, ok, type Result } from '#core/core/result.js';
+import { urlString } from '#core/utils/zod-formats.js';
 
 export const SOURCE_STAGES = [
   'product-discovery',
@@ -131,7 +132,7 @@ const accessEntrySchema = z.unknown().transform((raw, ctx) => {
     case 'http':
       return {
         kind: 'http' as const,
-        ...parse(z.object({ host: hostSchema, probe: z.string().url().optional() }).strict()),
+        ...parse(z.object({ host: hostSchema, probe: urlString().optional() }).strict()),
       };
     default:
       return {
@@ -157,7 +158,7 @@ export const sourceFrontmatterSchema = z
         browserLogin: hostSchema.optional(),
       })
       .strict()
-      .default({}),
+      .prefault({}),
     /** estimate는 제3자 추정치라 근거 상태에서는 해석으로 받는다 */
     evidence: z
       .enum(SOURCE_EVIDENCE)

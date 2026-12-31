@@ -8,7 +8,7 @@ import { storedSpecSchema } from '#engine/spec/schema.js';
 
 const preparedPlanSchema = z.object({
   version: z.literal(1),
-  sessionId: z.string().uuid(),
+  sessionId: z.string().guid(),
   repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
   spec: storedSpecSchema,
   plan: executionPlanSchema,

@@ -51,7 +51,7 @@ function normalizeInput(input: unknown): AttachInput {
   return fieldForm ? (input as AttachInput) : { file: input };
 }
 
-function parseOrThrow<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, input: unknown): T {
+function parseOrThrow<T>(schema: z.ZodType<T, unknown>, input: unknown): T {
   const parsed = schema.safeParse(input);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`);

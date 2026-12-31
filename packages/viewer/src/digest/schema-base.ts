@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { integerNumber } from '#core/utils/zod-formats.js';
 
 // packages/viewer/src/research/schema-base.ts를 복제했다. research는 읽기만 하기로 해서 import하지 않는다
 export const idSchema = z
@@ -8,7 +9,7 @@ export const textSchema = z.string().min(1);
 
 export { SLUG_PATTERN } from '../shared/slug.js';
 
-export const sentenceIndex = z.number().int().nonnegative();
+export const sentenceIndex = integerNumber().nonnegative();
 
 export const SLIDE_SOURCE_PATTERN = /^slides-[a-f0-9]{24}$/;
 

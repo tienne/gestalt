@@ -80,6 +80,11 @@ describe('화면 캡처', () => {
     expect(parseArchitectureIr(fixture({ capture: capture({ image: big }) })).ok).toBe(false);
   });
 
+  it('이미지 상한을 UTF-16 길이로 센다', () => {
+    const image = IMAGE + '\u{1F680}'.repeat(CAPTURE_MAX_CHARS / 2);
+    expect(parseArchitectureIr(fixture({ capture: capture({ image }) })).ok).toBe(false);
+  });
+
   it('private 산출물에는 이미지가 실린다', async () => {
     const html = await render(fixture({ capture: capture() }), 'private');
     expect(html).toContain(IMAGE);

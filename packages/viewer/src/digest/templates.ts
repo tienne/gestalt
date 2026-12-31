@@ -7,6 +7,7 @@ import { BLOCK_TYPES, templateIdSchema, type BlockType } from './blocks.js';
 import { isLensKind, type SourceKind } from './schema.js';
 import { DigestStore } from './store.js';
 import { errorMessage } from '#core/core/errors.js';
+import { maxUnits } from '#core/utils/zod-formats.js';
 
 /** 템플릿 하나는 프롬프트 한 장이라 이보다 크면 잘못 넣은 파일로 본다 */
 const TEMPLATE_MAX_BYTES = 64 * 1024;
@@ -32,8 +33,16 @@ const SAFE_MATTER_OPTIONS = {
 
 const frontmatterSchema = z.object({
   id: templateIdSchema,
-  title: z.string().trim().min(1).max(40),
-  description: z.string().trim().min(1).max(200),
+  title: z
+    .string()
+    .trim()
+    .min(1)
+    .check(...maxUnits(40)),
+  description: z
+    .string()
+    .trim()
+    .min(1)
+    .check(...maxUnits(200)),
   blocks: z
     .array(z.enum(BLOCK_TYPES as [BlockType, ...BlockType[]]))
     .min(1)

@@ -106,7 +106,7 @@ function toolReply(result: string) {
 // 등록에서만 빠져, 핸들러가 안내한 호출이 SDK 입력 검증에서 거절된 적이 있다.
 const interviewShape = interviewInputSchema.shape;
 
-function listActions(action: z.ZodEnum<[string, ...string[]]>): string {
+function listActions(action: z.ZodEnum): string {
   return action.options.join(', ');
 }
 

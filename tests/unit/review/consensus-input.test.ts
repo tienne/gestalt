@@ -853,7 +853,25 @@ describe('review_consensus 입력 채우기', () => {
           reviewConsensus: { mergedIssues: [] },
           continuityVerdict: verdictOf({ verdict: 'unsure' }),
         }),
-      ).toThrow(/continuityVerdict\.coherent/);
+      ).toThrow(/continuityVerdict\.coherent.*정합 심급을 통과하면 true/s);
+    });
+
+    it('coherent의 타입이 틀리면 안내 대신 타입 문구를 낸다', () => {
+      const result = executeInputSchema.safeParse({
+        action: 'review_consensus',
+        continuityVerdict: verdictOf({ coherent: 'yes' }),
+      });
+      expect(result.error?.issues[0]?.message).toMatch(/^Expected boolean, received string/);
+    });
+
+    it('mergedIssues가 빠지면 넣을 칸 이름을 알려준다', () => {
+      const result = executeInputSchema.safeParse({
+        action: 'review_consensus',
+        reviewConsensus: {},
+      });
+      expect(result.error?.issues.map((i) => i.message).join()).toContain(
+        'issues 같은 다른 이름은 받지 않는다',
+      );
     });
 
     it('항목의 message 대신 summary가 오면 message로 옮기고 evidence를 붙인다', () => {
