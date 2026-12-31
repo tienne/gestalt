@@ -1,7 +1,8 @@
 {
   "name": "@tienne/gestalt",
-  "version": "0.212.0",
+  "version": "0.212.1",
   "description": "TypeScript AI Development Harness - Gestalt psychology-driven requirement clarification",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/tienne/gestalt.git"

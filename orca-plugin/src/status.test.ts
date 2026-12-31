@@ -395,6 +395,16 @@ test('parseStatus는 결정의 owner를 이어진 주문으로 읽고 id 없는 
   assert.equal(view.decisionsError, '사람 확인 목록을 못 읽었어요')
 })
 
+test('statusBarOf는 툴팁을 오르카가 받는 256자 안으로 줄인다', () => {
+  const tooltipOf = (error: string): string => statusBarOf(emptyView('error', null, 0, error)).tooltip
+  assert.equal(tooltipOf('a'.repeat(256)), 'a'.repeat(256))
+  assert.equal(tooltipOf('a'.repeat(257)), `${'a'.repeat(255)}…`)
+  assert.equal(tooltipOf(`${'a'.repeat(254)}😀${'b'.repeat(10)}`), `${'a'.repeat(254)}…`)
+  assert.equal(statusBarOf(emptyView('missing', `/${'s'.repeat(300)}`, 0)).tooltip.length, 256)
+  const failed = toView(rawWith({ decisions: null, decisionsError: 'x'.repeat(300) }), '/s', [], 0)
+  assert.equal(statusBarOf(failed).tooltip.length, 256)
+})
+
 test('결정을 안 싣는 옛 CLI면 필드를 안 만들고 상태 표시줄 문구도 전과 같다', () => {
   const view = toView(rawWith(), '/s', [], 0)
   assert.equal('decisions' in view, false)
