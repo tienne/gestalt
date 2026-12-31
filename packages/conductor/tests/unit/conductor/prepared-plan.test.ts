@@ -81,3 +81,13 @@ describe('거절 규칙이 생기기 전에 저장한 스펙의 계획', () => {
     expect(validateFinalizedSession(session).planId).toBe(executionPlan.planId);
   });
 });
+
+it('버전 자리가 표준과 다른 옛 UUID도 읽는다', () => {
+  const id = '11111111-1111-1111-1111-111111111111';
+  const read = readPreparedPlan({
+    ...prepared([]),
+    sessionId: id,
+    plan: { ...plan(), planId: id },
+  });
+  expect([read.sessionId, read.plan.planId]).toEqual([id, id]);
+});

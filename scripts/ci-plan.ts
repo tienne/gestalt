@@ -44,11 +44,11 @@ const CLI_MARKERS = ['bin/gestalt', 'gestalt-hook'];
 const REPO_SCAN_MARKERS = ["'ls-files'"];
 
 /**
- * 아키텍처나 Node 버전마다 바이너리가 갈리는 패키지와 그 바이너리를 불러오는 패키지(@xenova/transformers).
+ * 아키텍처나 Node 버전마다 바이너리가 갈리는 패키지와 그 바이너리를 불러오는 패키지(@huggingface/transformers).
  * package.json의 pnpm.onlyBuiltDependencies에 더하면 여기도 더한다. 빠지면 테스트가 실패한다
  */
 export const NATIVE_PACKAGES = [
-  '@xenova/transformers',
+  '@huggingface/transformers',
   'better-sqlite3',
   'esbuild',
   'node-pty',

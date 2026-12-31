@@ -58,13 +58,14 @@ async function withTools(
 
 /** guardShape가 감싼 래퍼를 벗겨 action enum의 선택지를 꺼낸다. */
 function registeredActions(tool: RegisteredTool | undefined): string[] {
-  let node: z.ZodTypeAny | undefined = tool?.inputSchema?.shape['action'];
+  let node: z.ZodType | undefined = tool?.inputSchema?.shape['action'] as z.ZodType | undefined;
   while (node && !(node instanceof z.ZodEnum)) {
-    const def = node._def as { schema?: z.ZodTypeAny; innerType?: z.ZodTypeAny };
-    node = def.schema ?? def.innerType;
+    const def = node._zod.def as { in?: z.ZodType; out?: z.ZodType; innerType?: z.ZodType };
+    // preprocess는 pipe로 남고 원래 스키마는 out에 있다
+    node = def.innerType ?? (def.in instanceof z.ZodTransform ? def.out : def.in);
   }
   if (!node) throw new Error('registered action enum not found');
-  return [...(node as z.ZodEnum<[string, ...string[]]>).options];
+  return node.options.map(String);
 }
 
 describe('등록 스키마와 schemas.ts의 action 목록', () => {

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { cellRefSchema } from './lens-schema.js';
 import { stepsSchema } from './lens-steps.js';
 import { citeSchema, idSchema, textSchema } from './schema-base.js';
+import { maxUnits } from '#core/utils/zod-formats.js';
 
 /**
  * 읽기 렌즈 인터랙티브 그림. 모델은 미리 정한 종류 가운데 하나를 고르고 데이터 JSON만 채운다.
@@ -30,7 +31,10 @@ export const WIDGET_KINDS = [
   'swimlane',
 ] as const;
 
-const label = z.string().min(1).max(40);
+const label = z
+  .string()
+  .min(1)
+  .check(...maxUnits(40));
 
 /** 그림 속 값 하나. src는 원문 표 칸이나 원문 문단이다 */
 export const widgetValueSchema = z.object({
@@ -70,11 +74,20 @@ export const analogyMapSchema = z.object({
   kind: z.literal('analogyMap'),
   domain: label,
   rows: z
-    .array(z.object({ term: label, termCite: citeSchema, analog: z.string().min(1).max(80) }))
+    .array(
+      z.object({
+        term: label,
+        termCite: citeSchema,
+        analog: z
+          .string()
+          .min(1)
+          .check(...maxUnits(80)),
+      }),
+    )
     .min(3)
     .max(8),
   /** 비유가 원문과 안 맞는 지점. 비어 있으면 lint가 막는다 */
-  breaks: z.array(z.string().max(200)).max(4),
+  breaks: z.array(z.string().check(...maxUnits(200))).max(4),
 });
 
 export const widgetSchema = z.discriminatedUnion('kind', [

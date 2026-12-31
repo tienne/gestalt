@@ -14,6 +14,7 @@ import {
 import { templateIdSchema } from './blocks.js';
 import { LANG_TAG_PATTERN } from './schema-base.js';
 import { isValidSlug } from './store.js';
+import { maxUnits } from '#core/utils/zod-formats.js';
 
 /**
  * 뷰어 버튼이 serve에 보내는 요청과 그 요청을 serve를 띄운 Claude Code 세션의 인박스에 넣는 길.
@@ -22,7 +23,10 @@ import { isValidSlug } from './store.js';
  * 틀과 검사를 통과한 값으로만 조립한다. 브라우저가 보낸 글자를 그대로 세션에 옮기지 않는다.
  */
 
-const slugSchema = z.string().max(64).refine(isValidSlug, 'slug 꼴이 아니다');
+const slugSchema = z
+  .string()
+  .check(...maxUnits(64))
+  .refine(isValidSlug, 'slug 꼴이 아니다');
 const langSchema = z.string().max(35).regex(LANG_TAG_PATTERN);
 // 구간은 초 단위 두 수다. 명령에는 Math.floor, Math.ceil을 거친 정수만 들어간다
 const rangeSchema = z

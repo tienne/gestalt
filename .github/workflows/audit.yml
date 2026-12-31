@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+# onnxruntime-node는 리눅스 x64에서 설치할 때 CUDA 파일 245MB를 따로 받는다. CPU로만 추론해서 필요 없다
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip
+
 jobs:
   audit:
     runs-on: ubuntu-latest

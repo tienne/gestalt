@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ValidationError } from '#core/core/errors.js';
 import { err, ok, type Result } from '#core/core/result.js';
+import { offsetDateTimeString } from '#core/utils/zod-formats.js';
 import { basisFields, checkBasis, evidenceListSchema, type EvidenceRef } from './evidence.js';
 import { httpsUrlSchema, idSchema, textSchema } from './schema-base.js';
 import { hasUsableBaseline, liftBasisSchema, lintTarget, targetSchema } from './target.js';
@@ -173,7 +174,7 @@ const premiseSchema = z.object({
 
 const planSchema = z.object({
   /** 사용자가 조합을 확인한 시각. 확인 전에 캡처가 있으면 warnings에 오른다 */
-  confirmedAt: z.string().datetime({ offset: true }).optional(),
+  confirmedAt: offsetDateTimeString().optional(),
   note: z.string().optional(),
 });
 
@@ -476,7 +477,7 @@ const flowSchema = z
     attempts: z.array(attemptSchema).default([]),
     userTypes: z.array(userTypeSchema).default([]),
   })
-  .default({});
+  .prefault({});
 
 export const researchSchema = z
   .object({
@@ -487,7 +488,7 @@ export const researchSchema = z
       task: textSchema,
       kind: z.enum(RESEARCH_KINDS),
     }),
-    plan: planSchema.default({}),
+    plan: planSchema.prefault({}),
     premise: premiseSchema,
     /** 목표치를 기존 데이터에서 세운 근거. 0번 전제에 그린다 */
     target: targetSchema.optional(),
@@ -504,7 +505,7 @@ export const researchSchema = z
         items: z.array(wowPainSchema).default([]),
         findings: z.array(findingSchema).default([]),
       })
-      .default({}),
+      .prefault({}),
     /** 시안이 리서치의 무엇을 가져오고 푸는지. 와우와 페인에서 시안으로 이어지는 선 */
     adoptions: z.array(adoptionSchema).default([]),
     /** 화면 전이, 번호 마커, 시도 기록, 사용자 유형. 역기획에서 채운다 */

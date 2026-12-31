@@ -111,13 +111,22 @@ describe('anchorFiles', () => {
     expect(anchorFiles('nope')).toEqual([]);
   });
 
-  it('빠진 줄 번호와 모르는 키를 한국어로 알린다', () => {
+  it('빠진 줄 번호와 틀린 타입, 모르는 키를 한국어로 알린다', () => {
     const r = validatePassageAnchors([
       { id: 'a', passage: 'p', file: 'a.ts', lines: { start: 1 }, extra: 1 },
+      { id: 'b', passage: 1, file: 'a.ts', lines: { start: '1', end: 1, col: 2 } },
+      { id: 'c', passage: 'p', file: 'a.ts', lines: 3 },
     ]);
-    expect(r.ok).toBe(false);
-    if (r.ok) return;
-    expect(r.errors.join('\n')).toMatch(/lines\.end: 빠졌어요/);
-    expect(r.errors.join('\n')).toMatch(/다른 키는 받지 않아요/);
+    expect(r).toEqual({
+      ok: false,
+      errors: [
+        '1번째 짝의 lines.end: 빠졌어요',
+        '1번째 짝의 항목: id, passage, file, lines, note 말고 다른 키는 받지 않아요',
+        '2번째 짝의 passage: 문자열이어야 해요',
+        '2번째 짝의 lines.start: 숫자여야 해요',
+        '2번째 짝의 lines: start와 end 말고 다른 키는 받지 않아요',
+        '3번째 짝의 lines: { start, end } 꼴이어야 해요',
+      ],
+    });
   });
 });

@@ -5,6 +5,10 @@ on:
     tags:
       - 'v*'
 
+# onnxruntime-node는 리눅스 x64에서 설치할 때 CUDA 파일 245MB를 따로 받는다. CPU로만 추론해서 필요 없다
+env:
+  ONNXRUNTIME_NODE_INSTALL: skip
+
 jobs:
   # 태그 push 는 CI 를 안 깨운다. CI 는 `push: branches: [main]` 과 pull_request 에만
   # 걸려 있어서, 이 잡이 없으면 깨진 커밋에 태그를 붙이는 순간 검사 없이 npm 으로 나간다.

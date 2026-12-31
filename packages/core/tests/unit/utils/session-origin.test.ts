@@ -54,6 +54,22 @@ describe('createOriginResolver', () => {
     expect(exec).toHaveBeenCalledTimes(1);
   });
 
+  it('마감을 준 호출이 시간 초과로 끊기면 마감이 남았어도 던진다', () => {
+    const timeout = gitError({ code: 'ETIMEDOUT', signal: 'SIGKILL', status: null });
+    const resolveOrigin = once(() => {
+      throw timeout;
+    });
+    expect(() => resolveOrigin('/slow', { deadline: Infinity })).toThrow(timeout);
+    expect(resolveOrigin('/slow')).toEqual({});
+  });
+
+  it('마감을 줬어도 시간 초과가 아닌 실패는 빈 객체다', () => {
+    const resolveOrigin = once(() => {
+      throw gitError({ status: 128, signal: null });
+    });
+    expect(resolveOrigin('/nowhere', { deadline: 1 })).toEqual({});
+  });
+
   it('레포가 아니라는 확정 실패(128)는 캐시하고 타임아웃은 캐시하지 않는다', () => {
     const notRepo = vi.fn<OriginExec>(() => {
       throw gitError({ status: 128, signal: null });

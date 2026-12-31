@@ -20,16 +20,18 @@
  * 값이 붙어 원인은 읽힌다. 중첩까지 넓히려면 배열 요소 스키마를 재구성해야 하는데,
  * 실제로 문자열이 오는 자리는 최상위 파라미터라 거기까지 가지 않았다.
  *
- * **이 파일은 zod v3 내부 구조(`_def`)에 기댄다.** semver 보장 대상이 아니라 마이너
- * 업그레이드에도 깨질 수 있다. 깨지면 예외 없이 조용히 안 걸린다 — 에러 메시지만 예전으로
- * 돌아가고 아무도 모른다. 그래서 `tests/unit/mcp/input-guard.test.ts`가 컨테이너 종류마다
- * 잎을 심어 순회가 그 잎에 닿는지 본다. zod 버전을 올리면 그 테스트를 반드시 다시 돌린다.
+ * **이 파일은 zod 4 내부 구조(`_zod.def`)에 기댄다.** 라이브러리를 만드는 쪽에 열어 둔
+ * 구조지만 여기서는 읽기만 하지 않고 `error` 칸에 값을 심는다. 업그레이드하면 깨질 수
+ * 있는데 그때 예외 없이 조용히 안 걸린다 — 에러 메시지만 예전으로 돌아가고 아무도 모른다.
+ * 그래서 `tests/unit/mcp/input-guard.test.ts`가 컨테이너 종류마다 잎을 심어 순회가 그 잎에
+ * 닿는지 본다. zod 버전을 올리면 그 테스트를 반드시 다시 돌린다.
  */
 import { z } from 'zod';
 import { redactSecrets } from '#core/utils/redact-secrets.js';
 import { errorMessage } from '#core/core/errors.js';
+import { legacyIssueMessage, typeMismatch } from '#core/utils/zod-messages.js';
 
-const Kind = z.ZodFirstPartyTypeKind;
+type Kind = z.core.$ZodTypeDef['type'];
 
 /** 깨진 지점 앞뒤로 보여줄 글자 수. */
 const SNIPPET_RADIUS = 40;
@@ -51,26 +53,26 @@ const SAMPLE_OBJECT_KEYS = 10;
 const MAX_JSON_STRING_LENGTH = 1_000_000;
 
 /** 문자열 대신 구조를 기대하는 스키마 — 여기에만 JSON 문자열을 허용한다. */
-const STRUCTURED_KINDS = new Set<z.ZodFirstPartyTypeKind>([
-  Kind.ZodObject,
-  Kind.ZodArray,
-  Kind.ZodRecord,
-  Kind.ZodTuple,
-]);
+const STRUCTURED_KINDS = new Set<Kind>(['object', 'array', 'record', 'tuple']);
 
 /** 한 줄 메시지에 실으므로 줄바꿈은 눈에 보이게 바꾼다. */
 function escapeNewlines(text: string): string {
   return text.replace(/\r/g, '\\r').replace(/\n/g, '\\n');
 }
 
-function typeNameOf(schema: z.ZodTypeAny): z.ZodFirstPartyTypeKind | undefined {
-  return (schema._def as { typeName?: z.ZodFirstPartyTypeKind }).typeName;
+function kindOf(schema: z.ZodType): Kind {
+  return schema._zod.def.type;
 }
 
-function formatPath(path: ReadonlyArray<string | number>): string {
+/** 종류마다 칸이 다른 정의를 이름으로 읽는다 */
+function rawDef(schema: z.ZodType): Record<string, unknown> {
+  return schema._zod.def as unknown as Record<string, unknown>;
+}
+
+export function formatPath(path: ReadonlyArray<PropertyKey>): string {
   return path.reduce<string>((acc, segment) => {
     if (typeof segment === 'number') return `${acc}[${segment}]`;
-    return acc === '' ? String(segment) : `${acc}.${segment}`;
+    return acc === '' ? String(segment) : `${acc}.${String(segment)}`;
   }, '');
 }
 
@@ -170,32 +172,29 @@ export function describeJsonParseFailure(label: string, raw: string, error: unkn
  * SDK가 첫 이슈의 message만 꺼내 쓰므로 경로(`a.b[0].c`)도 여기 넣는다. 안 넣으면
  * 어느 필드가 틀렸는지가 통째로 사라진다.
  */
-export const verboseErrorMap: z.ZodErrorMap = (issue, ctx) => {
+export const verboseErrorMap = (issue: z.core.$ZodRawIssue): string => {
   const path = formatPath(issue.path ?? []);
   const at = path === '' ? '' : ` at ${path}`;
 
-  if (issue.code === z.ZodIssueCode.invalid_type) {
+  const mismatch = typeMismatch(issue);
+  if (mismatch) {
     // 값을 아예 안 보낸 경우다. 샘플 대신 무슨 타입이 필요한지를 알려준다.
-    if (issue.received === z.ZodParsedType.undefined) {
-      return { message: `Required${at} (expected: ${issue.expected})` };
-    }
-    return {
-      message: `Expected ${issue.expected}, received ${issue.received}${at} (received: ${formatReceived(ctx.data)})`,
-    };
+    if (mismatch.received === 'undefined') return `Required${at} (expected: ${mismatch.expected})`;
+    return `Expected ${mismatch.expected}, received ${mismatch.received}${at} (received: ${formatReceived(issue.input)})`;
   }
 
+  const base = legacyIssueMessage(issue);
   // 어느 키가 남았는지는 이슈가 이미 들고 있다. 객체 전체를 찍으면 문제와 무관한
   // 옆 필드 값까지 메시지와 로그에 함께 실린다.
-  // 이 레포 스키마에는 `.strict()` 가 없어 지금은 안 지나간다. 나중에 붙을 자리로 남겨둔다.
-  if (issue.code === z.ZodIssueCode.unrecognized_keys) {
-    return { message: `${ctx.defaultError}${at} (unrecognized: ${issue.keys.join(', ')})` };
+  if (issue.code === 'unrecognized_keys') {
+    return `${base}${at} (unrecognized: ${issue.keys.join(', ')})`;
   }
 
   // 코드를 가려 뽑지 않는다. 허용 목록으로 두면 나중에 union 이나 date 필드가 붙었을
   // 때 그 자리만 조용히 샘플을 잃는다. 메시지가 이미 정해진 이슈(`.refine()` 의 커스텀
   // 문구, 이 파일이 던지는 파싱 실패 문구)는 zod 가 errorMap 을 아예 안 태우므로 여기서
   // 걸러낼 필요도 없다.
-  return { message: `${ctx.defaultError}${at} (received: ${formatReceived(ctx.data)})` };
+  return `${base}${at} (received: ${formatReceived(issue.input)})`;
 };
 
 /**
@@ -210,7 +209,7 @@ export const verboseErrorMap: z.ZodErrorMap = (issue, ctx) => {
  * - errorMap이 이미 있는 스키마는 **값 재할당만 건너뛰고** 자식 순회는 계속한다.
  *   같은 shape에 두 번 걸려도 안쪽이 빠짐없이 덮인다.
  */
-export function attachErrorMap<S extends z.ZodTypeAny>(
+export function attachErrorMap<S extends z.ZodType>(
   schema: S,
   seen: WeakSet<object> = new WeakSet(),
 ): S {
@@ -221,121 +220,91 @@ export function attachErrorMap<S extends z.ZodTypeAny>(
   if (seen.has(schema)) return schema;
   seen.add(schema);
 
-  const def = schema._def as { errorMap?: z.ZodErrorMap };
-  if (def.errorMap === undefined) def.errorMap = verboseErrorMap;
+  const def = schema._zod.def;
+  if (def.error === undefined) def.error = verboseErrorMap;
 
-  const kind = typeNameOf(schema);
-  const raw = schema._def as Record<string, unknown>;
+  for (const child of childrenOf(schema)) attachErrorMap(child, seen);
+  return schema;
+}
 
-  switch (kind) {
-    case Kind.ZodObject: {
-      const shape = (schema as unknown as z.AnyZodObject).shape;
-      for (const key of Object.keys(shape)) attachErrorMap(shape[key]!, seen);
-      break;
+/** 자식 스키마가 든 칸. 배열이나 shape처럼 여러 개를 담는 칸은 `childrenOf`가 따로 푼다 */
+const CHILD_FIELDS: Partial<Record<Kind, readonly string[]>> = {
+  array: ['element'],
+  set: ['valueType'],
+  promise: ['innerType'],
+  optional: ['innerType'],
+  nullable: ['innerType'],
+  default: ['innerType'],
+  prefault: ['innerType'],
+  nonoptional: ['innerType'],
+  catch: ['innerType'],
+  readonly: ['innerType'],
+  intersection: ['left', 'right'],
+  record: ['keyType', 'valueType'],
+  map: ['keyType', 'valueType'],
+  // `.transform()`, `.pipe()`, `z.preprocess()`가 모두 이 종류다
+  pipe: ['in', 'out'],
+};
+
+function childrenOf(schema: z.ZodType): z.ZodType[] {
+  const def = rawDef(schema);
+  switch (kindOf(schema)) {
+    case 'object':
+      return Object.values(def['shape'] as Record<string, z.ZodType>);
+    case 'union':
+      return def['options'] as z.ZodType[];
+    case 'tuple': {
+      const rest = def['rest'] as z.ZodType | null;
+      return [...(def['items'] as z.ZodType[]), ...(rest ? [rest] : [])];
     }
-    case Kind.ZodArray:
-      attachErrorMap(raw['type'] as z.ZodTypeAny, seen);
-      break;
-    // 자식을 `type` 에 두는 것들. `innerType` 분기에 묶으면 undefined 가 넘어간다.
-    case Kind.ZodSet:
-      attachErrorMap(raw['valueType'] as z.ZodTypeAny, seen);
-      break;
-    case Kind.ZodPromise:
-    case Kind.ZodBranded:
-      attachErrorMap(raw['type'] as z.ZodTypeAny, seen);
-      break;
-    case Kind.ZodOptional:
-    case Kind.ZodNullable:
-    case Kind.ZodDefault:
-    case Kind.ZodCatch:
-    case Kind.ZodReadonly:
-      attachErrorMap(raw['innerType'] as z.ZodTypeAny, seen);
-      break;
-    case Kind.ZodEffects:
-      attachErrorMap(raw['schema'] as z.ZodTypeAny, seen);
-      break;
-    case Kind.ZodUnion:
-    case Kind.ZodDiscriminatedUnion: {
-      const options = raw['options'];
-      const list = Array.isArray(options)
-        ? options
-        : [...(options as Map<unknown, z.ZodTypeAny>).values()];
-      for (const option of list) attachErrorMap(option as z.ZodTypeAny, seen);
-      break;
-    }
-    case Kind.ZodIntersection:
-      attachErrorMap(raw['left'] as z.ZodTypeAny, seen);
-      attachErrorMap(raw['right'] as z.ZodTypeAny, seen);
-      break;
-    case Kind.ZodRecord:
-    case Kind.ZodMap:
-      attachErrorMap(raw['keyType'] as z.ZodTypeAny, seen);
-      attachErrorMap(raw['valueType'] as z.ZodTypeAny, seen);
-      break;
-    case Kind.ZodPipeline:
-      attachErrorMap(raw['in'] as z.ZodTypeAny, seen);
-      attachErrorMap(raw['out'] as z.ZodTypeAny, seen);
-      break;
-    case Kind.ZodTuple: {
-      for (const item of (raw['items'] as z.ZodTypeAny[]) ?? []) attachErrorMap(item, seen);
-      const rest = raw['rest'];
-      if (rest) attachErrorMap(rest as z.ZodTypeAny, seen);
-      break;
-    }
-    // ZodLazy 같은 재귀 스키마는 getter가 부를 때마다 새 인스턴스를 낼 수 있어
+    // lazy 같은 재귀 스키마는 getter가 부를 때마다 새 인스턴스를 낼 수 있어
     // `seen`으로 못 막는다. 여기서 안 따라가므로 그 서브트리는 방어 없이 남는다.
     default:
-      break;
+      return (CHILD_FIELDS[kindOf(schema)] ?? []).map((field) => def[field] as z.ZodType);
   }
-
-  return schema;
 }
 
 type Wrapper =
   | { kind: 'optional' }
   | { kind: 'nullable' }
-  | { kind: 'default'; factory: () => unknown };
+  | { kind: 'default' | 'prefault'; factory: () => unknown };
 
 /**
  * optional, nullable, default 껍질을 벗겨 안쪽 스키마와 껍질 순서를 돌려준다.
  *
- * ZodEffects(`.refine()`, `.transform()`)는 안 벗긴다. 그 검사는 JSON을 푼 뒤에 그대로
- * 돌아야 하므로 preprocess가 그 바깥을 감싼다.
+ * `.transform()`이 만든 pipe는 안 벗긴다. 그 변환은 JSON을 푼 뒤에 그대로 돌아야 하므로
+ * preprocess가 그 바깥을 감싼다. `.refine()`은 스키마에 붙은 검사라 껍질이 아니다.
  */
-function peel(schema: z.ZodTypeAny): { inner: z.ZodTypeAny; wrappers: Wrapper[] } {
+function peel(schema: z.ZodType): { inner: z.ZodType; wrappers: Wrapper[] } {
   const wrappers: Wrapper[] = [];
   let current = schema;
   for (;;) {
-    const kind = typeNameOf(current);
-    const raw = current._def as Record<string, unknown>;
-    if (kind === Kind.ZodOptional) {
-      wrappers.push({ kind: 'optional' });
-      current = raw['innerType'] as z.ZodTypeAny;
-    } else if (kind === Kind.ZodNullable) {
-      wrappers.push({ kind: 'nullable' });
-      current = raw['innerType'] as z.ZodTypeAny;
-    } else if (kind === Kind.ZodDefault) {
-      wrappers.push({ kind: 'default', factory: raw['defaultValue'] as () => unknown });
-      current = raw['innerType'] as z.ZodTypeAny;
+    const kind = kindOf(current);
+    const def = rawDef(current);
+    if (kind === 'optional' || kind === 'nullable') {
+      wrappers.push({ kind });
+    } else if (kind === 'default' || kind === 'prefault') {
+      // `defaultValue`는 읽을 때마다 값을 새로 내는 getter다. 여기서 읽어 두면 요청끼리 같은 값을 나눠 쓴다
+      wrappers.push({ kind, factory: () => def['defaultValue'] });
     } else {
       return { inner: current, wrappers };
     }
+    current = def['innerType'] as z.ZodType;
   }
 }
 
 /**
  * 이 스키마가 결국 구조를 기대하는지 본다.
  *
- * `.refine()`이 하나 얹히면 최상위가 ZodEffects가 된다. 그것만 보고 판정하면 그 필드는
- * JSON 문자열 관용을 조용히 잃는다 — 에러도 안 나서 알아채기 어렵다.
+ * `.transform()`이나 `z.preprocess()`가 얹히면 최상위가 pipe가 된다. 그것만 보고 판정하면
+ * 그 필드는 JSON 문자열 관용을 조용히 잃는다 — 에러도 안 나서 알아채기 어렵다.
  */
-function expectsStructured(schema: z.ZodTypeAny, depth = 0): boolean {
+function expectsStructured(schema: z.ZodType, depth = 0): boolean {
   if (depth > 10) return false;
-  const kind = typeNameOf(schema);
-  if (kind === Kind.ZodEffects) {
-    return expectsStructured((schema._def as { schema: z.ZodTypeAny }).schema, depth + 1);
-  }
-  return STRUCTURED_KINDS.has(kind as z.ZodFirstPartyTypeKind);
+  if (kindOf(schema) !== 'pipe') return STRUCTURED_KINDS.has(kindOf(schema));
+  const { in: input, out } = rawDef(schema) as { in: z.ZodType; out: z.ZodType };
+  // 변환 함수가 든 쪽 말고 실제 스키마가 든 쪽을 본다. preprocess는 out, transform은 in이다
+  return expectsStructured(kindOf(input) === 'transform' ? out : input, depth + 1);
 }
 
 /**
@@ -344,16 +313,16 @@ function expectsStructured(schema: z.ZodTypeAny, depth = 0): boolean {
  * 껍질(optional/default)은 벗겼다가 그대로 다시 씌운다. `preprocess`를 바깥에 두면
  * SDK가 필수 파라미터로 잘못 노출하고 `describe()`도 날아간다.
  */
-export function tolerateJsonString<S extends z.ZodTypeAny>(schema: S, label: string): z.ZodTypeAny {
+export function tolerateJsonString(schema: z.ZodType, label: string): z.ZodType {
   const { inner, wrappers } = peel(schema);
   if (!expectsStructured(inner)) return schema;
 
-  let rebuilt: z.ZodTypeAny = z.preprocess((value, ctx) => {
+  let rebuilt: z.ZodType = z.preprocess((value, ctx) => {
     if (typeof value !== 'string') return value;
 
     if (value.length > MAX_JSON_STRING_LENGTH) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         fatal: true,
         message: `${label}: 문자열이 너무 깁니다 (${value.length}자, 상한 ${MAX_JSON_STRING_LENGTH}자). 파싱을 시도하지 않았습니다.`,
       });
@@ -366,7 +335,7 @@ export function tolerateJsonString<S extends z.ZodTypeAny>(schema: S, label: str
       // fatal이 없으면 zod가 뒤 검증을 계속 돌려 `Required at ...` 잡음을 덧붙인다.
       // 부르는 쪽이 고쳐야 할 건 파싱 하나뿐이다.
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         fatal: true,
         message: describeJsonParseFailure(label, value, error),
       });
@@ -379,10 +348,10 @@ export function tolerateJsonString<S extends z.ZodTypeAny>(schema: S, label: str
     else if (wrapper.kind === 'nullable') rebuilt = rebuilt.nullable();
     // 팩토리를 그대로 넘긴다. 여기서 호출해 결과를 박으면 모든 요청이 같은 객체
     // 인스턴스를 나눠 쓰게 된다.
-    else rebuilt = rebuilt.default(wrapper.factory as never);
+    else rebuilt = rebuilt[wrapper.kind](wrapper.factory as never);
   }
 
-  const description = (schema._def as { description?: string }).description;
+  const { description } = schema;
   return description === undefined ? rebuilt : rebuilt.describe(description);
 }
 
@@ -399,14 +368,14 @@ export function tolerateJsonString<S extends z.ZodTypeAny>(schema: S, label: str
  * 갈라 그 채널을 다시 여는 쪽으로는 안 간다.
  */
 export function guardShape<S extends z.ZodRawShape>(shape: S): S {
-  const guarded: z.ZodRawShape = {};
+  const guarded: Record<string, z.ZodType> = {};
   for (const key of Object.keys(shape)) {
-    guarded[key] = tolerateJsonString(attachErrorMap(shape[key]!), key);
+    guarded[key] = tolerateJsonString(attachErrorMap(shape[key] as z.ZodType), key);
   }
-  return guarded as S;
+  return guarded as unknown as S;
 }
 
 /** 핸들러가 직접 `.parse()`하는 스키마에도 같은 방어를 입힌다. */
-export function guardObject<S extends z.AnyZodObject>(schema: S): S {
-  return attachErrorMap(schema.extend(guardShape(schema.shape)) as S);
+export function guardObject<S extends z.ZodObject>(schema: S): S {
+  return attachErrorMap(schema.extend(guardShape(schema.shape)) as unknown as S);
 }
