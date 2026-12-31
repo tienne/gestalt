@@ -77,6 +77,9 @@ describe('실행 증거 단계의 출처 확인 명령', { timeout: 60_000 }, ()
     git(author, 'checkout', '-q', '-b', 'fork', 'main');
     commit(author, 'fork.txt', "merge x: Merge made by the 'ort' strategy.");
     git(author, 'push', '-q', 'origin', 'HEAD:refs/pull/7/head');
+    git(author, 'checkout', '-q', '-b', 'fork-still', 'main');
+    commit(author, 'fork-still.txt');
+    git(author, 'push', '-q', 'origin', 'HEAD:refs/pull/8/head');
 
     git(root, 'clone', '-q', base, clone);
     const prRefs = '+refs/pull/*/head:refs/remotes/origin/pr/*';
@@ -136,6 +139,13 @@ describe('실행 증거 단계의 출처 확인 명령', { timeout: 60_000 }, ()
     expect(origin('on-fork')).toBe(`NOT_MINE ${forkSha}`);
   });
 
+  it('PR ref가 그대로 남아 있는 포크 커밋도 SAME_REPO로 보지 않는다', () => {
+    const forkSha = git(clone, 'rev-parse', 'origin/pr/8');
+    // 원격 PR ref가 지금도 이 커밋을 가리키는 상태여야 refs/heads 제한을 검사한다
+    expect(git(clone, 'ls-remote', 'origin', 'refs/pull/8/head')).toContain(forkSha);
+    expect(origin('origin/pr/8')).toBe(`NOT_MINE ${forkSha}`);
+  });
+
   it('포크 커밋을 병합하거나 fast-forward로 받아도 알아본다', () => {
     const forkSha = git(clone, 'rev-parse', 'origin/pr/7');
     branchFrom('merged-fork', 'origin/main');
@@ -178,11 +188,14 @@ describe('실행 증거 단계의 출처 확인 명령', { timeout: 60_000 }, ()
   });
 
   // rebase나 pull --rebase가 충돌로 멈춘 자리를 git commit으로 푼다
-  const rebaseWithCommit = (cwd: string, ...args: string[]): void => {
+  const commitInRebase = (cwd: string, ...args: string[]): void => {
     expect(() => git(cwd, ...args)).toThrow();
     writeFileSync(join(cwd, 'same-1.txt'), '합친 내용');
     git(cwd, 'add', 'same-1.txt');
     git(cwd, 'commit', '-q', '--no-edit');
+  };
+  const rebaseWithCommit = (cwd: string, ...args: string[]): void => {
+    commitInRebase(cwd, ...args);
     git(cwd, 'rebase', '--continue');
   };
   const forkConflict = (name: string): void => {
@@ -213,6 +226,30 @@ describe('실행 증거 단계의 출처 확인 명령', { timeout: 60_000 }, ()
     git(clone, 'worktree', 'add', '-q', other, 'elsewhere-src');
     rebaseWithCommit(other, 'rebase', 'origin/feat/same');
     expect(origin('elsewhere-src')).toBe(`NOT_MINE ${git(other, 'rev-parse', 'HEAD')}`);
+  });
+
+  it('끝나지 않았거나 --quit한 rebase에서 git commit한 포크 커밋도 내 것으로 안 본다', () => {
+    forkConflict('unfinished');
+    git(clone, 'checkout', '-q', '--detach');
+    // 끝나지 않은 rebase 기록이 clone의 HEAD reflog에 남지 않게 워크트리를 따로 쓴다
+    const other = join(root, 'unfinished');
+    git(clone, 'worktree', 'add', '-q', other, 'unfinished-src');
+    // rebase를 시작하기 전에 커밋해 이 워크트리의 HEAD reflog에만 남은 커밋
+    git(other, 'checkout', '-q', '--detach', 'origin/main');
+    const before = commit(other, 'before.txt');
+    git(other, 'checkout', '-q', 'unfinished-src');
+    commitInRebase(other, 'rebase', 'origin/feat/same');
+    const evil = git(other, 'rev-parse', 'HEAD');
+    expect(origin(evil)).toBe(`NOT_MINE ${evil}`);
+    expect(origin(before)).toBe('SAME_REPO');
+
+    git(other, 'rebase', '--quit');
+    git(other, 'checkout', '-q', '-b', 'after-quit');
+    expect(origin('after-quit')).toBe(`NOT_MINE ${evil}`);
+
+    git(other, 'checkout', '-q', '--no-track', '-b', 'fresh', 'origin/main');
+    commit(other, 'fresh.txt');
+    expect(origin('fresh')).toBe('SAME_REPO');
   });
 
   it('rebase한 기록이 섞여 있어도 그 밖에서 직접 커밋한 것은 SAME_REPO다', () => {

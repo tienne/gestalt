@@ -39,21 +39,26 @@ printf '%s\n' "$made" "$new" | awk '
     # 최신순이라 rebase의 끝을 먼저 만난다. reflog마다 따로 센다
     sub(/@\{[^}]*\}/, ""); sha = $2; ref = $3; sub(/^made [0-9a-f]+ [^ ]+ /, "")
     if (/^(rebase|pull)( [^()]*)? \((finish|abort)\)/) rebasing[ref] = 1
-    else if (/^(rebase|pull)( [^()]*)? \(start\)/) rebasing[ref] = 0
+    else if (/^(rebase|pull)( [^()]*)? \(start\)/) {
+      # 끝 기록 없이 시작을 만나면 진행 중이거나 --quit한 rebase다. 그 구간의 커밋은 버린다
+      if (!rebasing[ref]) unsure[ref, part[ref] + 0] = 1
+      rebasing[ref] = 0; part[ref]++
+    }
     else if (!rebasing[ref] && ((/^commit: / && $2 != "Squashed") || /^commit \(merge\): / ||
         /^merge .*: Merge made by / ||
-        /^pull( [^:()]*)?: Merge made by the .[a-z-]+. strategy\.$/)) mine[sha] = 1
+        /^pull( [^:()]*)?: Merge made by the .[a-z-]+. strategy\.$/)) { own[++n] = sha; at[n] = ref SUBSEP (part[ref] + 0) }
     next
   }
+  !ready { ready = 1; for (i = 1; i <= n; i++) if (!(at[i] in unsure)) mine[own[i]] = 1 }
   NF && !($1 in mine) { print "NOT_MINE " $1; other = 1 }
   END { if (!other) print "SAME_REPO" }' | head -20
 ```
 
 `SAME_REPO`가 아니면 확인하지 못한 것입니다. `baseRemote`가 비었거나 조회가 실패했거나 `headSha`가 로컬에 없으면 아무것도 안 나옵니다.
 
-직접 커밋했는지는 이 컴퓨터의 reflog로 봅니다. 작성자 이메일은 포크 작성자가 꾸밀 수 있지만 reflog는 원격에서 넣을 수 없습니다. amend, rebase, cherry-pick, revert로 만든 커밋과 rebase 도중 `git commit`으로 만든 커밋, 기본 메시지로 커밋한 squash 병합에는 남의 코드가 그대로 들어 있을 수 있어 `NOT_MINE`으로 둡니다.
+직접 커밋했는지는 이 컴퓨터의 reflog로 봅니다. 작성자 이메일은 포크 작성자가 꾸밀 수 있지만 reflog는 원격에서 넣을 수 없습니다. amend, rebase, cherry-pick, revert로 만든 커밋과 rebase 도중 `git commit`으로 만든 커밋, 기본 메시지로 커밋한 squash 병합에는 남의 코드가 그대로 들어 있을 수 있어 `NOT_MINE`으로 둡니다. 아직 안 끝났거나 `--quit`으로 빠져나온 rebase는 어디까지가 rebase인지 기록으로 알 수 없어 시작한 뒤의 커밋을 모두 `NOT_MINE`으로 둡니다.
 
-**이 확인으로 못 거르는 경우가 있습니다.** 메시지를 고쳐 쓴 squash 병합, `cherry-pick -n`, `reset --soft` 뒤에 새로 커밋한 포크 코드와 `git am` 충돌을 `git commit`으로 푼 커밋은 reflog에 직접 쓴 커밋과 똑같이 남습니다. 포크 코드를 이렇게 들여온 브랜치인 걸 알고 있으면 `SAME_REPO`가 나와도 실행하지 않고 `미증명`으로 둡니다.
+**이 확인으로 못 거르는 경우가 있습니다.** 메시지를 고쳐 쓴 squash 병합, `cherry-pick -n`, `reset --soft` 뒤에 새로 커밋한 포크 코드와 `git am` 충돌을 `git commit`으로 푼 커밋, rebase 도중 새 브랜치로 옮겨 메시지를 새로 쓴 커밋은 reflog에 직접 쓴 커밋과 똑같이 남습니다. 포크 코드를 이렇게 들여온 브랜치인 걸 알고 있으면 `SAME_REPO`가 나와도 실행하지 않고 `미증명`으로 둡니다.
 
 추적 ref(`git branch -r`)와 upstream은 근거로 쓰지 않습니다. 포크 커밋을 `origin/pr/7`로 받아 두거나 `main`을 추적하는 브랜치에 pull하면 같은 레포 브랜치처럼 보입니다.
 
