@@ -96,9 +96,10 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   var INTERNATIONAL = sticky(OPEN + '?\\+82' + CLOSE + '?' + SEP + '(?:(?:' + OPEN + '0' + CLOSE + '|0)' + SEP + ')?' + OPEN + '?(?:50\\d|\\d{1,2})' + CLOSE + '?' + SEP + SUBSCRIBER + EXTRA);
   var NATIONAL = sticky(OPEN + '?0(?:50\\d|\\d{1,2})' + CLOSE + '?' + SEP + SUBSCRIBER + EXTRA);
   var COUNT_UNITS = '원|건|명|개|회|통';
-  // 이어 쓴 일곱, 여덟 자리는 날짜와 구분할 수 없어서 날짜여도 바꾼다. 단위가 붙은 가격과 수량만 둔다
-  var LOCAL_TAIL = '\\d{4}(?!\\d|원|\\s?(?:' + COUNT_UNITS + ')(?![가-힣]))' + EXTRA;
-  var LOCAL = sticky('\\d{3,4}' + SEP + LOCAL_TAIL);
+  // 이어 쓴 일곱, 여덟 자리는 날짜와 구분할 수 없어서 날짜여도 바꾼다. 단위가 붙은 가격과 수량만 둔다.
+  // 띄어 쓴 단위는 "987-6543 건 문의"처럼 번호 뒤에 오는 말일 수 있어서 이어 쓴 숫자에서만 단위로 본다
+  var LOCAL_TAIL = '\\d{4}(?!\\d|원(?:을|은|이|에|만|으로|입니다|부터|까지|짜리|대)(?![가-힣])|(?:' + COUNT_UNITS + ')(?![가-힣]))' + EXTRA;
+  var LOCAL = sticky('(?!\\d{7,8}\\s?(?:' + COUNT_UNITS + ')(?![가-힣]))\\d{3,4}' + SEP + LOCAL_TAIL);
   var LOCAL_DASHED = sticky('\\d{3,4}' + DASHED + LOCAL_TAIL);
   // 조사가 붙은 라벨 뒤의 날짜는 "연락처는 2026.12.31까지"처럼 문장일 때가 많다
   var DATE_ONLY = sticky('(?:19|20)\\d\\d([./ -])\\s?(?:0?[1-9]|1[0-2])\\1\\s?(?:0?[1-9]|[12]\\d|3[01])(?![^가-힣A-Za-z\\n]*\\d)');
