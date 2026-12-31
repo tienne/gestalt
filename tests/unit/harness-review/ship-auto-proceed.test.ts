@@ -5,8 +5,7 @@ import { parseSkillMd } from '#engine/skills/parser.js';
 import { section, codeBlockContaining, loadSkillBody } from '../../helpers/skill-section.js';
 
 /**
- * ship의 기본 진행 방식 계약. 기본은 시작할 때 코드 실행 여부를 한 번 묻고
- * ⓒ 전까지 묻지 않고 가고 크리티컬 자리에서만 멈춘다.
+ * ship의 기본 진행 방식 계약. 기본은 ⓒ 전까지 묻지 않고 가고 크리티컬 자리에서만 멈춘다.
  * 묻지 않고 푸시하는 범위를 정하는 문서라 끄는 길과 멈추는 자리가 문서에서 빠지면 안 된다.
  */
 

@@ -18,7 +18,6 @@ const read = (path: string): string => readFileSync(resolve(process.cwd(), path)
 const review = loadSkillBody('plugin/skills/review/SKILL.md', read);
 const HEADING = '### 3.8단계: 실행 증거 (critical, high 이슈만)';
 const block = (needle: string): string => codeBlockContainingIn(review, HEADING, needle);
-const shared = read('plugin/skills/_shared/execution-evidence.md');
 
 // 이메일은 포크 작성자가 꾸밀 수 있어서 모든 커밋이 같은 이메일을 쓴다
 const env = {
@@ -266,53 +265,6 @@ describe('실행 증거 단계의 포크 확인 명령', { timeout: 60_000 }, ()
   ])('%s이면 아무것도 내지 않는다', (_, url) => {
     expect(check(url, 'false READ')).toBe('');
     expect(existsSync(join(root, 'pwned'))).toBe(false);
-  });
-});
-
-describe('실행해도 된다는 답을 남기는 명령', { timeout: 60_000 }, () => {
-  let root: string;
-  let repo: string;
-  let linked: string;
-  const sh = (script: string, cwd: string): string =>
-    execFileSync('sh', ['-c', `${script}\n:`], {
-      cwd,
-      env,
-      encoding: 'utf8',
-      stdio: 'pipe',
-    }).trim();
-  const consent = (needle: string, id: string, cwd: string, answer = ''): string =>
-    sh(
-      codeBlockContainingIn(shared, '### 실행해도 된다는 답', needle)
-        .replaceAll('<로컬 PR id>', id)
-        .replaceAll('<답>', answer),
-      cwd,
-    );
-
-  beforeAll(() => {
-    root = mkdtempSync(join(tmpdir(), 'evidence-consent-'));
-    repo = join(root, 'repo');
-    linked = join(root, 'linked');
-    mkdirSync(repo);
-    sh(`git init -q && git commit -q --allow-empty -m a && git worktree add -q '${linked}'`, repo);
-  });
-  afterAll(() => rmSync(root, { recursive: true, force: true }));
-
-  it('답은 그 로컬 PR에만 쓰이고 다른 워크트리에서도 읽힌다', () => {
-    expect(consent('cat "$consent"', '0a1b2c3d', linked)).toBe('');
-    consent('mkdir -p', '0a1b2c3d', linked, 'yes acme/app');
-    expect(consent('cat "$consent"', '0a1b2c3d', linked)).toBe('yes acme/app');
-    expect(consent('cat "$consent"', '0a1b2c3d', repo)).toBe('yes acme/app');
-    expect(consent('cat "$consent"', '99999999', repo)).toBe('');
-  });
-
-  it('git이 추적하지 않는 자리라 PR에 든 같은 이름의 파일은 답이 되지 않는다', () => {
-    consent('mkdir -p', '0a1b2c3d', linked, 'yes');
-    expect(sh('git status --porcelain --untracked-files=all', linked)).toBe('');
-    for (const cwd of [repo, linked]) {
-      mkdirSync(join(cwd, 'gestalt-run-consent'), { recursive: true });
-      writeFileSync(join(cwd, 'gestalt-run-consent/11111111'), 'yes');
-      expect(consent('cat "$consent"', '11111111', cwd)).toBe('');
-    }
   });
 });
 
