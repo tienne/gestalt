@@ -484,12 +484,17 @@ export const PII_CORE_SOURCE = String.raw`(function () {
       return kept;
     }
 
-    /** 라벨 옆에서 찾은 번호에 이어 같은 줄에 적은 번호들의 구간. seen에는 이미 이어 본 자리를 담는다 */
+    /** 라벨 옆에서 찾은 번호에 이어 같은 줄에 적은 번호들의 구간. seen에는 이미 이어 본 자리와 덮은 구간의 시작 자리를 담는다 */
     function listedAfter(kind, text, from, to, seen) {
       var spans = [];
       var end = REST[kind] ? matchEnd(REST[kind], text, to) : -1;
-      if (end > to) spans.push([to, end]);
-      else end = to;
+      if (end > to) {
+        // 값 안에 라벨이 또 있으면 같은 끝까지 여러 번 늘어난다. 더 앞에서 덮은 구간은 다시 담지 않는다
+        if (!(seen['rest' + end] <= to)) {
+          seen['rest' + end] = to;
+          spans.push([to, end]);
+        }
+      } else end = to;
       // 앞 번호의 배열로 정규식을 만드니 화면의 번호보다 훨씬 긴 값은 잇지 않는다
       while (!seen[end] && (kind === 'account' || end - from <= 64)) {
         seen[end] = true;
