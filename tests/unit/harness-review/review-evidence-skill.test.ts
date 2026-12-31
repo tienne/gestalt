@@ -89,6 +89,9 @@ describe('review 스킬의 실행 증거 단계', () => {
     expect(step).toContain('git remote로 등록해 둔 것은 근거로 쓰지 않습니다');
     expect(step).toContain('쓰기 권한이 없는 저장소를 clone해서 리뷰해도 `미증명`입니다');
     expect(step.indexOf('gh repo view')).toBeLessThan(step.indexOf('git fetch -q --stdin'));
+    expect(step).toContain('다른 계정을 찾아보거나 바꾸지 않습니다');
+    expect(step).toContain('`gh` 활성 계정 <계정>에 <저장소> 쓰기 권한이 없어');
+    expect(step).toContain('`gh auth status`로 활성 계정을 확인해 주세요');
     expect(step).toContain('이 확인을 통과하지 못하면 리뷰의 테스트를 하나도 돌리지 않습니다');
     expect(step).not.toMatch(/git log -g/);
     expect(shared).toContain(

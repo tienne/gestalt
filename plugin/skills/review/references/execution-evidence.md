@@ -37,7 +37,7 @@ for remote in $(git remote); do
   case "$host" in github.com | ssh.github.com) ;; *) continue ;; esac
   case "$(gh repo view "github.com/$repo" --json isFork,viewerPermission --jq '"\(.isFork) \(.viewerPermission)"')" in
     'false WRITE' | 'false MAINTAIN' | 'false ADMIN') ;;
-    'false '*) echo "NO_WRITE $repo"; continue ;;
+    'false '*) echo "NO_WRITE $repo $(gh api user --hostname github.com --jq .login)"; continue ;;
     'true '*) echo "FORK $repo"; continue ;;
     *) continue ;;
   esac
@@ -53,7 +53,7 @@ for remote in $(git remote); do
 done
 ```
 
-권한은 `gh`의 활성 계정으로 봅니다. git과 다른 계정으로 로그인돼 있으면 내 저장소도 `NO_WRITE`가 나옵니다. 통과시키려고 계정이나 토큰을 바꾸지 않고 `미증명`으로 둡니다. GitHub이 아닌 원격이거나 `gh` 조회가 실패하면 아무것도 안 나옵니다. 직접 쓴 커밋이어도 아직 푸시하지 않았으면 `NOT_PUSHED`입니다. 누가 쓴 커밋인지는 로컬 기록으로 가리지 않습니다. 작성자 이메일은 꾸밀 수 있고 squash나 cherry-pick으로 들여온 포크 코드는 reflog에 직접 쓴 커밋과 똑같이 남습니다. 추적 ref(`git branch -r`)와 upstream도 근거로 쓰지 않습니다. 포크 커밋을 `origin/pr/7`로 받아 두거나 `main`을 추적하는 브랜치에 pull하면 같은 레포 브랜치처럼 보입니다.
+권한은 `gh`의 활성 계정만 봅니다. 다른 계정을 찾아보거나 바꾸지 않습니다. `NO_WRITE` 줄 끝에는 그 계정 이름이 나옵니다. GitHub이 아닌 원격이거나 `gh` 조회가 실패하면 아무것도 안 나옵니다. 직접 쓴 커밋이어도 아직 푸시하지 않았으면 `NOT_PUSHED`입니다. 누가 쓴 커밋인지는 로컬 기록으로 가리지 않습니다. 작성자 이메일은 꾸밀 수 있고 squash나 cherry-pick으로 들여온 포크 코드는 reflog에 직접 쓴 커밋과 똑같이 남습니다. 추적 ref(`git branch -r`)와 upstream도 근거로 쓰지 않습니다. 포크 커밋을 `origin/pr/7`로 받아 두거나 `main`을 추적하는 브랜치에 pull하면 같은 레포 브랜치처럼 보입니다.
 
 **이 확인을 통과하지 못하면 리뷰의 테스트를 하나도 돌리지 않습니다.** 워크트리를 만들지 않고 의존성도 설치하지 않습니다. 고른 이슈 전부에 `evidence: { status: "unproven", reason: "외부 포크 PR이라 코드를 실행하지 않았습니다." }`를 붙이고 4단계로 갑니다. 다른 이유로 막혔으면 `reason`을 그 이유로 바꿉니다.
 
@@ -62,12 +62,19 @@ done
 | GitHub PR 조회가 실패했거나 값이 빔 | 포크에서 온 PR인지 확인하지 못해 코드를 실행하지 않았습니다. |
 | `headRefOid`가 `headSha`와 다름 | PR에 올라간 커밋과 리뷰한 커밋이 달라 코드를 실행하지 않았습니다. |
 | `NOT_PUSHED`가 나옴 | 원격 브랜치에서 이 커밋을 확인하지 못해 코드를 실행하지 않았습니다. 아직 푸시하지 않은 커밋일 수 있습니다. |
-| `NO_WRITE`가 나옴 | `gh`에 로그인한 계정에 쓰기 권한이 없는 저장소라 코드를 실행하지 않았습니다. |
+| `NO_WRITE`가 나옴 | `gh` 활성 계정 <계정>에 <저장소> 쓰기 권한이 없어 코드를 실행하지 않았습니다. `gh auth status`로 활성 계정을 확인해 주세요. |
 | `FORK`가 나옴 | 저장소가 포크라 코드를 실행하지 않았습니다. |
 | 저장소 확인이 아무것도 안 냄 | 저장소가 포크인지, 쓰기 권한이 있는지 확인하지 못해 코드를 실행하지 않았습니다. |
 | 값의 형식이 안 맞음 | 브랜치 이름이나 커밋 값의 형식이 맞지 않아 코드를 실행하지 않았습니다. |
 
-원격이 여럿이라 이유가 여러 줄 나오면 표에서 위에 있는 것을 적습니다.
+원격이 여럿이라 이유가 여러 줄 나오면 표에서 위에 있는 것을 적습니다. 1.1단계에서 막혔으면 같은 문장을 사용자에게 한 줄로 알립니다.
+
+내 코드인데도 막히는 경우가 있습니다. 조건을 풀지 않고 `미증명`으로 둡니다.
+
+- `gh` 활성 계정이 저장소에 쓰기 권한이 있는 계정과 다를 때
+- 내가 관리하는 내 포크일 때
+- squash로 머지하고 브랜치를 지워 커밋이 어느 원격 브랜치에도 없을 때
+- 브랜치 이름에 한글이나 `#`처럼 형식 검사에 걸리는 글자가 있을 때
 
 ## 임시 워크트리
 

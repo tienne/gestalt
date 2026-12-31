@@ -80,7 +80,7 @@ describe('실행 증거 단계의 저장소 확인 명령', { timeout: 60_000 },
       writeFileSync(join(root, 'bin', name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
     stub(
       'gh',
-      `echo "$3" >> '${root}/asked'\ncat "${root}/answers/$(echo "\${3#github.com/}" | tr / _)"`,
+      `[ "$1 $2" = "api user" ] && { echo me; exit; }\necho "$3" >> '${root}/asked'\ncat "${root}/answers/$(echo "\${3#github.com/}" | tr / _)"`,
     );
     // -G는 별칭을 풀고 그 밖에는 github.com 접속을 로컬 bare 저장소로 돌린다
     stub(
@@ -142,10 +142,10 @@ describe('실행 증거 단계의 저장소 확인 명령', { timeout: 60_000 },
 
   it('쓰기 권한이 없거나 포크이거나 확인하지 못하면 등록된 원격이어도 SAME_REPO가 아니다', () => {
     const expected: [string | null, string][] = [
-      ['false READ', 'NO_WRITE acme/app'],
-      ['false TRIAGE', 'NO_WRITE acme/app'],
-      ['false null', 'NO_WRITE acme/app'],
-      ['false ', 'NO_WRITE acme/app'],
+      ['false READ', 'NO_WRITE acme/app me'],
+      ['false TRIAGE', 'NO_WRITE acme/app me'],
+      ['false null', 'NO_WRITE acme/app me'],
+      ['false ', 'NO_WRITE acme/app me'],
       ['true READ', 'FORK acme/app'],
       ['true ADMIN', 'FORK acme/app'],
       ['null null', ''],
@@ -165,7 +165,7 @@ describe('실행 증거 단계의 저장소 확인 명령', { timeout: 60_000 },
     const headSha = commit(author, 'unread.txt');
     git(author, 'push', '-q', 'origin', 'unread');
     answer('acme/app', 'false READ');
-    expect(runLoop(headSha)).toBe('NO_WRITE acme/app');
+    expect(runLoop(headSha)).toBe('NO_WRITE acme/app me');
     expect(() => git(clone, 'cat-file', '-e', headSha)).toThrow();
     // 권한이 있으면 마지막 fetch 뒤에 올라온 커밋도 받아서 확인한다
     answer('acme/app', 'false WRITE');
@@ -179,9 +179,9 @@ describe('실행 증거 단계의 저장소 확인 명령', { timeout: 60_000 },
     expect(check('origin/feat/same').split('\n')).toEqual(['FORK someone/app', 'SAME_REPO']);
     // 포크가 아닌 새 저장소에 올린 코드도 쓰기 권한이 없으면 막힌다
     answer('someone/app', 'false READ');
-    expect(check('a-fork/feat')).toContain('NO_WRITE someone/app');
+    expect(check('a-fork/feat')).toContain('NO_WRITE someone/app me');
     expect(check('a-fork/feat')).not.toContain('SAME_REPO');
-    expect(check('a-fork/feat', 'a-fork')).toBe('NO_WRITE someone/app');
+    expect(check('a-fork/feat', 'a-fork')).toBe('NO_WRITE someone/app me');
 
     git(clone, 'remote', 'rename', 'origin', 'upstream');
     expect(check('upstream/feat/same')).toContain('SAME_REPO');
@@ -269,7 +269,7 @@ describe('실행 증거 단계의 저장소 확인 명령', { timeout: 60_000 },
   ])('원격 주소에서 저장소를 찾아 권한을 묻는다: %s', (url) => {
     answer('acme/read', 'false READ');
     rmSync(join(root, 'asked'), { force: true });
-    expect(check('origin/main', url)).toBe('NO_WRITE acme/read');
+    expect(check('origin/main', url)).toBe('NO_WRITE acme/read me');
     expect(asked()).toBe('github.com/acme/read');
   });
 
