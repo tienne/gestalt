@@ -36,7 +36,7 @@ describe.skipIf(pickEmbeddingEngine(process) === 'wasm')(
       expect(transformersCacheDir()).toBe(resolve(env.cacheDir!));
     });
 
-    it('wasm 엔진이 받아 둔 모델을 라이브러리가 고정한 커밋의 캐시로 찾는다', async () => {
+    it('wasm 엔진이 모델을 받아 두면 라이브러리가 MODEL_REVISION 캐시에서 찾는다', async () => {
       const { ModelRegistry } = await import('@huggingface/transformers');
       const file = 'onnx/model_quantized.onnx';
       const lookUp = (revision: string) =>
