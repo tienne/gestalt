@@ -40,8 +40,8 @@ export type StoredComment = z.infer<typeof storedCommentSchema>;
 export type CommentsFile = z.infer<typeof commentsFileSchema>;
 
 const rawCommentSchema = z.object({
-  id: z.unknown(),
-  text: z.unknown(),
+  id: z.unknown().optional(),
+  text: z.unknown().optional(),
   parent: z.unknown().optional(),
   like_count: z.unknown().optional(),
   is_pinned: z.unknown().optional(),

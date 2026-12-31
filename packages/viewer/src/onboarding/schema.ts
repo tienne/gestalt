@@ -46,11 +46,19 @@ export type Copy = z.infer<typeof copySchema>;
 const label = z.string().min(1).max(40);
 const anchorHref = z.string().regex(/^#[A-Za-z0-9_-]{1,64}$/, '링크는 페이지 안 앵커(#id)만 쓴다');
 
+/** 판별 union에서 kind가 맞는 객체 스키마를 고른다 */
+function optionOf(union: { options: readonly z.ZodType[] }, kind: string): z.ZodObject | undefined {
+  return (union.options as z.ZodObject[]).find((option) => {
+    const literal = option.shape['kind'] as z.ZodLiteral<string>;
+    return literal.value === kind;
+  });
+}
+
 /** 디지스트 도식에서 kind를 뺀 데이터. 모양은 디지스트 스키마를 그대로 따른다 */
 function diagramData<K extends Diagram['kind']>(
   kind: K,
-): z.ZodType<Omit<Extract<Diagram, { kind: K }>, 'kind'>, z.ZodTypeDef, unknown> {
-  const option = diagramSchema.optionsMap.get(kind);
+): z.ZodType<Omit<Extract<Diagram, { kind: K }>, 'kind'>, unknown> {
+  const option = optionOf(diagramSchema, kind);
   if (!option) throw new Error(`디지스트 도식에 ${kind}가 없다`);
   return option.omit({ kind: true }) as never;
 }
@@ -61,10 +69,8 @@ type WidgetData<K extends Widget['kind']> = Omit<
 >;
 
 /** 렌즈 위젯에서 원문 출처와 구분 칸을 뺀 데이터. 근거는 설명 단위 evidence가 맡는다 */
-function widgetData<K extends 'stepper' | 'sequence'>(
-  kind: K,
-): z.ZodType<WidgetData<K>, z.ZodTypeDef, unknown> {
-  const option = widgetSchema.optionsMap.get(kind);
+function widgetData<K extends 'stepper' | 'sequence'>(kind: K): z.ZodType<WidgetData<K>, unknown> {
+  const option = optionOf(widgetSchema, kind);
   if (!option) throw new Error(`렌즈 위젯에 ${kind}가 없다`);
   return option.omit({
     kind: true,
@@ -90,15 +96,17 @@ export const SEQUENCE_NOTE_MAX = 32;
  * 렌즈 시퀀스에 메시지 설명 줄을 더한다. 없어도 되는 칸이라 설명 줄 없이 쓴 IR도 그대로 통과한다.
  * 메시지 수 한도는 렌즈 배열 정의를 그대로 물려받는다
  */
-function sequenceData(): z.ZodType<OnboardingSequence, z.ZodTypeDef, unknown> {
-  const option = widgetSchema.optionsMap.get('sequence') as z.AnyZodObject | undefined;
+function sequenceData(): z.ZodType<OnboardingSequence, unknown> {
+  const option = optionOf(widgetSchema, 'sequence');
   if (!option) throw new Error('렌즈 위젯에 sequence가 없다');
-  const messages = option.shape.messages as z.ZodArray<z.AnyZodObject>;
-  const withNote = new z.ZodArray({
-    ...messages._def,
-    type: messages.element.extend({ note: z.string().min(1).max(SEQUENCE_NOTE_MAX).optional() }),
+  const messages = option.shape['messages'] as z.ZodArray<z.ZodObject>;
+  const withNote = messages.clone({
+    ...messages._zod.def,
+    element: messages.element.extend({
+      note: z.string().min(1).max(SEQUENCE_NOTE_MAX).optional(),
+    }) as unknown as z.ZodObject,
   });
-  return (widgetData('sequence') as unknown as z.AnyZodObject).extend({
+  return (widgetData('sequence') as unknown as z.ZodObject).extend({
     messages: withNote,
   }) as never;
 }
@@ -212,7 +220,10 @@ export type OnboardingVisual = {
  * IR 단계에서는 catalogId를 글자로만 받는다. 없는 id나 데이터 모양은 lint가 경로를 달아 알린다.
  * 스키마에서 막으면 판별 실패 한 줄만 나와서 어느 설명의 그림인지 알 수 없다
  */
-export const visualSchema = z.object({ catalogId: z.string().min(1), data: z.unknown() });
+export const visualSchema = z.object({
+  catalogId: z.string().min(1),
+  data: z.unknown().optional(),
+});
 
 const explanationShape = {
   head: copySchema,

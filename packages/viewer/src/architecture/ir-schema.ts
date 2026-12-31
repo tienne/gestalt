@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ValidationError } from '#core/core/errors.js';
 import { err, ok, type Result } from '#core/core/result.js';
+import { offsetDateTimeString } from '#core/utils/zod-formats.js';
 import { KNOWLEDGE_DOC_KINDS } from './packs/knowledge.js';
 import { RENDER_CLASSES } from './packs/types.js';
 import { suggestOne } from './did-you-mean.js';
@@ -48,7 +49,7 @@ const evidenceSchema = z
     visibility: visibilitySchema,
     excerpt: z.string().optional(),
     command: z.string().min(1).optional(),
-    observedAt: z.string().datetime({ offset: true }).optional(),
+    observedAt: offsetDateTimeString().optional(),
   })
   .superRefine((ev, ctx) => {
     if (ev.type === 'live') {
@@ -198,7 +199,7 @@ const nodeSchema = z
     exposure: z.enum(SUBNET_EXPOSURES).optional(),
     placedIn: z.string().min(1).optional(),
     platforms: z.array(platformSchema).optional(),
-    platformEvidence: z.record(platformSchema, z.array(evidenceSchema)).optional(),
+    platformEvidence: z.partialRecord(platformSchema, z.array(evidenceSchema)).optional(),
     protocol: z.enum(ENDPOINT_PROTOCOLS).optional(),
     mcpServer: z.string().min(1).optional(),
     actions: z.array(z.string().min(1)).optional(),
@@ -511,12 +512,16 @@ export function findUnknownFields(input: unknown): UnknownField[] {
 function unwrapSchema(schema: z.ZodTypeAny): z.ZodTypeAny {
   let current = schema;
   for (;;) {
-    if (current instanceof z.ZodOptional || current instanceof z.ZodNullable) {
+    if (
+      current instanceof z.ZodOptional ||
+      current instanceof z.ZodNullable ||
+      current instanceof z.ZodDefault ||
+      current instanceof z.ZodPrefault
+    ) {
       current = current.unwrap() as z.ZodTypeAny;
-    } else if (current instanceof z.ZodDefault) {
-      current = current.removeDefault() as z.ZodTypeAny;
-    } else if (current instanceof z.ZodEffects) {
-      current = current.innerType() as z.ZodTypeAny;
+    } else if (current instanceof z.ZodPipe) {
+      // 변환 함수 말고 스키마가 든 쪽으로 내려간다. preprocess는 out, transform은 in이다
+      current = (current.in instanceof z.ZodTransform ? current.out : current.in) as z.ZodTypeAny;
     } else {
       return current;
     }
@@ -540,7 +545,7 @@ function walkUnknown(
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return;
   if (inner instanceof z.ZodRecord) {
     for (const [key, item] of Object.entries(value)) {
-      walkUnknown(inner.valueSchema as z.ZodTypeAny, item, joinPath(path, key), found);
+      walkUnknown(inner.valueType as z.ZodTypeAny, item, joinPath(path, key), found);
     }
     return;
   }

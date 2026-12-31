@@ -319,7 +319,7 @@ export const followupSchema = z.object({
 export const FOLLOWUP_LABEL = { clarification: '구체화', correction: '정정' } as const;
 
 export const reportSchema = z.object({
-  options: reportOptionsSchema.default({}),
+  options: reportOptionsSchema.prefault({}),
   lead: z.object({
     question: textSchema,
     answer: textSchema,
