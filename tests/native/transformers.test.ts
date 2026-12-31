@@ -19,6 +19,7 @@ describe.skipIf(pickEmbeddingEngine(process) === 'wasm')(
     const cacheDir = resolve(`.gestalt-test/transformers-cache-${randomUUID()}`);
     afterEach(() => {
       vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
       rmSync(cacheDir, { recursive: true, force: true });
     });
 
@@ -44,6 +45,7 @@ describe.skipIf(pickEmbeddingEngine(process) === 'wasm')(
           revision,
           local_files_only: true,
         });
+      vi.stubEnv('HF_ENDPOINT', '');
       vi.stubGlobal('fetch', () => Promise.resolve(new Response('model')));
       await readModelFile(file, cacheDir, createHash('sha256').update('model').digest('hex'));
 
