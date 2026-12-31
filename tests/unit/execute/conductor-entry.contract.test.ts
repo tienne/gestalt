@@ -2,7 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { intakePreparedPlan } from '#conductor/conductor/plan-intake.js';
+import { prepareOrderPlan } from '#conductor/conductor/prepared-plan.js';
+import { ConductorStore } from '#conductor/conductor/store.js';
 import { PassthroughEngine } from '#engine/interview/passthrough-engine.js';
 import { PassthroughSpecGenerator } from '#engine/spec/passthrough-generator.js';
 import { handleSpecPassthrough } from '../../../src/mcp/tools/spec-passthrough.js';
@@ -26,6 +29,8 @@ function repoForPlanning(name: string): string {
 }
 
 describe('인터뷰, 스펙, 실행의 컨덕터 준비 진입점', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   it('완료한 인터뷰의 Spec과 계획을 생성하고 세 출발점에서 같은 계획을 찾는다', async () => {
     const fx = createExecuteFixture('conductor-entry');
     const root = repoForPlanning('entry');
@@ -101,6 +106,64 @@ describe('인터뷰, 스펙, 실행의 컨덕터 준비 진입점', () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it.each(['planId', 'sessionId'] as const)(
+    '확정한 버그 수정 계획을 %s로 넘겨도 표시가 남아 주문 하나로 접수된다',
+    async (selector) => {
+      const fx = createExecuteFixture('conductor-entry-bugfix');
+      const root = repoForPlanning('app');
+      const home = mkdtempSync(join(tmpdir(), 'gestalt-conductor-home-'));
+      try {
+        const intake = async (marked: boolean) => {
+          vi.stubEnv('GESTALT_HOME', join(home, `home-${marked}`));
+          const tasks = [
+            makeTask('task-0', [], 0),
+            makeTask('task-1', ['task-0'], 1),
+            makeTask('task-2', ['task-0'], 2),
+          ];
+          const spec = { ...makeSpec(), ...(marked && { bugfix: true }) };
+          const planned = fx.plannedSession(tasks, spec, root);
+          const planId = fx.engine.getSession(planned.sessionId).executionPlan!.planId;
+          const ready = await fx.call(
+            executeInputSchema.parse({
+              action: 'prepare_conductor',
+              [selector]: { planId, sessionId: planned.sessionId }[selector],
+              codeGraphRepoRoot: root,
+            }),
+          );
+          expect(ready).toMatchObject({ status: 'ready_for_conductor', planId });
+
+          const session = fx.engine.getSession(ready['sessionId'] as string);
+          const store = ConductorStore.open(join(home, `state-${marked}`));
+          return intakePreparedPlan(
+            store,
+            {
+              source: 'spoken',
+              repo: 'acme/app',
+              title: '계획 실행',
+              preparedPlan: prepareOrderPlan(session, 'acme/app'),
+            },
+            { defaultScope: 'approval' },
+            { trusted: true },
+          );
+        };
+
+        const plain = await intake(false);
+        expect(plain.decision.unit).toBe('layer-task');
+        expect(plain.children.length).toBeGreaterThan(1);
+
+        const bugfix = await intake(true);
+        expect(bugfix).toMatchObject({ decision: { unit: 'single' }, children: [] });
+        expect('order' in bugfix.parent && bugfix.parent.order.preparedPlan?.spec.bugfix).toBe(
+          true,
+        );
+      } finally {
+        fx.close();
+        rmSync(root, { recursive: true, force: true });
+        rmSync(home, { recursive: true, force: true });
+      }
+    },
+  );
 
   it('AC가 빈 저장 세션도 읽어서 선택한 Spec과 내용이 다르다고 알린다', async () => {
     const fx = createExecuteFixture('conductor-entry-empty-ac');
