@@ -29,12 +29,14 @@ const TEAM_ID = '[A-Z0-9]{10}(?![A-Za-z0-9])';
 /** APPLE_TEAM_ID, appleTeamId처럼 앞에 다른 말이 붙은 이름도 본다 */
 const TEAM_ID_NAME =
   '(?:\\b|_|(?<=[a-z])(?=T))(?:[Tt]eam[-_]?(?:ID|Id|id|Identifier|identifier)|TEAM_?ID|TEAM_IDENTIFIER)';
-/** JSON을 문자열에 넣으면 따옴표 앞에 역슬래시가 붙는다 */
-const QUOTE = '\\\\?["\'`]';
+/** JSON을 문자열에 넣으면 따옴표 앞에 역슬래시가 붙고 Swift의 원시 문자열은 #이 붙는다 */
+const QUOTE = '#*\\\\?["\'`]';
 const ASSIGN = `(?:${QUOTE})?\\s*[:=]\\s*`;
 
-/** Swift는 이름과 값 사이에 타입을 적는다 */
-const SWIFT_TYPE = '(?:\\s*:\\s*String\\??)?';
+/** Swift와 TypeScript, Python은 이름과 값 사이에 타입을 적는다 */
+const STRING_TYPE = '(?:Swift\\.)?(?:StaticString|NSString|String|string|str)';
+const NIL = '(?:null|undefined|None)';
+const DECLARED_TYPE = `(?:\\s*\\??\\s*:\\s*(?:${NIL}\\s*\\|\\s*)*(?:(?:Swift\\.|typing\\.)?Optional[<\\[]${STRING_TYPE}[>\\]]|${STRING_TYPE})[?!]?(?:\\s*\\|\\s*${NIL})*)?`;
 /** 따옴표 없이 값을 적는 형식이라 글자만으로 된 팀 ID도 변수 이름과 헷갈리지 않는다 */
 const UNQUOTED_CONFIG = /\.(?:ya?ml|xcconfig|pbxproj)$/i;
 const UNQUOTED_TEAM_ID = new RegExp(`${TEAM_ID_NAME}${ASSIGN}${TEAM_ID}`);
@@ -49,11 +51,11 @@ const FORBIDDEN_TEXT: [RegExp, string][] = [
   // xcconfig는 DEVELOPMENT_TEAM[sdk=iphoneos*]처럼 조건을 붙여 적는다
   [
     new RegExp(
-      `(?:DEVELOPMENT_TEAM(?:\\[[^\\]\\n]*\\])*|[Dd]evelopmentTeam)${SWIFT_TYPE}${ASSIGN}(?:${QUOTE})?${TEAM_ID}`,
+      `(?:DEVELOPMENT_TEAM(?:\\[[^\\]\\n]*\\])*|[Dd]evelopmentTeam)${DECLARED_TYPE}${ASSIGN}(?:${QUOTE})?${TEAM_ID}`,
     ),
     '팀 ID',
   ],
-  [new RegExp(`${TEAM_ID_NAME}${SWIFT_TYPE}${ASSIGN}${QUOTE}${TEAM_ID}`), '팀 ID'],
+  [new RegExp(`${TEAM_ID_NAME}${DECLARED_TYPE}${ASSIGN}${QUOTE}${TEAM_ID}`), '팀 ID'],
   // 따옴표가 없으면 teamId: DEVELOPMENT 같은 상수 이름과 가르려고 숫자가 있을 때만 잡는다
   [new RegExp(`${TEAM_ID_NAME}${ASSIGN}(?=[A-Z]*\\d)${TEAM_ID}`), '팀 ID'],
   [

@@ -15,7 +15,18 @@ import { basename, join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const NATIVE = 'packages/device/native';
-const ARTIFACTS = ['helper.apk', 'classes.dex', 'debug.keystore', 'build/Main.class'];
+const ARTIFACTS = [
+  'android-helper/helper.apk',
+  'android-helper/classes.dex',
+  'android-helper/debug.keystore',
+  'android-helper/build/Main.class',
+  'ios-runner/Runner_iphoneos.xctestrun',
+  'ios-runner/Runner.mobileprovision',
+  'ios-runner/Runner.app/Info.plist',
+  'ios-runner/DerivedData/Build/Runner.o',
+  'ios-runner/Run.xcresult/Info.plist',
+  'ios-runner/GestaltDeviceRunner.xcodeproj/xcuserdata/me.xcuserdatad/state.plist',
+];
 
 function filesUnder(dir: string): string[] {
   return readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -78,7 +89,7 @@ describe('기기 프로그램 배포 목록', () => {
 
   it('소스 폴더에 산출물이 생겨도 싣지 않는다', () => {
     for (const path of ARTIFACTS) {
-      const target = join(root, NATIVE, 'android-helper', path);
+      const target = join(root, NATIVE, path);
       mkdirSync(join(target, '..'), { recursive: true });
       writeFileSync(target, 'x');
     }

@@ -26,7 +26,7 @@ Complete reference for all Gestalt MCP tools.
 | [`ges_digest`](#ges_digest) | 영상 요약과 읽기 렌즈(`digest.json`)의 검증, 윤문, 뷰어 렌더. 수집과 프레임, 서버는 `gestalt digest`와 `gestalt lens` CLI가 맡는다 |
 | [`ges_prd`](#ges_prd) | PRD 마크다운을 줄 번호와 함께 읽고, 세션이 쓴 `prd-view.json`을 원문과 대조해 검사한 뒤 카드형 HTML 한 장으로 그린다. 서버는 LLM을 부르지 않는다 |
 | [`ges_onboarding`](#ges_onboarding) | 레포를 처음 보는 사람이 읽을 온보딩 IR을 검사하고 HTML 한 장으로 그린다. 네 질문과 기능별 설명을 개발자와 비개발자 말 두 벌로 담고 서버는 LLM을 부르지 않는다 |
-| [`ges_device`](#ges_device) | 실기기와 에뮬레이터의 화면을 읽고 조작한다. 지금은 Android만 된다. research 캡처는 개인정보를 가린 사본만 돌려준다 |
+| [`ges_device`](#ges_device) | 실기기와 에뮬레이터의 화면을 읽고 조작한다. 화면 읽기와 조작은 지금 Android만 된다. iOS는 `setup`과 `doctor`(러너 빌드와 점검)만 된다. research 캡처는 개인정보를 가린 사본만 돌려준다 |
 | [`ges_architecture`](./architecture-view.md#ges_architecture-mcp-툴) | 세션이 쓴 아키텍처 IR을 검증하고 단일 HTML로 결정적으로 그린다. `service` 노드가 있으면 전체에서 서비스, 기능영역으로 들어가는 드릴다운 한 장으로 그린다. 서비스를 서빙하는 도메인, CDN, 버킷은 읽기 전용 클라우드 조회(`live` 근거)로 확인해 함께 싣는다. 서버는 LLM을 부르지 않는다 |
 | [`ges_blick`](./blick.md#구조-그림-화면) | 구조 추출기 하나를 그림으로 그려 PNG로 저장하고 Blick 화면에 연다(`open_projection`). 사용자가 화면에서 고른 항목은 `current_view`로 읽는다. 사용자 렌더러는 신뢰를 기억한 것만 돈다 |
 
@@ -193,6 +193,7 @@ ges_interview({ action: "complete", sessionId: "<sessionId>", record: true })
 | `spec` | `object` | N (2번째 호출 시) | — | 호출자가 생성한 Spec 객체 (검증 후 저장) |
 | `specId` | `string` | N | — | 저장된 Spec을 명시적으로 선택한다 |
 | `reuse` | `boolean` | N | `false` | 완료된 인터뷰에 저장된 Spec이 하나 있으면 그 Spec을 반환한다 |
+| `bugfix` | `boolean` | N | — | 버그 수정 스펙이라는 표시. 새로 만드는 Spec에 저장되고 `ges_execute`가 재현 태스크를 계획 맨 앞에 두라고 지시한다. `spec` 안이 아니라 최상위에 넣는다. `specId`나 `reuse`로 저장된 Spec을 받으면 그 호출의 `bugfix`는 쓰이지 않는다 |
 
 `text` 사용 시 생성된 Spec의 `interviewSessionId`는 `"text-input"`으로 설정되고 `.gestalt/memory.json`에 저장된다. 인터뷰로 만든 Spec도 같은 파일에 남는다.
 
@@ -797,7 +798,7 @@ ges_execute({
   - `no_baseline`: git 레포가 아니라 시작 시점 상태가 없는 경우. git 밖의 폴더에서 시작한 세션에 `cwd` 없이 냈거나 git 작업 트리가 아닌 `cwd`로 냈을 때다. 시작 기준을 기록하지 않던 이전 버전에서 시작한 세션에도 이 값이 온다
   - `baseline_failed`: `execute_start` 때 git 호출이 실패해 시작 시점 상태를 못 잡은 경우
   - `baseline_truncated`: 시작 시점에 커밋 안 된 파일이 2000개(`BASELINE_EVENT_DIRTY_LIMIT`)를 넘어 이벤트에 해시를 다 못 남겼고 이 세션을 다른 서버 프로세스가 이벤트에서 불러와 대조하지 못한 경우. 해시는 실행을 시작한 프로세스 메모리에만 있고 이벤트에는 사유만 남는다. 그래서 서버가 재시작됐거나 MCP 서버를 따로 띄우는 dispatch 워커가 보고하면 대조 없이 통과한다. 시작한 프로세스는 상태를 잡았으므로 `execute_start` 응답의 `artifactCheck.baseline`은 이때도 `captured`로 나간다. 실행 중에 더한 워크트리의 해시는 그 `execute_start`를 받은 프로세스 메모리에 있다. dispatch를 쓸 땐 시작 전에 커밋 안 된 파일을 줄여 둔다
-  - `worktree_missing`: 계획을 세운 작업 폴더가 지워져 견줄 곳이 없어 대조 없이 받은 경우. `evolve_re_execute`의 `completed`에서만 나온다. `execute_task`는 이때 `cwd`를 비웠으면 `serverError: true`로, 지워진 폴더를 `cwd`로 넘겼으면 `worktree_not_found`로 돌아온다
+  - `worktree_missing`: 계획을 세운 작업 폴더가 지워져 견줄 곳이 없어 대조 없이 받은 경우. `evolve_re_execute`의 `completed`에서만 나온다. `execute_task`는 이때 `cwd`를 비웠으면 `serverError: true`로, 지워진 폴더를 `cwd`로 넘겼으면 `worktree_not_found`로 돌아온다. 컨덕터용 세션(`prepare_conductor`나 `conductor: true`로 준비했거나 워크트리를 배정받은 세션)에서는 계획에 기록된 체크아웃이 지워졌거나 지워진 폴더를 `cwd`로 넘기면 두 액션이 이 응답들 대신 `error`와 `nextStep`으로 거절된다
 - `baselineScope`: 무엇과 견줬는지. `task`면 태스크 기준점이고 `session`이면 실행 시작 시점이다. `execute.taskBaseline`이 `session`이거나 태스크 기준점이 없을 때(이전 버전에서 시작한 세션, 태스크 기준점의 커밋 안 된 파일이 2000개를 넘었고 그 기준점을 다른 프로세스가 불러온 경우 등) `session`이 온다. 돌려보낸 응답에도 붙고 대조하지 않은 응답에는 없다
 - `attribution: "shared"`, `sharedFiles`(20개까지), `sharedFileCount`: 보고에 없는 파일 중 형제 태스크가 바꿨을 수 있어 이유를 묻지 않고 통과시킨 파일. 형제는 동시에 열려 있거나 이 태스크가 시작한 뒤 끝난 태스크다. 형제의 `files`나 이미 기록된 `artifacts`에 있는 파일이 여기 들고 `files`가 없는 형제가 있으면 보고에 없는 파일이 전부 든다
 - `driftScore.code`: 바뀐 파일이 보고와 계획에서 벗어난 정도. `completed`가 기록되면 붙고 `EXECUTE_DRIFT_MEASURED` 이벤트의 `driftScore`에도 실린다. 기록만 하는 값이라 대조 통과 여부와 재실행 대상 선별에 안 쓴다. 호스트가 이 값 때문에 할 일은 없다
@@ -840,6 +841,8 @@ ges_execute({
 |----------|------|--------------|
 | `worktree_not_started` | `cwd`의 워크트리에 시작 기준이 없다 | `execute_start` |
 | `worktree_not_found` | `cwd`가 git 작업 트리로 확인되지 않는다. 폴더가 지워졌거나 경로가 틀렸을 때다 | `execute_task` |
+
+컨덕터용 세션(`prepare_conductor`나 `conductor: true`로 준비했거나 워크트리를 배정받은 세션)은 `cwd`나 계획에 기록된 체크아웃에서 대상 레포를 확인하지 못하거나(폴더가 지워진 경우 포함) 다른 레포이면 `worktree_not_found` 대신 `error`와 `nextStep`으로 거절한다. 배정된 워크트리가 아닌 `cwd`를 넘겨도 같다. 이때는 `failed`와 `skipped`도 기록하지 않는다.
 
 ```json
 {
@@ -2019,7 +2022,7 @@ index.html        render가 쓴 HTML
 
 ## `ges_device`
 
-실기기와 에뮬레이터의 화면을 읽고 조작하는 도구다. 지금은 Android만 된다. CLI `gestalt device`와 같은 실행기를 쓰므로 동작과 결과가 같다. 사용 방법과 결과 읽는 법은 [기기 제어](./device.md)에 있다.
+실기기와 에뮬레이터의 화면을 읽고 조작하는 도구다. 화면 읽기와 조작은 지금 Android만 된다. iOS는 `setup`과 `doctor`(러너 빌드와 점검)만 된다. CLI `gestalt device`와 같은 실행기를 쓰므로 동작과 결과가 같다. 사용 방법과 결과 읽는 법은 [기기 제어](./device.md)에 있다.
 
 ### Actions
 
@@ -2034,7 +2037,7 @@ index.html        render가 쓴 HTML
 | `launch_app` | `appId` | 앱을 연다 |
 | `capture` | `purpose`가 `research`면 `slug`, `captureId` | 스크린샷을 찍는다 |
 | `dnd` | `mode` | 방해 금지를 켜거나, 켜기 전 상태로 되돌리거나, 상태를 읽는다 |
-| `setup` | `platform` | 보조 앱을 빌드해 기기에 깐다. 사용자가 셋업을 요청했을 때만 부른다 |
+| `setup` | `platform` | 사용자가 셋업을 요청했을 때만 부른다. Android는 보조 앱을 빌드해 기기에 깔고 iOS는 러너를 빌드만 한다. iOS 실기기를 자동 서명으로 빌드하면 그 기기가 애플 개발 팀에 등록되고 계정에 앱 ID가 생기므로 부르기 전에 사용자에게 알린다 |
 | `doctor` | `platform` | 연결과 셋업 상태를 단계별로 점검한다 |
 
 ### Parameters
@@ -2042,9 +2045,9 @@ index.html        render가 쓴 HTML
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
 | `action` | 위 표의 값 | (필수) | 수행할 액션 |
-| `platform` | `"android" \| "ios"` | 붙어 있는 기기에서 고른다 | `setup`과 `doctor`에는 필수다. `ios`는 아직 `unsupported`로 실패한다 |
+| `platform` | `"android" \| "ios"` | 붙어 있는 기기에서 고른다 | `setup`과 `doctor`에는 필수다. `ios`는 이 두 액션(러너 빌드와 점검)만 되고 나머지는 아직 `unsupported`로 실패한다 |
 | `kind` | `"real" \| "emulator" \| "simulator"` | — | 기기 종류로 좁힌다 |
-| `deviceId` | `string` | — | `list_devices`가 준 `id`. 쓸 수 있는 기기가 둘 이상이면 필요하다 |
+| `deviceId` | `string` | — | `list_devices`가 준 `id`. 쓸 수 있는 기기가 둘 이상이면 필요하다. iOS 기기는 아직 `list_devices`에 안 나온다. iOS의 `setup`과 `doctor`에서는 비워 두고 `kind`로 `real`이나 `simulator`를 정한다. 기기가 여럿이라고 실패하면 `steps`의 `detail`에 나온 id를 준다 |
 | `label` | `string` | — | `tap`: 화면의 라벨과 똑같아야 한다 |
 | `coordinates` | `{ x, y }` | — | `tap`: `read_screen`의 `frame`과 같은 단위다 |
 | `text` | `string` | — | `input_text`: 넣을 글자 |

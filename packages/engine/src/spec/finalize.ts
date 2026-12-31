@@ -20,13 +20,19 @@ import { specSchema } from './schema.js';
 /** 인터뷰 없이 텍스트로 만든 스펙이 metadata.interviewSessionId에 남기는 값 */
 export const TEXT_INPUT_SESSION_ID = 'text-input';
 
-/** 모델이 만든 스펙 본문. metadata는 저장할 때 붙인다 */
+/** 모델이 만든 스펙 본문. bugfix와 metadata는 저장할 때 붙인다 */
 export interface SpecBody {
   goal: string;
   constraints: string[];
   acceptanceCriteria: AcceptanceCriterionInput[];
   ontologySchema: { entities: unknown[]; relations: unknown[] };
   gestaltAnalysis: unknown[];
+}
+
+export interface StoreSpecOptions {
+  cwd?: string;
+  /** 버그 수정 스펙인지. 모델이 짐작하지 않게 본문과 따로 받는다 */
+  bugfix?: boolean;
 }
 
 export interface StoredSpec {
@@ -79,7 +85,7 @@ export function storeSpec(
   eventStore: EventStore,
   body: SpecBody,
   origin: SpecOrigin,
-  cwd?: string,
+  { cwd, bugfix }: StoreSpecOptions = {},
 ): Result<StoredSpec, SpecGenerationError> {
   const fromInterview = origin.kind === 'interview';
   const sessionId = fromInterview ? origin.session.sessionId : TEXT_INPUT_SESSION_ID;
@@ -91,6 +97,7 @@ export function storeSpec(
     acceptanceCriteria: body.acceptanceCriteria,
     ontologySchema: body.ontologySchema as Spec['ontologySchema'],
     gestaltAnalysis: body.gestaltAnalysis as Spec['gestaltAnalysis'],
+    ...(bugfix !== undefined && { bugfix }),
     metadata: {
       specId: randomUUID(),
       interviewSessionId: sessionId,

@@ -14,6 +14,18 @@ describe('명령 실행', () => {
     expect(result).toMatchObject({ stderr: 'err\n', code: 3 });
   });
 
+  it('환경변수를 그 명령에만 더한다', async () => {
+    const script = 'console.log(process.env.GESTALT_TEST_VALUE, Boolean(process.env.PATH))';
+    const env = { GESTALT_TEST_VALUE: 'ready' };
+    const result = await runCommand(...node(script), { env });
+    expect(result.stdout.toString('utf8')).toBe('ready true\n');
+    expect(process.env['GESTALT_TEST_VALUE']).toBeUndefined();
+
+    const started = startCommand(...node(script), { env });
+    await started.waitForOutput('ready true', 5_000);
+    await started.stop();
+  });
+
   it('안 끝나는 명령은 timeout으로, 없는 명령은 tool_missing으로 알린다', async () => {
     await expect(
       runCommand(...node('setInterval(() => {}, 1000)'), { timeoutMs: 100 }),

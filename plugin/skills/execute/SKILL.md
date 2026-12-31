@@ -303,7 +303,16 @@ closure의 `atomicTasks`에는 태스크마다 아래 필드를 단다. 둘 다 
 }
 ```
 
-`dependsOn`에는 앞 태스크가 만든 것(파일, 타입, 스키마, 생성물)을 실제로 쓸 때만 넣는다. 머지 순서나 리뷰 순서, 브랜치를 쌓는 순서는 의존이 아니다. 스펙 제약에 PR 순서가 적혀 있어도 마찬가지다. 뒤 PR의 첫 태스크는 앞 PR의 ship이나 리뷰 태스크에 걸지 않고 자기가 쓰는 파일을 만든 태스크에 건다. 서로 산출물을 안 쓰는 태스크끼리는 의존을 두지 않는다.
+`dependsOn`에는 앞 태스크가 만든 것(파일, 타입, 스키마, 생성물)을 실제로 쓸 때만 넣는다. 머지 순서나 리뷰 순서, 브랜치를 쌓는 순서는 의존이 아니다. 스펙 제약에 PR 순서가 적혀 있어도 마찬가지다. 뒤 PR의 첫 태스크는 앞 PR의 ship이나 리뷰 태스크에 걸지 않고 자기가 쓰는 파일을 만든 태스크에 건다. 서로 산출물을 안 쓰는 태스크끼리는 의존을 두지 않는다. 버그 수정 스펙의 재현 태스크에 거는 의존만 예외다.
+
+### 버그 수정 스펙이면 재현부터
+
+스펙의 `bugfix`가 `true`면 재현 태스크가 계획 맨 앞에 온다. 표시가 없으면 전과 같다. 버그 수정처럼 보여도 실행 중에 스스로 판단해 재현 태스크를 넣지 않는다.
+
+> **이 단계의 상세** → [`references/bugfix-repro.md`](./references/bugfix-repro.md)
+> 스펙의 `bugfix`가 `true`일 때만 읽는다. 읽기 전에는 계획을 내거나 재현 태스크를 실행하지 않는다. 표시가 없으면 열지 않는다.
+
+재현이 안 되면 시도한 내용과 `미증명`을 재현 태스크의 `output`에 남기고 `failed`가 아니라 `completed`로 낸다. 수정 태스크는 멈추거나 묻지 않고 계속한다. 태스크를 서브에이전트에 맡길 때는 위 문서가 정한 범위의 내용을 지시문에 옮겨 싣는다.
 
 ### 의존 경고를 받았을 때
 
@@ -349,7 +358,7 @@ Phase 1 플래닝은 Spec을 태스크 DAG로 분해하는 깊은 one-shot 추�
 ges_status()  →  { reasoningModel: "fable", reasoningModelFallback: "opus", ... }
 ```
 
-**스폰.** Agent 도구로 서브에이전트를 한 번 띄우고 `model` 파라미터에 `reasoningModel` 값을 넘긴다. `start` 응답 `executeContext`의 `systemPrompt`, `planSubmitPrompt`, `spec`을 전달하고 네 단계를 차례로 추론해 `plan` JSON 하나를 돌려 달라고 한다. 단계마다 새로 띄우지 않는다. 돌려받은 JSON을 고치지 않고 `plan_submit`으로 낸다. 거절되거나 의존 경고를 받아 고칠 때만 같은 서브에이전트에 이어서 시키고 이어 갈 수 없으면 새로 띄운다.
+**스폰.** Agent 도구로 서브에이전트를 한 번 띄우고 `model` 파라미터에 `reasoningModel` 값을 넘긴다. `start` 응답 `executeContext`의 `systemPrompt`, `planSubmitPrompt`, `spec`을 전달하고 네 단계를 차례로 추론해 `plan` JSON 하나를 돌려 달라고 한다. 단계마다 새로 띄우지 않는다. 돌려받은 JSON을 고치지 않고 `plan_submit`으로 낸다. `bugfix` 스펙이면 내기 전에 [재현 태스크의 자리](./references/bugfix-repro.md#계획)를 확인한다. 거절되거나 의존 경고를 받거나 이 확인에서 어긋나 고칠 때만 같은 서브에이전트에 이어서 시키고 이어 갈 수 없으면 새로 띄운다.
 
 **폴백은 스킬 런타임에서 발동한다.** 서버는 폴백 대상(`reasoningModelFallback`)만 알려줄 뿐, 모델 가용성을 감지하거나 재시도하지 않는다. Agent 도구가 `reasoningModel`(예: `fable`)을 지원하지 않아 스폰이 거부/실패하면, 그때 스킬이 직접 `model`을 `reasoningModelFallback`(예: `opus`)로 바꿔 1회 재시도한다. 폴백 판단과 재시도는 전적으로 이 스킬 런타임의 책임이다. Codex의 폴백 선택과 상속은 `host-runtime.md`를 따른다.
 
@@ -484,7 +493,7 @@ Agent {
 **병렬 그룹 실행 흐름:**
 
 1. `parallelGroups[groupIndex]`의 taskId 목록을 확인한다.
-2. **단일 메시지에서** 각 taskId마다 Agent 툴을 하나씩, 동시에 호출한다 (여러 Agent 툴 호출을 같은 메시지에 담는다).
+2. **단일 메시지에서** 각 taskId마다 Agent 툴을 하나씩, 동시에 호출한다 (여러 Agent 툴 호출을 같은 메시지에 담는다). `bugfix` 스펙이면 [재현부터](#버그-수정-스펙이면-재현부터)를 먼저 읽는다.
 3. 각 Agent는 독립적으로 해당 태스크를 수행하고 완료되면 `execute_task`를 호출해 결과를 제출한다.
 4. 그룹 내 일부 Agent가 실패해도 나머지는 계속 실행한다. 실패한 태스크는 `status: "failed"`로 제출한다.
 5. 그룹 내 모든 Agent가 완료되면 다음 그룹으로 넘어간다. 차단이 켜져 있으면 실패한 태스크나 [막힌 태스크](#막힌-태스크)가 앞에 있는 태스크는 띄우지 않는다. `nextTaskIds`에 있는 것만 띄운다.
@@ -590,7 +599,7 @@ role_match/role_consensus로 얻은 `roleGuidance`를 참조해 태스크를 수
 - `no_baseline`: git 레포가 아니라 시작 시점 상태가 없는 경우. 시작 기준을 기록하지 않던 이전 버전에서 시작한 세션에도 이 값이 온다
 - `baseline_failed`: `execute_start` 때 git 호출이 실패해 시작 시점 상태를 못 잡은 경우
 - `baseline_truncated`: 시작 시점에 커밋 안 된 파일이 2000개를 넘어 이벤트에 해시를 다 못 남겼고 이 세션을 다른 서버 프로세스가 이벤트에서 불러와 대조하지 못한 경우. 해시는 실행을 시작한 프로세스 메모리에만 있고 이벤트에는 사유만 남는다. 그래서 서버가 재시작됐거나 MCP 서버를 따로 띄우는 dispatch 워커가 보고하면 대조 없이 통과한다. 시작한 프로세스는 상태를 잡았으므로 `execute_start` 응답의 `artifactCheck.baseline`은 이때도 `captured`로 나간다. dispatch를 쓸 땐 시작 전에 커밋 안 된 파일을 줄여 둔다
-- `worktree_missing`: 계획을 세운 작업 폴더가 지워져 견줄 곳이 없어 대조 없이 받은 경우. `evolve_re_execute`의 `completed`에서만 나온다. `execute_task`는 이때 `serverError: true`로 돌아온다
+- `worktree_missing`: 계획을 세운 작업 폴더가 지워져 견줄 곳이 없어 대조 없이 받은 경우. `evolve_re_execute`의 `completed`에서만 나온다. `execute_task`는 이때 `cwd`를 비웠으면 `serverError: true`로, 지워진 폴더를 `cwd`로 넘겼으면 `worktree_not_found`로 돌아온다. 컨덕터용 세션(`prepare_conductor`나 `conductor: true`로 준비했거나 워크트리를 배정받은 세션)에서는 계획에 기록된 체크아웃이 지워졌거나 지워진 폴더를 `cwd`로 넘기면 두 액션이 이 응답들 대신 `error`와 `nextStep`으로 거절된다
 
 `baselineScope`가 `task`면 태스크 기준점과 견준 것이고 `session`이면 실행 시작 시점과 견준 것이다. `attribution: "shared"`는 보고에 없는 파일 중 함께 열려 있던 다른 태스크가 바꿨을 수 있는 것을 이유 없이 통과시켰다는 표시다. 그 파일은 `sharedFiles`에 20개까지, 전체 개수는 `sharedFileCount`에 실린다. 내가 바꾼 파일이 거기 있으면 다음부터 `artifacts`에 적는다.
 

@@ -34,7 +34,10 @@ export async function handleSpec(
         memoryStore.read(),
         input.template ?? undefined,
       );
-      const result = await generator.generateFromText(context, input.cwd);
+      const result = await generator.generateFromText(context, {
+        cwd: input.cwd,
+        bugfix: input.bugfix,
+      });
       if (!result.ok) return formatError(result.error.message);
       return generatedSpecReply(result.value, null, memoryStore, pendingDecisionFields(input.cwd));
     }
@@ -44,7 +47,10 @@ export async function handleSpec(
     const reused = reusedSpecReply(session, input.reuse, store);
     if (reused) return reused;
 
-    const result = await generator.generate(session, input.force, input.cwd);
+    const result = await generator.generate(session, input.force, {
+      cwd: input.cwd,
+      bugfix: input.bugfix,
+    });
     if (!result.ok) return formatError(result.error.message);
     return generatedSpecReply(result.value, session, memoryStore, pendingDecisionFields(input.cwd));
   } catch (e) {

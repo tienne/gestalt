@@ -573,6 +573,16 @@ describe('Impact Identifier', () => {
     expect(result).toContain('task-3');
   });
 
+  it('온톨로지가 바뀌어도 버그 수정 스펙의 재현 태스크와 거기에 의존하는 수정 태스크는 안 고른다', () => {
+    const base = { ...tasks[0]!, sourceAC: [], sourceACIds: [], isImplicit: false };
+    const plan = [
+      { ...base, taskId: 'repro', dependsOn: [] },
+      { ...base, taskId: 'fix', sourceAC: [0], sourceACIds: ['AC-1'], dependsOn: ['repro'] },
+    ];
+    const delta = { fieldsChanged: ['ontologySchema.entities'], similarity: 0.9, generation: 1 };
+    expect(identifyImpactedTasks(plan, delta)).toEqual([]);
+  });
+
   it('고른 태스크에 의존하는 태스크를 끝까지 따라가고 관계없는 태스크는 뺀다', () => {
     const chained: AtomicTask[] = [
       { ...tasks[0]!, taskId: 'a', sourceAC: [0], sourceACIds: ['AC-1'], dependsOn: [] },

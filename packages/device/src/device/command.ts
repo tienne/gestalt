@@ -17,6 +17,8 @@ export interface CommandOptions {
   /** 명령줄에 남기면 안 되는 값을 넘길 때 쓴다 */
   stdin?: string;
   cwd?: string;
+  /** 이 명령에만 더하는 환경변수. 나머지는 지금 프로세스의 값을 물려받는다 */
+  env?: Record<string, string>;
 }
 
 /**
@@ -32,12 +34,13 @@ export type CommandRunner = (
 export const runCommand: CommandRunner = (
   file,
   args,
-  { timeoutMs = COMMAND_TIMEOUT_MS, stdin, cwd } = {},
+  { timeoutMs = COMMAND_TIMEOUT_MS, stdin, cwd, env } = {},
 ) =>
   new Promise((resolve, reject) => {
     const name = basename(file);
     const child = spawn(file, args, {
       cwd,
+      env: { ...process.env, ...env },
       stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
     });
     const stdout: Buffer[] = [];
@@ -81,13 +84,14 @@ export interface RunningCommand {
 export type CommandStarter = (
   file: string,
   args: readonly string[],
-  options?: Pick<CommandOptions, 'stdin' | 'cwd'>,
+  options?: Pick<CommandOptions, 'stdin' | 'cwd' | 'env'>,
 ) => RunningCommand;
 
-export const startCommand: CommandStarter = (file, args, { stdin, cwd } = {}) => {
+export const startCommand: CommandStarter = (file, args, { stdin, cwd, env } = {}) => {
   const name = basename(file);
   const child = spawn(file, args, {
     cwd,
+    env: { ...process.env, ...env },
     stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
   });
   let output = '';

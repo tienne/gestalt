@@ -136,7 +136,7 @@ describe('세션 생성 이벤트의 레포 정보', () => {
         ontologySchema: s.ontologySchema,
         gestaltAnalysis: s.gestaltAnalysis,
       },
-      worktreeDir,
+      { cwd: worktreeDir },
     );
     if (!result.ok) throw result.error;
     const records = listSpecRecords(store);

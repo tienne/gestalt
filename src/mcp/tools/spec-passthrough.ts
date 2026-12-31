@@ -35,7 +35,10 @@ export function handleSpecPassthrough(
 
       // Call 2: spec provided → validate and store
       if (input.spec) {
-        const result = generator.validateAndStoreFromText(input.spec, input.cwd);
+        const result = generator.validateAndStoreFromText(input.spec, {
+          cwd: input.cwd,
+          bugfix: input.bugfix,
+        });
         if (!result.ok) return formatError(result.error.message);
         return generatedSpecReply(result.value, null, memoryStore);
       }
@@ -75,7 +78,10 @@ export function handleSpecPassthrough(
 
     // Call 2: external spec provided → validate and store
     if (input.spec) {
-      const result = generator.validateAndStore(session, input.spec, input.force, input.cwd);
+      const result = generator.validateAndStore(session, input.spec, input.force, {
+        cwd: input.cwd,
+        bugfix: input.bugfix,
+      });
       if (!result.ok) return formatError(result.error.message);
       return generatedSpecReply(result.value, session, memoryStore);
     }

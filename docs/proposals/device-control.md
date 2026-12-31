@@ -37,7 +37,7 @@ device 스킬은 지금 기기 조작을 iph, mobile-mcp, idb 같은 외부 도�
 
 ### 네이티브는 소스만 배포한다
 
-기기에 까는 프로그램(Android 보조 앱, iOS 러너)은 소스만 `packages/device/native`에 두고 사용자 머신에서 빌드한다. 산출물과 서명 키는 사용자 캐시에만 생긴다. 빌드한 앱, 인증서, 키, 프로비저닝 프로파일, 팀 ID는 레포와 npm 패키지에 넣지 않는다. 배포 전 검사(`verify:device-artifacts`)가 이걸 본다.
+기기에 까는 프로그램(Android 보조 앱, iOS 러너)은 소스만 `packages/device/native`에 두고 사용자 머신에서 빌드한다. 산출물과 Android 서명 키는 사용자 캐시에만 생긴다. iOS 인증서와 키는 Xcode가 사용자 키체인에서 관리한다. 빌드한 앱, 인증서, 키, 프로비저닝 프로파일, 팀 ID는 레포와 npm 패키지에 넣지 않는다. 배포 전 검사(`verify:device-artifacts`)가 이걸 본다.
 
 ### 통신은 로컬 연결만 쓴다
 

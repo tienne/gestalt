@@ -52,6 +52,7 @@ export const specSchema = z.object({
   acceptanceCriteria: acceptanceCriteriaSchema,
   ontologySchema: ontologySchemaSchema,
   gestaltAnalysis: z.array(gestaltAnalysisSchema),
+  bugfix: z.boolean().optional(),
   metadata: specMetadataSchema,
 });
 

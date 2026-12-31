@@ -65,8 +65,22 @@ describe('배포 전 검사', () => {
         'var developmentTeam: String?',
         'let teamID: String = teamFromEnv',
         'var teamId: String = ""',
+        'let teamID: String! = teamFromEnv',
+        'let teamID: StaticString = ""',
+        'let teamID: Optional<String> = nil',
       ].join('\n'),
     );
+    write(
+      'dist/sign.ts',
+      [
+        'function sign(teamId: string = DEFAULT_TEAM): void {}',
+        "function clear(teamId: string = ''): void {}",
+        'const teamId: string | null = config.teamId;',
+        'const teamId: null | string = null;',
+        "class Signer { teamId?: string = ''; }",
+      ].join('\n'),
+    );
+    write('dist/sign.py', 'team_id: Optional[str] = None\n');
     write('dist/project.yml', 'teamID: ${TEAM_ID}\ndevelopmentTeam: ""\n');
     write(
       'dist/Runner.entitlements',
@@ -143,6 +157,22 @@ describe('배포 전 검사', () => {
     ['dist/letters.js', `const teamId = '${LETTER_TEAM}';`],
     ['dist/Team.swift', `static let teamIdentifier: String = "${TEAM}"`],
     ['dist/Optional.swift', `var developmentTeam: String? = "${TEAM}"`],
+    ['dist/Implicit.swift', `let teamID: String! = "${TEAM}"`],
+    ['dist/ImplicitTeam.swift', `var developmentTeam: String! = "${TEAM}"`],
+    ['dist/Qualified.swift', `let teamID: Swift.String = "${TEAM}"`],
+    ['dist/Static.swift', `static let teamID: StaticString = "${TEAM}"`],
+    ['dist/typed.ts', `const teamId: string = '${TEAM}';`],
+    ['dist/nullable.ts', `const teamId: string | null = '${TEAM}';`],
+    ['dist/maybe.ts', `const teamId: string | undefined = '${TEAM}';`],
+    ['dist/Optional.swift', `let teamID: Optional<String> = "${TEAM}"`],
+    ['dist/Bridged.swift', `let teamID: NSString = "${TEAM}"`],
+    ['dist/Raw.swift', `let teamID = #"${TEAM}"#`],
+    ['dist/typed.py', `team_id: str = "${TEAM}"`],
+    ['dist/optional.py', `team_id: Optional[str] = "${TEAM}"`],
+    ['dist/OptionalTwice.swift', `let teamID: Optional<String>? = "${TEAM}"`],
+    ['dist/QualifiedOptional.swift', `let teamID: Swift.Optional<Swift.String> = "${TEAM}"`],
+    ['dist/null-first.ts', `const teamId: null | string = '${TEAM}';`],
+    ['dist/optional-field.ts', `class Signer { teamId?: string = '${TEAM}'; }`],
     ['dist/env.sh', `TEAM_ID=${TEAM}`],
     ['dist/prefixed.sh', `export APPLE_TEAM_ID=${TEAM}`],
     ['dist/camel.js', `const appleTeamId = "${TEAM}";`],
