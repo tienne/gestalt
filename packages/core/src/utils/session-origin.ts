@@ -1,6 +1,6 @@
 import { dirname, isAbsolute, resolve } from 'node:path';
 import type { SessionOrigin } from '../core/types.js';
-import { runGit, type GitDeadline } from './git.js';
+import { isGitTimeout, runGit, type GitDeadline } from './git.js';
 
 // 세션을 시작한 레포와 워크트리, 브랜치를 시작 이벤트에 남긴다. 뷰어가 세션을 레포별로 묶을 때 읽는다.
 // 세션 하나 만들 때마다 git을 부르면 테스트처럼 세션을 많이 만드는 자리가 느려져서 같은 cwd는 잠깐 캐시한다.
@@ -59,6 +59,7 @@ export interface OriginResolverOptions {
   ttl?: number;
 }
 
+/** git이 실패하면 빈 객체다. `deadline`을 줬는데 시간이 넘어 끊겼으면 그 에러를 던진다 */
 export type OriginResolver = (cwd?: string, limit?: GitDeadline) => SessionOrigin;
 
 export function createOriginResolver(opts: OriginResolverOptions = {}): OriginResolver {
@@ -82,13 +83,17 @@ export function createOriginResolver(opts: OriginResolverOptions = {}): OriginRe
       remember(dir, origin, ttl, now);
       return origin;
     } catch (err) {
+      if (limit?.deadline !== undefined && isGitTimeout(err)) throw err;
       if (isNotARepo(err)) remember(dir, {}, ttl > 0 ? NOT_A_REPO_TTL_MS : 0, now);
       return {};
     }
   };
 }
 
-/** 시작 이벤트 payload에 펼쳐 넣을 레포 정보. git 레포가 아니거나 git이 실패하면 빈 객체다 */
+/**
+ * 시작 이벤트 payload에 펼쳐 넣을 레포 정보. git 레포가 아니거나 git이 실패하면 빈 객체다.
+ * `deadline`을 줬는데 시간이 넘어 끊겼으면 던진다
+ */
 export const resolveSessionOrigin: OriginResolver = createOriginResolver();
 
 export function hasOrigin(origin: SessionOrigin | undefined): origin is SessionOrigin {
