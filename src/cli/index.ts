@@ -828,7 +828,9 @@ export function createCli(): Command {
 
   const device = program
     .command('device')
-    .description('실기기와 에뮬레이터 화면을 읽고 조작한다 (지금은 Android만)');
+    .description(
+      '실기기와 에뮬레이터 화면을 읽고 조작한다 (지금은 Android만. iOS는 setup과 doctor만)',
+    );
 
   const deviceCommand = (nameAndArgs: string, description: string, platformRequired = false) => {
     const platform = new Option('--platform <platform>', '기기 플랫폼').choices(['android', 'ios']);

@@ -7,7 +7,7 @@
 - 화면을 이미지가 아니라 요소 목록(라벨, 값, 역할, 좌표)으로 읽는다.
 - 누른 뒤에는 화면을 다시 읽어 결과에 같이 싣는다.
 - 남의 앱을 조사할 때는 개인정보를 가짜 값으로 바꾼 캡처만 남긴다.
-- 사용 통계를 보내지 않는다. 기기와 이 컴퓨터 밖으로 나가는 통신이 없다.
+- 사용 통계를 보내지 않는다. 기기와 이 컴퓨터 밖으로 나가는 통신이 없다. iPhone과 iPad 실기기용 러너를 빌드할 때만 Xcode가 서명하려고 애플 서버와 통신한다.
 
 ## 도구는 버튼을 막지 않는다
 
@@ -52,15 +52,15 @@ gestalt device setup --platform android
 | `launch <appId>` | 패키지 이름으로 앱을 연다 |
 | `capture` | 스크린샷을 찍는다. `--out <path>`가 없으면 임시 폴더에 남긴다 |
 | `dnd <on\|off\|status>` | 방해 금지 켜기, 켜기 전 상태로 되돌리기, 상태 읽기 |
-| `setup --platform android` | 보조 앱을 깐다 |
-| `doctor --platform android` | 연결과 셋업 상태를 점검한다 |
+| `setup --platform <android\|ios>` | Android는 보조 앱을 깔고 iOS는 러너를 빌드만 한다 |
+| `doctor --platform <android\|ios>` | 연결과 셋업 상태를 점검한다 |
 
 모든 명령에 아래 옵션을 붙일 수 있다.
 
 | 옵션 | 뜻 |
 | --- | --- |
 | `--device <id>` | `list`가 보여준 기기 id. 쓸 수 있는 기기가 둘 이상이면 꼭 필요하다 |
-| `--platform <android\|ios>` | 플랫폼으로 좁힌다. `ios`는 아직 `unsupported`로 실패한다 |
+| `--platform <android\|ios>` | 플랫폼으로 좁힌다. `ios`는 `setup`과 `doctor`(러너 빌드와 점검)만 되고 화면을 읽거나 조작하는 명령은 아직 `unsupported`로 실패한다 |
 | `--target <real\|emulator\|simulator>` | 기기 종류로 좁힌다 |
 | `--json` | 결과를 JSON으로 낸다 |
 

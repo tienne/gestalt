@@ -2000,7 +2000,7 @@ index.html        render가 쓴 HTML
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
 | `action` | 위 표의 값 | (필수) | 수행할 액션 |
-| `platform` | `"android" \| "ios"` | 붙어 있는 기기에서 고른다 | `setup`과 `doctor`에는 필수다. `ios`는 아직 `unsupported`로 실패한다 |
+| `platform` | `"android" \| "ios"` | 붙어 있는 기기에서 고른다 | `setup`과 `doctor`에는 필수다. `ios`는 이 두 액션(러너 빌드와 점검)만 되고 나머지는 아직 `unsupported`로 실패한다 |
 | `kind` | `"real" \| "emulator" \| "simulator"` | — | 기기 종류로 좁힌다 |
 | `deviceId` | `string` | — | `list_devices`가 준 `id`. 쓸 수 있는 기기가 둘 이상이면 필요하다 |
 | `label` | `string` | — | `tap`: 화면의 라벨과 똑같아야 한다 |
