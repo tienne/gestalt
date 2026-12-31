@@ -463,7 +463,7 @@ TS 파일 전체를 sources로 잡는 추출기(`mcp-tools`, `ts-public-api`, OR
   그리려면: gestalt structure render <추출기> 또는 Blick에서 open_projection
 ```
 
-고른 후보는 두 길로 그린다. 추출기 그림 하나로 답이 되면 `gestalt structure render`나 `ges_blick`의 `open_projection`으로 연다([Blick 구조 그림 화면](../blick.md#구조-그림-화면)). 화면과 API를 잇는 그림이 필요하면 이 문서의 IR 흐름으로 넘긴다.
+고른 후보는 두 길로 그린다. 추출기 그림 하나로 답이 되면 `gestalt structure render`나 `ges_blick`의 `open_projection`으로 연다([Blick 구조 그림 화면](../blick.md#구조-그림-화면)). 화면과 API를 잇는 그림이 필요하면 [Architecture View](../architecture-view.md)의 IR 흐름으로 넘긴다.
 
 ### 순위
 
