@@ -280,7 +280,8 @@ function coverWords(line: OcrLine, words: WordBox[]): { box: VisionBox; cover: V
     return Math.min(Math.max(floor, overhang), e.gap / 2);
   };
   // 상자보다 먼저 시작한 첫 글자는 상자 앞에서 끝나는 좁은 글자까지 그 시작부터 덮는다. 이때 앞 라벨의 끝 획도
-  // 지워질 수 있다. 첫 글자 뒤 틈이 단어 사이만큼 넓으면 위에서 left를 찾은 것으로 끝나 첫 글자가 남는다
+  // 지워질 수 있다. 첫 글자 뒤 틈이 단어 사이만큼 넓으면 위에서 left를 찾은 것으로 끝나 첫 글자가 남는다.
+  // 첫 글자가 테두리나 면과 한 덩어리면 BLIND_PAD.left만큼만 넓혀서 그보다 늦은 상자에서는 남을 수 있다
   const firstGlyphStarts = clusters.flatMap((c, i) => {
     if (c.solid || c.x0 >= box.x || c.x0 < box.x - h * OTHER_WORD_OVERSHOOT) return [];
     const start = Math.max(c.outer[0], c.x0 - h * STROKE_OVERHANG) - 1;
