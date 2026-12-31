@@ -572,6 +572,8 @@ export const PII_CORE_SOURCE = String.raw`(function () {
           var from = plain.at[m.indices[group][0]];
           var to = plain.at[m.indices[group][1] - 1] + 1;
           visit(from, to, text.slice(from, to), m.indices[group]);
+          // 사업자번호는 값에 한글이 들어가 뒤에 붙은 라벨까지 값으로 잡을 수 있다
+          if (group) again.lastIndex = m.indices[group][0] + 1;
         }
       }
       ['birth', 'account', 'order', 'biz', 'gift'].forEach(function (kind) {
