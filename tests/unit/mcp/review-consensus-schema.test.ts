@@ -231,9 +231,14 @@ describe('reviewConsensus 스키마: 실행 증거 필드', () => {
     const accepts = (evidence: unknown) =>
       parse({ mergedIssues: [{ ...baseIssue, evidence }] }).success;
 
-    expect(accepts({ status: 'reproduced', ...run, output: '' })).toBe(false);
-    expect(accepts({ status: 'not_reproduced', test: run.test, command: run.command })).toBe(false);
+    for (const status of ['reproduced', 'not_reproduced']) {
+      for (const key of ['test', 'command', 'output'] as const) {
+        expect(accepts({ status, ...run, [key]: '' }), `${status} ${key} 빈 값`).toBe(false);
+        expect(accepts({ status, ...run, [key]: undefined }), `${status} ${key} 없음`).toBe(false);
+      }
+    }
     expect(accepts({ status: 'unproven' })).toBe(false);
+    expect(accepts({ status: 'unproven', reason: '' })).toBe(false);
     expect(accepts({ status: 'proven', ...run })).toBe(false);
   });
 });
