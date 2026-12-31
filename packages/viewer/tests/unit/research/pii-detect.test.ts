@@ -953,7 +953,7 @@ describe('긴 입력', () => {
     return longTime / shortTime;
   }
 
-  // 기본보다 짧게 적은 길이는 느려졌을 때 테스트가 몇 분씩 안 끝나서이고, 길게 적은 길이는 기본 길이로는 느려진 게 안 드러나서다
+  // 기본 길이로 재면 느려졌을 때 테스트가 몇 분씩 안 끝나는 입력은 길이를 줄였다. 기본 길이로는 느려진 게 안 드러나는 입력은 늘렸다
   it.each<[name: string, textOf: (length: number) => string, length?: number]>([
     ['숫자', (n) => '전화 ' + '1'.repeat(n)],
     ['0', (n) => '전화 ' + '0'.repeat(n)],
