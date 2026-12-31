@@ -180,7 +180,7 @@ describe('gestalt run-consent', { timeout: 60_000 }, () => {
       expect(await check(LOCAL, fixed)).toBe('out-of-scope');
     });
 
-    it('답한 커밋의 후손이 아닌 갈래로는 늘리지 않는다', async () => {
+    it('답한 커밋의 후손이 아닌 커밋까지는 늘리지 않는다', async () => {
       const answered = commit('answered');
       await save(LOCAL, 'yes', answered);
       git(repo, 'checkout', '-qb', 'side', base);
