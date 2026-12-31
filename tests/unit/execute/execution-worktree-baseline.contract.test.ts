@@ -374,6 +374,29 @@ describe('워크트리마다 잡는 execute_start 기준', { timeout: 30_000 }, 
     expect(last.status).toBe('all_tasks_completed');
   });
 
+  it('기준이 없는 폴더의 결과로 열린 태스크도 더해 둔 워크트리에서는 열린 때의 기준점과 견준다', async () => {
+    const outside = join(dir, 'plain');
+    mkdirSync(outside);
+    sessionId = fx.plannedSession(TASKS).sessionId;
+    await start(outside);
+    await start(second);
+
+    write(second, 'app.ts', 2);
+    await submit({ taskId: 'task-0', artifacts: ['app.ts'] }, second);
+    await submit({ taskId: 'task-1' }, outside);
+
+    expect(await submit({ taskId: 'task-2', artifacts: ['app.ts'] }, second)).toMatchObject({
+      status: 'verification_failed',
+      baselineScope: 'task',
+      problems: [{ path: 'app.ts', status: 'unchanged' }],
+    });
+    write(second, 'lib.ts', 2);
+    expect(await submit({ taskId: 'task-2', artifacts: ['lib.ts'] }, second)).toMatchObject({
+      status: 'all_tasks_completed',
+      baselineScope: 'task',
+    });
+  });
+
   it('시작할 때 기준을 못 잡은 워크트리의 완료 보고는 대조하지 않고 받는다', async () => {
     sessionId = fx.plannedSession(TASKS).sessionId;
     breakIndex('second');
