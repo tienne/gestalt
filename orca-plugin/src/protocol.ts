@@ -86,7 +86,7 @@ export type WorkView = {
 export type WaitingView = { reason: string; since: string; until?: string }
 
 export type BotOwnerView = { botId: string; name: string; chatId: string }
-export const MONITOR_RUN_STATES = ['chat-unavailable', 'precheck-skipped', 'post-failed', 'completed', 'unknown'] as const
+export const MONITOR_RUN_STATES = ['chat-unavailable', 'precheck-skipped', 'post-failed', 'completed', 'no-output', 'unknown'] as const
 export type MonitorRunState = (typeof MONITOR_RUN_STATES)[number]
 export type MonitorRun = { id: string; at: number; state: MonitorRunState }
 export type MonitorView = {

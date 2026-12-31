@@ -96,11 +96,29 @@ test('운영 채팅과 다음 점검, 완료 tick, 실행 및 게시 결과의 �
   })
   const view = await mount(panel, { host })
   for (const text of ['운영 채팅', '마지막 성공 tick', '다음 정기 점검 예정', '최근 결과 게시',
-    'Gestalt status · botOwner', 'Gestalt status · tick 성공 기록', 'Orca automations list · 25분 사전 검사', 'Orca automations runs']) {
+    'Gestalt status · botOwner', 'Gestalt status · tick 성공 기록', 'Orca automations list', 'Orca automations runs']) {
     assert.ok(view.find({ text }), text)
   }
   assert.ok(view.find({ text: /사전 검사로 정상 건너뜀/ }))
   assert.ok(view.find({ text: /게시 실패 \(같은 실행의 tick은 알 수 없음\)/ }))
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('게시 없이 끝난 정기 실행은 알 수 없음과 구분해 보여준다', async () => {
+  const at = Date.parse(base.lastTickAt!)
+  const { host } = setup({
+    ...base,
+    monitor: {
+      automationId: 'automation-fixture',
+      nextCheckAt: at + 600_000,
+      latestRun: { id: 'run-quiet', at, state: 'no-output' },
+      latestPosting: null
+    }
+  })
+  const view = await mount(panel, { host })
+  assert.ok(view.find({ text: '최근 실행 중 게시한 결과 없음' }))
+  assert.ok(view.find({ text: /게시한 결과 없이 완료/ }))
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
