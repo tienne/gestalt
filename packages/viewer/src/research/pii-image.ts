@@ -123,7 +123,7 @@ function wordBoxes(line: OcrLine): WordBox[] {
 interface InkCluster {
   x0: number;
   x1: number;
-  /** 긴 가로획처럼 열을 다 채우지 않아 x0, x1에서 빠진 획까지 넣은 좌우 끝 */
+  /** 7의 윗변처럼 줄 가운데 높이를 지나지 않아 x0, x1에서 빠진 획까지 넣은 좌우 끝 */
   outer: [number, number];
   /** 글자가 아니라 테두리나 그림처럼 글자보다 큰 덩어리다 */
   solid: boolean;
@@ -132,23 +132,24 @@ interface InkCluster {
 // 줄 높이에 곱하는 비율. 합성 이미지에서 Vision 상자의 오른쪽 끝은 0.3까지 짧고
 // 왼쪽 끝은 0.5까지 앞 단어 쪽으로 일찍 시작했다. 단어 사이는 0.3 안팎이고 글자 사이는 대개 0.1 아래다
 const WORD_GAP = 0.2;
-const GAP_CAP = 0.5;
+const CLEAR_WORD_GAP = 0.25;
 const NARROW_GLYPH = 0.2;
 const THIN = 0.15;
 const RULE_LENGTH = 1.2;
 const LINE_OVERSHOOT = 0.25;
-const BORDER_FACE = 0.8;
-const BORDER_INWARD = 0.2;
-const MIN_PAD = 0.05;
+const MIN_PAD_RATIO = 0.05;
 const STROKE_OVERHANG = 0.3;
-// inward와 outward는 상자 끝에서 단어 사이를 찾아볼 거리, reach는 끝 글자가 상자 밖으로 나갈 수 있는 거리다
-const RIGHT_EDGE = { inward: 0.6, outward: 0.7, reach: 0.3 };
+// inward와 outward는 상자 끝에서 단어 사이를 찾아볼 거리, reach는 끝 글자가 상자 밖으로 나갈 수 있는 거리다.
+// 오른쪽 reach는 재 본 최대 0.3에 여유를 더했다. 줄 높이도 배치에 따라 흔들려서 딱 맞추면 끝 글자를 놓친다
+const RIGHT_EDGE = { inward: 0.6, outward: 0.7, reach: 0.4 };
 const LEFT_EDGE = { inward: 0.7, outward: 0.5, reach: 0 };
 // 단어 경계를 못 찾았을 때 넓히는 폭. 옆 글자가 지워져도 원래 글자가 남는 것보다 낫다
 const BLIND_PAD = { left: 0.1, right: 0.5, y: 0.15 };
 
 // 단어 안쪽에서 가장 넓은 틈에 곱하는 비율. 이보다 넓어야 단어 사이로 본다
 const CLEARLY_WIDER = 1.3;
+
+const MIN_PAD_PX = 2;
 
 function isGlyphOf(line: VisionBox, part: InkPart): boolean {
   const top = Math.max(line.y, part.y);
@@ -212,20 +213,12 @@ function findEdge(
   h: number,
   range: typeof RIGHT_EDGE,
 ): WordEdge | undefined {
-  const limit = word.x1 + h * range.reach;
   // 여기보다 앞에서 시작하는 획은 단어의 끝 글자일 수 있다
-  const lastGlyphStart = limit - h * NARROW_GLYPH;
+  const limit = word.x1 + h * range.reach;
   const gaps = clusters.map((c, i) => {
     const next = clusters[i + 1];
     const width = next ? next.x0 - c.x1 : Infinity;
-    const border = next?.solid ? next.x1 - next.x0 : 0;
-    // 입력창 세로선이나 버튼 바깥 면은 글자에 바짝 붙어 있어도 경계다.
-    // 상자 안쪽에 있으면 단어의 끝 글자가 테두리와 한 덩어리가 된 것일 수 있어 경계로 안 본다
-    const beforeBorder =
-      (border > 0 && border < h * THIN && c.x1 >= word.x1 - h * BORDER_INWARD) ||
-      (border > h * BORDER_FACE && c.x1 >= lastGlyphStart);
-    const isWordEnd = !c.solid && (width >= h * WORD_GAP || beforeBorder);
-    return { at: c.x1, width, outer: c.outer[1], isWordEnd };
+    return { at: c.x1, width, outer: c.outer[1], isWordEnd: !c.solid && width >= h * WORD_GAP };
   });
   const near = gaps.filter(
     (g) => g.isWordEnd && g.at >= word.x1 - h * range.inward && g.at <= word.x1 + h * range.outward,
@@ -234,13 +227,14 @@ function findEdge(
   const best = near.filter((g) => g.at <= limit).at(-1) ?? near[0];
   if (!best) return undefined;
 
-  const outside = clusters.filter((c) => c.x0 >= best.at && c.x0 < lastGlyphStart);
-  if (best.width >= h * WORD_GAP && outside.some((c) => c.solid)) return undefined;
+  const outside = clusters.filter((c) => c.x0 >= best.at && c.x0 < limit);
+  // 끝 글자가 테두리나 버튼 면에 붙어 한 덩어리가 됐을 수 있다
+  if (outside.some((c) => c.solid)) return undefined;
   // 끝 글자일 수 있는 획을 이웃으로 보고 남기려면 그 틈이 단어 안쪽 틈보다 뚜렷이 넓어야 한다
-  if (outside.some((c) => !c.solid)) {
-    const capped = (g: { width: number }) => Math.min(g.width, h * GAP_CAP);
+  if (outside.some((c) => c.x0 < limit - h * NARROW_GLYPH)) {
     const inner = gaps.filter((g) => g.at > word.x0 && g.at < best.at);
-    if (capped(best) < Math.max(0, ...inner.map(capped)) * CLEARLY_WIDER) return undefined;
+    const widestInner = Math.max(0, ...inner.map((g) => g.width));
+    if (best.width < Math.max(h * CLEAR_WORD_GAP, widestInner * CLEARLY_WIDER)) return undefined;
   }
   return { ink: best.at, gap: best.width, outer: best.outer };
 }
@@ -268,8 +262,11 @@ function coverWords(line: OcrLine, words: WordBox[]): { box: VisionBox; cover: V
   );
 
   // 튀어나온 획까지 덮되 옆 단어와의 틈 절반은 넘지 않는다
-  const padOf = (e: WordEdge) =>
-    Math.min(Math.max(2, h * MIN_PAD, Math.min(e.outer - e.ink, h * STROKE_OVERHANG)), e.gap / 2);
+  const padOf = (e: WordEdge) => {
+    const overhang = Math.min(e.outer - e.ink, h * STROKE_OVERHANG);
+    const floor = Math.max(MIN_PAD_PX, h * MIN_PAD_RATIO);
+    return Math.min(Math.max(floor, overhang), e.gap / 2);
+  };
   const x0 = left ? -left.ink - padOf(left) : box.x - h * BLIND_PAD.left;
   const x1 = right ? right.ink + padOf(right) : box.x + box.w + h * BLIND_PAD.right;
   const padY = left && right ? 1 : h * BLIND_PAD.y;

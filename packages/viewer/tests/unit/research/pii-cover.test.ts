@@ -41,9 +41,8 @@ const planLine = (ocrLine: OcrLine) => redactLine(ocrLine).items;
 const right = (b: VisionBox | undefined) => b!.x + b!.w;
 const bottom = (b: VisionBox | undefined) => b!.y + b!.h;
 
-/** 같은 폭의 글자 `count`개를 `step` 간격으로 놓는다 */
-const evenly = (start: number, width: number, step: number, count: number): Columns =>
-  Array.from({ length: count }, (_, i) => [start + i * step, start + i * step + width]);
+const evenly = (start: number, width: number, pitch: number, count: number): Columns =>
+  Array.from({ length: count }, (_, i) => [start + i * pitch, start + i * pitch + width]);
 
 // 시스템 글꼴 42pt `010-1234-5678 hong@example.com`에서 Vision과 픽셀이 준 값이다.
 // Vision은 마지막 8(395~418)을 407에서 끊고 다음 단어(430~)를 412에서 시작시켰다
@@ -155,6 +154,16 @@ describe('덮을 칸의 좌우 끝', () => {
     );
     expect(right(planLine(after)[0]!.cover)).toBeLessThan(430);
 
+    const close = line(
+      '010-1234-5678 로',
+      [
+        [118, 418],
+        [426, 454],
+      ],
+      glyphs([...PHONE, [428, 452]]),
+    );
+    expect(right(planLine(close)[0]!.cover)).toBeLessThan(428);
+
     const before = line(
       'T 010-1234-5678',
       [
@@ -186,7 +195,49 @@ describe('덮을 칸의 좌우 끝', () => {
     expect(right(item!.cover)).toBeLessThan(450);
   });
 
-  it('글자에 바짝 붙은 테두리는 지우지 않는다', () => {
+  it('이웃 획과 합쳐진 덩어리는 더 멀리 나온 획의 끝까지 덮는다', () => {
+    // 가운데 높이에서 겹친 두 획이 한 덩어리가 됐고 뒤 획은 그 높이 밖에서 426까지 나온다
+    const last: InkPart = { x: 395, y: TOP, w: 15, h: 32 };
+    const overlapping: InkPart = { x: 380, y: TOP, w: 46, h: 32, core: [[400, 415]] };
+    const ink = [...glyphs(PHONE.slice(0, -1)), last, overlapping];
+    const [item] = planLine(line('010-1234-5678', [[118, 412]], ink));
+    expect(right(item!.cover)).toBeGreaterThanOrEqual(426);
+  });
+
+  it.each<[string, number, number, number]>([
+    ['멀면 글자 하나 폭만큼만', 490, 420, 429],
+    ['가까우면 그 앞까지만', 425, 416, 425],
+  ])('튀어나온 획이 길 때 옆 단어가 %s 덮는다', (_name, next, edge, limit) => {
+    const joined: InkPart = { x: 110, y: TOP, w: 350, h: 32, core: [[121, 415]] };
+    const ink = [joined, ...glyphs([[next, next + 20]])];
+    const [item] = planLine(line('010-1234-5678', [[118, edge]], ink));
+    expect(right(item!.cover)).toBeGreaterThanOrEqual(415);
+    expect(right(item!.cover)).toBeLessThan(limit);
+  });
+
+  it('끝 글자 앞 틈이 조금 넓어도 상자 밖의 끝 글자를 이웃으로 보지 않는다', () => {
+    const ink = glyphs([...evenly(114, 21, 23, 12), [398, 415]]);
+    const [item] = planLine(line('010-1234-5678', [[118, 395]], ink));
+    expect(right(item!.cover)).toBeGreaterThanOrEqual(415);
+  });
+
+  it('고정폭 글꼴처럼 글자 사이가 넓어도 상자 밖의 끝 글자를 이웃으로 보지 않는다', () => {
+    const ink = glyphs(evenly(118, 12, 25, 13));
+    const [item] = planLine(line('010-1234-5678', [[116, 411]], ink));
+    expect(right(item!.cover)).toBeGreaterThanOrEqual(430);
+  });
+
+  it('Vision 상자가 끝 글자 시작에서 끊겨도 그 글자를 덮고 다음 단어는 남긴다', () => {
+    const words: [number, number][] = [
+      [118, 395],
+      [412, 794],
+    ];
+    const [item] = planLine(line(MAIL_LINE, words, glyphs([...PHONE, ...MAIL])));
+    expect(right(item!.cover)).toBeGreaterThanOrEqual(418);
+    expect(right(item!.cover)).toBeLessThan(429);
+  });
+
+  it('입력창 테두리에 바짝 붙은 글자를 남김없이 덮는다', () => {
     const border: InkPart = {
       x: 115,
       y: 76,
@@ -198,9 +249,25 @@ describe('덮을 칸의 좌우 끝', () => {
       ],
     };
     const [item] = planLine(line('010-1234-5678', [[118, 417]], [border, ...glyphs(PHONE)]));
-    expect(item!.cover!.x).toBeGreaterThanOrEqual(117);
+    expect(item!.cover!.x).toBeLessThanOrEqual(121);
     expect(right(item!.cover)).toBeGreaterThanOrEqual(418);
-    expect(right(item!.cover)).toBeLessThanOrEqual(420);
+  });
+
+  it('끝 글자가 닿을 수 없는 거리의 테두리는 지우지 않는다', () => {
+    const border: InkPart = {
+      x: 90,
+      y: 76,
+      w: 352,
+      h: 70,
+      core: [
+        [90, 92],
+        [440, 442],
+      ],
+    };
+    const [item] = planLine(line('010-1234-5678', [[118, 418]], [border, ...glyphs(PHONE)]));
+    expect(item!.cover!.x).toBeGreaterThan(92);
+    expect(right(item!.cover)).toBeGreaterThanOrEqual(418);
+    expect(right(item!.cover)).toBeLessThan(440);
   });
 
   it.each([
@@ -227,6 +294,79 @@ describe('덮을 칸의 좌우 끝', () => {
     const ink = [...glyphs(evenly(114, 21, 23, 12)), merged];
     const [item] = planLine(line('010-1234-5678', [[118, edge]], ink));
     expect(right(item!.cover)).toBeGreaterThanOrEqual(start + 21);
+  });
+
+  // Vision 상자가 끝 글자보다 짧게 끝난 자리에서 그 글자가 테두리나 면에 가려진 배치다
+  const solid = (core: Columns): InkPart => ({
+    x: core[0]![0],
+    y: 76,
+    w: core.at(-1)![1] - core[0]![0],
+    h: 70,
+    core,
+  });
+  const upTo = (...tail: Columns): Columns => [...evenly(118, 17, 23, 11), ...tail];
+  it.each<[string, number, Columns, Columns, number]>([
+    ['테두리와 한 덩어리가 된 가는 끝 글자', 406, upTo([371, 398]), [[402, 408]], 406],
+    [
+      '테두리 바로 앞의 가는 끝 글자',
+      406,
+      upTo([371, 398]),
+      [
+        [401, 405],
+        [412, 414],
+      ],
+      405,
+    ],
+    ['면과 한 덩어리가 된 가는 끝 글자', 400, upTo([371, 396]), [[405, 465]], 411],
+    [
+      '면 바로 앞의 가는 끝 글자',
+      400,
+      upTo([371, 396]),
+      [
+        [405, 411],
+        [414, 434],
+      ],
+      411,
+    ],
+    ['앞 글자와 벌어진 채 면과 한 덩어리가 된 끝 글자', 398, upTo([371, 388]), [[401, 461]], 410],
+    ['상자 밖 면에 붙은 끝 글자', 389, upTo([371, 393]), [[397, 457]], 401],
+    ['상자 밖 세로선에 붙은 끝 글자', 387, upTo([371, 393]), [[398, 402]], 402],
+  ])('%s까지 덮는다', (_name, edge, columns, core, end) => {
+    const ink = [...glyphs(columns), solid(core)];
+    const [item] = planLine(line('010-1234-5678', [[118, edge]], ink));
+    expect(right(item!.cover)).toBeGreaterThanOrEqual(end);
+  });
+
+  it('테두리와 한 덩어리가 된 가는 첫 글자까지 덮는다', () => {
+    const ink = [solid([[116, 122]]), ...glyphs(evenly(125, 17, 23, 12))];
+    const [item] = planLine(line('010-1234-5678', [[118, 418]], ink));
+    expect(item!.cover!.x).toBeLessThanOrEqual(118);
+  });
+
+  it.each<[string, number, InkPart[]]>([
+    ['뒤에 아무것도 없으면', 395, []],
+    ['버튼 면이 상자 끝에서 멀면', 398, [solid([[411, 471]])]],
+    ['버튼 면이 상자 끝에서 가까우면', 402, [solid([[411, 471]])]],
+  ])('Vision 상자 밖의 좁은 끝 글자를 %s 덮는다', (_name, edge, extra) => {
+    const ink = [...glyphs([...evenly(121, 21, 23, 11), [374, 395], [405, 409]]), ...extra];
+    const [item] = planLine(line('010-1234-5671', [[118, edge]], ink));
+    expect(right(item!.cover)).toBeGreaterThanOrEqual(409);
+  });
+
+  it('라벨의 좁은 끝 글자가 값 상자 안에 들어와도 라벨은 안 덮는다', () => {
+    const value = PHONE.map(([a, b]): [number, number] => [a + 82, b + 82]);
+    const label: Columns = [
+      [121, 150],
+      [154, 180],
+      [186, 190],
+    ];
+    const words: [number, number][] = [
+      [120, 182],
+      [185, 500],
+    ];
+    const [item] = planLine(line('전화: 010-1234-5678', words, glyphs([...label, ...value])));
+    expect(item!.cover!.x).toBeGreaterThanOrEqual(190);
+    expect(item!.cover!.x).toBeLessThan(203);
   });
 
   it('버튼 면에 붙은 첫 글자도 덮는다', () => {
