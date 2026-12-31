@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -155,7 +155,12 @@ describe('반복된 의견 모으기 명령', { timeout: 60_000 }, () => {
   it('링크된 워크트리에서도 메인 체크아웃의 로컬 기록을 읽는다', () => {
     withLocalDb();
     const git = (...args: string[]): unknown =>
-      spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo });
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+        cwd: repo,
+        // 내 PC의 서명이나 훅 설정이 fixture 커밋을 막거나 멈추지 않게 한다
+        env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
+        timeout: 30_000,
+      });
     git('commit', '-q', '--allow-empty', '-m', 'i');
     git('worktree', 'add', '-q', join(root, 'wt'));
     expect(run(collect, join(root, 'wt')).lines).not.toContain('LOCAL_NONE');
