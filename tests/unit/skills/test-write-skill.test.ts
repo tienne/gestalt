@@ -39,7 +39,9 @@ describe('test-write 스킬', () => {
     expect(target).toMatch(/뺀 코드는 `파일:줄`과 이유를 적어/);
     expect(target).toMatch(/^- 타입만 있는 코드$/m);
     expect(target).toMatch(/^- 값을 그대로 넘기는 코드\./m);
-    expect(target).toMatch(/^- 기존 테스트가 이미 지키는 동작\. 이유에 그 테스트 이름을 적는다$/m);
+    expect(target).toMatch(
+      /^- 기존 테스트가 이미 지키는 동작\. 지키는지는 3절의 "결과를 가르는 것" 기준으로 본다\. 이유에 그 테스트 이름을 적는다$/m,
+    );
     expect(target).toMatch(/테스트를 억지로 만들지 않고/);
     expect(target).toContain('대상 코드가 지금 체크아웃에 없으면 브랜치를 바꾸지 않고 알린다');
   });
@@ -77,20 +79,29 @@ describe('test-write 스킬', () => {
     expect(part('## 4. 작성')).toContain('승인받은 케이스만 쓴다');
   });
 
-  it('승인받기 전에 밖으로 내는 것과 결과를 가르는 것마다 케이스가 있는지 대조한다', () => {
+  it('승인받기 전에 밖으로 내는 것과 결과를 가르는 것마다 케이스나 기존 테스트가 있는지 대조한다', () => {
     const approval = part('## 3. 케이스 승인');
-    const intro = lineWith(approval, '대상 코드를 하나씩 짚으며 케이스가 있는지 대조한다');
-    expect(approval.indexOf(intro)).toBeLessThan(approval.indexOf('아래 내용을 한 화면에'));
+    const intro = lineWith(approval, '대상 코드에서 아래 항목을 하나씩 짚으며');
+    expect(intro).toContain('목록을 보여주기 전에');
+    expect(intro).toContain('케이스나 기존 테스트가 있는지 대조한다');
     expect(lineWith(approval, '- 밖으로 내는 것:')).toMatch(
       /돌려주는 값의 필드마다, 요청에 싣는 인자마다, 실패했을 때 남기는 기록마다/,
     );
     const deciding = lineWith(approval, '- 결과를 가르는 것:');
-    expect(deciding).toMatch(/조건식의 항마다, 비교하는 방법마다, 범위의 아래 끝과 위 끝마다/);
-    expect(deciding).toContain('값이 여러 곳에서 올 때 먼저 쓰는 순서마다 본다');
-    expect(deciding).toContain('느슨하게 바꿨을 때 실패할 케이스나 기존 테스트를 댄다');
-    expect(deciding).toContain('같은 줄을 지나는 테스트가 있다는 것만으로는 지킨다고 보지 않는다');
+    expect(deciding).toMatch(/조건식의 항마다, 비교하는 방법마다, 범위의 하한과 상한마다/);
+    expect(deciding).toContain('값이 여러 곳에서 올 때는 어느 값을 먼저 쓰는지마다 본다');
+    expect(deciding).toContain('그것 하나만 지우거나 바꿨을 때 실패할 케이스나 기존 테스트를 댄다');
+    expect(deciding).toContain('비교는 느슨하게도 빡빡하게도 바꿔 본다');
+    expect(deciding).toContain(
+      '같은 줄을 지나는 테스트가 있다는 것만으로는 그 테스트가 그것을 지킨다고 보지 않는다',
+    );
     const missing = lineWith(approval, '댈 것이 없으면 케이스로 더한다');
-    expect(missing).toMatch(/근거가 없으면 아래 2번에, 뺄 이유가 있으면 3번에 적는다/);
+    expect(missing).toMatch(
+      /근거가 없으면 케이스 대신 아래 2번에 적고 .*뺄 이유가 있으면 3번에 적는다/,
+    );
+    expect(approval.indexOf(intro)).toBeLessThan(approval.indexOf(deciding));
+    expect(approval.indexOf(deciding)).toBeLessThan(approval.indexOf(missing));
+    expect(approval.indexOf(missing)).toBeLessThan(approval.indexOf('아래 내용을 한 화면에'));
     expect(section(unit, '## 훅과 순수 함수')).toContain(
       '훅이 돌려주는 값마다 케이스가 하나는 있어야 한다',
     );
