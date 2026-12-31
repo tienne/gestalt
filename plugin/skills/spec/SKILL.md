@@ -110,7 +110,7 @@ This skill transforms completed interview data into a structured project specifi
 
 - 1단계를 부르기 전에 정한다. API 키를 쓰는 직접 생성 모드는 첫 호출에서 바로 저장하기 때문이다. 인터뷰 대화가 이 세션에 없으면 1단계 응답의 `allRounds`를 보고 2단계 전에 정한다.
 - `bugfix`는 `spec` 안이 아니라 `sessionId`와 나란히 두고 두 호출에 모두 넣는다. `spec` 안에 적으면 저장되지 않는다. 표시는 이 세션이 붙이고 Spec을 추론하는 서브에이전트에 맡기지 않는다.
-- `bugfix: true`로 냈으면 응답의 `spec.bugfix`가 `true`인지 본다. `status`가 `existing`이 아닌 응답에 없으면 서버가 표시를 모르는 옛 버전이니 사용자에게 알린다. `existing`인데 없으면 전에 표시 없이 저장한 스펙이라 재현 태스크가 붙지 않는다고 알린다.
+- `bugfix: true`로 냈으면 `spec`을 담은 응답의 `spec.bugfix`가 `true`인지 본다. `status`가 `generated`인 응답에 없으면 서버가 표시를 모르는 옛 버전이니 사용자에게 알린다. `existing`인데 없으면 전에 표시 없이 저장한 스펙이라 재현 태스크가 붙지 않는다고 알린다.
 - 저장된 스펙을 `specId`나 `reuse`로 받으면 표시는 저장된 그대로다. 그 호출에 넣은 `bugfix`는 쓰이지 않는다.
 - `solve`가 불러서 들어온 경우에는 인터뷰에서 정한 값을 그대로 쓰고 묻지 않는다.
 

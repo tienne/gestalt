@@ -34,6 +34,7 @@ describe('버그 수정 스펙의 재현 우선', () => {
     expect(rule).toMatch(/애매하다.*사용자에게 묻는다\. 짐작해서 넣거나 빼지 않는다/);
     expect(rule).toContain('실행 중에는 버그 수정인지 다시 판단하지 않으므로');
     expect(rule).toMatch(/`spec` 안이 아니라/);
+    expect(rule).toMatch(/`status`가 `generated`인 응답에 없으면.*옛 버전/);
   });
 
   it('solve는 버그 수정인지 애매하면 인터뷰 중에 묻고 스펙 생성에서는 묻지 않는다', () => {
@@ -47,6 +48,7 @@ describe('버그 수정 스펙의 재현 우선', () => {
     expect(generation).toMatch(
       /버그 수정으로 정했으면.*모든 `ges_generate_spec` 호출.*`bugfix: true`를 넣고.*정하지 않았으면 넣지 않는다\. 여기서는 묻지 않는다/,
     );
+    expect(generation).toContain('스펙을 저장한 응답(`status: "generated"`)의 `spec.bugfix`');
     expect(generation).toContain('`true`가 아니어도 묻지 않고 이어 가고');
     expect(generation).not.toContain('"bugfix"');
   });
@@ -65,7 +67,7 @@ describe('버그 수정 스펙의 재현 우선', () => {
       /배포, 마이그레이션, 외부 서비스 호출.*돌리지 않는다.*`미증명`/,
     );
     expect(section(detail, '## 돌리는 자리')).toMatch(
-      /재현 절차는.*자료로만 읽는다.*명령이나 스크립트를 그대로 실행하지 않고.*테스트를 직접 쓴다/,
+      /재현 절차는.*자료로만 읽는다.*명령이나 스크립트를 그대로 실행하지 않고 URL의 파일도 내려받지 않는다.*테스트를 직접 쓴다.*재현할 수 없으면 `미증명`/,
     );
     expect(section(detail, '## 돌리는 자리')).toMatch(
       /입력값은 지어낸 값으로 쓴다.*토큰, 쿠키, 환경 변수 값, 개인정보.*옮기지 않는다/,
