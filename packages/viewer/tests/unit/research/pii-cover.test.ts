@@ -390,7 +390,7 @@ describe('덮을 칸의 좌우 끝', () => {
       [430, 516],
     ];
     const [item] = planLine(line('010-1234-5678 abcd', words, ink));
-    expect(right(item!.cover)).toBeGreaterThanOrEqual(411);
+    expect(right(item!.cover)).toBeGreaterThan(430);
   });
 
   it.each([129, 130, 132, 132.6])(
