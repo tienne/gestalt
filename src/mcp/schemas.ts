@@ -1810,7 +1810,9 @@ export const deviceInputSchema = guardObject(
     deviceId: z
       .string()
       .optional()
-      .describe('list_devices가 준 id. 쓸 수 있는 기기가 둘 이상이면 필요하다'),
+      .describe(
+        'list_devices가 준 id. 쓸 수 있는 기기가 둘 이상이면 필요하다. iOS 기기는 아직 list_devices에 안 나온다. iOS의 setup과 doctor에서는 비워 두고 kind로 real이나 simulator를 정한다. 기기가 여럿이라고 실패하면 steps의 detail에 나온 id를 준다',
+      ),
     label: z.string().optional().describe('tap: 누를 요소의 라벨. 화면의 라벨과 똑같아야 한다'),
     coordinates: devicePointSchema
       .optional()

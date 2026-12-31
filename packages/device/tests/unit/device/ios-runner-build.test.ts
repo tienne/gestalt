@@ -675,7 +675,7 @@ describe('iOS 셋업과 점검', () => {
     const mac = computer('Shutdown', { phones });
     const report = await mac.setup({});
     expect(report.exitCode).toBe(0);
-    expect(report.steps[1]!.detail).toMatch(/시뮬레이터용.*시험용 폰.*신뢰.*--target real/);
+    expect(report.steps[1]!.detail).toMatch(/시뮬레이터용.*시험용 폰.*신뢰.*--target real.*kind: "real"/);
     expect(mac.builds()[0]!.args).toContain('CODE_SIGN_IDENTITY=-');
   });
 

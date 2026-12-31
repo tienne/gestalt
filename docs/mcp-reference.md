@@ -2002,7 +2002,7 @@ index.html        render가 쓴 HTML
 | `action` | 위 표의 값 | (필수) | 수행할 액션 |
 | `platform` | `"android" \| "ios"` | 붙어 있는 기기에서 고른다 | `setup`과 `doctor`에는 필수다. `ios`는 이 두 액션(러너 빌드와 점검)만 되고 나머지는 아직 `unsupported`로 실패한다 |
 | `kind` | `"real" \| "emulator" \| "simulator"` | — | 기기 종류로 좁힌다 |
-| `deviceId` | `string` | — | `list_devices`가 준 `id`. 쓸 수 있는 기기가 둘 이상이면 필요하다 |
+| `deviceId` | `string` | — | `list_devices`가 준 `id`. 쓸 수 있는 기기가 둘 이상이면 필요하다. iOS 기기는 아직 `list_devices`에 안 나온다. iOS의 `setup`과 `doctor`에서는 비워 두고 `kind`로 `real`이나 `simulator`를 정한다. 기기가 여럿이라고 실패하면 `steps`의 `detail`에 나온 id를 준다 |
 | `label` | `string` | — | `tap`: 화면의 라벨과 똑같아야 한다 |
 | `coordinates` | `{ x, y }` | — | `tap`: `read_screen`의 `frame`과 같은 단위다 |
 | `text` | `string` | — | `input_text`: 넣을 글자 |

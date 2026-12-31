@@ -68,7 +68,7 @@ function fallBackToSimulators(
     kind: 'simulator',
     device: null,
     detail: blocked
-      ? `${detail}. 지금 못 쓰는 기기: ${blocked}. 이 기기에서 쓰려면 고친 뒤 --target real로 다시 해 주세요`
+      ? `${detail}. 지금 못 쓰는 기기: ${blocked}. 이 기기에서 쓰려면 고친 뒤 대상을 real로 지정해(CLI는 --target real, ges_device는 kind: "real") 다시 해 주세요`
       : detail,
   };
 }

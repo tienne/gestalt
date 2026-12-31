@@ -845,7 +845,10 @@ export function createCli(): Command {
           'simulator',
         ]),
       )
-      .option('--device <id>', 'list가 보여준 기기 id. 쓸 수 있는 기기가 둘 이상이면 필요하다')
+      .option(
+        '--device <id>',
+        'list가 보여준 기기 id. 쓸 수 있는 기기가 둘 이상이면 필요하다. iOS는 list에 안 나오니 setup이나 doctor의 메시지에 나온 id를 준다',
+      )
       .option('--json', '에이전트가 파싱할 JSON으로');
   };
 
