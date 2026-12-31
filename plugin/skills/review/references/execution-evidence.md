@@ -8,19 +8,25 @@
 
 ## 실행해도 되는 코드인지 확인
 
-**워크트리를 만들기 전에 메인이 확인합니다.** 1.1단계에서 같은 `headSha`로 이미 확인했으면 그 결과와 답을 쓰고 다시 묻지 않습니다. 처음이면 명령에 넣을 값의 형식부터 봅니다. `headSha`는 3.7단계 입력 준비 4번 표의 값이고 `baseSha`와 함께 `^[0-9a-f]{40}$`, PR 번호는 `^[0-9]+$`, 브랜치 이름은 `^[A-Za-z0-9._/-]+$`에 맞아야 합니다. `baseRemote`를 URL로 채웠으면 owner와 repo도 `^[A-Za-z0-9._-]+$`에 맞아야 합니다. 포크 작성자가 정한 브랜치 이름에는 `$(...)`나 `;`가 들어갈 수 있습니다. 하나라도 안 맞으면 명령을 돌리지 않고 `미증명`으로 둡니다.
+**워크트리를 만들기 전에 메인이 확인합니다.** 1.1단계에서 같은 `headSha`로 이미 확인했으면 그 결과와 답을 쓰고 다시 묻지 않습니다. 처음이면 명령에 넣을 값의 형식부터 봅니다. `headSha`는 3.7단계 입력 준비 4번 표의 값이고 `baseSha`와 함께 `^[0-9a-f]{40}$`, PR 번호는 `^[0-9]+$`, 로컬 PR id는 `^[0-9a-f]{8}$`, 브랜치 이름은 `^[A-Za-z0-9._/-]+$`에 맞아야 합니다. `github`이거나 `baseRemote`를 URL로 채웠으면 owner와 repo도 `^[A-Za-z0-9._-]+$`에 맞아야 합니다. 포크 작성자가 정한 브랜치 이름에는 `$(...)`나 `;`가 들어갈 수 있습니다. 하나라도 안 맞으면 명령을 돌리지 않고 `미증명`으로 둡니다.
 
-| `prTarget` | 실행하는 조건 |
-| --- | --- |
-| `github` | 아래 조회가 정확히 `false <headSha>`를 낼 때만 실행합니다 |
-| `local`, `none` | `ORIGIN_OK`가 나온 뒤 아래 확인이 `SAME_REPO`를 낼 때만 바로 실행합니다. base 저장소의 브랜치(`refs/heads`)에 없는 커밋마다 이 컴퓨터에서 직접 커밋한 기록이 있다는 뜻입니다 |
+| `prTarget` | 묻지 않고 실행하는 조건 | 나머지 |
+| --- | --- | --- |
+| `github` | 아래 조회가 정확히 `false <headSha>`와 `ORIGIN_OK`를 낼 때 | 첫 줄이 `false <headSha>`가 아니면 묻지 않고 `미증명`으로 둡니다. 첫 줄은 맞고 `ORIGIN_OK`만 없으면 묻습니다 |
+| `local`, `none` | `ORIGIN_OK`가 나오고 이어서 `SAME_REPO`도 나올 때. 남의 포크가 아닌 저장소의 원격 브랜치에 이미 올라간 커밋이라는 뜻입니다 | 받아 둔 답을 보고 없으면 묻습니다 |
 
 ```bash
 # github
-gh pr view '<번호>' --json isCrossRepository,headRefOid --jq '"\(.isCrossRepository) \(.headRefOid)"'
+gh pr view '<번호>' -R 'github.com/<owner>/<repo>' --json isCrossRepository,headRefOid --jq '"\(.isCrossRepository) \(.headRefOid)"'
+case "$(gh repo view 'github.com/<owner>/<repo>' --json isFork,viewerPermission --jq '"\(.isFork) \(.viewerPermission)"')" in
+  'false '* | 'true ADMIN') echo ORIGIN_OK ;;
+  'true '*) echo 'ORIGIN_FORK <owner>/<repo>' ;;
+esac
 ```
 
-`local`과 `none`이면 `baseRemote`가 남의 포크인지부터 봅니다. 남의 포크를 clone한 레포에서는 포크 커밋이 모두 base 저장소의 브랜치에 들어 있으므로 다음 확인을 그냥 통과합니다.
+`<owner>/<repo>`는 `baseRemote`를 정할 때 쓴 PR base 저장소입니다. `isCrossRepository`는 head와 base가 같은 저장소인지만 알려 줍니다. 남의 포크 안에서 연 PR도 `false`라서 저장소가 포크인지 따로 봅니다.
+
+`local`과 `none`이면 `baseRemote`가 남의 포크인지부터 봅니다. 남의 포크를 clone한 레포에서는 포크 커밋이 모두 그 저장소의 브랜치에 들어 있으므로 다음 확인을 그냥 통과합니다.
 
 ```bash
 # local, none
@@ -32,13 +38,14 @@ case "$url" in https://*) ;; *) host="$(ssh -G "$host" </dev/null 2>/dev/null | 
 case "$host" in github.com | ssh.github.com)
   case "$(gh repo view "github.com/$repo" --json isFork,viewerPermission --jq '"\(.isFork) \(.viewerPermission)"')" in
     'false '* | 'true ADMIN') echo ORIGIN_OK ;;
+    'true '*) echo "ORIGIN_FORK $repo" ;;
   esac ;;
 esac
 ```
 
-포크가 아니거나 내가 관리하는 포크(`true ADMIN`)일 때만 `ORIGIN_OK`가 나옵니다. 안 나오면 확인하지 못한 것이니 아래 명령을 건너뛰고 바로 묻습니다. GitHub이 아닌 원격과 `gh` 로그인이 안 된 자리도 여기 걸립니다.
+포크가 아니거나 내가 관리하는 포크(`true ADMIN`)일 때만 `ORIGIN_OK`가 나옵니다. 남의 포크면 `ORIGIN_FORK`가 저장소 이름과 함께 나옵니다. 아무것도 안 나오면 포크인지 확인하지 못한 것입니다. GitHub이 아닌 원격과 `gh` 로그인이 안 된 자리도 여기 걸립니다. `ORIGIN_OK`가 아니면 아래 두 명령을 건너뛰고 받아 둔 답으로 갑니다.
 
-`ORIGIN_OK`가 나왔으면 확인 직전에 원격 브랜치를 한 번 받습니다. 원격이 앞서간 상태로 확인하면 이 레포에서 온 커밋도 `NOT_MINE`으로 나옵니다. `baseRemote`가 비었으면 건너뛰고 실패해도 이어서 확인합니다.
+`ORIGIN_OK`가 나왔으면 원격 브랜치를 한 번 받고 `headSha`가 그 안에 있는지 봅니다. 받는 명령은 실패해도 이어서 확인합니다.
 
 ```bash
 git ls-remote '<baseRemote>' 'refs/heads/*' | awk '{ print $2 }' | git fetch -q --stdin -- '<baseRemote>'
@@ -47,51 +54,33 @@ git ls-remote '<baseRemote>' 'refs/heads/*' | awk '{ print $2 }' | git fetch -q 
 ```bash
 # local, none
 refs="$(git ls-remote '<baseRemote>' 'refs/heads/*')" &&
-new="$({
+missing="$({
   echo '<headSha>'
   echo "$refs" | awk '{ print $1 }' | git cat-file --batch-check='%(objectname) %(objecttype)' | awk '$2 == "commit" { print "^" $1 }'
-} | git rev-list --stdin)" &&
-made="$(git log -g --all --no-show-signature --format='made %H %gd %gs')" &&
-printf '%s\n' "$made" "$new" | awk '
-  $1 == "made" {
-    # 최신순이라 rebase의 끝을 먼저 만난다. reflog마다 따로 센다
-    sub(/@\{[^}]*\}/, ""); sha = $2; ref = $3; sub(/^made [0-9a-f]+ [^ ]+ /, "")
-    if (/^(rebase|pull)( [^()]*)? \((finish|abort)\)/) rebasing[ref] = 1
-    else if (/^(rebase|pull)( [^()]*)? \(start\)/) {
-      # 끝 기록 없이 시작을 만나면 진행 중이거나 --quit한 rebase다. 그 구간의 커밋은 버린다
-      if (!rebasing[ref]) unsure[ref, part[ref] + 0] = 1
-      rebasing[ref] = 0; part[ref]++
-    }
-    # 브랜치 이름에 괄호가 있는 pull --rebase의 시작. 커밋 제목으로 꾸밀 수 있어 의심만 더한다
-    else if (/^pull .*\(start\): checkout /) { if (!rebasing[ref]) unsure[ref, part[ref] + 0] = 1 }
-    else if (!rebasing[ref] && ((/^commit: / && $2 != "Squashed") || /^commit \(merge\): / ||
-        /^merge .*: Merge made by / ||
-        /^pull( [^:()]*)?: Merge made by the .[a-z-]+. strategy\.$/)) { own[++n] = sha; at[n] = ref SUBSEP (part[ref] + 0) }
-    next
-  }
-  !ready { ready = 1; for (i = 1; i <= n; i++) if (!(at[i] in unsure)) mine[own[i]] = 1 }
-  NF && !($1 in mine) { print "NOT_MINE " $1; other = 1 }
-  END { if (!other) print "SAME_REPO" }' | head -20
+} | git rev-list -n 1 --stdin)" &&
+[ -z "$missing" ] && echo SAME_REPO
 ```
 
-`SAME_REPO`가 아니면 확인하지 못한 것입니다. `baseRemote`가 비었거나 조회가 실패했거나 `headSha`가 로컬에 없으면 아무것도 안 나옵니다.
+`SAME_REPO`가 안 나오면 아직 푸시하지 않은 커밋이 있거나 확인하지 못한 것입니다. 직접 쓴 커밋이어도 같습니다. 누가 쓴 커밋인지는 로컬 기록으로 가리지 않습니다. 작성자 이메일은 꾸밀 수 있고 squash나 cherry-pick으로 들여온 포크 코드는 reflog에 직접 쓴 커밋과 똑같이 남습니다. 추적 ref(`git branch -r`)와 upstream도 근거로 쓰지 않습니다. 포크 커밋을 `origin/pr/7`로 받아 두거나 `main`을 추적하는 브랜치에 pull하면 같은 레포 브랜치처럼 보입니다.
 
-직접 커밋했는지는 이 컴퓨터의 reflog로 봅니다. 작성자 이메일은 포크 작성자가 꾸밀 수 있지만 reflog는 원격에서 넣을 수 없습니다. amend, rebase, cherry-pick, revert로 만든 커밋과 rebase 도중 `git commit`으로 만든 커밋, 기본 메시지로 커밋한 squash 병합에는 남의 코드가 그대로 들어 있을 수 있어 `NOT_MINE`으로 둡니다. 아직 안 끝났거나 `--quit`으로 빠져나온 rebase는 어디까지가 rebase인지 기록으로 알 수 없어 시작한 뒤의 커밋을 모두 `NOT_MINE`으로 둡니다.
+### 받아 둔 답과 질문
 
-**이 확인으로 못 거르는 경우가 있습니다.** 메시지를 고쳐 쓴 squash 병합, `cherry-pick -n`, `reset --soft` 뒤에 새로 커밋한 포크 코드와 `git am` 충돌을 `git commit`으로 푼 커밋, rebase 도중 새 브랜치로 옮겨 메시지를 새로 쓴 커밋은 reflog에 직접 쓴 커밋과 똑같이 남습니다. 포크 코드를 이렇게 들여온 브랜치인 걸 알고 있으면 `SAME_REPO`가 나와도 실행하지 않고 `미증명`으로 둡니다.
+답으로 인정하는 자리와 답 파일을 읽고 적는 법, 묻는 문구는 [`_shared/execution-evidence.md`](../../_shared/execution-evidence.md#실행해도-된다는-답)를 따릅니다. 순서는 이렇습니다.
 
-추적 ref(`git branch -r`)와 upstream은 근거로 쓰지 않습니다. 포크 커밋을 `origin/pr/7`로 받아 두거나 `main`을 추적하는 브랜치에 pull하면 같은 레포 브랜치처럼 보입니다.
+1. `local`이면 확인 명령보다 먼저 답 파일을 읽습니다. `no`면 아무것도 돌리지 않고 `미증명`으로 둡니다.
+2. 묻지 않고 실행하는 조건에 맞으면 실행합니다.
+3. 안 맞으면 `local`은 답 파일의 답을 씁니다. 파일이 없거나 `github`, `none`이면 이번 리뷰를 부른 메시지에 미리 적힌 답을 씁니다. `local`이면 그 답과 질문에 받은 답을 파일에 적습니다. `ORIGIN_FORK`가 나왔으면 그 저장소가 포크라는 걸 알고 한 답만 씁니다.
+4. 쓸 답이 없으면 한 번 묻습니다. `autoConfirm`으로 불렸거나 물을 수 없는 자리면 묻지 않고 `미증명`으로 둡니다. `autoConfirm`이면 [`post-confirm.md`](post-confirm.md)의 표대로 한 줄 남깁니다. 게시 의사를 미리 받은 것과 코드를 돌려도 된다는 허락은 다른 일입니다.
 
-**`local`과 `none`에서 확인하지 못했으면 사용자에게 한 번 묻습니다.** 다른 컴퓨터에서 만든 커밋이나 rebase한 커밋을 아직 푸시하지 않은 브랜치도 여기 걸립니다.
+**외부 포크 PR이거나 이 확인을 통과하지 못했고 실행해도 된다는 답도 없으면 아무것도 실행하지 않습니다.** 워크트리를 만들지 않고 의존성도 설치하지 않습니다. 고른 이슈 전부에 `evidence: { status: "unproven", reason: "외부 포크 PR이라 코드를 실행하지 않았습니다." }`를 붙이고 4단계로 갑니다. 외부 포크 PR에는 답이 있어도 실행하지 않습니다. 다른 이유로 막혔으면 `reason`을 그 이유로 바꿉니다.
 
-```
-이 커밋이 이 레포의 브랜치에서 왔는지 확인하지 못했어요. 직접 쓰거나 이 레포에서 받은 코드인가요?
-그렇다면 재현 테스트를 돌릴게요. 아니면 미증명으로 표시할게요.
-```
-
-맞다고 답했을 때만 실행합니다. `autoConfirm`으로 불렸거나 물을 수 없는 자리면 묻지 않고 `미증명`으로 둡니다. `autoConfirm`이면 [`post-confirm.md`](post-confirm.md)의 표대로 한 줄 남깁니다. 게시 의사를 미리 받은 것과 남의 코드를 돌려도 된다는 허락은 다른 일입니다.
-
-**외부 포크 PR이거나 이 확인을 통과하지 못했으면 아무것도 실행하지 않습니다.** 워크트리를 만들지 않고 의존성도 설치하지 않습니다. 고른 이슈 전부에 `evidence: { status: "unproven", reason: "외부 포크 PR이라 코드를 실행하지 않았습니다." }`를 붙이고 4단계로 갑니다. 포크인지 확인하지 못했으면 `reason`에 그렇게 적습니다. GitHub PR의 `headRefOid`가 `headSha`와 다르면 아직 푸시하지 않은 커밋이라고 적습니다.
+| 막힌 이유 | `reason` |
+| --- | --- |
+| GitHub PR 조회가 실패했거나 값이 빔 | 포크에서 온 PR인지 확인하지 못해 코드를 실행하지 않았습니다. |
+| `headRefOid`가 `headSha`와 다름 | 아직 푸시하지 않은 커밋이라 코드를 실행하지 않았습니다. |
+| `ORIGIN_FORK`인데 답이 없음 | 저장소가 다른 사람의 포크라 코드를 실행하지 않았습니다. |
+| 그 밖에 답이 없음 | 이 코드를 실행해도 된다는 답이 없어 실행하지 않았습니다. |
+| 실행하지 말라고 답함 | 실행하지 않기로 해서 코드를 실행하지 않았습니다. |
 
 ## 임시 워크트리
 
