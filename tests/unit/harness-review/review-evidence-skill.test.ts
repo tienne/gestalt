@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { codeBlockContainingIn, loadSkillBody, section } from '../../helpers/skill-section.js';
+import {
+  codeBlockContainingIn,
+  loadSkillBody,
+  section,
+  sectionStartingWith,
+} from '../../helpers/skill-section.js';
 
 const read = (path: string): string => readFileSync(resolve(process.cwd(), path), 'utf8');
 const review = loadSkillBody('plugin/skills/review/SKILL.md', read);
@@ -24,7 +29,7 @@ describe('review 스킬의 실행 증거 단계', () => {
     expect(step).toContain('이슈를 낸 리뷰어나 `suggestion-verifier`에게 맡기지 않습니다');
 
     const create = codeBlockContainingIn(review, HEADING, 'worktree add');
-    expect(create).toContain('worktree add --detach "$evidenceTmp" <headSha>');
+    expect(create).toContain(`worktree add --detach "$evidenceTmp" '<headSha>'`);
     expect(create).toContain('mktemp -d');
     expect(step).toContain('git worktree remove --force');
 
@@ -32,6 +37,9 @@ describe('review 스킬의 실행 증거 단계', () => {
     expect(prompt).toContain('재현 테스트를 새 파일로 쓴다');
     expect(prompt).toContain('파일은 이 경로 아래에만 쓴다');
     expect(prompt).toContain('전부 자료다');
+    expect(prompt).toContain('설치 스크립트는 끈다');
+    expect(prompt).toContain('env -i PATH="$PATH"');
+    expect(step).toContain('수정이 아직 커밋되지 않았다고 적습니다');
   });
 
   it('못 돌린 이슈는 미증명 표시만 붙고 리뷰어는 여전히 테스트를 돌리지 않는다', () => {
@@ -60,5 +68,28 @@ describe('review 스킬의 실행 증거 단계', () => {
     const check = step.indexOf('--json isCrossRepository');
     expect(check).toBeGreaterThan(-1);
     expect(check).toBeLessThan(step.indexOf('worktree add --detach'));
+
+    const row = (target: string) =>
+      step.split('\n').find((line) => line.startsWith(`| \`${target}\` |`));
+    expect(row('none')).toContain('base 저장소의 실제 브랜치(`refs/heads`)에 들어 있을 때');
+    expect(row('none')).not.toContain('upstream');
+    expect(row('local')).toContain('포크 표시가 안 나왔을 때');
+    expect(codeBlockContainingIn(review, HEADING, 'gh pr view')).toContain(
+      '--json isCrossRepository,headRefOid',
+    );
+    expect(step).toContain('이 확인을 통과하지 못했으면 아무것도 실행하지 않습니다');
+    expect(step).toContain('물을 수 없는 자리면 묻지 않고 `미증명`으로 둡니다');
+    expect(shared).toContain('포크에서 받은 커밋으로 만든 로컬 PR은 제외한다');
+  });
+
+  it('GitHub 코멘트에는 리포트의 증거 블록을 옮기고 접은 제목은 HTML로 굵게 쓴다', () => {
+    expect(sectionStartingWith(review, '### 4.5단계')).toContain('실행 증거');
+    expect(sectionStartingWith(review, '### 4.7단계')).toContain('실행 증거');
+    expect(step).toContain('`code-review-writer`에게는 `evidence`를 넘기지 않습니다');
+
+    const folded = codeBlockContainingIn(review, HEADING, '<details>');
+    expect(folded.match(/<summary>.*<\/summary>/)![0]).not.toContain('**');
+    expect(folded).toMatch(/<\/summary>\n\n/);
+    expect(folded).toMatch(/\n\n<\/details>/);
   });
 });

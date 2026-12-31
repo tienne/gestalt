@@ -4,29 +4,54 @@
 
 3.7단계 결과까지 반영한 `mergedIssues`에서 severity가 `critical`이나 `high`인 이슈만 고릅니다. `warning`과 `droppedIssues`는 넣지 않습니다. 고른 이슈가 없으면 이 단계를 건너뜁니다.
 
+`review_fix`로 고친 뒤의 재리뷰인데 `git status --porcelain -- <이번에 고친 파일>`에 출력이 있으면 실행하지 않고 `unproven`으로 둡니다. 이 단계는 `headSha` 커밋을 꺼내므로 고치기 전 코드로 증거를 만들게 됩니다. `reason`에 수정이 아직 커밋되지 않았다고 적습니다.
+
 ## 실행해도 되는 코드인지 확인
 
-**워크트리를 만들기 전에 메인이 확인합니다.** `headSha`는 3.7단계 입력 준비 4번 표의 값이고 `^[0-9a-f]{40}$`에 맞아야 합니다.
+**워크트리를 만들기 전에 메인이 확인합니다.** 먼저 명령에 넣을 값의 형식을 봅니다. `headSha`는 3.7단계 입력 준비 4번 표의 값이고 `baseSha`와 함께 `^[0-9a-f]{40}$`, PR 번호는 `^[0-9]+$`, 브랜치 이름은 `^[A-Za-z0-9._/-]+$`에 맞아야 합니다. `baseRemote`를 URL로 채웠으면 owner와 repo도 `^[A-Za-z0-9._-]+$`에 맞아야 합니다. 포크 작성자가 정한 브랜치 이름에는 `$(...)`나 `;`가 들어갈 수 있습니다. 하나라도 안 맞으면 명령을 돌리지 않고 `미증명`으로 둡니다.
 
 | `prTarget` | 실행하는 조건 |
 | --- | --- |
-| `local` | 로컬 PR은 바로 실행합니다 |
+| `local` | 아래 `local` 확인에서 포크 표시가 안 나왔을 때 바로 실행합니다 |
 | `github` | 아래 조회가 정확히 `false <headSha>`를 낼 때만 실행합니다 |
-| `none` | `headSha`가 base 저장소 remote의 브랜치에 들어 있거나, 리뷰 대상이 로컬 브랜치이고 그 upstream이 없거나 base 저장소 remote의 브랜치일 때만 실행합니다 |
+| `none` | 아래 조회가 `SAME_REPO`를 낼 때, 곧 `headSha`가 base 저장소의 실제 브랜치(`refs/heads`)에 들어 있을 때 바로 실행합니다 |
 
 ```bash
-# github — 번호 대신 대상 판별에서 잡은 PR 식별자를 그대로 씁니다
-gh pr view <번호> --json isCrossRepository,headRefOid --jq '"\(.isCrossRepository) \(.headRefOid)"'
-
-# none — 한 줄이라도 나오면 같은 레포 브랜치에 있는 커밋입니다
-git branch -r --contains <headSha> --list '<baseRemote>/*'
-# 위가 비었고 대상이 로컬 브랜치일 때. 둘 다 비었거나 <baseRemote>와 refs/heads/*면 실행합니다
-git config --get branch.<브랜치>.remote; git config --get branch.<브랜치>.merge
+# github
+gh pr view '<번호>' --json isCrossRepository,headRefOid --jq '"\(.isCrossRepository) \(.headRefOid)"'
 ```
 
-`gh pr checkout`으로 받은 포크 브랜치는 `merge`가 `refs/pull/<번호>/head`이거나 `remote`가 다른 저장소라서 마지막 조건에 안 맞습니다.
+```bash
+# none
+git ls-remote --heads '<baseRemote>' | while read -r tip _; do
+  git merge-base --is-ancestor '<headSha>' "$tip" 2>/dev/null && { echo SAME_REPO; break; }
+done
+```
 
-**외부 포크 PR이거나 조회가 실패했거나 조건에 안 맞으면 아무것도 실행하지 않습니다.** 워크트리를 만들지 않고 의존성도 설치하지 않습니다. 고른 이슈 전부에 `evidence: { status: "unproven", reason: "외부 포크 PR이라 코드를 실행하지 않았습니다." }`를 붙이고 4단계로 갑니다. 포크인지 확인하지 못했으면 `reason`에 그렇게 적습니다.
+```bash
+# local — FORK_로 시작하는 줄이 하나라도 나오면 포크 표시입니다. baseRemote가 비었으면 안 돌립니다
+refs="$(git ls-remote '<baseRemote>' 'refs/heads/*' 'refs/pull/*/head')" || echo FORK_CHECK_FAILED
+{ git rev-list '<baseSha>..<headSha>'; echo "$refs"; } | awk '
+  NF == 1 { mine[$1] = 1; next }
+  $2 ~ /^refs\/heads\// { branch[$1] = 1; next }
+  NF == 2 { pull[$1] = 1 }
+  END { for (sha in pull) if (mine[sha] && !branch[sha]) print "FORK_COMMIT " sha }'
+# headRef가 브랜치 이름일 때. merge가 refs/pull/*이거나 remote가 base 저장소도 .도 아닌 값이면 포크 표시입니다
+git config --get 'branch.<headRef>.remote'; git config --get 'branch.<headRef>.merge'
+```
+
+추적 ref(`git branch -r`)와 upstream은 `none`의 근거로 쓰지 않습니다. 포크 커밋을 `origin/pr/7`로 받아 두거나 `main`을 추적하는 브랜치에 pull하면 같은 레포 브랜치처럼 보입니다.
+
+**`local`에서 포크 표시가 나왔거나 `none`에서 `SAME_REPO`가 안 나왔으면 사용자에게 한 번 묻습니다.** 아직 푸시하지 않은 브랜치도 여기 걸립니다.
+
+```
+이 커밋이 이 레포의 브랜치에서 왔는지 확인하지 못했어요. 직접 쓰거나 이 레포에서 받은 코드인가요?
+그렇다면 재현 테스트를 돌릴게요. 아니면 미증명으로 표시할게요.
+```
+
+맞다고 답했을 때만 실행합니다. `autoConfirm`으로 불렸거나 물을 수 없는 자리면 묻지 않고 `미증명`으로 둡니다. 게시 의사를 미리 받은 것과 남의 코드를 돌려도 된다는 허락은 다른 일입니다.
+
+**외부 포크 PR이거나 이 확인을 통과하지 못했으면 아무것도 실행하지 않습니다.** 워크트리를 만들지 않고 의존성도 설치하지 않습니다. 고른 이슈 전부에 `evidence: { status: "unproven", reason: "외부 포크 PR이라 코드를 실행하지 않았습니다." }`를 붙이고 4단계로 갑니다. 포크인지 확인하지 못했으면 `reason`에 그렇게 적습니다.
 
 ## 임시 워크트리
 
@@ -35,8 +60,9 @@ git config --get branch.<브랜치>.remote; git config --get branch.<브랜치>.
 evidenceTmp="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/gestalt-evidence.XXXXXX")" && pwd -P)/head"
 echo "$evidenceTmp"
 # GitHub PR일 때만 돕니다
-git cat-file -e "<headSha>^{commit}" || git fetch -- <baseRemote> "pull/<번호>/head"
-git -c core.hooksPath=/dev/null worktree add --detach "$evidenceTmp" <headSha> || echo EVIDENCE_WORKTREE_FAILED
+git cat-file -e '<headSha>^{commit}' || git fetch -- '<baseRemote>' 'pull/<번호>/head'
+git -c core.hooksPath=/dev/null worktree add --detach "$evidenceTmp" '<headSha>' ||
+  { rmdir "$(dirname "$evidenceTmp")"; echo EVIDENCE_WORKTREE_FAILED; }
 ```
 
 한 호출로 돌리고 echo한 절대 경로를 받아 둡니다. 로컬 PR도 1.1단계 체크아웃을 쓰지 않고 따로 만듭니다. 리뷰 대상 작업 트리에 재현 테스트나 설치 결과가 섞이면 안 되기 때문입니다. `EVIDENCE_WORKTREE_FAILED`가 찍히면 고른 이슈 전부를 `미증명`으로 두고 4단계로 갑니다.
@@ -59,8 +85,14 @@ Agent {
     커밋, 푸시, 배포, 마이그레이션, 외부 서비스 호출은 하지 않는다. 그게 있어야
     재현되는 이슈는 unproven이다. 원래 있던 소스와 테스트는 고치지 않는다.
 
+    설치와 테스트는 env -i PATH="$PATH" HOME="$HOME" LANG="$LANG" TMPDIR="$TMPDIR"를
+    앞에 붙여 돌린다. 셸에 있는 토큰이 넘어가지 않게 하려는 것이다.
+
     1. 락파일을 보고 패키지 매니저를 정해 의존성을 락파일 그대로 설치한다(최대 5분).
-       설치에 실패하면 전부 unproven이다.
+       설치 스크립트는 끈다(npm과 pnpm은 --ignore-scripts). 워크트리는 원래 레포와
+       git 설정과 훅을 같이 써서 prepare가 훅을 깔면 원래 체크아웃이 바뀐다. 네이티브
+       모듈이 필요하면 그 패키지만 따로 빌드한다(pnpm rebuild <패키지>). 레포 자신의
+       prepare와 postinstall은 돌리지 않는다. 설치에 실패하면 전부 unproven이다.
     2. critical부터 이슈마다 재현 테스트를 새 파일로 쓴다. 레포가 이미 쓰는 테스트
        러너와 파일 위치 관례를 따른다. 올바른 동작을 기대하는 단언을 써서 이슈가
        맞으면 실패하게 한다.
@@ -106,10 +138,24 @@ Agent {
 git worktree remove --force "<echo한 절대 경로>" && rmdir "$(dirname "<echo한 절대 경로>")"
 ```
 
-지우지 못했으면 리포트의 후속 작업 절에 경로를 적습니다.
+지우지 못했으면 결과 표시의 **판정** 줄 아래에 `실행 증거용 워크트리를 못 지웠어요: <경로>` 줄을 넣습니다.
 
 ## 표기
 
 엔진이 리포트의 이슈 아래와 로컬 PR 코멘트 끝에 같은 블록을 그립니다. `reproduced`는 `실행 증거`, `not_reproduced`는 `재현 안 됨`, `unproven`은 `미증명`으로 시작합니다.
 
-GitHub 인라인 코멘트에는 메인이 붙입니다. `code-review-writer`에게는 `evidence`를 넘기지 않습니다. 출력을 문장으로 옮기다 보면 원문과 달라지기 때문입니다. 어투 검사를 마친 본문 끝에 빈 줄을 하나 두고 `review_consensus`가 돌려준 리포트에서 그 이슈의 블록을 그대로 옮깁니다. `실행 증거`와 `재현 안 됨`은 첫 문장을 `<summary>`로 옮겨 `<details>`로 접고 `미증명`은 접지 않습니다. 인라인으로 못 올려 리뷰 `body`로 돌린 이슈는 첫 문장만 적습니다.
+GitHub 인라인 코멘트에는 메인이 붙입니다. `code-review-writer`에게는 `evidence`를 넘기지 않습니다. 출력을 문장으로 옮기다 보면 원문과 달라지기 때문입니다. 어투 검사를 마친 본문 끝에 빈 줄을 하나 두고 `review_consensus`가 돌려준 리포트에서 그 이슈의 블록을 옮깁니다. 문구와 코드는 바꾸지 않습니다. `미증명`은 그대로 두고 `실행 증거`와 `재현 안 됨`은 이렇게 접습니다.
+
+````markdown
+<details><summary><b>실행 증거</b>: 재현 테스트를 돌려 문제가 나타나는 걸 확인했습니다.</summary>
+
+재현 테스트
+
+```text
+...
+```
+
+</details>
+````
+
+`<summary>` 안에서는 `**`가 굵게 처리되지 않으니 `<b>`로 바꿉니다. `</summary>` 뒤와 `</details>` 앞의 빈 줄이 없으면 코드 블록이 안 그려집니다. 인라인으로 못 올려 리뷰 `body`로 돌린 이슈는 첫 문장만 적습니다.
