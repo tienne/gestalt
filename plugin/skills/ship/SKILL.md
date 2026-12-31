@@ -621,7 +621,7 @@ gestalt pr create \
 
 돌아온 id를 `localPrId`로 보관한다.
 
-찾은 PR이든 새 PR이든 id가 정해지면 시작할 때 받은 [답을 잇는다](./references/run-consent.md#답을-pr에-잇기).
+찾은 PR이든 새 PR이든 id가 정해지면 [답을 잇는다](./references/run-consent.md#답을-pr에-잇기).
 
 이 PR이 그 실행의 작업을 담고 있고 `commitTrailer` 줄로 스펙 번호를 알면 `--spec <specId>`를 더해도 된다. 다른 작업의 PR이면 앞 실행의 번호를 넘기지 않는다. 안 주면 커밋에 적힌 스펙 줄에서 찾는다.
 

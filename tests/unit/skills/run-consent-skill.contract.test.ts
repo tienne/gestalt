@@ -57,6 +57,14 @@ describe('PR 코드 실행 허락 규칙', () => {
     );
   });
 
+  it('ship은 브랜치에 남은 답을 읽기 전에 늘 로컬 PR로 옮긴다', () => {
+    const start = section(shipConsent, '## 시작할 때');
+    expect(start).toContain('답을 읽기 전에 아래 `link --branch`를 먼저 부른다');
+    const connect = section(shipConsent, '## 답을 PR에 잇기');
+    expect(connect).toContain('첫 리뷰 전에 `link --branch`를 늘 부른다');
+    expect(connect).not.toContain('`--branch`로 저장했으면');
+  });
+
   it('답이 없고 막혔을 때만 한 번 묻고 답할 사람이 없으면 묻지도 멈추지도 않는다', () => {
     const ask = section(shared, ASK);
     expect(ask).toContain('하나라도 어긋나면 묻지 않고 `미증명`으로 진행한다');
@@ -145,7 +153,7 @@ describe('외부 포크 PR 확인 명령', { timeout: 60_000 }, () => {
     byCommit?: Record<string, string>;
   }
   // 정해 둔 답이 없는 조회는 실패로 다룬다
-  const check = (branch: string, answers: Answers, head = base): string => {
+  const check = (branch: string, answers: Answers, head = base, cwd = repo): string => {
     const script = codeBlockContaining(shared, FORK_CHECK, 'gh pr list')
       .replaceAll('<소스 브랜치>', branch)
       .replaceAll('<base 커밋>', base)
@@ -157,7 +165,7 @@ describe('외부 포크 PR 확인 명령', { timeout: 60_000 }, () => {
       writeFileSync(join(dir, sha), json);
     }
     return execFileSync('sh', ['-c', script], {
-      cwd: repo,
+      cwd,
       env: { ...env, GH_ANSWERS: dir, EXPECTED_HEAD: branch },
       encoding: 'utf8',
       stdio: 'pipe',
@@ -175,18 +183,26 @@ describe('외부 포크 PR 확인 명령', { timeout: 60_000 }, () => {
         '#!/bin/sh',
         '[ "$1 $2 $3 $4" = "pr list -R github.com/acme/app" ] || exit 1',
         'case "$*" in *" --state all "*) ;; *) exit 1 ;; esac',
+        'limit=30',
         'while [ "$#" -gt 1 ]; do',
         '  case "$1" in',
         '    --head) [ "$2" = "$EXPECTED_HEAD" ] || exit 1; answer=head ;;',
         '    --search) answer="$2" ;;',
+        '    --limit) limit="$2" ;;',
         '    --jq) filter="$2" ;;',
         '  esac',
         '  shift',
         'done',
         '[ -f "$GH_ANSWERS/$answer" ] || exit 1',
-        'jq -r "$filter" < "$GH_ANSWERS/$answer"',
+        'jq ".[:$limit]" < "$GH_ANSWERS/$answer" | jq -r "$filter"',
         '',
       ].join('\n'),
+      { mode: 0o755 },
+    );
+    // 이름이 broken인 호스트만 설정을 읽지 못한다
+    writeFileSync(
+      join(root, 'bin/ssh'),
+      '#!/bin/sh\n[ "$2" = broken ] && exit 255\necho "hostname $2"\n',
       { mode: 0o755 },
     );
     env = {
@@ -231,6 +247,26 @@ describe('외부 포크 PR 확인 명령', { timeout: 60_000 }, () => {
     const full = prs(...Array.from({ length: 100 }, () => false));
     expect(check('feat/mine', { byHead: full })).toBe('LOOKUP_FAILED acme/app');
     expect(check('feat/mine', { byHead: prs() }, 'f'.repeat(40))).toContain('LOOKUP_FAILED');
+  });
+
+  it.each([
+    ['GitHub 원격이 없는', [], 'LOOKUP_FAILED GitHub 원격'],
+    [
+      '읽지 못하는 GitHub 주소가 섞인',
+      ['https://github.com/acme/app.git', 'http://github.com/someone/app.git'],
+      'LOOKUP_FAILED remote1',
+    ],
+    [
+      'SSH 호스트를 풀지 못하는',
+      ['git@github.com:acme/app.git', 'git@broken:someone/app.git'],
+      'LOOKUP_FAILED remote1',
+    ],
+  ])('%s 저장소도 LOOKUP_FAILED를 낸다', (_name, urls, expected) => {
+    const other = mkdtempSync(join(root, 'remotes-'));
+    git(root, 'clone', '-q', repo, other);
+    git(other, 'remote', 'remove', 'origin');
+    urls.forEach((url, index) => git(other, 'remote', 'add', `remote${index}`, url));
+    expect(check('feat/mine', { byHead: prs() }, base, other)).toBe(expected);
   });
 
   it('이름을 바꿔 받아 온 포크 커밋 위에 내 커밋을 얹어도 커밋으로 찾아낸다', () => {

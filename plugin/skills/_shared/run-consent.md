@@ -34,11 +34,11 @@ gestalt run-consent reset  <대상>
 | `yes` | 이 커밋까지 허락받았다 | 외부 포크 PR이 아니면 실행한다 |
 | `no` | 거절했다 | 실행하지 않고 다시 묻지 않는다. 출처 확인을 통과한 커밋이어도 같다 |
 | `out-of-scope` | 허락받은 뒤에 다른 커밋이 들어왔다 | 출처 확인을 통과한 커밋이면 전처럼 실행한다. 아니면 `미증명`으로 두고 다시 묻지 않는다. 이유에 stderr의 문장을 적는다 |
-| `none` | 답이 없거나 읽지 못했다 | 출처 확인을 통과한 커밋이면 전처럼 실행한다. 아니면 아래 조건에 맞을 때 묻고 안 맞으면 `미증명`으로 둔다. stderr에 답 파일을 읽지 못했다고 나오면 그 문장도 알린다 |
+| `none` | 답이 없거나 읽지 못했다 | 출처 확인을 통과한 커밋이면 전처럼 실행한다. 아니면 아래 조건에 맞을 때 묻고 안 맞으면 `미증명`으로 둔다. stderr에 답 파일을 읽지 못했다고 나오면 거절이 들어 있었을 수 있다고 질문에 함께 적는다. 그 질문에 사용자가 직접 답하면 `reset`한 뒤 `save`한다. 미리 적은 "예"로는 `reset`하지 않고 답이 없는 것으로 본다 |
 
 **정확히 `yes`가 나올 때만 실행한다.** 출처 확인을 통과하지 못한 커밋에 거는 규칙이다. 통과한 커밋은 `no`가 아니면 답과 상관없이 전처럼 실행한다. 명령이 실패하면 stdout이 비어 있다. 통과하지 못한 커밋이면 그때는 묻지 않고 `미증명`으로 두고 이유에 답을 읽지 못했다고 적는다. `save`가 실패해도 실행하지 않는다. 거절은 저장하지 못했어도 이 대화가 끝날 때까지 지킨다.
 
-- `yes`는 저장된 답이 없을 때만 저장된다. 저장된 `no`를 덮지 않고 저장된 `yes`의 범위도 옮기지 않는다. **`reset`은 사용자가 답을 바꾸겠다고 직접 말했을 때만** 돌리고 새 답을 `save`한다. 새로 들어온 커밋까지 실행해도 된다고 직접 말했을 때도 그렇게 한다. 미리 적은 답이 저장된 답과 다르다고 `reset`하지 않는다
+- `yes`는 저장된 답이 없을 때만 저장된다. 저장된 `no`를 덮지 않고 저장된 `yes`의 범위도 옮기지 않는다. 답 파일을 읽지 못했을 때도 `yes`는 저장되지 않는다. **`reset`은 사용자가 답을 바꾸겠다고 직접 말했을 때만** 돌리고 새 답을 `save`한다. 새로 들어온 커밋까지 실행해도 된다고 직접 말했을 때와 답 파일을 읽지 못했다고 알린 질문에 직접 답했을 때도 그렇게 한다. 미리 적은 답이 저장된 답과 다르다고 `reset`하지 않는다
 - `extend`는 이 스킬이 직접 고쳐 커밋했을 때만 부른다. `--from`은 파일을 고치기 전에 받아 둔 HEAD다. 그 사이에 남의 커밋이 들어왔으면 명령이 범위를 늘리지 않는다. 다만 남의 변경을 `cherry-pick -n`이나 `merge --squash`로 가져와 직접 커밋한 것은 명령이 못 가린다. 그렇게 만든 커밋에는 `extend`를 부르지 않는다. 답이 없어도 그냥 부르면 되고 출력 때문에 멈추지 않는다
 
 ## 외부 포크 PR인지
@@ -56,10 +56,10 @@ github_repos() {
   for remote in $(git remote); do
     url="$(git ls-remote --get-url -- "$remote")"
     slug="$(printf '%s\n' "$url" | sed -nE 's#^((https|ssh)://)?([^@/]+@)?([A-Za-z0-9][A-Za-z0-9._-]*)(:[0-9]+)?[:/]([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/?$#\4 \6/\7#p')"
-    [ -n "$slug" ] || continue
+    [ -n "$slug" ] || { case "$url" in *github.com*) echo "UNREADABLE/$remote" ;; esac; continue; }
     host="${slug%% *}"; repo="${slug#* }"; repo="${repo%.git}"
     case "$url" in https://*) ;; *) host="$(ssh -G "$host" </dev/null 2>/dev/null | awk '$1 == "hostname" { print $2 }')" ;; esac
-    case "$host" in github.com | ssh.github.com) echo "$repo" ;; esac
+    case "$host" in github.com | ssh.github.com) echo "$repo" ;; '') echo "UNREADABLE/$remote" ;; esac
   done | sort -u
 }
 from_fork() {
@@ -71,14 +71,17 @@ from_fork() {
   esac
 }
 git rev-list -n 1 '<base 커밋>..<실행하려는 커밋>' >/dev/null || echo 'LOOKUP_FAILED 커밋 범위'
-for repo in $(github_repos); do
+repos="$(github_repos)"
+[ -n "$repos" ] || echo 'LOOKUP_FAILED GitHub 원격'
+for repo in $(printf '%s\n' "$repos"); do
+  case "$repo" in UNREADABLE/*) echo "LOOKUP_FAILED ${repo#*/}"; continue ;; esac
   from_fork "$repo" --head "$branch"
   # git fetch origin pull/7/head:내-브랜치로 받으면 이름과 설정에 흔적이 없어 커밋으로 찾습니다
   for commit in $(git rev-list '<base 커밋>..<실행하려는 커밋>'); do from_fork "$repo" --search "$commit"; done
 done
 ```
 
-`EXTERNAL_FORK`가 나오면 묻지 않고 `미증명`으로 둔다. `LOOKUP_FAILED`만 나오면 물을 수 있지만 막힌 이유에 외부 포크 PR인지 확인하지 못했다고 적는다. 커밋마다 한 번씩 검색하므로 커밋이 많으면 GitHub의 요청 제한에 걸려 `LOOKUP_FAILED`가 나올 수 있다. PR로 열지 않은 포크 브랜치나 아직 검색에 안 잡힌 커밋은 이 확인으로 못 찾는다. 그래서 질문에 포크 코드가 섞였으면 아니요로 답해 달라고 적는다.
+`EXTERNAL_FORK`가 나오면 묻지 않고 `미증명`으로 둔다. `LOOKUP_FAILED`만 나오면 물을 수 있지만 막힌 이유에 외부 포크 PR인지 확인하지 못했다고 적는다. 조회가 실패했을 때뿐 아니라 GitHub 원격이 없거나 원격 주소를 읽지 못했을 때도 나온다. 커밋마다 한 번씩 검색하므로 커밋이 많으면 GitHub의 요청 제한에 걸려 `LOOKUP_FAILED`가 나올 수 있다. PR로 열지 않은 포크 브랜치나 아직 검색에 안 잡힌 커밋은 이 확인으로 못 찾는다. 그래서 질문에 포크 코드가 섞였으면 아니요로 답해 달라고 적는다.
 
 ## 묻는 자리
 
@@ -94,7 +97,7 @@ done
 {막힌 이유 한 줄}
 critical, high 이슈를 확인하려면 이 PR의 코드로 테스트를 돌려야 해요. 이 컴퓨터에서 실행해도 될까요?
 
-- 예: 지금 커밋({짧은 해시})과 이 PR에서 제가 고쳐 커밋하는 것까지만 실행해요. 다른 커밋이 들어오면 이 답으로는 실행하지 않아요. 우리 저장소에 푸시된 커밋은 전처럼 실행해요
+- 예: 지금 커밋({짧은 해시})과 이 PR에서 제가 고쳐 커밋하는 것까지만 실행해요. 다른 커밋이 들어오면 이 답으로는 실행하지 않아요. 다만 그 뒤에 들어온 커밋이라도 우리 저장소에 이미 푸시됐으면 실행해요
 - 아니요: 우리 저장소면 재현 테스트만 안 돌려요. 고친 뒤 검증 명령은 그대로 돌아요. 남의 포크이거나 확인하지 못했으면 검증 명령도 안 돌리고 고치기 전에 멈춰요
 
 다른 사람의 포크에서 가져온 코드가 섞여 있으면 아니요로 답해 주세요. 답은 이 PR에만 쓰고 다시 묻지 않아요.
