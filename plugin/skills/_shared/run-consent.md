@@ -27,7 +27,7 @@ gestalt run-consent extend <대상> --from '<고치기 전 HEAD>' --to '<커밋�
 gestalt run-consent reset  <대상>
 ```
 
-`<대상>`은 로컬 PR이면 `--local-pr '<id>'`, GitHub PR이면 `--github '<owner>/<repo>#<번호>'`다. 아직 PR이 없는 `ship`의 시작 자리만 `--branch '<브랜치>'`를 쓴다. 커밋은 줄이지 않은 해시로 넘긴다.
+`<대상>`은 로컬 PR이면 `--local-pr '<id>'`, GitHub PR이면 `--github '<owner>/<repo>#<번호>'`다. 아직 PR이 없는 `ship`의 시작 자리만 `--branch "$(git branch --show-current)"`를 쓴다. 브랜치 이름을 직접 옮겨 적지 않는다. 커밋은 줄이지 않은 해시로 넘긴다.
 
 | stdout | 뜻 | 하는 일 |
 | --- | --- | --- |

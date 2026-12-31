@@ -65,6 +65,13 @@ describe('PR 코드 실행 허락 규칙', () => {
     expect(connect).not.toContain('`--branch`로 저장했으면');
   });
 
+  it('브랜치 이름을 명령에 옮겨 적지 않고 셸에서 읽는다', () => {
+    for (const doc of [shared, shipConsent]) {
+      expect(doc).toContain('--branch "$(git branch --show-current)"');
+      expect(doc).not.toMatch(/--branch '/);
+    }
+  });
+
   it('답이 없고 막혔을 때만 한 번 묻고 답할 사람이 없으면 묻지도 멈추지도 않는다', () => {
     const ask = section(shared, ASK);
     expect(ask).toContain('하나라도 어긋나면 묻지 않고 `미증명`으로 진행한다');

@@ -6,7 +6,7 @@
 
 진행 방식을 정한 다음, 검증 명령을 돌리기 전에 한 번 본다. 자동 진행이어도 같다.
 
-1. **대상을 고른다.** 이어서 하기면 체크포인트의 `localPrId`를 쓴다. 새로 시작하면 [Phase 1](../SKILL.md#phase-1--로컬-pr-확보)의 조회를 먼저 돌려 찾은 로컬 PR을 쓴다. 둘 다 없으면 `--branch '<현재 브랜치>'`다. 이력에서 떨어진 PR은 여기서 찾지 않는다. Phase 1이 이어 쓰기로 하면 그때 두 답을 합친다. 로컬 PR을 찾았으면 답을 읽기 전에 아래 `link --branch`를 먼저 부른다. 나중에 부르면 새로 받은 "예"가 브랜치에 남은 거절로 바뀐다
+1. **대상을 고른다.** 이어서 하기면 체크포인트의 `localPrId`를 쓴다. 새로 시작하면 [Phase 1](../SKILL.md#phase-1--로컬-pr-확보)의 조회를 먼저 돌려 찾은 로컬 PR을 쓴다. 둘 다 없으면 `--branch "$(git branch --show-current)"`다. 브랜치 이름은 셸 문법으로 읽힐 수 있어 명령에 옮겨 적지 않는다. 이력에서 떨어진 PR은 여기서 찾지 않는다. Phase 1이 이어 쓰기로 하면 그때 두 답을 합친다. 로컬 PR을 찾았으면 답을 읽기 전에 아래 `link --branch`를 먼저 부른다. 나중에 부르면 새로 받은 "예"가 브랜치에 남은 거절로 바뀐다
 2. **답을 읽는다.** `gestalt run-consent check <대상> --head "$(git rev-parse HEAD)"`. 이번 시작 프롬프트나 지시서에 미리 적힌 답이 있으면 공용 문서의 ["답으로 치는 것"](../../_shared/run-consent.md#답으로-치는-것)에 맞는지 본다. "아니요"는 `check`를 돌리기 전에 바로 `save`한다. "예"는 `check` 결과가 `none`이고 외부 포크 확인에 안 걸릴 때만 `save`한다. 결과가 `none`이 아니면 묻지 않는다
 3. **물을 필요가 있는지 본다.** 지금 HEAD로 [저장소 확인](../../review/references/execution-evidence.md#실행해도-되는-코드인지-확인)을 돌린다. `SAME_REPO`면 묻지 않는다. 아니면 공용 문서의 "외부 포크 PR인지"와 "묻는 자리"대로 한다. 로컬 PR이 아직 없어도 묻는다
 4. **답을 받으면 바로 `save`한다.** `--head`는 질문에 적은 커밋이다. 다른 자리에서 멈춰도 답은 남는다
@@ -28,7 +28,7 @@ PR 코드 실행: 허락받음 ({짧은 해시}까지) | 거절함 | 이 브랜�
 로컬 PR id가 정해지면 첫 리뷰 전에 `link --branch`를 늘 부른다. 이번 실행에서 `--branch`로 저장하지 않았어도 부른다. 지난 실행이 남긴 답이 있을 수 있다. 옮기면 브랜치에 있던 답은 지워져 다음 PR에 쓰이지 않는다. 브랜치에 남은 "예"가 지금 커밋과 이어지지 않으면 지난 작업의 답이라 옮기지 않고 지운다.
 
 ```bash
-gestalt run-consent link --local-pr '<localPrId>' --branch '<현재 브랜치>' --head "$(git rev-parse HEAD)"
+gestalt run-consent link --local-pr '<localPrId>' --branch "$(git branch --show-current)" --head "$(git rev-parse HEAD)"
 ```
 
 GitHub PR을 만든 직후에도 잇는다. 그 뒤로 두 PR이 같은 답을 본다.
