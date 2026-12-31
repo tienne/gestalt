@@ -60,6 +60,8 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   };
   Object.keys(LABELS).forEach(function (kind) {
     var end = kind === 'name' || kind === 'address' || kind === 'email' ? MARK + '(?:\\s*[:：]\\s*|\\s+)' : LABEL_END;
+    // 띄어 쓴 괄호는 "주소 (역삼동) 12"처럼 주소의 일부일 수 있어 설명으로 건너뛰지 않는 쪽을 먼저 본다
+    if (kind === 'address') end = end.replace('{0,2}', '{0,2}?');
     LABEL_INLINE[kind] = new RegExp('(?:' + LABELS[kind] + ')' + end + '(' + VALUE_PATTERNS[kind] + ')(님)?', 'dg');
   });
 
@@ -480,6 +482,8 @@ export const PII_CORE_SOURCE = String.raw`(function () {
               nameWord = value.slice(0, -1);
             }
             if (plausibleName(nameWord)) add('name', span[0], span[1] + (m[2] ? 1 : 0), fakeName(nameWord, nameSuffix));
+            // 이름이 아니면 다음 라벨일 수 있어 그 자리부터 다시 찾는다
+            else re.lastIndex = span[0];
           } else if (kind === 'address') {
             if (validAddressValue(value)) add('address', span[0], span[1], fakeAddress(value));
           } else if (kind === 'birth' || kind === 'account' || kind === 'order' || kind === 'biz' || kind === 'gift' || kind === 'email') {

@@ -271,11 +271,20 @@ describe.each(ROUTES)('%s 경로의 개인정보 찾기', (_, redact) => {
     ['010 ㆍ 9876 ㆍ 5432', '9876 5432'],
     ['이름(한글) 황보라희', '황보라희'],
     ['받는 분 * 황보라희', '황보라희'],
+    ['이름 (필수) 이름 황보라희', '황보라희'],
     ['배송지(기본) 서울시 강남구 역삼동 12', '역삼동'],
   ] as const)('설명, 필수 표시, 은행 이름이 끼어도 라벨 옆 번호를 찾는다: %j', (screen, parts) => {
     const out = redact(screen);
     const wanted = parts.includes('-') ? [parts] : parts.split(' ');
     expect(wanted.filter((p) => new RegExp(`(?<!\\d)${p}(?!\\d)`).test(out))).toEqual([]);
+  });
+
+  it.each([
+    '주소 (홍길동) hong12@test.com',
+    '주소 (홍길동) – 1234567',
+    '주소 (홍길동) 테헤란로 10길 5',
+  ])('주소 라벨과 띄어 쓴 괄호 안의 값도 주소로 바꾼다: %s', (line) => {
+    expect(redact(line)).not.toMatch(/홍길동|hong12|1234567|테헤란로/);
   });
 
   it.each([
