@@ -76,7 +76,8 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   var AREA = '0(?:2|50\\d?|[3-6][1-5]|[78]0)';
   // 뒤에 내선 번호나 시간이 이어져도 대표번호로 읽는다
   var SERVICE_NUMBER = new RegExp('^\\D*(?:\\+82\\D*)?1[568]\\d\\d[\\s.)）' + DASH + ']{0,5}\\d{4}(?!\\d)');
-  // 라벨 없이 구분자만 넓히면 날짜나 목록 번호와 겹친다. 휴대폰이 아닌 지역번호는 괄호나 대시가 있을 때만 본다
+  // 라벨 없이 구분자만 넓히면 날짜나 목록 번호와 겹친다. 휴대폰이 아닌 지역번호는 괄호나 대시가 있거나
+  // 마지막 구분자가 점일 때만 본다. 하이픈, 점, 공백 한 칸으로만 나눈 번호는 PHONE이 먼저 잡는다
   var PHONE_WIDE = new RegExp([
     '(?<!\\d)(?:\\+82' + SEP + ')?(?:' + OPEN + '01[016-9]' + CLOSE + '|01[016-9]' + CLOSE + '?)' + SEP + SUBSCRIBER,
     '(?<!\\d|\\d[.,:/-])' + OPEN + AREA + CLOSE + SEP + SUBSCRIBER,
@@ -109,6 +110,8 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   var CARD = /(?<!\d)(?:\d{4}[- ]){3}\d{4}(?!\d)|(?<!\d)\d{16}(?!\d)/g;
   var LONG_CODE = /(?<!\d)\d{4}(?:[- ]?\d{4}){2,}(?!\d)/g;
   var ROAD_ADDRESS = /[가-힣]{2,6}(?:특별시|광역시|특별자치시|특별자치도|도|시)\s[가-힣]{1,6}(?:시|군|구)\s[가-힣0-9]{1,12}(?:로|길)\s?\d{1,4}(?:-\d{1,4})?(?:\s?[0-9가-힣-]{1,12}(?:동|호|층))*/g;
+  // 라벨이 없어도 찾는 번호와 주소
+  var BARE_PATTERNS = [[RRN, 'rrn'], [CARD, 'card'], [ROAD_ADDRESS, 'address'], [LONG_CODE, 'gift']];
 
   // 번호 뒤에 날짜, 시간, 가격, 수량을 따로 적는 화면이 많다. 이런 값은 번호에 잇지 않는다
   var NOT_NEXT_GROUP = '(?!' + [
@@ -130,14 +133,20 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   // 계좌번호는 라벨과 번호 사이에 은행 이름이나 예금주를 적는 일이 많다
   var BANK_ACCOUNT = new RegExp('(?:' + LABELS.account + ')' + NUMBER_MARK + '\\s*(?:[:：' + DASH + ']\\s*)?(?:[가-힣A-Za-z]{2,12}(?:\\s*' + NOTE + ')?\\s*(?:[:：/,]\\s*)?){1,2}'
     + NOT_NEXT_GROUP + '(' + VALUE_PATTERNS.account + '(?![\\d-]|\\s?원)|' + SPACED_NUMBER + ')', 'dg');
-  var ANY_DASH = new RegExp([
+  // 점은 소수나 버전에도 쓰여서 앞뒤에 다른 숫자 묶음이 더 없을 때만 본다
+  var DOT = ' {0,3}\\. {0,3}';
+  var DOTTED_RRN = new RegExp('(?<!\\d|\\d\\.)\\d{6}' + DOT + '[1-8]\\d{6}(?!\\.?\\d)');
+  var DOTTED_CARD = new RegExp('(?<!\\d|\\d\\.)(?:\\d{4}' + DOT + '){3}\\d{4}(?!\\.?\\d)');
+  var ANY_SEPARATOR = new RegExp([
     '(?<=[A-Za-z0-9])[^\\S\\r\\n]{1,3}[' + DASH + ']' + GAP + '(?=[A-Za-z0-9])' + NOT_NEXT_GROUP,
     '(?<=[A-Za-z0-9])[' + DASH + '][^\\S\\r\\n]{1,3}(?=[A-Za-z0-9])' + NOT_NEXT_GROUP,
-    '(?<=\\S)[' + DASH + '](?=\\S)'
+    '(?<=\\S)[' + DASH + '](?=\\S)',
+    '(?<=\\d)' + GAP + '[·ㆍ・]' + GAP + '(?=\\d)',
+    '(?<=\\d)[^\\S\\r\\n]{1,3}(?=\\d)'
   ].join('|'), 'g');
 
-  /** 대시를 하이픈 하나로 맞춘 글. at은 맞춘 글의 글자마다 원래 글의 위치를 담는다 */
-  function plainDashes(text) {
+  /** 대시는 하이픈, 가운뎃점은 점, 이어진 공백은 한 칸으로 맞춘 글. at은 맞춘 글의 글자마다 원래 글의 위치를 담는다 */
+  function plainSeparators(text) {
     var out = '';
     var at = [];
     var from = 0;
@@ -145,12 +154,12 @@ export const PII_CORE_SOURCE = String.raw`(function () {
       for (var i = from; i < to; i++) at.push(i);
       out += text.slice(from, to);
     }
-    text.replace(ANY_DASH, function (dash, index) {
+    text.replace(ANY_SEPARATOR, function (found, index) {
       copy(index);
-      out += '-';
+      out += /[·ㆍ・]/.test(found) ? '.' : /\S|\u00AD/.test(found) ? '-' : ' ';
       at.push(index);
-      from = index + dash.length;
-      return dash;
+      from = index + found.length;
+      return found;
     });
     copy(text.length);
     return { text: out, at: at };
@@ -479,8 +488,8 @@ export const PII_CORE_SOURCE = String.raw`(function () {
           if (m[0].length === 0) re.lastIndex++;
         }
       });
-      // 구분자가 다른 대시거나 앞뒤로 띄어 쓴 번호는 대시를 맞춘 글에서 같은 자릿수 조건으로 다시 찾는다
-      var plain = plainDashes(text);
+      // 구분자가 다른 대시나 가운뎃점이거나 여러 칸 띄어 쓴 번호는 구분자를 맞춘 글에서 같은 자릿수 조건으로 다시 찾는다
+      var plain = plainSeparators(text);
       function eachPlain(pattern, group, visit) {
         var again = new RegExp(pattern.source, 'dg');
         while ((m = again.exec(plain.text)) !== null) {
@@ -497,7 +506,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
           });
         });
       });
-      [[RRN, 'rrn'], [CARD, 'card'], [ROAD_ADDRESS, 'address'], [LONG_CODE, 'gift']].forEach(function (entry) {
+      BARE_PATTERNS.concat([[DOTTED_RRN, 'rrn'], [DOTTED_CARD, 'card']]).forEach(function (entry) {
         eachPlain(entry[0], 0, function (from, to, value) {
           if (!looksLikeRange(entry[1], value)) add(entry[1], from, to, REPLACERS[entry[1]](value));
         });
@@ -515,10 +524,10 @@ export const PII_CORE_SOURCE = String.raw`(function () {
       while ((m = EMAIL.exec(text)) !== null) {
         if (!/@example\.com$/i.test(m[0])) add('email', m.index, m.index + m[0].length, fakeEmail(m[0]));
       }
-      [[PHONE, 'phone', fakePhone], [PHONE_WIDE, 'phone', fakePhone], [RRN, 'rrn', fakeRrn], [CARD, 'card', fakeCard], [ROAD_ADDRESS, 'address', fakeAddress], [LONG_CODE, 'gift', function (v) { return maskDigits('gift', v, false); }]].forEach(function (entry) {
+      [[PHONE, 'phone'], [PHONE_WIDE, 'phone']].concat(BARE_PATTERNS).forEach(function (entry) {
         var re3 = new RegExp(entry[0].source, 'g');
         while ((m = re3.exec(text)) !== null) {
-          add(entry[1], m.index, m.index + m[0].length, entry[2](m[0]));
+          add(entry[1], m.index, m.index + m[0].length, REPLACERS[entry[1]](m[0]));
         }
       });
 
