@@ -66,26 +66,35 @@ describe('review 스킬의 실행 증거 단계', () => {
   it('외부 포크 PR의 코드는 실행하지 않고 미증명으로 표시한다', () => {
     expect(step).toContain('외부 포크 PR의 코드를 실행하지 않고 `미증명`으로 표시합니다');
     expect(step).toContain('의존성 설치도 하지 않습니다');
-    expect(step).toContain('포크인지 확인하지 못했을 때도 같습니다');
     expect(step).toContain(
-      '| `github` | 아래 조회가 정확히 `false <headSha>`와 `ORIGIN_OK`를 낼 때 |',
+      '쓰기 권한이 없는 저장소, 원격 브랜치에 아직 없는 커밋, 확인하지 못한 경우도 묻지 않고 `미증명`입니다',
+    );
+    expect(step).toContain(
+      '| `github` | PR 조회가 정확히 `false <headSha>`를 내고 이어서 저장소 확인이 `SAME_REPO`를 낼 때 |',
     );
     expect(shared).toContain('포크에서 온 PR인지 확인하지 못하면 재현 테스트를 돌리지 않는다');
 
     const check = step.indexOf('--json isCrossRepository');
     expect(check).toBeGreaterThan(-1);
     expect(check).toBeLessThan(step.indexOf('worktree add --detach'));
-    expect(codeBlockContainingIn(review, HEADING, 'gh pr view')).toContain('gh repo view');
+    expect(check).toBeLessThan(step.indexOf('gh repo view'));
   });
 
   it('원격 브랜치에 이미 있는 커밋만 실행하고 나머지는 묻지 않고 미증명으로 둔다', () => {
-    expect(step).toContain('| `local`, `none` | `ORIGIN_OK`가 나오고 이어서 `SAME_REPO`도 나올 때');
+    expect(step).toContain('| `local`, `none` | 저장소 확인이 `SAME_REPO`를 낼 때 |');
     expect(step).toContain('조건에 안 맞으면 묻지 않고 `미증명`으로 둡니다');
-    expect(step).toContain('`ORIGIN_OK`가 아니면 아래 두 명령을 건너뛰고 `미증명`으로 둡니다');
-    expect(step.indexOf('git remote get-url')).toBeLessThan(step.indexOf('git fetch -q --stdin'));
+    expect(step).toContain(
+      "`github`이면 `$(git remote)`를 `'<baseRemote>'`로 바꿔 그 하나만 봅니다",
+    );
+    expect(step).toContain('git remote로 등록해 둔 것은 근거로 쓰지 않습니다');
+    expect(step).toContain('쓰기 권한이 없는 저장소를 clone해서 리뷰해도 `미증명`입니다');
+    expect(step.indexOf('gh repo view')).toBeLessThan(step.indexOf('git fetch -q --stdin'));
     expect(step).toContain('이 확인을 통과하지 못하면 리뷰의 테스트를 하나도 돌리지 않습니다');
     expect(step).not.toMatch(/git log -g/);
-    expect(shared).toContain('원격 브랜치에 이미 올라간 커밋만 실행한다');
+    expect(shared).toContain(
+      '내게 쓰기 권한이 있는 저장소의 원격 브랜치에 이미 올라간 커밋만 실행한다',
+    );
+    expect(shared).toContain('쓰기 권한이 없는 저장소를 clone해서 리뷰하면 `미증명`이다');
     expect(shared).toContain('하나라도 확인하지 못하면 묻지 않고 `미증명`으로 둔다');
   });
 
@@ -109,6 +118,25 @@ describe('review 스킬의 실행 증거 단계', () => {
     );
     expect(checkout).toContain('통과하지 못하면 체크아웃도 테스트도 하지 않고 1.15단계로 갑니다');
     expect(step).toContain('같은 `headSha`로 이미 확인했으면 그 결과를 씁니다');
+  });
+
+  it('테스트를 돌리기 직전에 워크트리의 커밋이 확인한 커밋인지 다시 본다', () => {
+    const checkout = sectionStartingWith(review, '### 1.1단계');
+    const verify = checkout.indexOf('echo CHECKOUT_OK');
+    expect(verify).toBeGreaterThan(checkout.indexOf('gestalt pr checkout <id> --json'));
+    expect(verify).toBeLessThan(checkout.indexOf('`path`로 옮겨 가 테스트를 돌리고'));
+    expect(checkout).toContain('`CHECKOUT_OK`가 안 나오면 테스트도 정리도 하지 않고');
+
+    const head = prompt.indexOf('git rev-parse HEAD를 돌린다. <headSha>와 다르면');
+    expect(head).toBeGreaterThan(-1);
+    expect(head).toBeLessThan(prompt.indexOf('의존성을 락파일 그대로 설치한다'));
+  });
+
+  it('고친 뒤에는 커밋하고 푸시해야 증거를 만든다고 안내한다', () => {
+    expect(read('plugin/skills/review/references/fix.md')).toContain(
+      '수정을 커밋하고 원격 브랜치에 푸시한 뒤에만 돕니다',
+    );
+    expect(step).toContain('커밋했어도 푸시하기 전이면 아래 확인에서 `미증명`이 됩니다');
   });
 
   it('명령에 넣을 값은 형식을 먼저 보고 안 맞으면 실행하지 않는다', () => {

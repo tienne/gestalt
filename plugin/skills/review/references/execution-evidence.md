@@ -4,7 +4,7 @@
 
 3.7단계 결과까지 반영한 `mergedIssues`에서 severity가 `critical`이나 `high`인 이슈만 고릅니다. 제안 검증이 실패했으면 이슈 초안에서 고릅니다. `warning`과 `droppedIssues`는 넣지 않습니다. 고른 이슈가 없으면 이 단계를 건너뜁니다.
 
-`review_fix`로 고친 뒤의 재리뷰면 `git -c core.quotePath=false status --porcelain --untracked-files=all`을 돌립니다. 출력에 이번에 고친 파일이 하나라도 있으면 실행하지 않고 `unproven`으로 둡니다. 비교는 메인이 출력을 읽고 합니다. 포크 작성자가 정한 파일 이름에는 `$(...)`가 들어갈 수 있으니 **파일 이름을 셸 명령에 넣지 않습니다.** 큰따옴표로 감싸여 나와 맞춰 보기 어려운 이름이 있으면 커밋되지 않은 파일로 봅니다. 이 단계는 `headSha` 커밋을 꺼내므로 고치기 전 코드로 증거를 만들게 됩니다. `reason`에 수정이 아직 커밋되지 않았다고 적습니다.
+`review_fix`로 고친 뒤의 재리뷰면 `git -c core.quotePath=false status --porcelain --untracked-files=all`을 돌립니다. 출력에 이번에 고친 파일이 하나라도 있으면 실행하지 않고 `unproven`으로 둡니다. 비교는 메인이 출력을 읽고 합니다. 포크 작성자가 정한 파일 이름에는 `$(...)`가 들어갈 수 있으니 **파일 이름을 셸 명령에 넣지 않습니다.** 큰따옴표로 감싸여 나와 맞춰 보기 어려운 이름이 있으면 커밋되지 않은 파일로 봅니다. 이 단계는 `headSha` 커밋을 꺼내므로 고치기 전 코드로 증거를 만들게 됩니다. `reason`에 수정이 아직 커밋되지 않았다고 적습니다. 커밋했어도 푸시하기 전이면 아래 확인에서 `미증명`이 됩니다.
 
 ## 실행해도 되는 코드인지 확인
 
@@ -12,58 +12,48 @@
 
 | `prTarget` | 실행하는 조건 |
 | --- | --- |
-| `github` | 아래 조회가 정확히 `false <headSha>`와 `ORIGIN_OK`를 낼 때 |
-| `local`, `none` | `ORIGIN_OK`가 나오고 이어서 `SAME_REPO`도 나올 때. 남의 포크가 아닌 저장소의 원격 브랜치에 이미 올라간 커밋이라는 뜻입니다 |
+| `github` | PR 조회가 정확히 `false <headSha>`를 내고 이어서 저장소 확인이 `SAME_REPO`를 낼 때 |
+| `local`, `none` | 저장소 확인이 `SAME_REPO`를 낼 때 |
 
-**조건에 안 맞으면 묻지 않고 `미증명`으로 둡니다.** 푸시 전에 도는 `ship`의 로컬 리뷰는 대부분 여기 걸립니다.
+`SAME_REPO`는 포크가 아니고 내게 쓰기 권한이 있는 저장소의 원격 브랜치에 이미 올라간 커밋이라는 뜻입니다. **조건에 안 맞으면 묻지 않고 `미증명`으로 둡니다.** 푸시 전에 도는 `ship`의 로컬 리뷰는 대부분 여기 걸립니다. 쓰기 권한이 없는 저장소를 clone해서 리뷰해도 `미증명`입니다. git remote로 등록해 둔 것은 근거로 쓰지 않습니다. 남의 코드를 읽으려고 등록해 둔 저장소일 수 있습니다.
+
+`github`이면 같은 저장소에서 연 PR인지부터 봅니다. 출력이 `false <headSha>`와 다르면 저장소 확인으로 넘어가지 않고 `미증명`으로 둡니다.
 
 ```bash
 # github
 gh pr view '<번호>' -R 'github.com/<owner>/<repo>' --json isCrossRepository,headRefOid --jq '"\(.isCrossRepository) \(.headRefOid)"'
-case "$(gh repo view 'github.com/<owner>/<repo>' --json isFork,viewerPermission --jq '"\(.isFork) \(.viewerPermission)"')" in
-  'false '* | 'true ADMIN') echo ORIGIN_OK ;;
-  'true '*) echo 'ORIGIN_FORK <owner>/<repo>' ;;
-esac
 ```
 
-`<owner>/<repo>`는 `baseRemote`를 정할 때 쓴 PR base 저장소입니다. `isCrossRepository`는 head와 base가 같은 저장소인지만 알려 줍니다. 남의 포크 안에서 연 PR도 `false`라서 저장소가 포크인지 따로 봅니다.
-
-`local`과 `none`이면 `baseRemote`가 남의 포크인지부터 봅니다. 남의 포크를 clone한 레포에서는 포크 커밋이 모두 그 저장소의 브랜치에 들어 있으므로 다음 확인을 그냥 통과합니다.
+저장소 확인은 원격마다 권한을 먼저 보고 통과한 저장소의 브랜치만 받아 `headSha`가 그 안에 있는지 봅니다. `local`과 `none`은 원격이 여럿이어도 커밋이 실제로 올라간 저장소로 판정하게 전부 봅니다. `github`이면 `$(git remote)`를 `'<baseRemote>'`로 바꿔 그 하나만 봅니다.
 
 ```bash
-# local, none
-url="$(git remote get-url '<baseRemote>')" &&
-slug="$(printf '%s\n' "$url" | sed -nE 's#^((https|ssh)://)?([^@/]+@)?([A-Za-z0-9][A-Za-z0-9._-]*)(:[0-9]+)?[:/]([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/?$#\4 \6/\7#p')" &&
-host="${slug%% *}" && repo="${slug#* }" && repo="${repo%.git}" &&
-# SSH 주소의 호스트는 ~/.ssh/config에 적은 별칭일 수 있습니다
-case "$url" in https://*) ;; *) host="$(ssh -G "$host" </dev/null 2>/dev/null | awk '$1 == "hostname" { print $2 }')" ;; esac
-case "$host" in github.com | ssh.github.com)
+for remote in $(git remote); do
+  url="$(git ls-remote --get-url -- "$remote")"
+  slug="$(printf '%s\n' "$url" | sed -nE 's#^((https|ssh)://)?([^@/]+@)?([A-Za-z0-9][A-Za-z0-9._-]*)(:[0-9]+)?[:/]([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/?$#\4 \6/\7#p')"
+  [ -n "$slug" ] || continue
+  host="${slug%% *}"; repo="${slug#* }"; repo="${repo%.git}"
+  # SSH 주소의 호스트는 ~/.ssh/config에 적은 별칭일 수 있습니다
+  case "$url" in https://*) ;; *) host="$(ssh -G "$host" </dev/null 2>/dev/null | awk '$1 == "hostname" { print $2 }')" ;; esac
+  case "$host" in github.com | ssh.github.com) ;; *) continue ;; esac
   case "$(gh repo view "github.com/$repo" --json isFork,viewerPermission --jq '"\(.isFork) \(.viewerPermission)"')" in
-    'false '* | 'true ADMIN') echo ORIGIN_OK ;;
-    'true '*) echo "ORIGIN_FORK $repo" ;;
-  esac ;;
-esac
+    'false WRITE' | 'false MAINTAIN' | 'false ADMIN') ;;
+    'false '*) echo "NO_WRITE $repo"; continue ;;
+    'true '*) echo "FORK $repo"; continue ;;
+    *) continue ;;
+  esac
+  # 받는 명령은 실패해도 이어서 확인합니다
+  git ls-remote -- "$remote" 'refs/heads/*' | awk '{ print $2 }' | git fetch -q --stdin -- "$remote"
+  refs="$(git ls-remote -- "$remote" 'refs/heads/*')" &&
+  missing="$({
+    echo '<headSha>'
+    echo "$refs" | awk '{ print $1 }' | git cat-file --batch-check='%(objectname) %(objecttype)' | awk '$2 == "commit" { print "^" $1 }'
+  } | git rev-list -n 1 --stdin)" &&
+  [ -z "$missing" ] && { echo SAME_REPO; break; }
+  echo "NOT_PUSHED $repo"
+done
 ```
 
-포크가 아니거나 내가 관리하는 포크(`true ADMIN`)일 때만 `ORIGIN_OK`가 나옵니다. 남의 포크면 `ORIGIN_FORK`가 저장소 이름과 함께 나옵니다. 아무것도 안 나오면 포크인지 확인하지 못한 것입니다. GitHub이 아닌 원격과 `gh` 로그인이 안 된 자리도 여기 걸립니다. `ORIGIN_OK`가 아니면 아래 두 명령을 건너뛰고 `미증명`으로 둡니다.
-
-`ORIGIN_OK`가 나왔으면 원격 브랜치를 한 번 받고 `headSha`가 그 안에 있는지 봅니다. 받는 명령은 실패해도 이어서 확인합니다.
-
-```bash
-git ls-remote '<baseRemote>' 'refs/heads/*' | awk '{ print $2 }' | git fetch -q --stdin -- '<baseRemote>'
-```
-
-```bash
-# local, none
-refs="$(git ls-remote '<baseRemote>' 'refs/heads/*')" &&
-missing="$({
-  echo '<headSha>'
-  echo "$refs" | awk '{ print $1 }' | git cat-file --batch-check='%(objectname) %(objecttype)' | awk '$2 == "commit" { print "^" $1 }'
-} | git rev-list -n 1 --stdin)" &&
-[ -z "$missing" ] && echo SAME_REPO
-```
-
-`SAME_REPO`가 안 나오면 아직 푸시하지 않은 커밋이 있거나 확인하지 못한 것입니다. 직접 쓴 커밋이어도 같습니다. 누가 쓴 커밋인지는 로컬 기록으로 가리지 않습니다. 작성자 이메일은 꾸밀 수 있고 squash나 cherry-pick으로 들여온 포크 코드는 reflog에 직접 쓴 커밋과 똑같이 남습니다. 추적 ref(`git branch -r`)와 upstream도 근거로 쓰지 않습니다. 포크 커밋을 `origin/pr/7`로 받아 두거나 `main`을 추적하는 브랜치에 pull하면 같은 레포 브랜치처럼 보입니다.
+권한은 `gh`의 활성 계정으로 봅니다. git과 다른 계정으로 로그인돼 있으면 내 저장소도 `NO_WRITE`가 나옵니다. 통과시키려고 계정이나 토큰을 바꾸지 않고 `미증명`으로 둡니다. GitHub이 아닌 원격이거나 `gh` 조회가 실패하면 아무것도 안 나옵니다. 직접 쓴 커밋이어도 아직 푸시하지 않았으면 `NOT_PUSHED`입니다. 누가 쓴 커밋인지는 로컬 기록으로 가리지 않습니다. 작성자 이메일은 꾸밀 수 있고 squash나 cherry-pick으로 들여온 포크 코드는 reflog에 직접 쓴 커밋과 똑같이 남습니다. 추적 ref(`git branch -r`)와 upstream도 근거로 쓰지 않습니다. 포크 커밋을 `origin/pr/7`로 받아 두거나 `main`을 추적하는 브랜치에 pull하면 같은 레포 브랜치처럼 보입니다.
 
 **이 확인을 통과하지 못하면 리뷰의 테스트를 하나도 돌리지 않습니다.** 워크트리를 만들지 않고 의존성도 설치하지 않습니다. 고른 이슈 전부에 `evidence: { status: "unproven", reason: "외부 포크 PR이라 코드를 실행하지 않았습니다." }`를 붙이고 4단계로 갑니다. 다른 이유로 막혔으면 `reason`을 그 이유로 바꿉니다.
 
@@ -71,10 +61,13 @@ missing="$({
 | --- | --- |
 | GitHub PR 조회가 실패했거나 값이 빔 | 포크에서 온 PR인지 확인하지 못해 코드를 실행하지 않았습니다. |
 | `headRefOid`가 `headSha`와 다름 | PR에 올라간 커밋과 리뷰한 커밋이 달라 코드를 실행하지 않았습니다. |
-| `ORIGIN_FORK`가 나옴 | 저장소가 다른 사람의 포크라 코드를 실행하지 않았습니다. |
-| `ORIGIN_OK`도 `ORIGIN_FORK`도 안 나옴 | 저장소가 다른 사람의 포크인지 확인하지 못해 코드를 실행하지 않았습니다. |
-| `SAME_REPO`가 안 나옴 | 원격 브랜치에서 이 커밋을 확인하지 못해 코드를 실행하지 않았습니다. 아직 푸시하지 않은 커밋일 수 있습니다. |
+| `NOT_PUSHED`가 나옴 | 원격 브랜치에서 이 커밋을 확인하지 못해 코드를 실행하지 않았습니다. 아직 푸시하지 않은 커밋일 수 있습니다. |
+| `NO_WRITE`가 나옴 | `gh`에 로그인한 계정에 쓰기 권한이 없는 저장소라 코드를 실행하지 않았습니다. |
+| `FORK`가 나옴 | 저장소가 포크라 코드를 실행하지 않았습니다. |
+| 저장소 확인이 아무것도 안 냄 | 저장소가 포크인지, 쓰기 권한이 있는지 확인하지 못해 코드를 실행하지 않았습니다. |
 | 값의 형식이 안 맞음 | 브랜치 이름이나 커밋 값의 형식이 맞지 않아 코드를 실행하지 않았습니다. |
+
+원격이 여럿이라 이유가 여러 줄 나오면 표에서 위에 있는 것을 적습니다.
 
 ## 임시 워크트리
 
@@ -83,14 +76,12 @@ missing="$({
 evidenceDir="$(mktemp -d "${TMPDIR:-/tmp}/gestalt-evidence.XXXXXX")" && evidenceDir="$(cd "$evidenceDir" && pwd -P)" || evidenceDir=
 if [ -z "$evidenceDir" ]; then echo EVIDENCE_WORKTREE_FAILED; else
   echo "$evidenceDir/head"
-  # 커밋이 로컬에 없는 건 GitHub PR일 때뿐입니다
-  git cat-file -e '<headSha>^{commit}' || git fetch -- '<baseRemote>' 'pull/<번호>/head'
   git -c core.hooksPath=/dev/null worktree add --detach "$evidenceDir/head" '<headSha>' ||
     { rmdir "$evidenceDir"; echo EVIDENCE_WORKTREE_FAILED; }
 fi
 ```
 
-한 호출로 돌리고 echo한 절대 경로를 받아 둡니다. 로컬 PR도 1.1단계 체크아웃을 쓰지 않고 따로 만듭니다. 리뷰 대상 작업 트리에 재현 테스트나 설치 결과가 섞이면 안 되기 때문입니다. `EVIDENCE_WORKTREE_FAILED`가 찍히면 고른 이슈 전부를 `미증명`으로 두고 4단계로 갑니다.
+한 호출로 돌리고 echo한 절대 경로를 받아 둡니다. 로컬 PR도 1.1단계 체크아웃을 쓰지 않고 따로 만듭니다. 리뷰 대상 작업 트리에 재현 테스트나 설치 결과가 섞이면 안 되기 때문입니다. `EVIDENCE_WORKTREE_FAILED`가 찍히면 고른 이슈 전부를 `미증명`으로 두고 `reason`에 임시 워크트리를 만들지 못했다고 적은 뒤 4단계로 갑니다.
 
 ## 증거 작성 위임
 
@@ -115,6 +106,8 @@ Agent {
     설치와 테스트는 env -i PATH="$PATH" HOME="$HOME" LANG="$LANG" TMPDIR="$TMPDIR"를
     앞에 붙여 돌린다. 셸에 있는 토큰이 넘어가지 않게 하려는 것이다.
 
+    0. 설치하기 직전에 작업 위치에서 git rev-parse HEAD를 돌린다. <headSha>와 다르면
+       아무것도 설치하거나 돌리지 않고 전부 unproven으로 끝낸다.
     1. 락파일을 보고 패키지 매니저를 정해 의존성을 락파일 그대로 설치한다(최대 5분).
        설치 스크립트는 끈다(npm과 pnpm은 --ignore-scripts). 워크트리는 원래 레포와
        git 설정과 훅을 같이 써서 prepare가 훅을 깔면 원래 체크아웃이 바뀐다. 네이티브

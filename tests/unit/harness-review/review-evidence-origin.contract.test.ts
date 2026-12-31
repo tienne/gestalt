@@ -17,6 +17,7 @@ import { codeBlockContainingIn, loadSkillBody } from '../../helpers/skill-sectio
 const read = (path: string): string => readFileSync(resolve(process.cwd(), path), 'utf8');
 const review = loadSkillBody('plugin/skills/review/SKILL.md', read);
 const HEADING = '### 3.8단계: 실행 증거 (critical, high 이슈만)';
+const CHECKOUT = '### 1.1단계: 로컬 PR 코드를 실물로 떼어내기 (`prTarget: "local"`일 때만)';
 const block = (needle: string): string => codeBlockContainingIn(review, HEADING, needle);
 
 // 이메일은 포크 작성자가 꾸밀 수 있어서 모든 커밋이 같은 이메일을 쓴다
@@ -30,13 +31,16 @@ const env = {
   GIT_COMMITTER_EMAIL: 't@example.com',
 };
 
-describe('실행 증거 단계의 출처 확인 명령', { timeout: 60_000 }, () => {
+describe('실행 증거 단계의 저장소 확인 명령', { timeout: 60_000 }, () => {
+  const ACME = 'git@github.com:acme/app.git';
+  const FORK = 'git@github.com:someone/app.git';
   let root: string;
-  let base: string;
   let clone: string;
+  let author: string;
+  let stubbed: NodeJS.ProcessEnv;
 
   const run = (cwd: string, command: string, ...args: string[]): string =>
-    execFileSync(command, args, { cwd, env, encoding: 'utf8', stdio: 'pipe' }).trim();
+    execFileSync(command, args, { cwd, env: stubbed, encoding: 'utf8', stdio: 'pipe' }).trim();
   const git = (cwd: string, ...args: string[]): string => run(cwd, 'git', ...args);
   const commit = (cwd: string, name: string, message = name): string => {
     writeFileSync(join(cwd, name), name);
@@ -44,29 +48,59 @@ describe('실행 증거 단계의 출처 확인 명령', { timeout: 60_000 }, ()
     git(cwd, 'commit', '-qm', message);
     return git(cwd, 'rev-parse', 'HEAD');
   };
-  // 문서에 적힌 명령을 그대로 꺼내 자리 표시만 채워 돌린다
-  const runDoc = (needle: string, values: Record<string, string>, cwd = clone): string => {
-    const script = Object.entries(values).reduce(
-      (text, [key, value]) => text.replaceAll(`<${key}>`, value),
-      block(needle),
-    );
-    return run(cwd, 'sh', '-c', `${script}\n:`);
+  // 저장소마다 gh가 낼 답. null이면 조회 실패다
+  const answer = (repo: string, value: string | null): void => {
+    const file = join(root, 'answers', repo.replace('/', '_'));
+    if (value === null) rmSync(file, { force: true });
+    else writeFileSync(file, `${value}\n`);
   };
-  const origin = (rev: string, baseRemote = 'origin'): string =>
-    runDoc('git rev-list -n 1 --stdin', { headSha: git(clone, 'rev-parse', rev), baseRemote });
+  const asked = (): string => readFileSync(join(root, 'asked'), 'utf8').trim();
+  // 문서에 적힌 명령을 그대로 꺼내 자리 표시만 채워 돌린다
+  const runLoop = (headSha: string, cwd = clone, target?: string): string => {
+    const script = block('gh repo view').replaceAll('<headSha>', headSha);
+    if (target === undefined) return run(cwd, 'sh', '-c', script);
+    // github은 문서대로 원격 목록 자리에 baseRemote 하나만 넣는다
+    expect(script).toContain('for remote in $(git remote); do');
+    return run(cwd, 'sh', '-c', script.replace('$(git remote)', `'${target}'`));
+  };
+  const check = (rev: string, target?: string): string =>
+    runLoop(git(clone, 'rev-parse', rev), clone, target);
   const branchFrom = (name: string, start: string): void => {
     git(clone, 'checkout', '-q', '--no-track', '-b', name, start);
   };
 
   beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), 'evidence-origin-'));
-    base = join(root, 'base.git');
     clone = join(root, 'clone');
-    const author = join(root, 'author');
-    mkdirSync(author);
-    git(root, 'init', '-q', '--bare', '-b', 'main', base);
+    author = join(root, 'author');
+    for (const dir of ['bin', 'answers', 'server/acme', 'server/someone', 'author'])
+      mkdirSync(join(root, dir), { recursive: true });
+    stubbed = { ...env, PATH: `${join(root, 'bin')}:${process.env.PATH}` };
+    const stub = (name: string, body: string): void =>
+      writeFileSync(join(root, 'bin', name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    stub(
+      'gh',
+      `echo "$3" >> '${root}/asked'\ncat "${root}/answers/$(echo "\${3#github.com/}" | tr / _)"`,
+    );
+    // -G는 별칭을 풀고 그 밖에는 github.com 접속을 로컬 bare 저장소로 돌린다
+    stub(
+      'ssh',
+      [
+        'if [ "$1" = -G ]; then',
+        '  case "$2" in work) echo "hostname github.com" ;; *) echo "hostname $2" ;; esac',
+        '  exit',
+        'fi',
+        'for command; do :; done',
+        `cd '${root}/server' && eval "$command"`,
+      ].join('\n'),
+    );
+    answer('acme/app', 'false WRITE');
+    answer('someone/app', 'true READ');
+
+    git(root, 'init', '-q', '--bare', '-b', 'main', 'server/acme/app.git');
+    git(root, 'init', '-q', '--bare', '-b', 'main', 'server/someone/app.git');
     git(author, 'init', '-q', '-b', 'main');
-    git(author, 'remote', 'add', 'origin', base);
+    git(author, 'remote', 'add', 'origin', ACME);
     commit(author, 'base.txt');
     git(author, 'push', '-q', 'origin', 'main');
     git(author, 'checkout', '-q', '-b', 'feat/same');
@@ -77,11 +111,12 @@ describe('실행 증거 단계의 출처 확인 명령', { timeout: 60_000 }, ()
     git(author, 'checkout', '-q', '-b', 'fork', 'main');
     commit(author, 'fork.txt', "merge x: Merge made by the 'ort' strategy.");
     git(author, 'push', '-q', 'origin', 'HEAD:refs/pull/7/head');
+    git(author, 'push', '-q', FORK, 'HEAD:refs/heads/feat');
     git(author, 'checkout', '-q', '-b', 'fork-still', 'main');
     commit(author, 'fork-still.txt');
     git(author, 'push', '-q', 'origin', 'HEAD:refs/pull/8/head');
 
-    git(root, 'clone', '-q', base, clone);
+    git(root, 'clone', '-q', ACME, clone);
     const prRefs = '+refs/pull/*/head:refs/remotes/origin/pr/*';
     git(clone, 'config', '--add', 'remote.origin.fetch', prRefs);
     git(clone, 'fetch', '-q', 'origin');
@@ -89,169 +124,153 @@ describe('실행 증거 단계의 출처 확인 명령', { timeout: 60_000 }, ()
     git(author, 'checkout', '-q', 'fork');
     commit(author, 'fork-more.txt');
     git(author, 'push', '-q', 'origin', 'HEAD:refs/pull/7/head');
-    // 마지막 fetch 뒤에 올라온 브랜치라 clone에는 이 커밋이 없다
-    git(author, 'checkout', '-q', '-b', 'later', 'main');
-    commit(author, 'later.txt');
-    git(author, 'push', '-q', 'origin', 'later');
   }, 60_000);
 
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-  it('base 저장소의 브랜치에 있는 커밋은 누가 썼든 SAME_REPO다', () => {
-    expect(origin('origin/feat/same')).toBe('SAME_REPO');
-    expect(origin('origin/feat/same~1')).toBe('SAME_REPO');
-    expect(origin('origin/feat/same~1', base)).toBe('SAME_REPO');
+  it('쓰기 권한이 있는 저장소의 브랜치에 있는 커밋은 누가 썼든 SAME_REPO다', () => {
+    for (const access of ['false WRITE', 'false MAINTAIN', 'false ADMIN']) {
+      answer('acme/app', access);
+      expect(check('origin/feat/same')).toBe('SAME_REPO');
+    }
+    answer('acme/app', 'false WRITE');
+    expect(check('origin/feat/same~1')).toBe('SAME_REPO');
+    expect(check('origin/feat/same~1', 'origin')).toBe('SAME_REPO');
+    // baseRemote는 원격 이름 대신 URL일 수도 있다
+    expect(check('origin/feat/same~1', ACME)).toBe('SAME_REPO');
+  });
+
+  it('쓰기 권한이 없거나 포크이거나 확인하지 못하면 등록된 원격이어도 SAME_REPO가 아니다', () => {
+    const expected: [string | null, string][] = [
+      ['false READ', 'NO_WRITE acme/app'],
+      ['false TRIAGE', 'NO_WRITE acme/app'],
+      ['false null', 'NO_WRITE acme/app'],
+      ['false ', 'NO_WRITE acme/app'],
+      ['true READ', 'FORK acme/app'],
+      ['true ADMIN', 'FORK acme/app'],
+      ['null null', ''],
+      ['', ''],
+      [null, ''],
+    ];
+    for (const [value, output] of expected) {
+      answer('acme/app', value);
+      expect(check('origin/feat/same')).toBe(output);
+      expect(check('origin/feat/same', ACME)).toBe(output);
+    }
+    answer('acme/app', 'false WRITE');
+  });
+
+  it('쓰기 권한이 없는 저장소에서는 브랜치를 받지 않는다', () => {
+    git(author, 'checkout', '-q', '-b', 'unread', 'main');
+    const headSha = commit(author, 'unread.txt');
+    git(author, 'push', '-q', 'origin', 'unread');
+    answer('acme/app', 'false READ');
+    expect(runLoop(headSha)).toBe('NO_WRITE acme/app');
+    expect(() => git(clone, 'cat-file', '-e', headSha)).toThrow();
+    // 권한이 있으면 마지막 fetch 뒤에 올라온 커밋도 받아서 확인한다
+    answer('acme/app', 'false WRITE');
+    expect(runLoop(headSha)).toBe('SAME_REPO');
+  });
+
+  it('원격이 여럿이면 커밋이 실제로 올라간 저장소로 판정한다', () => {
+    git(clone, 'remote', 'add', 'a-fork', FORK);
+    git(clone, 'fetch', '-q', 'a-fork');
+    expect(check('a-fork/feat').split('\n')).toEqual(['FORK someone/app', 'NOT_PUSHED acme/app']);
+    expect(check('origin/feat/same').split('\n')).toEqual(['FORK someone/app', 'SAME_REPO']);
+    // 포크가 아닌 새 저장소에 올린 코드도 쓰기 권한이 없으면 막힌다
+    answer('someone/app', 'false READ');
+    expect(check('a-fork/feat')).toContain('NO_WRITE someone/app');
+    expect(check('a-fork/feat')).not.toContain('SAME_REPO');
+    expect(check('a-fork/feat', 'a-fork')).toBe('NO_WRITE someone/app');
+
+    git(clone, 'remote', 'rename', 'origin', 'upstream');
+    expect(check('upstream/feat/same')).toContain('SAME_REPO');
+    git(clone, 'remote', 'rename', 'upstream', 'origin');
+    git(clone, 'remote', 'remove', 'a-fork');
+    answer('someone/app', 'true READ');
   });
 
   it('여기서 직접 쓴 커밋도 원격 브랜치에 올리기 전에는 SAME_REPO가 아니다', () => {
     branchFrom('mine', 'origin/main');
     commit(clone, 'mine.txt');
-    expect(origin('mine')).toBe('');
+    expect(check('mine')).toBe('NOT_PUSHED acme/app');
 
     git(clone, 'merge', '-q', '--no-edit', 'origin/feat/same');
-    expect(origin('mine')).toBe('');
+    expect(check('mine')).toBe('NOT_PUSHED acme/app');
 
     git(clone, 'push', '-q', 'origin', 'mine');
-    expect(origin('mine')).toBe('SAME_REPO');
-    expect(origin('mine~1')).toBe('SAME_REPO');
+    expect(check('mine')).toBe('SAME_REPO');
+    expect(check('mine~1')).toBe('SAME_REPO');
   });
 
   it('PR ref로 받아 둔 포크 커밋은 SAME_REPO가 아니다', () => {
     // 원격 PR ref가 지금도 가리키는 커밋이어야 refs/heads 제한을 검사한다
     const still = git(clone, 'rev-parse', 'origin/pr/8');
     expect(git(clone, 'ls-remote', 'origin', 'refs/pull/8/head')).toContain(still);
-    expect(origin('origin/pr/8')).toBe('');
+    expect(check('origin/pr/8')).toBe('NOT_PUSHED acme/app');
     // 받아 둔 뒤 원격에서 옮겨 간 커밋
     const moved = git(clone, 'rev-parse', 'origin/pr/7');
     expect(git(clone, 'ls-remote', 'origin')).not.toContain(moved);
-    expect(origin('origin/pr/7')).toBe('');
+    expect(check('origin/pr/7')).toBe('NOT_PUSHED acme/app');
   });
 
   it('포크 커밋을 어떤 방법으로 들여와도 SAME_REPO가 아니다', () => {
     const start = (name: string): void => branchFrom(name, 'origin/main');
     start('ff');
     git(clone, 'merge', '-q', '--ff-only', 'origin/pr/7');
-    expect(origin('ff')).toBe('');
+    expect(check('ff')).toBe('NOT_PUSHED acme/app');
 
     commit(clone, 'on-fork.txt');
-    expect(origin('ff')).toBe('');
+    expect(check('ff')).toBe('NOT_PUSHED acme/app');
 
     start('picked');
     git(clone, 'cherry-pick', '-n', 'origin/pr/7');
     git(clone, 'commit', '-qm', '직접 쓴 것처럼 고친 메시지');
-    expect(origin('picked')).toBe('');
+    expect(check('picked')).toBe('NOT_PUSHED acme/app');
 
     start('squashed');
     git(clone, 'merge', '-q', '--squash', 'origin/pr/7');
     git(clone, 'commit', '-qm', '직접 쓴 것처럼 고친 메시지');
-    expect(origin('squashed')).toBe('');
+    expect(check('squashed')).toBe('NOT_PUSHED acme/app');
   });
 
-  it('원격 브랜치가 앞서갔어도 문서대로 먼저 받으면 SAME_REPO다', () => {
+  it('원격 브랜치가 앞서갔어도 먼저 받아서 SAME_REPO다', () => {
     const stale = join(root, 'stale');
-    const mate = join(root, 'mate');
-    git(root, 'clone', '-q', base, stale);
-    git(root, 'clone', '-q', base, mate);
-    const headSha = git(stale, 'rev-parse', 'origin/feat/same');
-    git(mate, 'checkout', '-q', 'feat/same');
-    commit(mate, 'more.txt');
-    git(mate, 'push', '-q', 'origin', 'feat/same');
-    // mine 브랜치가 feat/same의 커밋을 함께 가져 앞서간 상태가 가려지지 않게 지운다
-    git(mate, 'push', '-q', 'origin', '--delete', 'mine');
-
-    const check = (baseRemote: string): string =>
-      runDoc('git rev-list -n 1 --stdin', { headSha, baseRemote }, stale);
-    expect(check('origin')).toBe('');
-    // baseRemote는 원격 이름 대신 URL일 수도 있다
-    runDoc('git fetch -q --stdin', { baseRemote: base }, stale);
-    expect(check(base)).toBe('SAME_REPO');
-    expect(check('origin')).toBe('SAME_REPO');
+    git(root, 'clone', '-q', ACME, stale);
+    git(author, 'checkout', '-q', '-b', 'ahead', 'main');
+    const headSha = commit(author, 'ahead-1.txt');
+    git(author, 'push', '-q', 'origin', 'ahead');
+    git(stale, 'fetch', '-q', 'origin');
+    commit(author, 'ahead-2.txt');
+    git(author, 'push', '-q', 'origin', 'ahead');
+    expect(runLoop(headSha, stale)).toBe('SAME_REPO');
   });
 
-  it('조회가 실패하거나 값이 비면 아무것도 내지 않는다', () => {
-    expect(origin('origin/feat/same', 'no-such-remote')).toBe('');
-    expect(origin('origin/feat/same', '')).toBe('');
-    expect(
-      runDoc('git rev-list -n 1 --stdin', { headSha: '0'.repeat(40), baseRemote: 'origin' }),
-    ).toBe('');
+  it('조회가 실패하거나 값이 비면 SAME_REPO를 내지 않는다', () => {
+    expect(check('origin/feat/same', 'no-such-remote')).toBe('');
+    expect(check('origin/feat/same', '')).toBe('');
+    expect(runLoop('0'.repeat(40))).toBe('NOT_PUSHED acme/app');
+    answer('acme/gone', 'false WRITE');
+    expect(check('origin/feat/same', 'git@github.com:acme/gone.git')).toBe('NOT_PUSHED acme/gone');
+    const empty = join(root, 'no-remote');
+    mkdirSync(empty);
+    git(empty, 'init', '-q');
+    expect(runLoop('0'.repeat(40), empty)).toBe('');
   });
-});
 
-describe('실행 증거 단계의 포크 확인 명령', { timeout: 60_000 }, () => {
-  let root: string;
-  const sh = (script: string, answers: Record<string, string>): string =>
-    execFileSync('sh', ['-c', `${script}\n:`], {
-      cwd: root,
-      env: { ...env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, ...answers },
-      encoding: 'utf8',
-      stdio: 'pipe',
-    }).trim();
-  const check = (url: string | null, answer: string): string => {
-    sh('git remote remove origin 2>/dev/null', {});
-    if (url) execFileSync('git', ['remote', 'add', 'origin', url], { cwd: root, env });
-    const script = block('git remote get-url').replaceAll('<baseRemote>', 'origin');
-    return sh(script, { REPO_ANSWER: answer });
-  };
-  const HEAD_SHA = 'a'.repeat(40);
-  const checkPr = (prAnswer: string, repoAnswer: string): string[] => {
-    const script = block('gh pr view')
-      .replaceAll('<번호>', '7')
-      .replaceAll('<owner>', 'someone')
-      .replaceAll('<repo>', 'app');
-    return sh(script, { PR_ANSWER: prAnswer, REPO_ANSWER: repoAnswer }).split('\n');
-  };
-  const asked = (): string => readFileSync(join(root, 'asked'), 'utf8').trim();
-
-  beforeAll(() => {
-    root = mkdtempSync(join(tmpdir(), 'evidence-fork-'));
-    mkdirSync(join(root, 'bin'));
-    execFileSync('git', ['init', '-q', root], { env });
-    const stub = (name: string, body: string): void =>
-      writeFileSync(join(root, 'bin', name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
-    // 조회 대상을 남기고 정해 둔 답을 낸다. 답이 비면 조회 실패로 끝난다
-    stub(
-      'gh',
-      [
-        'case "$1" in pr) answer="$PR_ANSWER"; echo "$5" > asked-pr ;;',
-        '*) answer="$REPO_ANSWER"; echo "$3" > asked ;; esac',
-        '[ -n "$answer" ] || exit 1',
-        'echo "$answer"',
-      ].join('\n'),
-    );
-    stub('ssh', 'case "$2" in work) echo "hostname github.com" ;; *) echo "hostname $2" ;; esac');
-  });
-  afterAll(() => rmSync(root, { recursive: true, force: true }));
-
+  // 권한이 없다는 답을 주면 원격에 접속하기 전에 끝난다
   it.each([
-    'https://github.com/acme/app.git',
-    'https://user@github.com/acme/app',
-    'git@github.com:acme/app.git',
-    'ssh://git@github.com/acme/app.git',
-    'ssh://git@ssh.github.com:443/acme/app.git',
-    'git@work:acme/app.git',
-  ])('포크가 아니면 ORIGIN_OK다: %s', (url) => {
-    expect(check(url, 'false READ')).toBe('ORIGIN_OK');
-    expect(asked()).toBe('github.com/acme/app');
-  });
-
-  it('남의 포크면 저장소 이름을 알리고 내가 관리하는 포크만 ORIGIN_OK다', () => {
-    const url = 'https://github.com/someone/app.git';
-    expect(check(url, 'true ADMIN')).toBe('ORIGIN_OK');
-    for (const answer of ['true READ', 'true WRITE', 'true null'])
-      expect(check(url, answer)).toBe('ORIGIN_FORK someone/app');
-    expect(check(url, '')).toBe('');
-  });
-
-  it('GitHub PR도 PR이 열린 저장소가 남의 포크인지 본다', () => {
-    const same = `false ${HEAD_SHA}`;
-    expect(checkPr(same, 'false READ')).toEqual([same, 'ORIGIN_OK']);
-    expect(checkPr(same, 'true ADMIN')).toEqual([same, 'ORIGIN_OK']);
-    expect(checkPr(same, 'true WRITE')).toEqual([same, 'ORIGIN_FORK someone/app']);
-    expect(checkPr(same, '')).toEqual([same]);
-    expect(asked()).toBe('github.com/someone/app');
-    expect(readFileSync(join(root, 'asked-pr'), 'utf8').trim()).toBe('github.com/someone/app');
-    // PR 조회가 실패하면 첫 줄이 비어 조건에 맞지 않는다
-    expect(checkPr('', 'false READ')).toEqual(['ORIGIN_OK']);
+    'https://github.com/acme/read.git',
+    'https://user@github.com/acme/read',
+    'git@github.com:acme/read.git',
+    'ssh://git@github.com/acme/read.git',
+    'ssh://git@ssh.github.com:443/acme/read.git',
+    'git@work:acme/read.git',
+  ])('원격 주소에서 저장소를 찾아 권한을 묻는다: %s', (url) => {
+    answer('acme/read', 'false READ');
+    rmSync(join(root, 'asked'), { force: true });
+    expect(check('origin/main', url)).toBe('NO_WRITE acme/read');
+    expect(asked()).toBe('github.com/acme/read');
   });
 
   it.each([
@@ -261,18 +280,84 @@ describe('실행 증거 단계의 포크 확인 명령', { timeout: 60_000 }, ()
     ['호스트가 github.com인 HTTP 주소', 'http://github.com/acme/app.git'],
     ['로컬 경로', '/srv/github.com/acme/app.git'],
     ['명령이 든 주소', 'https://github.com/acme/$(touch pwned).git'],
-    ['없는 원격', null],
   ])('%s이면 아무것도 내지 않는다', (_, url) => {
-    expect(check(url, 'false READ')).toBe('');
-    expect(existsSync(join(root, 'pwned'))).toBe(false);
+    rmSync(join(root, 'asked'), { force: true });
+    git(clone, 'remote', 'add', 'odd', url);
+    expect(check('origin/main', 'odd')).toBe('');
+    git(clone, 'remote', 'remove', 'odd');
+    expect(existsSync(join(root, 'asked'))).toBe(false);
+    expect(existsSync(join(clone, 'pwned'))).toBe(false);
+  });
+
+  it('GitHub PR 조회는 PR이 열린 저장소에 묻고 head 커밋을 함께 낸다', () => {
+    const script = block('gh pr view')
+      .replaceAll('<번호>', '7')
+      .replaceAll('<owner>', 'acme')
+      .replaceAll('<repo>', 'app');
+    const bin = join(root, 'pr-bin');
+    mkdirSync(bin);
+    // 정해 둔 JSON에 문서가 넘긴 --jq 필터를 그대로 적용한다
+    writeFileSync(
+      join(bin, 'gh'),
+      [
+        '#!/bin/sh',
+        '[ "$1 $2 $3 $5" = "pr view 7 github.com/acme/app" ] || exit 1',
+        'while [ "$#" -gt 1 ]; do [ "$1" = --jq ] && filter="$2"; shift; done',
+        'printf %s "$PR_JSON" | jq -r "$filter"',
+        '',
+      ].join('\n'),
+      { mode: 0o755 },
+    );
+    const query = (isCrossRepository: boolean): string =>
+      execFileSync('sh', ['-c', script], {
+        env: {
+          ...env,
+          PATH: `${bin}:${process.env.PATH}`,
+          PR_JSON: JSON.stringify({ isCrossRepository, headRefOid: 'a'.repeat(40) }),
+        },
+        encoding: 'utf8',
+      }).trim();
+    expect(query(false)).toBe(`false ${'a'.repeat(40)}`);
+    expect(query(true)).toBe(`true ${'a'.repeat(40)}`);
+  });
+});
+
+describe('1.1단계의 체크아웃 확인 명령', { timeout: 60_000 }, () => {
+  it('확인한 커밋이고 변경이 없을 때만 CHECKOUT_OK다', () => {
+    const path = mkdtempSync(join(tmpdir(), 'evidence-checkout-'));
+    const git = (...args: string[]): string =>
+      execFileSync('git', ['-C', path, ...args], { env, encoding: 'utf8' }).trim();
+    const check = (headSha: string, at = path): string =>
+      execFileSync(
+        'sh',
+        [
+          '-c',
+          `${codeBlockContainingIn(review, CHECKOUT, 'CHECKOUT_OK')
+            .replaceAll('<path>', at)
+            .replaceAll('<headSha>', headSha)}\n:`,
+        ],
+        { env, encoding: 'utf8', stdio: 'pipe' },
+      ).trim();
+    try {
+      git('init', '-q');
+      git('commit', '-q', '--allow-empty', '-m', 'old');
+      const old = git('rev-parse', 'HEAD');
+      git('commit', '-q', '--allow-empty', '-m', 'new');
+      const head = git('rev-parse', 'HEAD');
+      expect(check(head)).toBe('CHECKOUT_OK');
+      expect(check(old)).toBe('');
+      expect(check(head, join(path, 'missing'))).toBe('');
+      writeFileSync(join(path, 'left.txt'), 'x');
+      expect(check(head)).toBe('');
+    } finally {
+      rmSync(path, { recursive: true, force: true });
+    }
   });
 });
 
 describe('실행 증거 단계의 임시 워크트리 명령', { timeout: 60_000 }, () => {
   let root: string;
   let repo: string;
-  let remote: string;
-  let prSha: string;
   const sh = (script: string, tmp: string, cwd = repo): string =>
     execFileSync('sh', ['-c', script], {
       cwd,
@@ -289,27 +374,12 @@ describe('실행 증거 단계의 임시 워크트리 명령', { timeout: 60_000
     const hook = join(repo, '.git/hooks/post-checkout');
     mkdirSync(join(repo, '.git/hooks'), { recursive: true });
     writeFileSync(hook, `#!/bin/sh\ntouch '${join(root, 'hook-ran')}'\n`, { mode: 0o755 });
-
-    // PR 커밋은 원격의 refs/pull/5/head에만 있고 repo에는 없다
-    remote = join(root, 'remote.git');
-    const author = join(root, 'author');
-    mkdirSync(author);
-    sh(`git init -q --bare '${remote}' && git init -q`, root, author);
-    sh('git commit -q --allow-empty -m pr', root, author);
-    sh(`git push -q '${remote}' HEAD:refs/pull/5/head`, root, author);
-    prSha = sh('git rev-parse HEAD', root, author);
   });
 
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
   const create = (tmp: string, sha = sh('git rev-parse HEAD', root)): string =>
-    sh(
-      block('worktree add')
-        .replaceAll('<headSha>', sha)
-        .replaceAll('<baseRemote>', remote)
-        .replaceAll('<번호>', '5'),
-      tmp,
-    );
+    sh(block('worktree add').replaceAll('<headSha>', sha), tmp);
 
   it('레포 밖에 워크트리를 만들고 checkout 훅은 돌리지 않는다', () => {
     const path = create(root).split('\n')[0]!;
@@ -327,12 +397,7 @@ describe('실행 증거 단계의 임시 워크트리 명령', { timeout: 60_000
     expect(sh('git worktree list --porcelain', tmp)).not.toContain(path);
   });
 
-  it('커밋이 로컬에 없으면 PR ref에서 받아 그 커밋을 꺼낸다', () => {
-    const path = create(root, prSha).split('\n')[0]!;
-    expect(sh('git rev-parse HEAD', root, path)).toBe(prSha);
-  });
-
-  it('받아도 없는 커밋이면 실패를 알리고 임시 폴더를 남기지 않는다', () => {
+  it('로컬에 없는 커밋이면 실패를 알리고 임시 폴더를 남기지 않는다', () => {
     const tmp = mkdtempSync(join(root, 'tmp-'));
     expect(create(tmp, '0'.repeat(40))).toContain('EVIDENCE_WORKTREE_FAILED');
     expect(readdirSync(tmp)).toEqual([]);
