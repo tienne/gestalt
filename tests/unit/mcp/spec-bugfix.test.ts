@@ -38,9 +38,22 @@ afterEach(() => {
   if (existsSync(cwd)) rmSync(cwd, { recursive: true, force: true });
 });
 
+/** 해상도 기준과 상관없이 완료로 승인한 인터뷰 */
+function finishedInterview(): string {
+  const interviews = new PassthroughEngine(store);
+  const started = interviews.start('목록이 비어 보인다');
+  if (!started.ok) throw started.error;
+  const { sessionId } = started.value.session;
+  const answered = interviews.respond(sessionId, '원래는 보여야 한다', '원래 동작인가요?');
+  if (!answered.ok) throw answered.error;
+  const completed = interviews.complete(sessionId, true);
+  if (!completed.ok) throw completed.error;
+  return sessionId;
+}
+
 function passthrough(extra: Record<string, unknown>, specExtra: Record<string, unknown> = {}) {
   const input = specInputSchema.parse({
-    text: '설명',
+    ...(!extra['sessionId'] && { text: '설명' }),
     cwd,
     spec: { ...body, ...specExtra },
     ...extra,
@@ -63,7 +76,11 @@ async function normal(extra: Record<string, unknown>) {
       usage: { inputTokens: 0, outputTokens: 0 },
     }),
   };
-  const input = specInputSchema.parse({ text: '설명', cwd, ...extra });
+  const input = specInputSchema.parse({
+    ...(!extra['sessionId'] && { text: '설명' }),
+    cwd,
+    ...extra,
+  });
   return JSON.parse(
     await handleSpec(new InterviewEngine(llm, store), new SpecGenerator(llm, store), input, store),
   ).spec as Spec;
@@ -84,6 +101,17 @@ describe('버그 수정 표시의 저장', () => {
       expect(executeInputSchema.parse({ action: 'start', spec: stored }).spec!.bugfix).toBe(true);
     },
   );
+
+  it.each([
+    ['passthrough', passthrough],
+    ['normal', normal],
+  ])('%s 모드에서 인터뷰로 만든 스펙에도 표시가 저장된다', async (_mode, run) => {
+    const sessionId = finishedInterview();
+    const spec = await run({ sessionId, force: true, bugfix: true });
+    expect(spec.metadata.interviewSessionId).toBe(sessionId);
+    expect(spec.bugfix).toBe(true);
+    expect(findExistingSpec(store, { specId: spec.metadata.specId })!.bugfix).toBe(true);
+  });
 
   it.each([
     ['passthrough', passthrough],

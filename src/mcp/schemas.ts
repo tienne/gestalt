@@ -106,7 +106,7 @@ export const specInputSchema = guardObject(
       .boolean()
       .optional()
       .describe(
-        'true when the spec is a bug fix. Stored on the spec, and execute then plans a reproduction task first. Ask the user when it is unclear',
+        'true when the spec is a bug fix. Pass it at the top level on every call that creates the spec, both the first call and the one with spec, because only the call that stores the spec keeps it. Execute then plans a reproduction task first. Ask the user when it is unclear',
       ),
     template: z
       .string()
