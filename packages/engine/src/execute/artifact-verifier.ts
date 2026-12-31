@@ -199,16 +199,34 @@ function parseStatusPaths(raw: string): string[] {
   return paths;
 }
 
+/** 폴더가 든 워크트리의 최상위. 폴더가 없거나 git 작업 트리가 아니면 null이다 */
+export async function worktreeRootOf(cwd: string): Promise<string | null> {
+  if (!existsSync(cwd)) return null;
+  return (await tryGit(cwd, ['rev-parse', '--show-toplevel']))?.trim() ?? null;
+}
+
+/** 커밋을 함께 쓰는 레포의 git 폴더. 하위 모듈은 그것을 품은 레포의 것으로 친다 */
+async function repositoryOf(root: string): Promise<string | null> {
+  const outer = (await tryGit(root, ['rev-parse', '--show-superproject-working-tree']))?.trim();
+  if (outer) return repositoryOf(outer);
+  const dir = (await tryGit(root, ['rev-parse', '--git-common-dir']))?.trim();
+  return dir ? realpathSync(resolve(root, dir)) : null;
+}
+
+/** 두 폴더가 한 레포의 워크트리인지. 어느 한쪽이라도 확인하지 못하면 false다 */
+export async function sharesRepository(a: string, b: string): Promise<boolean> {
+  const [left, right] = await Promise.all([repositoryOf(a), repositoryOf(b)]);
+  return left !== null && left === right;
+}
+
 /**
  * 지금 작업 트리를 기준점으로 잡아둔다. git 레포가 아니면 null이다.
  * 레포인데 git 호출이 실패하면 예외를 던진다. 부르는 쪽이 두 경우를 나눠 응답에 드러낸다.
  */
 export async function captureWorkingTreeBaseline(cwd: string): Promise<WorkingTreeBaseline | null> {
-  if (!existsSync(cwd)) return null;
-  const top = await tryGit(cwd, ['rev-parse', '--show-toplevel']);
-  if (top === null) return null;
+  const repoRoot = await worktreeRootOf(cwd);
+  if (repoRoot === null) return null;
 
-  const repoRoot = top.trim();
   const head = (await tryGit(repoRoot, ['rev-parse', '--verify', '-q', 'HEAD']))?.trim() || null;
   const dirtyPaths = parseStatusPaths(
     await git(repoRoot, ['status', '--porcelain=v1', '-z', '--untracked-files=all']),
