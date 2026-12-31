@@ -92,9 +92,13 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   var EXTRA = '(?:[' + DASH + ']\\d+){0,3}';
   var INTERNATIONAL = sticky(OPEN + '?\\+82' + CLOSE + '?' + SEP + '(?:(?:' + OPEN + '0' + CLOSE + '|0)' + SEP + ')?' + OPEN + '?(?:50\\d|\\d{1,2})' + CLOSE + '?' + SEP + SUBSCRIBER + EXTRA);
   var NATIONAL = sticky(OPEN + '?0(?:50\\d|\\d{1,2})' + CLOSE + '?' + SEP + SUBSCRIBER + EXTRA);
+  var COUNT_UNITS = '원|건|명|개|회|통';
   // 이어 쓴 일곱, 여덟 자리는 날짜와 구분할 수 없어서 날짜여도 바꾼다. 단위가 붙은 가격과 수량만 둔다
-  var LOCAL = sticky('(?!\\d{7,8}(?:원|\\s?(?:원|건|명|개|회|통)(?![가-힣])))\\d{3,4}' + SEP + '\\d{4}(?!\\d)' + EXTRA);
-  var LOCAL_DASHED = sticky('\\d{3,4}' + DASHED + '\\d{4}(?!\\d)' + EXTRA);
+  var LOCAL_TAIL = '\\d{4}(?!\\d|원|\\s?(?:' + COUNT_UNITS + ')(?![가-힣]))' + EXTRA;
+  var LOCAL = sticky('\\d{3,4}' + SEP + LOCAL_TAIL);
+  var LOCAL_DASHED = sticky('\\d{3,4}' + DASHED + LOCAL_TAIL);
+  // 조사가 붙은 라벨 뒤의 날짜는 "연락처는 2026.12.31까지"처럼 문장일 때가 많다
+  var DATE_ONLY = sticky('(?:19|20)\\d\\d([./ -])\\s?(?:0?[1-9]|1[0-2])\\1\\s?(?:0?[1-9]|[12]\\d|3[01])(?![^가-힣A-Za-z\\n]*\\d)');
   // 자릿수가 안 맞아도 0이나 +로 시작하면 번호로 본다. 잘린 번호와 다른 나라 번호가 여기로 온다
   var PHONE_LIKE = sticky(OPEN + '?(?:\\+\\d|0)(?:' + CLOSE + '?' + SEP + OPEN + '?\\d){6,14}\\d*');
   var LABELED_RUN = sticky(VALUE_PATTERNS.phone + '\\d*');
@@ -107,7 +111,16 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   var ROAD_ADDRESS = /[가-힣]{2,6}(?:특별시|광역시|특별자치시|특별자치도|도|시)\s[가-힣]{1,6}(?:시|군|구)\s[가-힣0-9]{1,12}(?:로|길)\s?\d{1,4}(?:-\d{1,4})?(?:\s?[0-9가-힣-]{1,12}(?:동|호|층))*/g;
 
   // 번호 뒤에 날짜, 시간, 가격, 수량을 따로 적는 화면이 많다. 이런 값은 번호에 잇지 않는다
-  var NOT_NEXT_GROUP = '(?!(?:19|20)\\d\\d(?:년|[ ./-] ?(?:0?[1-9]|1[0-2])[ ./-] ?(?:[0-2]?\\d|3[01])(?!\\d))|\\d{1,2}[:시]|\\d{1,3},\\d{3}|\\d+\\s?(?:%|(?:원|건|명|개|회|통|장|박|일|분)(?![가-힣])))';
+  var NOT_NEXT_GROUP = '(?!' + [
+    '(?:19|20)\\d\\d(?:년|[ ./-] ?(?:0?[1-9]|1[0-2])[ ./-] ?(?:[0-2]?\\d|3[01])(?!\\d))',
+    '(?:19|20)\\d\\d\\.(?:0?[1-9]|1[0-2])(?![ ./-]?\\d)',
+    '(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\\d|3[01])(?![\\d/])',
+    '\\d{1,2}(?:[:시]|월)',
+    '\\d{1,3}\\s?개월',
+    '\\d{1,3},\\d{3}',
+    '\\d+\\s?원(?:을|은|이|입니다|부터|까지)(?![가-힣])',
+    '\\d+\\s?(?:%|(?:' + COUNT_UNITS + '|장|박|일|분)(?![가-힣]))'
+  ].join('|') + ')';
   // 날짜나 수량 나열과 겹치지 않게 열 자리부터 본다
   var SPACED_NUMBER = NOT_NEXT_GROUP + '(?=(?:\\d[ .-]?){10})\\d{2,6}(?:[ .-]' + NOT_NEXT_GROUP + '\\d{2,7}){1,4}(?!\\d)';
   var SPACED_INLINE = {};
@@ -381,6 +394,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
           passed[end] = chain;
           pos = chain.end = end;
         }
+        if (pos === from && /[은는]/.test(label[0]) && matchEnd(DATE_ONLY, text, from) > 0) continue;
         var runEnd = matchEnd(LABELED_RUN, text, from);
         var rest = text.slice(pos, Math.max(pos, runEnd));
         if (/\d/.test(rest)) spans.push([pos + rest.search(/\d/), runEnd]);
