@@ -39,7 +39,9 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   var NOTE = OPEN + '[^()（）\\d\\n]{1,10}' + CLOSE;
   // 라벨에 붙는 "(필수)" 같은 설명과 별표
   var MARK = '(?:\\s*(?:' + NOTE + '|[*＊])){0,2}';
-  var LABEL_END = MARK + '(?:\\s*[:：' + DASH + ']\\s*|\\s+|(?=\\d))';
+  // 이름과 주소 라벨에 조사를 허용하면 평범한 문장이 값으로 잡혀서 번호 라벨에만 쓴다
+  var NUMBER_MARK = '[은는]?' + MARK;
+  var LABEL_END = NUMBER_MARK + '(?:\\s*[:：' + DASH + ']\\s*|\\s+|(?=\\d))';
   var LABEL_ONLY = {};
   var LABEL_INLINE = {};
   Object.keys(LABELS).forEach(function (kind) {
@@ -57,7 +59,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
     email: '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}'
   };
   Object.keys(LABELS).forEach(function (kind) {
-    var end = kind === 'name' || kind === 'address' || kind === 'email' ? '(?:\\s*[:：]\\s*|\\s+)' : LABEL_END;
+    var end = kind === 'name' || kind === 'address' || kind === 'email' ? MARK + '(?:\\s*[:：]\\s*|\\s+)' : LABEL_END;
     LABEL_INLINE[kind] = new RegExp('(?:' + LABELS[kind] + ')' + end + '(' + VALUE_PATTERNS[kind] + ')(님)?', 'dg');
   });
 
@@ -69,7 +71,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   var GAP = '[^\\S\\r\\n]{0,3}';
   var DASHED = GAP + '[' + DASH + ']' + GAP;
   // 공백을 나누는 방법이 하나뿐이어야 긴 입력에서 되짚기가 불어나지 않는다
-  var SEP = GAP + '(?:[' + DASH + '.]{1,2}' + GAP + ')?';
+  var SEP = GAP + '(?:[' + DASH + '.·ㆍ・]{1,2}' + GAP + ')?';
   var SUBSCRIBER = '\\d{3,4}' + SEP + '\\d{4}(?!\\d)';
   var AREA = '0(?:2|50\\d?|[3-6][1-5]|[78]0)';
   // 뒤에 내선 번호나 시간이 이어져도 대표번호로 읽는다
@@ -85,7 +87,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   function sticky(source) {
     return new RegExp(source, 'y');
   }
-  var PHONE_LABEL = new RegExp('(?:' + LABELS.phone + ')(?:' + LABEL_END + '|' + MARK + '(?=' + OPEN + '|\\+))', 'g');
+  var PHONE_LABEL = new RegExp('(?:' + LABELS.phone + ')(?:' + LABEL_END + '|' + NUMBER_MARK + '(?=' + OPEN + '|\\+))', 'g');
   // 번호 뒤에 대시로 바로 이어진 숫자는 내선이거나 잘못 읽은 자리라 함께 바꾼다
   var EXTRA = '(?:[' + DASH + ']\\d+){0,3}';
   var INTERNATIONAL = sticky(OPEN + '?\\+82' + CLOSE + '?' + SEP + '(?:(?:' + OPEN + '0' + CLOSE + '|0)' + SEP + ')?' + OPEN + '?(?:50\\d|\\d{1,2})' + CLOSE + '?' + SEP + SUBSCRIBER + EXTRA);
@@ -113,7 +115,7 @@ export const PII_CORE_SOURCE = String.raw`(function () {
     SPACED_INLINE[kind] = new RegExp('(?:' + LABELS[kind] + ')' + LABEL_END + '(' + SPACED_NUMBER + ')', 'dg');
   });
   // 계좌번호는 라벨과 번호 사이에 은행 이름이나 예금주를 적는 일이 많다
-  var BANK_ACCOUNT = new RegExp('(?:' + LABELS.account + ')' + MARK + '\\s*[:：' + DASH + ']?\\s*(?:[가-힣A-Za-z]{2,12}(?:\\s*' + NOTE + ')?\\s*[:：/,]?\\s*){1,2}'
+  var BANK_ACCOUNT = new RegExp('(?:' + LABELS.account + ')' + NUMBER_MARK + '\\s*[:：' + DASH + ']?\\s*(?:[가-힣A-Za-z]{2,12}(?:\\s*' + NOTE + ')?\\s*[:：/,]?\\s*){1,2}'
     + NOT_NEXT_GROUP + '(' + VALUE_PATTERNS.account + '(?![\\d-]|\\s?원)|' + SPACED_NUMBER + ')', 'dg');
   var ANY_DASH = new RegExp([
     '(?<=[A-Za-z0-9])[^\\S\\r\\n]{1,3}[' + DASH + ']' + GAP + '(?=[A-Za-z0-9])' + NOT_NEXT_GROUP,
