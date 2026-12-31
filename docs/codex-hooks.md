@@ -28,7 +28,7 @@ Codex 자체의 훅 지원과 Gestalt가 제공하는 훅 통합은 구분한다
 
 ## 컨덕터 봇의 파일 편집 차단
 
-Orca 봇이 Codex로 컨덕터를 돌리면 `gestalt-write-guard` 플러그인이 그 채팅의 `apply_patch`를 거절하고 주문으로 넣으라고 안내한다. 무엇을 막고 통과시키는지는 [봇 채팅의 파일 편집 차단](./conductor.md#봇-채팅의-파일-편집-차단)에 있다. 아래 내용은 2026-12-30에 Codex CLI 0.180.0을 임시 `CODEX_HOME`에서 돌려 확인했다.
+Orca 봇이 Codex로 컨덕터를 돌리면 `gestalt-write-guard` 플러그인이 그 채팅의 `apply_patch`를 거절하고 주문으로 넣으라고 안내한다. 무엇을 막고 통과시키는지는 [봇 채팅의 파일 편집 차단](./conductor/session.md#봇-채팅의-파일-편집-차단)에 있다. 아래 내용은 2026-12-30에 Codex CLI 0.180.0을 임시 `CODEX_HOME`에서 돌려 확인했다.
 
 ### 설치와 승인
 
