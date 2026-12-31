@@ -81,6 +81,7 @@ describe('review 스킬의 실행 증거 단계', () => {
     expect(step).toContain(
       '`autoConfirm`으로 불렸거나 물을 수 없는 자리면 묻지 않고 `미증명`으로 둡니다',
     );
+    expect(step).toContain('`autoConfirm`은 이 확인을 대신하지 않습니다');
     expect(shared).toContain('`autoConfirm`은 이 답을 대신하지 않는다');
     expect(shared).toContain('포크에서 받은 커밋으로 만든 로컬 PR은 제외한다');
   });
