@@ -441,6 +441,29 @@ describe('덮을 칸의 좌우 끝', () => {
     });
   });
 
+  it('틈을 못 찾을 때 멀리서 시작한 앞 글자는 덮지 않는다', () => {
+    const ink = glyphs([[121, 145], [150, 190], ...evenly(197, 17, 23, 13)]);
+    const [item] = planLine(line('010-1234-5678', [[170, 500]], ink));
+    expect(item!.cover!.x).toBeGreaterThan(150);
+  });
+
+  it('틈을 못 찾아도 첫 글자의 튀어나온 획까지 덮는다', () => {
+    const first: InkPart = { x: 112, y: TOP, w: 30, h: 32, core: [[121, 142]] };
+    const label = glyphs([
+      [60, 90],
+      [95, 116],
+    ]);
+    const ink = [...label, first, ...glyphs(evenly(148, 17, 23, 12))];
+    const [item] = planLine(line('010-1234-5678', [[130, 500]], ink));
+    expect(item!.cover!.x).toBeLessThanOrEqual(112);
+  });
+
+  it('틈을 못 찾을 때 상자에 걸친 면은 첫 글자로 보지 않는다', () => {
+    const ink = [solid([[180, 201]]), ...glyphs(evenly(207, 17, 23, 13))];
+    const [item] = planLine(line('010-1234-5678', [[190, 500]], ink));
+    expect(item!.cover!.x).toBeGreaterThan(180);
+  });
+
   it.each([121, 123])('Vision 상자가 첫 글자보다 늦은 %i에서 시작해도 그 글자를 덮는다', (edge) => {
     const ink = glyphs([[120, 140], ...evenly(149.5, 17, 23, 12)]);
     const [item] = planLine(line('010-1234-5678', [[edge, 442]], ink));
