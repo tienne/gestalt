@@ -52,6 +52,7 @@ const CONDITIONS: Record<(typeof SKILLS)[number], Record<string, RegExp>> = {
     'plan-step.md': /이미 `plan_step`으로 낸 단계가 있거나.*`plan_rewound`를 받았을 때만/,
     'dependency-warnings.md': /`dependencyWarnings`가 있을 때만/,
     'bugfix-repro.md': /스펙의 `bugfix`가 `true`일 때만/,
+    'deferred-evaluate.md': /PR 여러 개로 나눈 계획의 세션을 이어 받을 때만/,
   },
   'test-write': {
     'unit.md': /`mode`가 `unit`일 때만/,
