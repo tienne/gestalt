@@ -49,6 +49,15 @@ describe('readModelFile', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('캐시에 있으면 HF_ENDPOINT에 계정 정보가 있어도 읽는다', async () => {
+    vi.stubEnv('HF_ENDPOINT', 'https://user:s3cret@mirror.example');
+    mkdirSync(dirname(cached), { recursive: true });
+    writeFileSync(cached, 'model');
+
+    expect((await read()).toString()).toBe('model');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('없으면 내려받아 캐시에 두고 임시 파일은 남기지 않는다', async () => {
     fetchMock.mockResolvedValue(new Response('model'));
 
