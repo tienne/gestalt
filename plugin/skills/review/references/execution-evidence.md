@@ -4,7 +4,7 @@
 
 3.7단계 결과까지 반영한 `mergedIssues`에서 severity가 `critical`이나 `high`인 이슈만 고릅니다. 제안 검증이 실패했으면 이슈 초안에서 고릅니다. `warning`과 `droppedIssues`는 넣지 않습니다. 고른 이슈가 없으면 이 단계를 건너뜁니다.
 
-`review_fix`로 고친 뒤의 재리뷰인데 `git status --porcelain -- <이번에 고친 파일>`에 출력이 있으면 실행하지 않고 `unproven`으로 둡니다. 이 단계는 `headSha` 커밋을 꺼내므로 고치기 전 코드로 증거를 만들게 됩니다. `reason`에 수정이 아직 커밋되지 않았다고 적습니다.
+`review_fix`로 고친 뒤의 재리뷰면 `git -c core.quotePath=false status --porcelain --untracked-files=all`을 돌립니다. 출력에 이번에 고친 파일이 하나라도 있으면 실행하지 않고 `unproven`으로 둡니다. 비교는 메인이 출력을 읽고 합니다. 포크 작성자가 정한 파일 이름에는 `$(...)`가 들어갈 수 있으니 **파일 이름을 셸 명령에 넣지 않습니다.** 큰따옴표로 감싸여 나와 맞춰 보기 어려운 이름이 있으면 커밋되지 않은 파일로 봅니다. 이 단계는 `headSha` 커밋을 꺼내므로 고치기 전 코드로 증거를 만들게 됩니다. `reason`에 수정이 아직 커밋되지 않았다고 적습니다.
 
 ## 실행해도 되는 코드인지 확인
 

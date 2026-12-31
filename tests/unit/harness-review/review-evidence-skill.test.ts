@@ -43,6 +43,8 @@ describe('review 스킬의 실행 증거 단계', () => {
     expect(prompt).toContain('설치 스크립트는 끈다');
     expect(prompt).toContain('env -i PATH="$PATH"');
     expect(step).toContain('수정이 아직 커밋되지 않았다고 적습니다');
+    expect(step).toContain('status --porcelain --untracked-files=all');
+    expect(step).not.toMatch(/status --porcelain[^`]* -- </);
   });
 
   it('못 돌린 이슈는 미증명 표시만 붙고 리뷰어는 여전히 테스트를 돌리지 않는다', () => {
