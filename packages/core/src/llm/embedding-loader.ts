@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { log } from '../core/log.js';
 import { EMBEDDING_MODEL_ID, type EmbedChunk } from './embedding-model.js';
 
@@ -25,6 +26,11 @@ async function loadEngine(engine: EmbeddingEngine): Promise<EmbedChunk> {
   return embedChunk;
 }
 
+// HF_ENDPOINT에 계정 정보를 넣으면 라이브러리 에러에 주소가 비밀번호째 실려 온다
+function describeError(e: unknown): string {
+  return inspect(e).replace(/\/\/[^/\s]+@/g, '//***@');
+}
+
 export type EmbedTexts = (texts: string[], batchSize: number) => Promise<number[][]>;
 
 export function createEmbedder(runtime: EmbeddingRuntime): EmbedTexts {
@@ -33,8 +39,11 @@ export function createEmbedder(runtime: EmbeddingRuntime): EmbedTexts {
   return async (texts, batchSize) => {
     if (texts.length === 0) return [];
     // 로딩 중인 Promise를 들고 있어야 첫 로딩이 끝나기 전에 들어온 호출이 모델을 또 받지 않는다
-    loading ??= loadEngine(pickEmbeddingEngine(runtime)).catch((e: unknown) => {
+    const engine = pickEmbeddingEngine(runtime);
+    loading ??= loadEngine(engine).catch((e: unknown) => {
       loading = null;
+      // 검색과 색인은 임베딩 실패를 조용히 넘기므로 원인을 여기서 남긴다
+      log(`embedding: failed to load model (${engine}): ${describeError(e)}`);
       throw e;
     });
     const embedChunk = await loading;
