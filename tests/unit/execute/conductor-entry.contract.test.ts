@@ -416,7 +416,7 @@ describe('인터뷰, 스펙, 실행의 컨덕터 준비 진입점', () => {
   );
 
   it.each(['codeGraphRepoRoot', 'cwd', undefined] as const)(
-    '없는 폴더에서 처음 준비하면(%s) 그 값을 있는 체크아웃으로 넘기라고 안내한다',
+    '없는 폴더에서 처음 준비하면(%s) 그 인자로 있는 체크아웃을 넘기라고 안내한다',
     async (passedAs) => {
       const fx = createExecuteFixture('conductor-missing-initial-folder');
       const root = repoForPlanning('initial');
@@ -445,17 +445,40 @@ describe('인터뷰, 스펙, 실행의 컨덕터 준비 진입점', () => {
     },
   );
 
+  it('codeGraphRepoRoot와 cwd를 함께 넘기면 먼저 쓰는 codeGraphRepoRoot를 고치라고 안내한다', async () => {
+    const fx = createExecuteFixture('conductor-missing-both-folders');
+    const root = repoForPlanning('initial');
+    const missing = join(root, 'removed');
+    try {
+      await expect(
+        fx.call({
+          action: 'prepare_conductor',
+          spec: makeSpec(),
+          codeGraphRepoRoot: missing,
+          cwd: root,
+        }),
+      ).resolves.toMatchObject({
+        nextStep: `codeGraphRepoRoot로 넘긴 폴더 ${JSON.stringify(missing)}가 없어요. 대상 레포의 체크아웃 중 실제로 있는 폴더의 경로를 codeGraphRepoRoot로 넘겨 주세요`,
+      });
+      expect(fx.engine.listSessions()).toHaveLength(0);
+    } finally {
+      fx.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('엔진에서 바로 준비해도 없는 폴더와 origin이 없는 폴더의 안내를 나눈다', () => {
     const fx = createExecuteFixture('conductor-engine-initial-folder');
     const root = repoForPlanning('initial');
+    const missing = join(root, 'removed');
     const start = (codeGraphRepoRoot: string) =>
       fx.engine.start(makeSpec(), { codeGraphRepoRoot, conductorPlan: true });
     try {
-      expect(start(join(root, 'removed'))).toMatchObject({
+      expect(start(missing)).toMatchObject({
         ok: false,
         error: {
           message: '현재 작업 위치의 폴더가 없어 대상 레포를 확인할 수 없어요',
-          nextStep: expect.stringContaining('실제로 있는 폴더의 경로를 codeGraphRepoRoot로'),
+          nextStep: `codeGraphRepoRoot로 넘긴 폴더 ${JSON.stringify(missing)}가 없어요. 대상 레포의 체크아웃 중 실제로 있는 폴더의 경로를 codeGraphRepoRoot로 넘겨 주세요`,
         },
       });
       execFileSync('git', ['remote', 'remove', 'origin'], { cwd: root });
