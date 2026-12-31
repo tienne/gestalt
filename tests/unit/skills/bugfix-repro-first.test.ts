@@ -44,8 +44,10 @@ describe('버그 수정 스펙의 재현 우선', () => {
 
     const generation = section(body, '## Phase 2 — Spec 생성 (자율)');
     expect(generation).toContain('사람에게 묻지 않는다');
-    expect(generation).toContain('"bugfix": true');
-    expect(generation).toMatch(/`bugfix`는 인터뷰에서 버그 수정으로 정했을 때만.*묻지 않는다/);
+    expect(generation).toMatch(
+      /버그 수정으로 정했으면.*모든 `ges_generate_spec` 호출에.*`bugfix: true`를 넣고.*정하지 않았으면 넣지 않는다\. 여기서는 묻지 않는다/,
+    );
+    expect(generation).not.toContain('"bugfix"');
   });
 
   it('재현이 안 되면 시도한 내용과 미증명을 남기고 수정은 계속한다', () => {
@@ -53,13 +55,31 @@ describe('버그 수정 스펙의 재현 우선', () => {
     expect(summary).toMatch(/시도한 내용과 `미증명`.*`failed`가 아니라 `completed`로 낸다/);
     expect(summary).toContain('멈추거나 묻지 않고 계속한다');
     expect(summary).toContain('./references/bugfix-repro.md');
+    expect(summary).toContain('실행 중에 스스로 판단해 재현 태스크를 넣지 않는다');
+    expect(summary).toMatch(/서브에이전트에 맡길 때는.*내용을 지시문에 옮겨 싣는다/);
 
     const detail = readDoc('execute/references/bugfix-repro.md');
     expect(detail).toContain('../../_shared/execution-evidence.md');
+    expect(section(detail, '## 돌리는 자리')).toMatch(
+      /배포, 마이그레이션, 외부 서비스 호출.*돌리지 않는다.*`미증명`/,
+    );
     expect(section(detail, '## 결과 내기')).toContain('재현이 안 됐다고 `failed`로 내지 않는다');
     expect(section(detail, '## 수정 태스크')).toContain('멈추거나 사용자에게 묻지 않는다');
 
+    expect(section(detail, '## 평가와 보고')).toMatch(
+      /`evolve`로 재현 태스크가 다시.*`artifacts`는 `\[\]`로 두고 `noCodeChange: true`/,
+    );
+
     const unattended = section(skillBody('solve'), '## 무인 구간');
     expect(unattended).toMatch(/재현이 안 돼도 멈추거나 묻지 않는다.*`미증명`.*수정을 계속한다/);
+  });
+
+  it('계획을 내기 전에 재현 태스크의 자리를 확인하고 그 의존은 경고를 받아도 빼지 않는다', () => {
+    const body = skillBody('execute');
+    expect(body).toMatch(/`bugfix` 스펙이면 내기 전에 \[재현 태스크의 자리\].*를 확인한다/);
+    expect(body).toContain('버그 수정 스펙의 재현 태스크에 거는 의존만 예외다');
+    expect(readDoc('execute/references/dependency-warnings.md')).toContain(
+      '버그 수정 스펙의 재현 태스크를 향한 `dependsOn`은 빼지 않는다',
+    );
   });
 });
