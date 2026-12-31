@@ -11,6 +11,11 @@ export function writeNpmStub(dir: string, opts: { packageBin: string; log?: stri
 const fs = require('node:fs');
 const cp = require('node:child_process');
 const path = require('node:path');
+// 진짜 npm 캐시를 건드리지 않게 테스트가 준 폴더만 알려준다.
+if (process.argv[2] === 'config') {
+  console.log(process.env.NPM_STUB_CACHE ?? '');
+  process.exit(0);
+}
 const log = ${JSON.stringify(opts.log)};
 if (log) fs.appendFileSync(log, JSON.stringify({
   args: process.argv.slice(2), cwd: process.cwd(),
@@ -27,6 +32,9 @@ if (process.env.NPM_STUB_WAIT_DIR) {
   setInterval(() => {}, 1000);
 } else {
   if (process.env.FAIL_NPM === '1' || (process.env.OFFLINE_MISS === '1' && process.argv.includes('--offline'))) process.exit(1);
+  // npm exec처럼 node_modules만 남은 npx 폴더에서는 설치를 건너뛰고 실패한다.
+  const half = process.env.NPM_STUB_NPX_DIR;
+  if (half && fs.existsSync(path.join(half, 'node_modules')) && !fs.existsSync(path.join(half, 'package.json'))) process.exit(1);
   const i = process.argv.indexOf('--');
   if (i < 0) process.exit(2);
   const result = cp.spawnSync(process.argv[i + 1], process.argv.slice(i + 2), {
