@@ -1,6 +1,6 @@
 ---
 name: diff-radius
-version: '1.1.0'
+version: '1.2.0'
 description: '커밋 전 미저장 변경과 스테이징 변경의 영향범위를 분석한다. 작업 중인 코드가 어디까지 영향 주는지 바로 확인할 때 자동 발동한다. 이미 고친 변경이 대상이다. 아직 손대지 않은 코드의 영향범위를 미리 보려면 blast-radius를 쓴다.'
 triggers:
   # 작업 중 변경 확인
@@ -146,7 +146,7 @@ ges_code_graph {
    - `ges_code_graph { action: "db_exists", repoRoot: "<repoRoot>" }` 호출
    - `exists: false`이면 빌드 먼저 안내
 3. `ges_code_graph { action: "diff_radius", repoRoot: "<repoRoot>", diffMode?: "staged"|"unstaged"|"all", maxDepth?: 2 }` 호출합니다.
-4. 결과를 다음 형식으로 표시합니다:
+4. 결과를 다음 형식으로 표시합니다. 안전 근거 줄은 6번에서 채우므로 6번까지 마친 뒤 한 번에 냅니다:
 
 ```
 ## 영향범위 분석 결과 (미커밋 변경)
@@ -163,6 +163,10 @@ ges_code_graph {
 
 **위험도**: 0.23 (낮음)
 **요약**: {summary}
+
+**안전 근거** (코드만 읽음, 3개 중 3개):
+- src/auth.test.ts:57, src/api/routes.ts:42 `verifyToken(req)`: 새 인자에 기본값이 있어(src/auth.ts:18) 인자 하나로 부르는 두 호출이 그대로 맞는다
+- 안전 근거 없음: docs/auth-flow.md. 확인할 것: 만료 시간을 30분으로 적은 문단을 새 기본값에 맞춰야 하는지
 ```
 
 `renames`에 든 파일은 변경된 파일 목록에 새 경로로 적고 뒤에 옛 경로를 붙여 이동 하나로 보여줍니다. 삭제와 추가 두 줄로 나누지 않습니다. `rankedFiles`가 온 순서를 그대로 씁니다. `coChangeAvailable: false`면 목록 아래에 한 줄을 덧붙입니다.
@@ -187,4 +191,9 @@ ges_code_graph {
 ```
 
 5. `rankedFiles` 목록을 컨텍스트로 활용합니다. 20개를 넘으면 읽는 순서를 서브에이전트에 맡깁니다 — 방식은 [`../blast-radius/SKILL.md`](../blast-radius/SKILL.md) 5번과 같습니다. 우선순위를 정하겠다고 세션이 20개 파일을 다 열면 이 스킬을 쓰는 이유가 없어집니다.
-6. 변경된 파일이 없으면 "현재 미커밋 변경이 없습니다." 안내합니다.
+6. 영향받는 파일의 코드를 읽고 이 변경이 왜 안전한지 `파일:줄`로 가리킵니다. 읽을 diff와 파일 수, 적는 법은 [`../_shared/safety-evidence.md`](../_shared/safety-evidence.md)를 읽고 따릅니다.
+   - 안전 근거를 적으려고 테스트를 돌리지 않습니다. 코드를 읽는 데까지만 합니다.
+   - 근거를 못 찾으면 "안전 근거 없음"이라고 적고 무엇을 확인하면 되는지도 같이 적습니다.
+   - 아직 안 고친 코드에 쓰면 안전 근거 줄을 뺍니다. 미커밋 변경이 있어도 앞으로 고칠 일을 물었으면 뺍니다.
+   - 최대 10개까지 읽습니다. 다 못 읽었으면 몇 개를 안 읽었는지 결과에 적습니다.
+7. 변경된 파일이 없으면 "현재 미커밋 변경이 없습니다." 안내합니다.
