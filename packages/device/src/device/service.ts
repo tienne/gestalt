@@ -49,6 +49,8 @@ export interface DeviceActionResult extends ActionResult {
   /** research 캡처에만 싣는다 */
   pii?: RedactedPii;
   dnd?: DndState;
+  /** stop이 세션을 끈 기기의 id */
+  stopped?: string[];
 }
 
 const DND_REMINDER = '작업이 끝나면 dnd off를 불러 켜기 전 상태로 되돌려 주세요';
@@ -90,6 +92,7 @@ export class DeviceService {
     const { cleanup, signal, progress } = context;
     const { createDrivers = createDefaultDrivers, redactor, settleMs } = this.options;
     const drivers = createDrivers({ cleanup, signal });
+    if (action.type === 'stop') return stopSessions(drivers, target);
     const found = await listDevices(drivers, target);
     if (action.type === 'list_devices') {
       const devices = found.devices.filter(
@@ -98,7 +101,7 @@ export class DeviceService {
       return { status: 'done', devices, warnings: found.warnings };
     }
 
-    const device = pickDevice(found.devices, target);
+    const device = pickFrom(found, target);
     const driver = selectDriver(drivers, device, action.type);
     const used = { device, driverUsed: driver.kind };
     switch (action.type) {
@@ -144,10 +147,43 @@ export class DeviceService {
   }
 }
 
+/** 기기가 끊긴 뒤에도 끌 수 있게 기기 목록을 보지 않는다 */
+async function stopSessions(
+  drivers: readonly Driver[],
+  { platform, deviceId }: DeviceTarget,
+): Promise<PartialResult> {
+  const stopped = await Promise.all(
+    drivers
+      .filter((driver) => platform === undefined || driver.platform === platform)
+      .map((driver) => driver.closeSessions?.(deviceId) ?? []),
+  );
+  return { status: 'done', stopped: stopped.flat(), warnings: [] };
+}
+
+interface FoundDevices {
+  devices: Device[];
+  warnings: string[];
+}
+
+/** 못 읽은 드라이버가 있으면 찾는 기기가 거기 있었을 수 있어 이유를 함께 알린다 */
+function pickFrom({ devices, warnings }: FoundDevices, target: DeviceTarget): Device {
+  try {
+    return pickDevice(devices, target);
+  } catch (e) {
+    if (!(e instanceof DeviceError) || warnings.length === 0) throw e;
+    throw new DeviceError(e.code, [e.message, ...warnings].join('. '), { cause: e });
+  }
+}
+
+/** Xcode를 쓸 수 없는 컴퓨터에서는 iOS 기기를 못 찾는 것이 정상이다 */
+function isUnsupported(error: unknown): boolean {
+  return error instanceof DeviceError && error.code === 'unsupported';
+}
+
 async function listDevices(
   drivers: readonly Driver[],
   target: DeviceTarget,
-): Promise<{ devices: Device[]; warnings: string[] }> {
+): Promise<FoundDevices> {
   const usable = drivers.filter(
     ({ platform }) => target.platform === undefined || platform === target.platform,
   );
@@ -169,7 +205,9 @@ async function listDevices(
   }
   return {
     devices: [...byId.values()],
-    warnings: failures.map((e) => `일부 기기를 못 찾았을 수 있어요 (${errorMessage(e)})`),
+    warnings: failures
+      .filter((e) => !isUnsupported(e))
+      .map((e) => `일부 기기를 못 찾았을 수 있어요 (${errorMessage(e)})`),
   };
 }
 

@@ -1,0 +1,437 @@
+{
+  "bundleId": "dev.gestalt.landscape",
+  "width": 874,
+  "height": 402,
+  "root": {
+    "label": "가로 시험",
+    "type": "application",
+    "children": [
+      {
+        "frame": [0, 0, 874, 402],
+        "children": [
+          {
+            "type": "navigation_bar",
+            "frame": [0, 24, 874, 54],
+            "children": [
+              {
+                "frame": [405.33, 35.67, 63, 20.67],
+                "type": "static_text",
+                "label": "시험 화면"
+              }
+            ]
+          },
+          {
+            "frame": [0, 0, 874, 402],
+            "children": [
+              {
+                "type": "other",
+                "frame": [74, 86, 726, 273],
+                "children": [
+                  {
+                    "frame": [74, 86, 353, 180.33],
+                    "children": [
+                      {
+                        "type": "button",
+                        "children": [
+                          {
+                            "frame": [222.67, 92, 56.0, 18],
+                            "label": "눌러 보기",
+                            "type": "static_text"
+                          }
+                        ],
+                        "label": "눌러 보기",
+                        "frame": [74, 86, 353, 30]
+                      },
+                      {
+                        "type": "static_text",
+                        "label": "누른 횟수 0",
+                        "frame": [74, 124, 353, 20.33]
+                      },
+                      {
+                        "placeholder": "이름",
+                        "type": "text_field",
+                        "frame": [74, 152.33, 353, 34],
+                        "value": "한글 입력 👍"
+                      },
+                      {
+                        "value": "••••••",
+                        "placeholder": "비밀번호",
+                        "frame": [74, 194.33, 353, 34],
+                        "type": "secure_text_field"
+                      },
+                      {
+                        "frame": [74, 236.33, 353, 30.0],
+                        "children": [
+                          {
+                            "label": "알림창 열기",
+                            "type": "static_text",
+                            "frame": [216, 242.33, 69, 18.0]
+                          }
+                        ],
+                        "label": "알림창 열기",
+                        "type": "button"
+                      }
+                    ],
+                    "type": "other"
+                  },
+                  {
+                    "frame": [447, 86, 353, 273],
+                    "children": [
+                      {
+                        "label": "알림",
+                        "type": "switch",
+                        "frame": [447, 86, 355, 28],
+                        "value": "1"
+                      },
+                      {
+                        "type": "slider",
+                        "label": "밝기",
+                        "frame": [447, 120, 353, 34],
+                        "value": "50%"
+                      },
+                      {
+                        "children": [
+                          {
+                            "label": "하루",
+                            "type": "button",
+                            "frame": [447, 160, 176, 32],
+                            "selected": true
+                          },
+                          {
+                            "label": "한 주",
+                            "frame": [623, 160, 177, 32],
+                            "type": "button"
+                          }
+                        ],
+                        "frame": [447, 160, 353, 32],
+                        "type": "segmented_control"
+                      },
+                      {
+                        "children": [
+                          {
+                            "type": "static_text",
+                            "frame": [602, 203, 43, 18],
+                            "label": "못 누름"
+                          }
+                        ],
+                        "frame": [447, 197, 353, 30],
+                        "label": "못 누름",
+                        "enabled": false,
+                        "type": "button"
+                      },
+                      {
+                        "type": "button",
+                        "frame": [447, 233, 353, 30],
+                        "label": "다음 화면",
+                        "children": [
+                          {
+                            "label": "다음 화면",
+                            "type": "static_text",
+                            "frame": [595.67, 239, 56, 18]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "web_view",
+                        "frame": [447, 269, 353, 90],
+                        "children": [
+                          {
+                            "children": [
+                              {
+                                "children": [
+                                  {
+                                    "children": [
+                                      {
+                                        "type": "other",
+                                        "children": [
+                                          {
+                                            "children": [
+                                              {
+                                                "type": "static_text",
+                                                "frame": [455, 277, 32, 20],
+                                                "label": "웹 글",
+                                                "value": "웹 글"
+                                              }
+                                            ],
+                                            "type": "other",
+                                            "frame": [455, 277, 337, 21]
+                                          },
+                                          {
+                                            "type": "text_field",
+                                            "frame": [455, 316, 154, 21],
+                                            "value": "웹 검색",
+                                            "placeholder": "웹 검색"
+                                          },
+                                          {
+                                            "label": "동의",
+                                            "value": "0",
+                                            "frame": [610, 316, 17, 17],
+                                            "type": "switch"
+                                          },
+                                          {
+                                            "frame": [628, 315, 47, 20],
+                                            "children": [
+                                              {
+                                                "value": "웹 링크",
+                                                "label": "웹 링크",
+                                                "type": "static_text",
+                                                "frame": [628, 315, 47, 20]
+                                              }
+                                            ],
+                                            "label": "웹 링크",
+                                            "type": "link"
+                                          }
+                                        ],
+                                        "frame": [447, 269, 353, 90]
+                                      }
+                                    ],
+                                    "frame": [0, 0, 353, 90],
+                                    "type": "other"
+                                  }
+                                ],
+                                "frame": [447, 269, 353, 90],
+                                "type": "web_view"
+                              },
+                              {
+                                "value": "0%",
+                                "type": "other",
+                                "children": [
+                                  {
+                                    "frame": [794, 230, 3, 36],
+                                    "type": "other"
+                                  }
+                                ],
+                                "label": "Vertical scroll bar, 1 pages",
+                                "frame": [767, 269, 30, 90]
+                              },
+                              {
+                                "value": "0%",
+                                "type": "other",
+                                "frame": [447, 326, 353, 30],
+                                "label": "Horizontal scroll bar, 1 pages",
+                                "children": [
+                                  {
+                                    "frame": [408, 353, 36, 3],
+                                    "type": "other"
+                                  }
+                                ]
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "type": "other",
+                                    "frame": [794, 230, 3, 36]
+                                  }
+                                ],
+                                "type": "other",
+                                "frame": [767, 269, 30, 90],
+                                "label": "Vertical scroll bar, 1 pages",
+                                "value": "0%"
+                              },
+                              {
+                                "value": "0%",
+                                "label": "Horizontal scroll bar, 1 pages",
+                                "type": "other",
+                                "children": [
+                                  {
+                                    "frame": [408, 353, 36, 3],
+                                    "type": "other"
+                                  }
+                                ],
+                                "frame": [447, 326, 353, 30]
+                              }
+                            ],
+                            "type": "web_view",
+                            "frame": [447, 269, 353, 90]
+                          }
+                        ]
+                      }
+                    ],
+                    "type": "other"
+                  }
+                ]
+              }
+            ],
+            "type": "other"
+          },
+          {
+            "label": "Toolbar",
+            "type": "toolbar",
+            "frame": [0, 0, 874, 402]
+          }
+        ],
+        "type": "window"
+      },
+      {
+        "children": [
+          {
+            "type": "other",
+            "frame": [0, 0, 874, 402]
+          },
+          {
+            "type": "other",
+            "frame": [0, 178, 874, 224],
+            "children": [
+              {
+                "frame": [75, 178, 724, 224],
+                "type": "other"
+              }
+            ]
+          }
+        ],
+        "type": "window",
+        "frame": [0, 0, 874, 402]
+      },
+      {
+        "type": "window",
+        "frame": [0, 0, 874, 402],
+        "children": [
+          {
+            "type": "other",
+            "frame": [0, 178, 874, 224],
+            "children": [
+              {
+                "type": "other",
+                "frame": [0, 178, 874, 225]
+              },
+              {
+                "frame": [75, 178, 724, 44],
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "frame": [75, 178, 724, 44],
+                        "type": "scroll_view"
+                      }
+                    ],
+                    "type": "other",
+                    "frame": [75, -422, 724, 1244]
+                  },
+                  {
+                    "type": "other",
+                    "frame": [75, 178, 724, 44],
+                    "children": [
+                      {
+                        "type": "other",
+                        "children": [
+                          {
+                            "frame": [105, 178, 664, 44],
+                            "children": [
+                              {
+                                "label": "Passwords",
+                                "frame": [105, 178, 664, 44],
+                                "children": [
+                                  {
+                                    "frame": [386.5, 192, 13, 23],
+                                    "type": "image"
+                                  }
+                                ],
+                                "type": "button"
+                              }
+                            ],
+                            "type": "other"
+                          }
+                        ],
+                        "label": "Typing Predictions",
+                        "frame": [75, 178, 724, 44]
+                      }
+                    ]
+                  }
+                ],
+                "type": "other"
+              },
+              {
+                "type": "other",
+                "frame": [0, 222, 874, 180],
+                "children": [
+                  {
+                    "label": "Next keyboard",
+                    "type": "button",
+                    "frame": [8.48, 336.7, 68.09, 68.74],
+                    "children": [
+                      {
+                        "type": "static_text",
+                        "frame": [8.48, 336.7, 0, 0]
+                      }
+                    ],
+                    "value": "English (US)"
+                  },
+                  {
+                    "frame": [797.44, 336.37, 68.09, 68.74],
+                    "children": [
+                      {
+                        "frame": [797.44, 336.37, 0, 0],
+                        "type": "static_text"
+                      }
+                    ],
+                    "type": "button",
+                    "label": "Dictate"
+                  },
+                  {
+                    "children": [
+                      {
+                        "frame": [797.44, 336.37, 0, 0],
+                        "type": "static_text"
+                      }
+                    ],
+                    "label": "Dictate",
+                    "frame": [797.44, 336.37, 68.09, 68.74],
+                    "type": "button"
+                  }
+                ]
+              },
+              {
+                "type": "other",
+                "children": [
+                  {
+                    "frame": [75, 222, 724, 177],
+                    "children": [
+                      {
+                        "type": "key",
+                        "frame": [77, 227, 72.33, 40],
+                        "label": "ㅂ"
+                      },
+                      {
+                        "frame": [726.67, 227, 72.33, 40],
+                        "label": "ㅔ",
+                        "type": "key"
+                      },
+                      {
+                        "type": "button",
+                        "frame": [77, 307, 94, 40],
+                        "label": "shift"
+                      },
+                      {
+                        "frame": [77, 347, 72.33, 40],
+                        "label": "숫자",
+                        "type": "key"
+                      },
+                      {
+                        "frame": [149.33, 347, 72, 40],
+                        "type": "button",
+                        "label": "이모지"
+                      },
+                      {
+                        "frame": [221.33, 347, 433.33, 40],
+                        "label": "space",
+                        "type": "key"
+                      },
+                      {
+                        "type": "button",
+                        "frame": [654.67, 347, 144.33, 40],
+                        "label": "Return 키"
+                      }
+                    ],
+                    "type": "keyboard"
+                  }
+                ],
+                "frame": [75, 222, 724, 177]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "frame": [0, 0, 874, 402]
+  }
+}

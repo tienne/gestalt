@@ -1,10 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { selectDriver } from '#device/device/driver-select.js';
 import { DeviceService, type RunActionOptions } from '#device/device/service.js';
-import { DeviceError, type Action, type Device, type ScreenTree } from '#device/device/types.js';
+import {
+  DeviceError,
+  type Action,
+  type Device,
+  type FailCode,
+  type ScreenTree,
+} from '#device/device/types.js';
 import { FakeDriver, type FakeDriverOptions } from './fake-driver.js';
 
 const DEVICE: Device = {
@@ -182,13 +188,39 @@ describe('공통 실행기', () => {
   });
 });
 
+describe('켜 둔 세션 끄기', () => {
+  const stop = (drivers: FakeDriver[], target: RunActionOptions['target']) =>
+    new DeviceService({ createDrivers: () => drivers }).run({ type: 'stop' }, { target });
+
+  it('기기 목록을 안 보고 세션을 남기는 드라이버에만 끄라고 한다', async () => {
+    const closeSessions = vi.fn().mockResolvedValue(['SIM-1']);
+    const keeps = Object.assign(fake(), { closeSessions });
+    const drivers = [fake(), keeps];
+    expect(await stop(drivers, { deviceId: 'SIM-1' })).toEqual({
+      action: 'stop',
+      status: 'done',
+      stopped: ['SIM-1'],
+      warnings: [],
+    });
+    expect(closeSessions).toHaveBeenCalledWith('SIM-1');
+    expect(drivers.flatMap(({ calls }) => calls)).toEqual([]);
+  });
+
+  it('다른 플랫폼의 세션은 두고 끌 것이 없으면 빈 목록을 준다', async () => {
+    const closeSessions = vi.fn();
+    const keeps = Object.assign(fake(), { closeSessions });
+    expect(await stop([keeps], { platform: 'ios' })).toMatchObject({ status: 'done', stopped: [] });
+    expect(closeSessions).not.toHaveBeenCalled();
+  });
+});
+
 describe('기기 목록', () => {
   const list = (drivers: FakeDriver[], options?: RunActionOptions) =>
     new DeviceService({ createDrivers: () => drivers }).run({ type: 'list_devices' }, options);
-  const broken = (message: string) =>
+  const broken = (message: string, code: FailCode = 'tool_missing') =>
     Object.assign(fake(), {
       listDevices: async () => {
-        throw new DeviceError('tool_missing', message);
+        throw new DeviceError(code, message);
       },
     });
 
@@ -212,6 +244,24 @@ describe('기기 목록', () => {
     const partial = await list([broken('adb를 못 찾았어요'), fake()]);
     expect(partial).toMatchObject({ status: 'done', devices: [DEVICE] });
     expect(partial.warnings).toEqual([expect.stringContaining('adb를 못 찾았어요')]);
+  });
+
+  it('이 컴퓨터에서 원래 안 되는 플랫폼은 경고하지 않는다', async () => {
+    const unsupported = broken('macOS에서만 돼요', 'unsupported');
+    expect(await list([unsupported, fake()])).toMatchObject({ devices: [DEVICE], warnings: [] });
+  });
+
+  it('찾는 기기가 없으면 못 읽은 드라이버의 이유도 함께 알린다', async () => {
+    const drivers = [broken('Xcode를 못 찾았어요'), fake()];
+    const service = new DeviceService({ createDrivers: () => drivers });
+    const result = await service.run({ type: 'back' }, { target: { deviceId: 'gone' } });
+    expect(result).toMatchObject({
+      status: 'not_sent',
+      failReason: {
+        code: 'device_not_found',
+        message: expect.stringContaining('Xcode를 못 찾았어요'),
+      },
+    });
   });
 
   it('같은 기기를 두 드라이버가 알리면 쓸 수 있다는 쪽을 싣는다', async () => {

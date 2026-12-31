@@ -60,4 +60,9 @@ export interface Driver {
   readDnd(deviceId: string): Promise<DndReading>;
   /** mode 없이 on만 주면 드라이버가 정한 기본 방해 금지로 켠다 */
   setDnd(deviceId: string, state: DndState): Promise<SendResult>;
+  /**
+   * 명령이 끝나도 켜 두는 세션이 있는 드라이버만 둔다. 끈 기기의 id를 돌려준다.
+   * deviceId가 없으면 gestalt가 켠 것을 모두 끈다.
+   */
+  closeSessions?(deviceId?: string): Promise<string[]>;
 }
