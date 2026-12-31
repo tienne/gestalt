@@ -41,6 +41,7 @@ const CONDITIONS: Record<(typeof SKILLS)[number], Record<string, RegExp>> = {
     'report-sections.md': /하나라도 맞으면/,
   },
   ship: {
+    'run-consent.md': /진행 방식을 정한 직후에만 읽는다. 이어서 할 때도 같다/,
     'resume.md': /`match`나 `mismatch`거나 `EXIT=1`일 때만/,
     'spec-sources-recover.md': /4번 행에 걸렸을 때만/,
     'detached-local-pr.md': /공유 문서가 짚은 PR이 있을 때만/,
