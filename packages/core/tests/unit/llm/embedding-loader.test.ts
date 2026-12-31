@@ -3,7 +3,9 @@ import { describe, it, expect, vi, beforeAll, afterAll, afterEach, beforeEach } 
 
 // 네이티브 바인딩을 못 읽는 환경을 흉내 낸다
 vi.mock('@huggingface/transformers', () => {
-  throw new Error('바인딩 없음 https://user:s3cr@t@mirror.example/model');
+  const message =
+    '바인딩 없음 https://user:s3cr@t@mirror.example/model https://user:s3cret%40mirror.example/model';
+  throw Object.assign(new Error(message), { code: 'ERR_DLOPEN_FAILED' });
 });
 
 import { EmbeddingService } from '#core/llm/embedding.js';
@@ -37,7 +39,7 @@ describe('임베딩 라이브러리를 못 읽는 환경', () => {
     await expect(provider.embed(['a'])).rejects.toMatchObject({ cause });
   });
 
-  it('원인을 로그에 남기되 주소에 든 계정 정보는 가린다', async () => {
+  it('원인을 로그에 남기되 //user:pw@ 꼴의 계정 정보는 가린다', async () => {
     const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
     const embed = createEmbedder({ platform: 'linux', arch: 'x64' });
 
@@ -46,11 +48,14 @@ describe('임베딩 라이브러리를 못 읽는 환경', () => {
     const logged = stderr.mock.calls.map((args) => args.join(' ')).join('\n');
     expect(logged).toContain('failed to load model (native)');
     expect(logged).toContain('바인딩 없음 https://***@mirror.example/model');
-    expect(logged).not.toContain('s3cr');
+    expect(logged).not.toContain('s3cr@t');
   });
 
-  it('HF_ENDPOINT에 계정 정보가 있으면 로그와 던지는 에러 모두 원본 에러를 싣지 않는다', async () => {
-    vi.stubEnv('HF_ENDPOINT', 'https://user:s3cr@t@mirror.example');
+  it.each([
+    ['https://user:s3cr@t@mirror.example', 'must not contain credentials'],
+    ['https://user:s3cret%40mirror.example', 'is not a valid URL'],
+  ])('HF_ENDPOINT가 %s면 원본 에러에서 코드만 남긴다', async (endpoint, reason) => {
+    vi.stubEnv('HF_ENDPOINT', endpoint);
     const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
     const embed = createEmbedder({ platform: 'linux', arch: 'x64' });
 
@@ -58,7 +63,8 @@ describe('임베딩 라이브러리를 못 읽는 환경', () => {
 
     const logged = stderr.mock.calls.map((args) => args.join(' ')).join('\n');
     for (const text of [logged, inspect(error)]) {
-      expect(text).toContain('HF_ENDPOINT must not contain credentials');
+      expect(text).toContain(`HF_ENDPOINT ${reason}`);
+      expect(text).toContain('ERR_DLOPEN_FAILED');
       expect(text).not.toContain('s3cr');
     }
   });

@@ -27,9 +27,22 @@ async function loadEngine(engine: EmbeddingEngine): Promise<EmbedChunk> {
   return embedChunk;
 }
 
-// HF_ENDPOINT에 계정 정보를 넣으면 라이브러리 에러에 주소가 비밀번호째 실려 온다
+// HF_ENDPOINT에 문제가 있으면 아래 catch가 원본 에러를 버려서 여기까지 안 온다.
+// 여기서는 그 밖의 에러에 섞인 //user:pw@ 꼴만 가린다. 비밀번호에 '/'가 있으면 못 가린다
 function describeError(e: unknown): string {
   return inspect(e).replace(/\/\/[^/\s]+@/g, '//***@');
+}
+
+function errorCode(e: unknown): string | undefined {
+  const cause = e instanceof Error ? e.cause : undefined;
+  return [e, cause]
+    .map((x) => (x as { code?: unknown } | undefined)?.code)
+    .find((code): code is string => typeof code === 'string' && /^[A-Z][A-Z0-9_]*$/.test(code));
+}
+
+function hiddenErrorMessage(problem: string, e: unknown): string {
+  const code = errorCode(e) ?? 'unknown';
+  return `${problem}; original load error hidden because it may contain the address (code: ${code})`;
 }
 
 export type EmbedTexts = (texts: string[], batchSize: number) => Promise<number[][]>;
@@ -45,10 +58,11 @@ export function createEmbedder(runtime: EmbeddingRuntime): EmbedTexts {
       loading = null;
       // 모델이 캐시에 있으면 주소를 안 쓰므로 로딩이 실패한 뒤에만 본다
       const problem = endpointProblem();
+      // 원본 에러에는 주소가 비밀번호째 있을 수 있어서 코드만 옮기고 cause로도 넘기지 않는다
+      const hidden = problem && hiddenErrorMessage(problem, e);
       // 코드 그래프의 검색과 색인은 임베딩 실패를 조용히 넘기므로 원인을 여기서 남긴다
-      log(`embedding: failed to load model (${engine}): ${problem ?? describeError(e)}`);
-      // 원본 에러에는 주소가 비밀번호째 있어서 cause로도 넘기지 않는다
-      throw problem ? new Error(problem) : e;
+      log(`embedding: failed to load model (${engine}): ${hidden ?? describeError(e)}`);
+      throw hidden ? new Error(hidden) : e;
     });
     const embedChunk = await loading;
     const results: number[][] = [];
