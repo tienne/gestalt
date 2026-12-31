@@ -26,7 +26,7 @@ Complete reference for all Gestalt MCP tools.
 | [`ges_digest`](#ges_digest) | 영상 요약과 읽기 렌즈(`digest.json`)의 검증, 윤문, 뷰어 렌더. 수집과 프레임, 서버는 `gestalt digest`와 `gestalt lens` CLI가 맡는다 |
 | [`ges_prd`](#ges_prd) | PRD 마크다운을 줄 번호와 함께 읽고, 세션이 쓴 `prd-view.json`을 원문과 대조해 검사한 뒤 카드형 HTML 한 장으로 그린다. 서버는 LLM을 부르지 않는다 |
 | [`ges_onboarding`](#ges_onboarding) | 레포를 처음 보는 사람이 읽을 온보딩 IR을 검사하고 HTML 한 장으로 그린다. 네 질문과 기능별 설명을 개발자와 비개발자 말 두 벌로 담고 서버는 LLM을 부르지 않는다 |
-| [`ges_device`](#ges_device) | 실기기와 에뮬레이터의 화면을 읽고 조작한다. 화면 읽기와 조작은 지금 Android만 된다. iOS는 `setup`과 `doctor`(러너 빌드와 점검)만 된다. research 캡처는 개인정보를 가린 사본만 돌려준다 |
+| [`ges_device`](#ges_device) | Android와 iOS의 실기기, 에뮬레이터, 시뮬레이터 화면을 읽고 조작한다. research 캡처는 개인정보를 가린 사본만 돌려준다 |
 | [`ges_architecture`](./architecture-view.md#ges_architecture-mcp-툴) | 세션이 쓴 아키텍처 IR을 검증하고 단일 HTML로 결정적으로 그린다. `service` 노드가 있으면 전체에서 서비스, 기능영역으로 들어가는 드릴다운 한 장으로 그린다. 서비스를 서빙하는 도메인, CDN, 버킷은 읽기 전용 클라우드 조회(`live` 근거)로 확인해 함께 싣는다. 서버는 LLM을 부르지 않는다 |
 | [`ges_blick`](./blick.md#구조-그림-화면) | 구조 추출기 하나를 그림으로 그려 PNG로 저장하고 Blick 화면에 연다(`open_projection`). 사용자가 화면에서 고른 항목은 `current_view`로 읽는다. 사용자 렌더러는 신뢰를 기억한 것만 돈다 |
 
@@ -2022,7 +2022,7 @@ index.html        render가 쓴 HTML
 
 ## `ges_device`
 
-실기기와 에뮬레이터의 화면을 읽고 조작하는 도구다. 화면 읽기와 조작은 지금 Android만 된다. iOS는 `setup`과 `doctor`(러너 빌드와 점검)만 된다. CLI `gestalt device`와 같은 실행기를 쓰므로 동작과 결과가 같다. 사용 방법과 결과 읽는 법은 [기기 제어](./device.md)에 있다.
+Android와 iOS의 실기기, 에뮬레이터, 시뮬레이터 화면을 읽고 조작하는 도구다. iOS 실기기에서는 아직 확인하지 않았다. CLI `gestalt device`와 같은 실행기를 쓰므로 동작과 결과가 같다. 사용 방법과 결과 읽는 법은 [기기 제어](./device.md)에 있다.
 
 ### Actions
 
@@ -2036,7 +2036,8 @@ index.html        render가 쓴 HTML
 | `back` | 없음 | 뒤로 간다 |
 | `launch_app` | `appId` | 앱을 연다 |
 | `capture` | `purpose`가 `research`면 `slug`, `captureId` | 스크린샷을 찍는다 |
-| `dnd` | `mode` | 방해 금지를 켜거나, 켜기 전 상태로 되돌리거나, 상태를 읽는다 |
+| `dnd` | `mode` | 방해 금지를 켜거나, 켜기 전 상태로 되돌리거나, 상태를 읽는다. iOS는 바꾸지 못하고 `not_sent`로 안내한다 |
+| `stop` | 없음 | 다음 조작이 이어 쓰려고 켜 둔 iOS 러너를 끈다. 작업이 끝나면 부른다. 안 불러도 5분 동안 안 쓰면 스스로 꺼진다 |
 | `setup` | `platform` | 사용자가 셋업을 요청했을 때만 부른다. Android는 보조 앱을 빌드해 기기에 깔고 iOS는 러너를 빌드만 한다. iOS 실기기를 자동 서명으로 빌드하면 그 기기가 애플 개발 팀에 등록되고 계정에 앱 ID가 생기므로 부르기 전에 사용자에게 알린다 |
 | `doctor` | `platform` | 연결과 셋업 상태를 단계별로 점검한다 |
 
@@ -2045,15 +2046,15 @@ index.html        render가 쓴 HTML
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
 | `action` | 위 표의 값 | (필수) | 수행할 액션 |
-| `platform` | `"android" \| "ios"` | 붙어 있는 기기에서 고른다 | `setup`과 `doctor`에는 필수다. `ios`는 이 두 액션(러너 빌드와 점검)만 되고 나머지는 아직 `unsupported`로 실패한다 |
+| `platform` | `"android" \| "ios"` | 붙어 있는 기기에서 고른다 | `setup`과 `doctor`에는 필수다. Android와 iOS 기기가 함께 있으면 이 칸으로 좁힐 수 있다 |
 | `kind` | `"real" \| "emulator" \| "simulator"` | — | 기기 종류로 좁힌다 |
-| `deviceId` | `string` | — | `list_devices`가 준 `id`. 쓸 수 있는 기기가 둘 이상이면 필요하다. iOS 기기는 아직 `list_devices`에 안 나온다. iOS의 `setup`과 `doctor`에서는 비워 두고 `kind`로 `real`이나 `simulator`를 정한다. 기기가 여럿이라고 실패하면 `steps`의 `detail`에 나온 id를 준다 |
+| `deviceId` | `string` | — | `list_devices`가 준 `id`. 쓸 수 있는 기기가 둘 이상이면 필요하다. iOS의 `setup`과 `doctor`에서는 비워 두고 `kind`로 `real`이나 `simulator`를 정한다. 기기가 여럿이라고 실패하면 `steps`의 `detail`에 나온 id를 준다 |
 | `label` | `string` | — | `tap`: 화면의 라벨과 똑같아야 한다 |
-| `coordinates` | `{ x, y }` | — | `tap`: `read_screen`의 `frame`과 같은 단위다 |
+| `coordinates` | `{ x, y }` | — | `tap`: `read_screen`의 `frame`과 같은 단위다. Android는 픽셀, iOS는 포인트다 |
 | `text` | `string` | — | `input_text`: 넣을 글자 |
 | `from`, `to` | `{ x, y }` | — | `swipe`: 시작과 끝 좌표 |
 | `durationMs` | `number` | 드라이버 기본값 | `swipe`: 미는 시간 |
-| `appId` | `string` | — | `launch_app`: 패키지 이름 |
+| `appId` | `string` | — | `launch_app`: Android는 패키지 이름, iOS는 번들 ID |
 | `purpose` | `"default" \| "research"` | `default` | `capture`: `default`는 가리지 않은 원본이다 |
 | `outputPath` | `string` | 임시 폴더 | `capture` `default`: 저장할 `.png` 경로. `research`와 함께 쓰면 실패한다 |
 | `slug`, `captureId` | `string` | — | `capture` `research`: 소문자, 숫자, `-`로 64자까지. `purpose`가 `research`가 아닌데 주면 실패한다. 같은 `captureId`의 캡처가 이미 있어도 실패한다 |
@@ -2065,7 +2066,7 @@ index.html        render가 쓴 HTML
 ```javascript
 // 화면 읽기와 조작, 캡처, 방해 금지
 { ok, action, status, warnings: [...], device?, driverUsed?, failReason?: { code, message },
-  devices?, screen?, screenAfter?, pressedTarget?: { label?, coordinates }, capturePath?, pii?: "replaced" | "none", dnd? }
+  devices?, screen?, screenAfter?, pressedTarget?: { label?, coordinates }, capturePath?, pii?: "replaced" | "none", dnd?, stopped? }
 
 // setup, doctor
 { ok, action, target, device, steps: [{ id, title, status, detail, code? }] }
