@@ -1,14 +1,17 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -315,6 +318,59 @@ else console.log(JSON.stringify(Object.fromEntries(${JSON.stringify(keys)}.map(k
     expect(calls).toHaveLength(2);
     expect(calls[1].args).toContain(`--package=@tienne/gestalt@${version}`);
     expect(calls[1].args).not.toContain('--offline');
+  });
+
+  function brokenNpxCache(f: ReturnType<typeof fixture>, ageMs: number) {
+    const cache = join(f.dir, 'npm-cache');
+    const key = createHash('sha512').update(`@tienne/gestalt@${version}`).digest('hex');
+    const npx = join(cache, '_npx');
+    const dir = join(npx, key.slice(0, 16));
+    const modules = join(dir, 'node_modules');
+    mkdirSync(join(modules, '@tienne/gestalt'), { recursive: true });
+    writeFileSync(join(modules, '@tienne/gestalt/package.json'), '{}');
+    const other = join(npx, 'other/node_modules');
+    mkdirSync(other, { recursive: true });
+    const at = new Date(Date.now() - ageMs);
+    for (const path of ['@tienne/gestalt/package.json', '@tienne/gestalt', '@tienne', '.'])
+      utimesSync(join(modules, path), at, at);
+    return { npx, dir, modules, env: { NPM_STUB_CACHE: cache, NPM_STUB_NPX_DIR: dir } };
+  }
+
+  it('clears an interrupted npx install and resolves the same pin again', () => {
+    const f = fixture();
+    const broken = brokenNpxCache(f, 10 * 60_000);
+    const result = f.run(['echo'], broken.env);
+    expect(result.status, result.stderr).toBe(10);
+    expect(result.stderr).toContain('removed an incomplete npx install');
+    expect(readdirSync(broken.dir)).toEqual([]);
+    expect(readdirSync(broken.npx).sort()).toEqual([basename(broken.dir), 'other'].sort());
+    expect(existsSync(join(broken.npx, 'other/node_modules'))).toBe(true);
+  });
+
+  it.each([
+    ['another npm holds the install lock', 10 * 60_000, 'concurrency.lock'],
+    ['the folder changed recently', 0, undefined],
+    ['the install is complete', 10 * 60_000, 'package.json'],
+  ])('leaves the npx folder alone when %s', (_name, ageMs, extra) => {
+    const f = fixture();
+    const cache = brokenNpxCache(f, ageMs);
+    if (extra === 'concurrency.lock') mkdirSync(join(cache.dir, extra));
+    else if (extra) writeFileSync(join(cache.dir, extra), '{}');
+    const result = f.run(['echo'], { ...cache.env, FAIL_NPM: '1' });
+    expect(result.status).toBe(1);
+    expect(result.stderr).not.toContain('removed an incomplete npx install');
+    expect(existsSync(cache.modules)).toBe(true);
+    if (extra) expect(existsSync(join(cache.dir, extra))).toBe(true);
+  });
+
+  it('leaves the npx folder alone while a nested build is still writing', () => {
+    const f = fixture();
+    const cache = brokenNpxCache(f, 10 * 60_000);
+    const now = new Date();
+    utimesSync(join(cache.modules, '@tienne/gestalt/package.json'), now, now);
+    const result = f.run(['echo'], { ...cache.env, FAIL_NPM: '1' });
+    expect(result.status).toBe(1);
+    expect(existsSync(cache.modules)).toBe(true);
   });
 
   it('rejects a stale global even when npm succeeds', () => {
