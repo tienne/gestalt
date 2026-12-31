@@ -130,9 +130,9 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   ].join('|') + ')';
   var DOT = ' {0,3}\\. {0,3}';
   // 날짜나 수량 나열과 겹치지 않게 열 자리부터 본다
-  var SPACED_NUMBER = NOT_NEXT_GROUP + '(?=(?:\\d[ .-]?){10})\\d{2,6}(?:[ .-]' + NOT_NEXT_GROUP + '\\d{2,7}){1,4}(?!\\d)';
+  var SPACED_NUMBER = NOT_NEXT_GROUP + '(?=(?:\\d(?:' + DOT + '|[ -])?){10})\\d{2,6}(?:(?:' + DOT + '|[ -])' + NOT_NEXT_GROUP + '\\d{2,7}){1,4}(?!\\d)';
   var SPACED_INLINE = {};
-  ['account', 'order', 'biz'].forEach(function (kind) {
+  ['account', 'order', 'biz', 'gift'].forEach(function (kind) {
     SPACED_INLINE[kind] = new RegExp('(?:' + LABELS[kind] + ')' + LABEL_END + '(' + SPACED_NUMBER + ')', 'dg');
   });
   // 계좌번호는 라벨과 번호 사이에 은행 이름이나 예금주를 적는 일이 많다
