@@ -88,7 +88,7 @@ describe('셋업', () => {
   });
 
   it('지원하지 않는 플랫폼은 그렇다고 알리고 0이 아닌 값으로 끝난다', async () => {
-    const report = await runSetup({ platform: 'ios' });
+    const report = await runSetup({ platform: 'ios' }, {});
     expect(report).toMatchObject({ exitCode: 1, steps: [{ code: 'unsupported' }] });
   });
 });

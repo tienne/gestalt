@@ -20,7 +20,7 @@ const NETWORK: Record<string, RegExp> = {
   ),
   java: /\bjava\.net\b|\bjavax\.net\b|\bandroid\.net\.(?!Local)|\bandroid\.webkit\b|\bokhttp|permission\.INTERNET/,
   swift:
-    /\bURLSession\b|\bURLRequest\b|\bNSURLConnection\b|\bCFSocket|\bCFStreamCreatePairWithSocketToHost\b/,
+    /\bURLSession\b|\bURLRequest\b|\bNSURLConnection\b|\bCFSocket|\bCFStreamCreatePairWithSocketToHost\b|\bimport Network\b|\bgetaddrinfo\b|\bconnect\(|\bsendto\(|\bINADDR_ANY\b/,
 };
 const LANGUAGE: Record<string, string> = {
   mts: 'ts',
@@ -70,6 +70,9 @@ describe('외부 통신', () => {
     ['A.java', 'import java.net.Socket;'],
     ['AndroidManifest.xml', '<uses-permission android:name="android.permission.INTERNET" />'],
     ['A.swift', 'URLSession.shared.dataTask(with: url)'],
+    ['A.swift', 'import Network'],
+    ['A.swift', 'Darwin.connect(socket, address, size)'],
+    ['A.swift', 'address.sin_addr.s_addr = INADDR_ANY'],
   ])('%s의 %s를 잡는다', (path, line) => {
     expect(networkUses(path, line)).toHaveLength(1);
   });

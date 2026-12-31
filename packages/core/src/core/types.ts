@@ -215,6 +215,8 @@ export interface Spec {
   acceptanceCriteria: AcceptanceCriterion[];
   ontologySchema: OntologySchema;
   gestaltAnalysis: GestaltAnalysis[];
+  /** true면 버그 수정 스펙이다. 계획 단계가 재현 태스크를 맨 앞에 두라고 지시한다 */
+  bugfix?: boolean;
   metadata: SpecMetadata;
 }
 

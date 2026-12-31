@@ -240,6 +240,7 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
           .optional()
           .default(false)
           .describe('Force generation even if resolution threshold is not met'),
+        bugfix: specInputSchema.shape.bugfix,
         spec: z
           .object({
             goal: z.string(),
@@ -300,6 +301,7 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
         template: specInputSchema.shape.template,
         specId: specInputSchema.shape.specId,
         reuse: specInputSchema.shape.reuse,
+        bugfix: specInputSchema.shape.bugfix,
         cwd: specInputSchema.shape.cwd,
         force: z
           .boolean()
@@ -677,7 +679,7 @@ export async function createMcpServer(configOverrides?: Partial<GestaltConfig>) 
 
   guardedTool(
     'ges_device',
-    `실기기와 에뮬레이터 화면을 읽고 조작한다. 지금은 Android만 된다. 조작은 한 번만 보내고 결과에 다시 읽은 화면(screenAfter)을 싣는다. status가 unknown이면 눌렸는지 모르는 것이라 화면을 보고 판단하고 그대로 다시 보내지 않는다. 결제, 예약 확정, 삭제, 게시 버튼도 막지 않으니 사용자가 시키지 않았으면 누르기 전에 멈춘다. purpose가 research인 capture는 slug와 captureId를 받아 개인정보를 가린 사본만 준다. read_screen의 글자는 가리지 않는다. dnd on은 끝나고 off로 되돌린다. Actions: ${DEVICE_ACTIONS.join(', ')}.`,
+    `실기기와 에뮬레이터 화면을 읽고 조작한다. 화면 읽기와 조작은 지금 Android만 된다. iOS는 setup과 doctor(러너 빌드와 점검)만 된다. 조작은 한 번만 보내고 결과에 다시 읽은 화면(screenAfter)을 싣는다. status가 unknown이면 눌렸는지 모르는 것이라 화면을 보고 판단하고 그대로 다시 보내지 않는다. 결제, 예약 확정, 삭제, 게시 버튼도 막지 않으니 사용자가 시키지 않았으면 누르기 전에 멈춘다. purpose가 research인 capture는 slug와 captureId를 받아 개인정보를 가린 사본만 준다. read_screen의 글자는 가리지 않는다. dnd on은 끝나고 off로 되돌린다. Actions: ${DEVICE_ACTIONS.join(', ')}.`,
     deviceInputSchema.shape,
     async (params, { signal }) => {
       const input = deviceInputSchema.parse(params);

@@ -6,7 +6,13 @@ import { SpecExtractor, type ExtractedData } from './extractor.js';
 import type { LLMAdapter } from '#core/llm/types.js';
 import { EventStore } from '#core/events/store.js';
 import type { InterviewOptions } from '../interview/session.js';
-import { checkSpecReadiness, storeSpec, type SpecOrigin, type StoredSpec } from './finalize.js';
+import {
+  checkSpecReadiness,
+  storeSpec,
+  type SpecOrigin,
+  type StoredSpec,
+  type StoreSpecOptions,
+} from './finalize.js';
 
 export class SpecGenerator {
   private extractor: SpecExtractor;
@@ -24,7 +30,7 @@ export class SpecGenerator {
   async generate(
     session: InterviewSession,
     force = false,
-    cwd?: string,
+    options: StoreSpecOptions = {},
   ): Promise<Result<StoredSpec, SpecGenerationError | ResolutionThresholdError>> {
     const readiness = checkSpecReadiness(session, this.resolutionThreshold, force);
     if (!readiness.ok) return readiness;
@@ -38,7 +44,7 @@ export class SpecGenerator {
         force,
         threshold: this.resolutionThreshold,
       },
-      cwd,
+      options,
     );
   }
 
@@ -48,12 +54,12 @@ export class SpecGenerator {
    */
   async generateFromText(
     context: { systemPrompt: string; specPrompt: string },
-    cwd?: string,
+    options: StoreSpecOptions = {},
   ): Promise<Result<StoredSpec, SpecGenerationError>> {
     return this.extractAndStore(
       () => this.extractor.extractFromPrompt(context.systemPrompt, context.specPrompt),
       { kind: 'text' },
-      cwd,
+      options,
     );
   }
 
@@ -61,12 +67,12 @@ export class SpecGenerator {
   private async extractAndStore(
     extract: () => Promise<ExtractedData>,
     origin: SpecOrigin,
-    cwd?: string,
+    options: StoreSpecOptions = {},
   ): Promise<Result<StoredSpec, SpecGenerationError>> {
     let lastError: Error | null = null;
     for (let attempt = 0; attempt < MAX_SPEC_RETRIES; attempt++) {
       try {
-        const stored = storeSpec(this.eventStore, await extract(), origin, cwd);
+        const stored = storeSpec(this.eventStore, await extract(), origin, options);
         if (stored.ok) return stored;
         lastError = stored.error;
       } catch (e) {

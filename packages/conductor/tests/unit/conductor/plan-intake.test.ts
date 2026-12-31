@@ -24,7 +24,7 @@ afterEach(() => {
 const config = { defaultScope: 'merge-through' as const };
 const PLAN_ID = '0123abcd-1111-2222-3333-444444444444';
 
-function prepared(deps: Record<string, string[]>): PreparedPlan {
+function prepared(deps: Record<string, string[]>, bugfix?: boolean): PreparedPlan {
   const atomicTasks: AtomicTask[] = Object.entries(deps).map(([taskId, dependsOn]) => ({
     taskId,
     title: taskId,
@@ -43,9 +43,10 @@ function prepared(deps: Record<string, string[]>): PreparedPlan {
       reasoning: '',
     },
   ]);
-  // 접수는 레포와 계획 id, 태스크 모양만 읽는다
+  // 접수는 레포와 계획 id, 태스크 모양, 버그 수정 표시만 읽는다
   return {
     repo: 'acme/app',
+    spec: bugfix === undefined ? {} : { bugfix },
     plan: {
       planId: PLAN_ID,
       atomicTasks,
@@ -88,6 +89,30 @@ describe('intakePreparedPlan', () => {
     expect('order' in out.parent && strip(out.parent.order)).toEqual(
       'order' in before && strip(before.order),
     );
+  });
+
+  it.each([
+    ['층', { repro: [], fixA: ['repro'], fixB: ['repro'] }, 'layer-task'],
+    ['줄기', { repro: [], fix: ['repro'], docs: [] }, 'stream'],
+  ])('%s로 쪼개질 계획도 버그 수정 스펙이면 주문 하나로 받는다', (_shape, deps, unit) => {
+    for (const unmarked of [undefined, false]) {
+      freshHome();
+      const store = ConductorStore.open(tempStateDir());
+      const out = intakePreparedPlan(store, input(prepared(deps, unmarked)), config, {
+        trusted: true,
+      });
+      expect(out.decision.unit).toBe(unit);
+      expect(out.children.length).toBeGreaterThan(1);
+    }
+
+    freshHome();
+    const store = ConductorStore.open(tempStateDir());
+    const out = intakePreparedPlan(store, input(prepared(deps, true)), config, { trusted: true });
+    expect(out).toMatchObject({ decision: { unit: 'single' }, children: [], missing: [] });
+    if (!('order' in out.parent)) throw new Error('주문이 없어요');
+    expect(store.orders()).toEqual([out.parent.order]);
+    expect(out.parent.order).not.toHaveProperty('planSplit');
+    expect(out.parent.order.preparedPlan?.spec.bugfix).toBe(true);
   });
 
   it('줄기 단위로 쪼개면 부모 하나와 단위마다 자식 하나를 만들고 게이트는 안 연다', () => {

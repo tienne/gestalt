@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { real } from '#core/utils/parent-worktree.js';
 import { resolveSessionOrigin } from '#core/utils/session-origin.js';
@@ -319,6 +320,15 @@ export class ExecuteSessionManager {
     const original = githubRepositoryName(target.root);
     if (!original || original !== target.name) {
       const checkout = JSON.stringify(target.root);
+      if (!existsSync(target.root))
+        this.rejectPlanBoundary(
+          session,
+          `기록된 체크아웃 ${checkout} 폴더가 없어 대상 레포 ${target.name}을 확인할 수 없어요`,
+          // 워커가 계획을 새로 준비하면 주문과 끊긴 세션이 된다. 멈췄다고 보고하면 끊김 판정을 기다리지 않고 컨덕터가 재개로 넘긴다
+          session.assignedWorktree
+            ? '배정된 워크트리(위의 기록된 체크아웃)가 없어 이 세션으로는 이어 갈 수 없어요. 계획을 다시 준비하지 말고 컨덕터에 멈췄다고 보고해 주세요. 보고하려면 남아 있는 폴더로 이동한 뒤 지시서의 gestalt conductor worker report 명령에 --status stopped --stop-reason error --summary "배정된 워크트리가 없음"을 붙여 실행하면 돼요. 컨덕터가 주문을 재개하면 새 워커가 자기 워크트리에서 계획을 복원해요'
+            : `origin이 ${target.name}인 체크아웃에서 Spec으로 계획을 다시 준비해 주세요. sessionId 없이 prepare_conductor에 spec과 그 체크아웃의 경로(codeGraphRepoRoot)를 넘기면 돼요`,
+        );
       const detail = original
         ? `기록된 체크아웃 ${checkout}의 origin이 ${original}로 바뀌었어요`
         : `기록된 체크아웃 ${checkout}에서 대상 레포 ${target.name}을 확인할 수 없어요`;
@@ -345,6 +355,12 @@ export class ExecuteSessionManager {
         'plan load가 반환한 cwd로 다시 호출해 주세요',
       );
     const actual = location === target.root ? original : githubRepositoryName(location);
+    if (!actual && !existsSync(location))
+      this.rejectPlanBoundary(
+        session,
+        `현재 작업 위치의 폴더가 없어 계획의 대상 레포 ${target.name}을 확인할 수 없어요`,
+        `넘긴 폴더 ${JSON.stringify(location)}가 없어요. origin이 ${target.name}이고 실제로 있는 체크아웃의 경로를 cwd로 넘겨 주세요. 다만 없는 경로를 codeGraphRepoRoot로 넘겼다면 cwd 대신 codeGraphRepoRoot 값을 바꿔 주세요`,
+      );
     if (!actual)
       this.rejectPlanBoundary(
         session,
