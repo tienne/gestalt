@@ -1538,7 +1538,7 @@ export function createCli(): Command {
     .action((o) => runConsentCheckCommand(o));
 
   withConsentTarget(runConsent.command('save'))
-    .description('사용자에게 받은 답을 남겨요. 저장된 no는 yes로 덮지 않아요')
+    .description('사용자에게 받은 답을 남겨요. yes는 저장된 답이 없을 때만 저장해요')
     .requiredOption('--answer <yes|no>', '받은 답')
     .requiredOption('--head <sha>', '답할 때의 커밋')
     .action((o) => runConsentSaveCommand(o));
@@ -1550,7 +1550,9 @@ export function createCli(): Command {
     .action((o) => runConsentExtendCommand(o));
 
   withConsentTarget(runConsent.command('link'))
-    .description('브랜치나 GitHub PR의 답을 로컬 PR의 답과 이어요')
+    .description(
+      '브랜치나 GitHub PR의 답을 로컬 PR의 답과 이어요. --local-pr와 함께 --github, --branch 중 하나를 줘요',
+    )
     .requiredOption('--head <sha>', '지금 커밋')
     .action((o) => runConsentLinkCommand(o));
 

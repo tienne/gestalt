@@ -1,4 +1,5 @@
 import {
+  COMMIT_RE,
   checkRunConsent,
   extendRunConsent,
   linkRunConsent,
@@ -48,10 +49,13 @@ export function runConsentExtendCommand(
 
 export function runConsentLinkCommand(opts: RunConsentTargetOptions & { head: string }): void {
   print(() => {
-    const { localPr, ...rest } = opts;
+    const { localPr, github, branch } = opts;
+    if (localPr === undefined || (github === undefined) === (branch === undefined)) {
+      throw new Error(LINK_TARGETS);
+    }
     const local = oneTarget({ localPr });
-    const other = oneTarget(rest);
-    if (local.kind !== 'local' || other.kind === 'local') throw new Error(ONE_TARGET);
+    const other = oneTarget({ github, branch });
+    if (local.kind !== 'local' || other.kind === 'local') throw new Error(LINK_TARGETS);
     return linkRunConsent(local, other, commit(opts.head, '--head'));
   });
 }
@@ -64,6 +68,7 @@ export function runConsentResetCommand(opts: RunConsentTargetOptions): void {
 }
 
 const ONE_TARGET = '--local-pr, --github, --branch 중 하나만 주세요';
+const LINK_TARGETS = '--local-pr와 함께 --github, --branch 중 하나를 주세요';
 
 function oneTarget({ localPr, github, branch }: RunConsentTargetOptions): RunConsentTarget {
   const given = [localPr, github, branch].filter((v) => v !== undefined);
@@ -82,7 +87,7 @@ function oneTarget({ localPr, github, branch }: RunConsentTargetOptions): RunCon
 }
 
 function commit(value: string, flag: string): string {
-  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value)) {
+  if (!COMMIT_RE.test(value)) {
     throw new Error(`${flag}에는 줄이지 않은 커밋 해시를 적어 주세요: ${value}`);
   }
   return value;

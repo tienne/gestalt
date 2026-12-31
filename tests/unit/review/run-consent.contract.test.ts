@@ -96,6 +96,20 @@ describe('gestalt run-consent', { timeout: 60_000 }, () => {
       expect(await check(['--github', 'someone/app#7'], base)).toBe('none');
     });
 
+    it('GitHub 저장소 이름은 대소문자가 달라도 같은 PR이다', async () => {
+      await save(['--github', 'Acme/App#7'], 'no', base);
+      expect(await check(GITHUB, base)).toBe('no');
+      expect(await save(GITHUB, 'yes', base)).toBe('no');
+    });
+
+    it('yes를 다시 저장해도 범위가 옮겨지지 않는다', async () => {
+      await save(LOCAL, 'yes', base);
+      const later = commit('later');
+      expect(await save(LOCAL, 'yes', later)).toBe('out-of-scope');
+      expect(await check(LOCAL, later)).toBe('out-of-scope');
+      expect(await save(LOCAL, 'yes', base)).toBe('yes');
+    });
+
     it('같은 레포의 다른 워크트리도 같은 답을 본다', async () => {
       await save(LOCAL, 'yes', base);
       const other = join(root, 'other');
@@ -107,6 +121,45 @@ describe('gestalt run-consent', { timeout: 60_000 }, () => {
       await save(LOCAL, 'yes', base);
       expect(git(repo, 'status', '--porcelain', '--ignored')).toBe('');
       expect(answerFiles()).toHaveLength(1);
+    });
+  });
+
+  describe('브랜치에 남은 답', () => {
+    const recreateBranch = (): string => {
+      git(repo, 'checkout', '-q', '--detach', base);
+      return commit('new-work');
+    };
+
+    it('같은 이름으로 새로 만든 브랜치에는 지난 yes를 쓰지 않고 새 답을 받는다', async () => {
+      const answered = commit('answered');
+      await save(BRANCH, 'yes', answered);
+      const fresh = recreateBranch();
+      expect(await check(BRANCH, fresh)).toBe('none');
+      expect(await save(BRANCH, 'yes', fresh)).toBe('yes');
+      expect(await check(BRANCH, fresh)).toBe('yes');
+      expect(await check(BRANCH, answered)).toBe('none');
+    });
+
+    it('지난 yes는 새 로컬 PR로 옮기지 않고 지운다', async () => {
+      await save(BRANCH, 'yes', commit('answered'));
+      expect(await link(BRANCH, recreateBranch())).toBe('none');
+      expect(answerFiles()).toHaveLength(0);
+    });
+
+    it('답한 커밋 위에 커밋이 더 쌓였으면 다시 묻지 않는다', async () => {
+      await save(BRANCH, 'yes', base);
+      const later = commit('later');
+      expect(await check(BRANCH, later)).toBe('out-of-scope');
+      expect(await save(BRANCH, 'yes', later)).toBe('out-of-scope');
+    });
+
+    it('amend한 뒤에도 no는 지킨다', async () => {
+      await save(BRANCH, 'no', commit('answered'));
+      git(repo, 'commit', '-q', '--amend', '-m', 'amended');
+      const amended = git(repo, 'rev-parse', 'HEAD');
+      expect(await check(BRANCH, amended)).toBe('no');
+      expect(await save(BRANCH, 'yes', amended)).toBe('no');
+      expect(await link(BRANCH, amended)).toBe('no');
     });
   });
 
@@ -127,21 +180,35 @@ describe('gestalt run-consent', { timeout: 60_000 }, () => {
       expect(await check(LOCAL, fixed)).toBe('out-of-scope');
     });
 
-    const cloneWithCommit = (): string => {
+    it('답한 커밋의 후손이 아닌 갈래로는 늘리지 않는다', async () => {
+      const answered = commit('answered');
+      await save(LOCAL, 'yes', answered);
+      git(repo, 'checkout', '-qb', 'side', base);
+      const side = commit('side');
+      expect(await extend(LOCAL, base, side)).toBe('out-of-scope');
+      expect(await check(LOCAL, side)).toBe('out-of-scope');
+      expect(await check(LOCAL, answered)).toBe('yes');
+    });
+
+    const cloneWithCommit = (): { theirs: string; sha: string } => {
       const theirs = join(root, 'theirs');
       git(root, 'clone', '-q', repo, theirs);
       const sha = commit('theirs', theirs);
       git(repo, 'fetch', '-q', theirs, 'HEAD');
-      return sha;
+      return { theirs, sha };
     };
+    type Incoming = ReturnType<typeof cloneWithCommit>;
 
-    it.each([
-      ['fast-forward', ['merge', '-q', '--ff-only']],
-      ['merge', ['merge', '-q', '--no-ff', '-m', 'merge']],
-      ['cherry-pick', ['cherry-pick']],
+    it.each<[string, (from: Incoming) => string[]]>([
+      ['fast-forward', ({ sha }) => ['merge', '-q', '--ff-only', sha]],
+      ['merge', ({ sha }) => ['merge', '-q', '--no-ff', '-m', 'merge', sha]],
+      ['cherry-pick', ({ sha }) => ['cherry-pick', sha]],
+      ['rebase', ({ sha }) => ['rebase', '-q', sha]],
+      ['pull', ({ theirs }) => ['pull', '-q', '--no-rebase', theirs, 'main']],
+      ['pull --rebase', ({ theirs }) => ['pull', '-q', '--rebase', theirs, 'main']],
     ])('%s로 들어온 커밋이 끼면 늘리지 않는다', async (_name, command) => {
       await save(LOCAL, 'yes', base);
-      git(repo, ...command, cloneWithCommit());
+      git(repo, ...command(cloneWithCommit()));
       const fixed = commit('fix');
       expect(await extend(LOCAL, base, fixed)).toBe('out-of-scope');
     });
@@ -187,6 +254,13 @@ describe('gestalt run-consent', { timeout: 60_000 }, () => {
       expect(await check(OTHER_LOCAL, base)).toBe('no');
     });
 
+    it('이어진 GitHub PR로 reset해도 로컬 PR의 답을 지운다', async () => {
+      await save(LOCAL, 'no', base);
+      await link(GITHUB, base);
+      expect(await say(['reset', ...GITHUB])).toBe('none');
+      expect(await check(LOCAL, base)).toBe('none');
+    });
+
     it.each([
       ['빈 파일', ''],
       ['JSON이 아닌 글', 'yes'],
@@ -197,6 +271,32 @@ describe('gestalt run-consent', { timeout: 60_000 }, () => {
       breakAll(content);
       expect(await check(LOCAL, base)).toBe('none');
       expect(await extend(LOCAL, base, base)).toBe('none');
+    });
+
+    it.each([
+      ['JSON이 아닌 글', '비밀', 'JSON이 아님'],
+      ['모르는 형식', '{"answer":"비밀"}', '모르는 형식'],
+    ])('못 읽은 까닭에 %s의 내용이나 경로를 싣지 않는다', async (_name, content, cause) => {
+      await save(LOCAL, 'yes', base);
+      breakAll(content);
+      const { stderr } = await cli(['check', ...LOCAL, '--head', base]);
+      expect(stderr).toContain(cause);
+      expect(stderr).toContain(answerFiles()[0]);
+      expect(stderr).toContain('거절이 들어 있었을 수 있어요');
+      expect(stderr).not.toContain('비밀');
+      expect(stderr).not.toContain(root);
+    });
+
+    it('건너간 자리가 또 다른 자리를 가리키면 답이 없는 것으로 본다', async () => {
+      await save(LOCAL, 'yes', base);
+      const localFile = answerFiles()[0]!;
+      await link(GITHUB, base);
+      await save(OTHER_LOCAL, 'yes', base);
+      writeFileSync(
+        join(store(), localFile),
+        JSON.stringify({ version: 1, target: 'local:3fa9c2e1', sameAs: 'local:0b1c2d3e' }),
+      );
+      expect(await check(GITHUB, base)).toBe('none');
     });
 
     it('다른 PR의 답 파일을 옮겨 놓아도 쓰지 않는다', async () => {
@@ -239,6 +339,33 @@ describe('gestalt run-consent', { timeout: 60_000 }, () => {
       expect(await check(GITHUB, base)).toBe('no');
     });
 
+    it.each([
+      ['로컬 PR', true],
+      ['GitHub PR', false],
+    ])('둘 다 yes면 더 뒤까지 허락한 쪽을 남긴다: %s', async (_name, localLater) => {
+      const later = commit('later');
+      await save(LOCAL, 'yes', localLater ? later : base);
+      await save(GITHUB, 'yes', localLater ? base : later);
+      expect(await link(GITHUB, later)).toBe('yes');
+      expect(await check(LOCAL, later)).toBe('yes');
+      expect(await check(GITHUB, later)).toBe('yes');
+    });
+
+    it('갈라진 yes 둘이면 지금 커밋까지 허락한 쪽을 남긴다', async () => {
+      await save(LOCAL, 'yes', commit('before-amend'));
+      git(repo, 'commit', '-q', '--amend', '-m', 'amended');
+      const amended = git(repo, 'rev-parse', 'HEAD');
+      await save(BRANCH, 'yes', amended);
+      expect(await link(BRANCH, amended)).toBe('yes');
+      expect(await check(LOCAL, amended)).toBe('yes');
+    });
+
+    it('두 yes가 모두 지금 커밋까지 못 미치면 out-of-scope다', async () => {
+      await save(LOCAL, 'yes', base);
+      await save(GITHUB, 'yes', base);
+      expect(await link(GITHUB, commit('later'))).toBe('out-of-scope');
+    });
+
     it('못 읽는 답이 있으면 다른 쪽 yes를 옮기지 않는다', async () => {
       await save(LOCAL, 'no', base);
       breakAll('{');
@@ -264,6 +391,16 @@ describe('gestalt run-consent', { timeout: 60_000 }, () => {
       expect(status).toBe(1);
       expect(stdout).toBe('');
       expect(stderr).not.toBe('');
+    });
+
+    it.each([
+      ['--local-pr만', LOCAL],
+      ['--branch만', BRANCH],
+      ['셋 다', [...LOCAL, ...GITHUB, ...BRANCH]],
+    ])('link에 %s 주면 필요한 짝을 알려준다', async (_name, targets) => {
+      const { status, stderr } = await cli(['link', ...targets, '--head', base]);
+      expect(status).toBe(1);
+      expect(stderr).toContain('--local-pr와 함께 --github, --branch 중 하나를 주세요');
     });
 
     it('git 레포가 아니면 stdout을 비우고 실패한다', async () => {
