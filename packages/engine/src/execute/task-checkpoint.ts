@@ -173,7 +173,7 @@ function checkpointId(): string {
 
 /** 실행을 시작할 때의 기준점. 견줄 때 워크트리마다 있는 시작 기준을 쓰므로 git을 다시 안 부른다 */
 export function executionStartCheckpoint(session: ExecuteSession): TaskCheckpointRecord | null {
-  if (!usesTaskBaseline(session) || !session.workingTreeBaseline) return null;
+  if (!usesTaskBaseline(session)) return null;
   const active = activeTaskIds(session);
   return {
     checkpoint: { checkpointId: checkpointId(), reason: 'execution_start', activeTaskIds: active },
@@ -182,8 +182,9 @@ export function executionStartCheckpoint(session: ExecuteSession): TaskCheckpoin
 }
 
 async function captureAt(
-  cwd: string,
+  cwd?: string,
 ): Promise<{ baseline: WorkingTreeBaseline } | { baselineSkipped: BaselineSkipReason }> {
+  if (!cwd) return { baselineSkipped: 'no_baseline' };
   try {
     const baseline = await captureWorkingTreeBaseline(cwd);
     if (baseline) return { baseline };
@@ -196,7 +197,7 @@ async function captureAt(
 /**
  * 지금 작업 트리를 기준점으로 쌓고 taskIds에 배정한다. 새 태스크는 어느 워크트리에서 돌지 몰라 시작 기준이 있는
  * 워크트리마다 잡는다. 배정은 worktree, 처음 워크트리, 나중에 더한 워크트리 순으로 시작 기준이 있는 곳의 기준점에 한다.
- * 어디에도 없으면 견줄 폴더를 몰라 아무것도 안 한다
+ * 어디에도 없으면 git을 안 부르고 목록만 남긴다. 뒤에 더한 워크트리가 태스크가 열린 때를 이 기록으로 안다
  */
 export async function stackTaskCheckpoint(
   store: CheckpointStore,
@@ -211,18 +212,18 @@ export async function stackTaskCheckpoint(
     startBaselineOf(session, input.worktree).baseline ??
     session.workingTreeBaseline ??
     baselines[0];
-  if (!start || !usesTaskBaseline(session)) return;
+  if (!usesTaskBaseline(session)) return;
 
   // git을 기다리는 사이에 끝나거나 열린 태스크도 이 기준점과 겹친다. 앞뒤 목록을 합쳐 둔다
   const before = activeTaskIds(session);
   // 받을 태스크가 없으면 견줄 일도 없어 git을 안 부른다. 형제를 가리는 데 쓸 목록만 남긴다
   const opens = input.taskIds.length > 0;
-  const others = opens ? baselines.filter(({ repoRoot }) => repoRoot !== start.repoRoot) : [];
+  const others = opens ? baselines.filter(({ repoRoot }) => repoRoot !== start?.repoRoot) : [];
   // 배정하는 기준점이 마지막이어야 comparisonOf가 거꾸로 훑어 같은 때의 것을 찾는다
   const captures = await Promise.all(
-    [...others, start].map(async ({ repoRoot, cwd }) => ({
-      worktree: repoRoot,
-      ...(opens ? await captureAt(cwd) : {}),
+    [...others, start].map(async (at) => ({
+      ...(at ? { worktree: at.repoRoot } : {}),
+      ...(opens ? await captureAt(at?.cwd) : {}),
     })),
   );
   const active = [...new Set([...before, ...activeTaskIds(store.get(sessionId))])];

@@ -111,7 +111,11 @@ describe('태스크별 기준점', { timeout: 30_000 }, () => {
     });
   }
 
-  async function start(tasks: AtomicTask[], via = engine): Promise<string> {
+  async function start(
+    tasks: AtomicTask[],
+    via = engine,
+    dirty?: WorkingTreeBaseline['dirty'],
+  ): Promise<string> {
     const groups = [
       {
         groupId: 'g',
@@ -147,7 +151,8 @@ describe('태스크별 기준점', { timeout: 30_000 }, () => {
     }
     const complete = via.planComplete(sessionId);
     if (!complete.ok) throw complete.error;
-    const baseline = (await captureWorkingTreeBaseline(repo))!;
+    const captured = (await captureWorkingTreeBaseline(repo))!;
+    const baseline = dirty ? { ...captured, dirty } : captured;
     const executing = via.startExecution(sessionId, { repoRoot: repo, baseline });
     if (!executing.ok) throw executing.error;
     return sessionId;
@@ -433,6 +438,19 @@ describe('태스크별 기준점', { timeout: 30_000 }, () => {
     });
     const other = new PassthroughExecuteEngine(store).getSession(sessionId);
     expect(taskBaselineOf(other, 'b')).toMatchObject({ scope: 'session' });
+  });
+
+  it('시작 기준을 못 읽은 프로세스가 연 태스크는 기준이 있는 프로세스에서 시작 기준과 견준다', async () => {
+    const dirty = Object.fromEntries(
+      Array.from({ length: BASELINE_EVENT_DIRTY_LIMIT + 1 }, (_, i) => [`gen/${i}.ts`, 'h']),
+    );
+    const sessionId = await start(CHAIN, engine, dirty);
+    const other = new PassthroughExecuteEngine(store);
+    expect(other.getSession(sessionId).workingTreeBaseline).toBeUndefined();
+
+    await submit(sessionId, { taskId: 'a', status: 'skipped' }, other);
+
+    expect(taskBaselineOf(engine.getSession(sessionId), 'b')).toMatchObject({ scope: 'session' });
   });
 
   describe('막힌 태스크의 답을 받은 뒤', () => {

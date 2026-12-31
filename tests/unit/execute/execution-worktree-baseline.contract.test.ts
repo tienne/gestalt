@@ -8,6 +8,7 @@ import type { AtomicTask, TaskExecutionResult } from '#core/core/types.js';
 import { readOutcomeFile } from '#core/memory/outcome/store.js';
 import { PlanRepositoryError } from '#core/core/errors.js';
 import { captureWorkingTreeBaseline } from '#engine/execute/artifact-verifier.js';
+import { answerBlockedTask, listBlockedTasks } from '#engine/execute/blocked-task-pending.js';
 import {
   createExecuteFixture,
   makeTask,
@@ -393,6 +394,59 @@ describe('워크트리마다 잡는 execute_start 기준', { timeout: 30_000 }, 
     write(second, 'lib.ts', 2);
     expect(await submit({ taskId: 'task-2', artifacts: ['lib.ts'] }, second)).toMatchObject({
       status: 'all_tasks_completed',
+      baselineScope: 'task',
+    });
+  });
+
+  describe('git 밖에서 시작한 세션의 태스크가 결과를 하나도 기록하기 전에 막혔을 때', () => {
+    beforeEach(async () => {
+      const outside = join(dir, 'plain');
+      mkdirSync(outside);
+      sessionId = fx.plannedSession(TASKS).sessionId;
+      await start(outside);
+      await start(second);
+      write(second, 'app.ts', 2);
+      for (let i = 0; i < 3; i += 1) {
+        await submit({ taskId: 'task-1', artifacts: ['lib.ts'] }, second);
+      }
+    });
+
+    const answer = async (choice: 'skip' | 'retry') => {
+      answerBlockedTask(listBlockedTasks()[0]!.id, choice, {
+        answeredAt: '2026-12-01T01:00:00.000Z',
+      });
+      await start(second);
+    };
+
+    it('건너뛰어 열린 태스크는 앞 태스크가 바꾼 파일로 통과하지 못한다', async () => {
+      await answer('skip');
+      expect(await submit({ taskId: 'task-2', artifacts: ['app.ts'] }, second)).toMatchObject({
+        status: 'verification_failed',
+        baselineScope: 'task',
+        problems: [{ path: 'app.ts', status: 'unchanged' }],
+      });
+    });
+
+    it('다시 시도하는 태스크는 막히기 전에 바꾼 파일로 통과한다', async () => {
+      await answer('retry');
+      expect(await submit({ taskId: 'task-1', artifacts: ['app.ts'] }, second)).toMatchObject({
+        status: 'executing',
+        artifactCheck: 'verified',
+      });
+    });
+  });
+
+  it('워크트리를 더하기 전에 열린 태스크도 더한 뒤에는 태스크 기준점으로 견준다', async () => {
+    const outside = join(dir, 'plain');
+    mkdirSync(outside);
+    sessionId = fx.plannedSession(TASKS).sessionId;
+    await start(outside);
+    await submit({ taskId: 'task-1' }, outside);
+    await start(second);
+
+    write(second, 'app.ts', 2);
+    expect(await submit({ taskId: 'task-2', artifacts: ['app.ts'] }, second)).toMatchObject({
+      status: 'executing',
       baselineScope: 'task',
     });
   });
