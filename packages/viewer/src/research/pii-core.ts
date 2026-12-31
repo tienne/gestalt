@@ -60,8 +60,9 @@ export const PII_CORE_SOURCE = String.raw`(function () {
   };
   Object.keys(LABELS).forEach(function (kind) {
     var end = kind === 'name' || kind === 'address' || kind === 'email' ? MARK + '(?:\\s*[:：]\\s*|\\s+)' : LABEL_END;
-    // 띄어 쓴 괄호는 "주소 (역삼동) 12"처럼 주소의 일부일 수 있어 설명으로 건너뛰지 않는 쪽을 먼저 본다
-    if (kind === 'address') end = end.replace('{0,2}', '{0,2}?');
+    // 띄어 쓴 괄호는 "주소 (역삼동) 12"처럼 주소의 일부일 수 있어 설명으로 건너뛰지 않는 쪽을 먼저 본다.
+    // 괄호나 별표만 있고 줄이 끝나면 주소는 다음 줄에 있다
+    if (kind === 'address') end = end.replace('{0,2}', '{0,2}?') + '(?!\\s*(?:(?:' + NOTE + '|[*＊])[^\\S\\n]*){1,2}[:：]?[^\\S\\n]*\\n)';
     LABEL_INLINE[kind] = new RegExp('(?:' + LABELS[kind] + ')' + end + '(' + VALUE_PATTERNS[kind] + ')(님)?', 'dg');
   });
 
