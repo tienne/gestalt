@@ -1,10 +1,11 @@
 mod bounded;
 mod heap;
 mod protocol;
+mod tunnel_write;
 mod usb;
 mod xpc;
 
-use std::{io, process::ExitCode, thread, time::Duration};
+use std::{future::Future, io, process::ExitCode, thread, time::Duration};
 
 use serde_json::{Value, json};
 use tokio::{
@@ -35,22 +36,7 @@ async fn main() -> ExitCode {
     std::panic::set_hook(Box::new(|_| {}));
     let (requests, mut incoming) = mpsc::channel(1);
     let (end, read_stopped) = oneshot::channel();
-    let _ = thread::spawn(move || {
-        let mut input = io::stdin().lock();
-        let reason = loop {
-            match read_request(&mut input) {
-                Ok(Some(request)) => {
-                    if requests.try_send(request).is_err() {
-                        break ExitCode::FAILURE;
-                    }
-                }
-                Ok(None) => break ExitCode::SUCCESS,
-                _ => break ExitCode::FAILURE,
-            }
-        };
-        // 입력이 닫히면 응답이나 기기 작업을 기다리지 않고 터널을 닫는다.
-        let _ = end.send(reason);
-    });
+    let _ = thread::spawn(move || read_input(io::stdin().lock(), requests, end));
     let (outgoing, mut replies) = mpsc::channel::<Reply>(1);
     let _ = thread::spawn(move || {
         let mut output = io::stdout().lock();
@@ -60,10 +46,37 @@ async fn main() -> ExitCode {
         }
     });
 
+    serve_until_eof(read_stopped, serve(&mut incoming, &outgoing)).await
+}
+
+fn read_input(
+    mut input: impl io::BufRead,
+    requests: mpsc::Sender<Request>,
+    end: oneshot::Sender<ExitCode>,
+) {
+    let reason = loop {
+        match read_request(&mut input) {
+            Ok(Some(request)) => {
+                if requests.try_send(request).is_err() {
+                    break ExitCode::FAILURE;
+                }
+            }
+            Ok(None) => break ExitCode::SUCCESS,
+            Err(_) => break ExitCode::FAILURE,
+        }
+    };
+    let _ = end.send(reason);
+}
+
+async fn serve_until_eof(
+    read_stopped: oneshot::Receiver<ExitCode>,
+    work: impl Future<Output = io::Result<()>>,
+) -> ExitCode {
+    // 입력이 닫히면 응답이나 기기 작업을 기다리지 않고 터널을 닫는다.
     tokio::select! {
         biased;
         reason = read_stopped => reason.unwrap_or(ExitCode::FAILURE),
-        result = serve(&mut incoming, &outgoing) => ExitCode::from(u8::from(result.is_err())),
+        result = work => ExitCode::from(u8::from(result.is_err())),
     }
 }
 
@@ -126,7 +139,11 @@ async fn serve(
             result
         };
         let end_session = result.as_ref().is_err_and(|error| {
-            error.unknown || matches!(error.code, Code::UsbDisconnected | Code::UsbUnavailable)
+            error.unknown
+                || matches!(
+                    error.code,
+                    Code::UsbDisconnected | Code::UsbUnavailable | Code::TunnelWriteFailed
+                )
         });
         reply(outgoing, request.id, result).await?;
         if end_session {
@@ -159,4 +176,40 @@ async fn reply(
         .await
         .map_err(|_| io::ErrorKind::BrokenPipe)?;
     written.await.map_err(|_| io::ErrorKind::BrokenPipe)?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        io::{BufReader, Write},
+        os::unix::net::UnixStream,
+    };
+
+    #[tokio::test]
+    async fn stdin_eof_cancels_an_operation_that_has_started() {
+        let (input, mut parent) = UnixStream::pair().unwrap();
+        let (requests, mut incoming) = mpsc::channel(1);
+        let (end, read_stopped) = oneshot::channel();
+        let reader = thread::spawn(move || read_input(BufReader::new(input), requests, end));
+        let (mark_active, active) = oneshot::channel();
+        let service = tokio::spawn(serve_until_eof(read_stopped, async move {
+            let request = incoming.recv().await.unwrap();
+            assert!(matches!(request.operation, Operation::Hello));
+            let _ = mark_active.send(());
+            std::future::pending::<io::Result<()>>().await
+        }));
+        parent
+            .write_all(b"{\"version\":1,\"id\":1,\"op\":\"hello\"}\n")
+            .unwrap();
+        let budget = Duration::from_secs(2);
+        let started = timeout(budget, active).await;
+        drop(parent);
+        assert!(started.unwrap().is_ok());
+        assert_eq!(
+            timeout(budget, service).await.unwrap().unwrap(),
+            ExitCode::SUCCESS
+        );
+        reader.join().unwrap();
+    }
 }

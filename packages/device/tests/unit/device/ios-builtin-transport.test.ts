@@ -102,8 +102,14 @@ describe('iOS USB 브리지 통신', () => {
     expect(JSON.parse(readFileSync(join(temp, 'written'), 'utf8'))).toMatchObject({
       op: 'write',
       channel: raw,
+      data: Buffer.from(PAYLOAD).toString('base64'),
     });
     expect((await connection.read(raw, PAYLOAD.length)).toString()).toBe(PAYLOAD);
+    expect(JSON.parse(readFileSync(join(temp, 'received'), 'utf8'))).toMatchObject({
+      op: 'read',
+      channel: raw,
+      length: PAYLOAD.length,
+    });
     await connection.closeService(raw);
 
     const xpc = await connection.openService(SERVICE, 'xpc');
@@ -220,6 +226,38 @@ describe('iOS USB 브리지 통신', () => {
     await expect(xpc.receiveXpc(1, 'reply')).rejects.toMatchObject({
       code: 'usb_disconnected',
       outcome: 'unknown',
+    });
+  });
+
+  it('하위 USB 쓰기 실패는 unknown으로 보고 다음 요청은 브리지에 보내지 않는다', async () => {
+    const trace = join(temp, 'tunnel-requests');
+    const bridge = fakeBridge(`
+      fs.appendFileSync(${JSON.stringify(trace)}, request.op + '\\n');
+      fail('tunnel_write_failed', true);
+    `);
+    const connection = await open(bridge);
+    await expect(connection.sendXpc(1, { type: 'null' }, true)).rejects.toMatchObject({
+      code: 'tunnel_write_failed',
+      outcome: 'unknown',
+    });
+    await expect(connection.write(1, Buffer.from(PAYLOAD))).rejects.toMatchObject({
+      code: 'tunnel_write_failed',
+      outcome: 'not_sent',
+    });
+    expect(readFileSync(trace, 'utf8')).toBe('send_xpc\n');
+  });
+
+  it('브리지가 이미 고장 난 USB 터널을 발견하면 다음 요청을 보내지 않았다고 알려준다', async () => {
+    const connection = await open(
+      fakeBridge(`
+      if (request.op === 'write') send(null);
+      else fail('tunnel_write_failed', false);
+    `),
+    );
+    await connection.write(1, Buffer.from(PAYLOAD));
+    await expect(connection.read(1, 4)).rejects.toMatchObject({
+      code: 'tunnel_write_failed',
+      outcome: 'not_sent',
     });
   });
 
