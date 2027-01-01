@@ -8,6 +8,7 @@ import { DeviceError } from '../types.js';
 const MIN_XCODE_MAJOR = 16;
 /** 처음 켜는 Xcode는 버전을 답하는 데도 오래 걸린다 */
 const PROBE_TIMEOUT_MS = 60_000;
+const REMEMBER_MS = 60_000;
 
 export interface Xcode {
   /** 명령에 DEVELOPER_DIR로 넘길 자리 */
@@ -91,6 +92,11 @@ function preferred(a: Xcode, b: Xcode): number {
   );
 }
 
+async function selectedDeveloperDir(run: CommandRunner): Promise<string> {
+  const selected = await run('/usr/bin/xcode-select', ['-p']).catch(() => null);
+  return selected?.code === 0 ? selected.stdout.toString('utf8').trim() : '';
+}
+
 /**
  * 사용자가 정한 DEVELOPER_DIR, xcode-select로 고른 것, 설치된 앱 순서로 찾는다.
  * 명령줄 도구만 골라져 있어도 Xcode 앱이 있으면 그것을 쓴다. 시스템 설정은 바꾸지 않는다.
@@ -116,8 +122,7 @@ export async function findXcode(options: FindXcodeOptions = {}): Promise<Xcode> 
     );
   }
 
-  const selected = await run('/usr/bin/xcode-select', ['-p']).catch(() => null);
-  const selectedDir = selected?.code === 0 ? selected.stdout.toString('utf8').trim() : '';
+  const selectedDir = await selectedDeveloperDir(run);
   if (selectedDir && isExecutableFile(xcodebuildPath(selectedDir))) return probe(selectedDir, run);
 
   const installed = installedDeveloperDirs(applicationDirs);
@@ -131,6 +136,19 @@ export async function findXcode(options: FindXcodeOptions = {}): Promise<Xcode> 
     'tool_missing',
     'Xcode를 못 찾았어요. Xcode를 설치하거나 DEVELOPER_DIR로 위치를 알려 주세요',
   );
+}
+
+/** 찾은 Xcode를 잠깐 기억한다. 고른 Xcode가 바뀌었으면 다시 찾고 못 찾은 결과는 기억하지 않는다 */
+export function rememberXcode(options: FindXcodeOptions = {}): () => Promise<Xcode> {
+  let found: { choice: string; xcode: Xcode; until: number } | undefined;
+  return async () => {
+    const { env = process.env, run = runCommand } = options;
+    const choice = env['DEVELOPER_DIR'] || (await selectedDeveloperDir(run));
+    if (found?.choice === choice && Date.now() < found.until) return found.xcode;
+    const xcode = await findXcode(options);
+    found = { choice, xcode, until: Date.now() + REMEMBER_MS };
+    return xcode;
+  };
 }
 
 /** 고른 Xcode에 든 도구를 부른다 */

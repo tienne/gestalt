@@ -1,18 +1,20 @@
 import { writeFile } from 'node:fs/promises';
 import type {
   Capability,
+  DeviceQuery,
   DndReading,
   DndState,
   Driver,
   SendResult,
 } from '#device/device/driver.js';
-import type { Device, Point, ScreenTree } from '#device/device/types.js';
+import type { Device, Platform, Point, ScreenTree } from '#device/device/types.js';
 
 type DriverMethod = {
   [K in keyof Driver]: Driver[K] extends (...args: never[]) => unknown ? K : never;
 }[keyof Driver];
 
 export interface FakeDriverOptions {
+  platform?: Platform;
   devices?: Device[];
   screen?: ScreenTree;
   /** 조작이 돌려줄 결과. 안 주면 done */
@@ -33,7 +35,7 @@ const EMPTY_SCREEN: ScreenTree = {
 /** 부른 순서와 인자를 calls에 남긴다 */
 export class FakeDriver implements Driver {
   readonly kind = 'fake';
-  readonly platform = 'android';
+  readonly platform: Platform;
   readonly priority = 0;
   readonly capabilities: ReadonlySet<Capability>;
   readonly calls: { method: DriverMethod; args: unknown[] }[] = [];
@@ -46,6 +48,7 @@ export class FakeDriver implements Driver {
   afterReadDnd: (() => Promise<void>) | undefined;
 
   constructor(private readonly options: FakeDriverOptions = {}) {
+    this.platform = options.platform ?? 'android';
     this.screen = options.screen ?? EMPTY_SCREEN;
     this.dnd = options.dnd ?? { on: false };
     this.sendResult = options.sendResult ?? { status: 'done' };
@@ -67,8 +70,9 @@ export class FakeDriver implements Driver {
     return this.calls.filter((c) => c.method === method).length;
   }
 
-  async listDevices(deviceId?: string): Promise<Device[]> {
-    this.record('listDevices', deviceId);
+  async listDevices(query: DeviceQuery = {}): Promise<Device[]> {
+    this.record('listDevices', query);
+    const { deviceId } = query;
     const devices = this.options.devices ?? [];
     return deviceId === undefined ? devices : devices.filter(({ id }) => id === deviceId);
   }

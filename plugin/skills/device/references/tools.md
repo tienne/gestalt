@@ -11,7 +11,7 @@ xcrun devicectl list devices        # iOS 실기기. Xcode가 있어야 한다
 xcrun simctl list devices booted    # 켜진 iOS 시뮬레이터
 iph devices                         # iph가 있으면 iOS 버전까지 나온다
 xcrun devicectl device info details --device <UDID>   # iph가 없을 때 iOS 버전(osVersionNumber)
-gestalt device list                 # Android 실기기와 에뮬레이터. 못 쓰는 기기는 이유가 나온다
+gestalt device list                 # Android와 iOS의 실기기, 에뮬레이터, 켜진 시뮬레이터. 못 쓰는 기기는 이유가 나온다
 emulator -list-avds                 # 띄울 수 있는 Android 에뮬레이터
 ```
 
@@ -21,7 +21,7 @@ emulator -list-avds                 # 띄울 수 있는 Android 에뮬레이터
 
 ## 캡처 저장 위치
 
-`gestalt device`가 아닌 도구의 스크린샷은 레포 밖 임시 폴더에만 남긴다. `gestalt device`의 저장 위치는 [gestalt device](#gestalt-device-research와-check-android) 절에 있다. 작업 디렉토리에 찍으면 남의 앱 원본이 `git add` 한 번에 레포로 올라갈 수 있다.
+`gestalt device`가 아닌 도구의 스크린샷은 레포 밖 임시 폴더에만 남긴다. `gestalt device`의 저장 위치는 [gestalt device](#gestalt-device-research와-check) 절에 있다. 작업 디렉토리에 찍으면 남의 앱 원본이 `git add` 한 번에 레포로 올라갈 수 있다.
 
 ```sh
 T="${TMPDIR:-/tmp}"; RAW=$(mktemp -d "${T%/}/gestalt-device.XXXXXX")
@@ -74,11 +74,11 @@ env = { MOBILEMCP_DISABLE_TELEMETRY = "1" }
 
 그 밖의 호스트는 그 호스트의 MCP 설정 자리에 같은 command와 args, env를 넣는다. 방식을 모르면 지어내지 말고 사용자에게 묻는다. `npx -y`는 버전을 고정한 이 명령을 사용자가 승인했을 때만 쓴다.
 
-## gestalt device (research와 check, Android)
+## gestalt device (research와 check)
 
 gestalt에 든 도구다. MCP의 `ges_device`와 CLI `gestalt device`가 같은 코드로 돈다. `ges_device`를 먼저 쓴다. research에서 같은 사람이 캡처마다 같은 가짜 값으로 나오려면 서버 하나에서 찍어야 해서다. CLI는 명령마다 가짜 값이 달라진다.
 
-- 출처: `@tienne/gestalt`에 들어 있다. `adb`(Android SDK `platform-tools`)만 따로 있으면 된다.
+- 출처: `@tienne/gestalt`에 들어 있다. Android는 `adb`(Android SDK `platform-tools`)만 따로 있으면 된다. iOS는 macOS와 Xcode 16 이상이 있어야 한다.
 - 텔레메트리: 보내지 않는다.
 - CLI에 `device` 명령이 없으면 gestalt가 옛 버전이다. 업데이트를 안내한다.
 
@@ -91,18 +91,40 @@ gestalt에 든 도구다. MCP의 `ges_device`와 CLI `gestalt device`가 같은 
 | 글자 넣기 | `gestalt device input "서울 맛집"` | `input_text`, `text` |
 | 밀기 | `gestalt device swipe --from 540,1800 --to 540,600` | `swipe`, `from`, `to` |
 | 뒤로 가기 | `gestalt device back` | `back` |
-| 앱 열기 | `gestalt device launch com.example.app` | `launch_app`, `appId` |
+| 앱 열기 | `gestalt device launch com.example.app` | `launch_app`, `appId`(Android는 패키지 이름, iOS는 번들 ID) |
 | 우리 앱 캡처 | `gestalt device capture --out <경로>.png` | `capture`, `outputPath` |
 | research 캡처 | `gestalt device capture --research --slug <slug> --capture-id <id>` | `capture`, `purpose: "research"`, `slug`, `captureId` |
 | 방해 금지 | `gestalt device dnd on`, `off`, `status` | `dnd`, `mode` |
-| 보조 앱 설치 | `gestalt device setup --platform android` | `setup`, `platform: "android"` |
-| 점검 | `gestalt device doctor --platform android` | `doctor`, `platform: "android"` |
+| iOS 러너 끄기 | `gestalt device stop --device <id>` | `stop`, `deviceId` |
+| Android 보조 앱 설치 | `gestalt device setup --platform android` | `setup`, `platform: "android"` |
+| iOS 러너 빌드 | `gestalt device setup --platform ios` | `setup`, `platform: "ios"` |
+| 점검 | `gestalt device doctor --platform <android나 ios>` | `doctor`, `platform` |
 
 - 기기가 둘 이상이면 `--device <id>`(`deviceId`)로 고른다. 하나뿐이어도 사용자가 말한 기기인지 목록에서 먼저 확인한다.
-- `ges_device`에는 `repoRoot`로 작업 중인 레포의 절대 경로를 넘긴다. 가린 사본이 그 레포의 `.gestalt/research/<slug>/captures/`에 저장된다. 같은 `captureId`의 캡처가 이미 있으면 덮어쓰지 않고 거절하므로 새 id로 다시 찍는다.
-- 라벨은 화면의 라벨과 똑같아야 한다. 같은 라벨이 여러 곳에 있으면 누르지 않고 좌표를 알려준다.
-- `setup`은 승인받은 뒤에만 부른다. 보조 앱을 빌드하려면 Android SDK build-tools 30 이상, platforms `android-26` 이상, JDK 11 이상이 있어야 한다. 보조 앱이 없어도 읽기와 누르기는 된다. 한글 입력은 `helper_required`로 실패한다. `doctor`는 보조 앱이 없으면 `보조 앱` 단계만 실패로 적고 종료값 1로 끝난다. `adb`와 `기기 연결`이 통과했으면 그대로 진행해도 된다.
+- `ges_device`에는 `repoRoot`로 작업 중인 레포의 절대 경로를 넘긴다. 가린 사본이 그 레포의 `.gestalt/research/<slug>/captures/`에 저장된다. `captureId`는 소문자와 숫자, `-`로 64자까지다. 같은 `captureId`의 캡처가 이미 있으면 덮어쓰지 않고 거절하므로 새 id로 다시 찍는다.
+- 라벨은 화면의 라벨과 똑같아야 한다. 같은 라벨이 여러 곳에 있으면 누르지 않고 좌표를 알려준다. iOS에서는 같은 줄의 글자와 스위치가 라벨이 같을 때가 많다. 알려준 좌표 중에서 누를 역할의 것을 고른다.
+- `setup`은 승인받은 뒤에만 부른다. Android 보조 앱을 빌드하려면 Android SDK build-tools 30 이상, platforms `android-26` 이상, JDK 11 이상이 있어야 한다. 보조 앱이 없어도 읽기와 누르기는 된다. 한글 입력은 `helper_required`로 실패한다. `doctor`는 보조 앱이 없으면 `보조 앱` 단계만 실패로 적고 종료값 1로 끝난다. `adb`와 `기기 연결`이 통과했으면 그대로 진행해도 된다.
 - research 캡처는 macOS의 Vision으로 글자를 찾는다. macOS가 아니거나 `swift`가 없으면 이미지 없이 실패한다. 트리로만 진행하거나 다음 화면 출처로 넘어간다.
+
+### iOS에서 쓸 때
+
+iOS는 러너로 화면을 읽고 누른다. 러너는 Xcode로 빌드해 기기에서 띄우는 프로그램이다. 러너가 없으면 읽기도 안 되고 `helper_required`로 실패한다. iOS 15.0 이상 기기와 시뮬레이터에서 된다.
+
+**실기기에서는 아직 확인하지 않았다.** USB로 연결하는 코드는 있지만 시뮬레이터에서만 돌려 봤다. 실기기에서 실패하면 출력을 사용자에게 보여주고 다른 도구로 간다. iOS 27 이상이면 [iph](#iph-research와-check-ios-27-이상-실기기), 26 이하면 [mobile-mcp](#mobile-mcp-research와-check-ios-26-이하-실기기)다.
+
+| 대상 | 셋업 전에 있어야 하는 것 | 셋업이 하는 일 |
+|---|---|---|
+| 시뮬레이터 | Xcode 16 이상 | 러너를 빌드한다. 애플 계정은 쓰지 않는다 |
+| 실기기 | Xcode 16 이상, Xcode에 로그인한 애플 계정, `~/.gestalt/device.json`의 `ios.teamId`, USB 연결, 개발자 모드 | 러너를 빌드하고 서명한다. **Xcode가 이 기기를 개발 팀에 등록하고 러너의 앱 ID를 애플 계정에 만든다** |
+
+- 실기기 셋업을 승인받을 때는 기기 등록과 앱 ID 이야기를 맨 먼저 보여준다. 팀 ID는 사용자가 직접 적는다. 에이전트가 키체인이나 계정에서 찾아오지 않는다. 프로파일을 직접 지정했으면 Xcode가 등록하지 않는다.
+- 시뮬레이터만 셋업하려면 `--target simulator`(`kind: "simulator"`), 실기기면 `--target real`(`kind: "real"`)을 붙인다.
+- 셋업 뒤 첫 명령은 러너가 뜨느라 10초에서 1분 넘게 걸린다. 다음 명령부터는 떠 있는 러너를 이어 쓴다. 5분 동안 안 쓰면 스스로 꺼진다. 작업이 끝나면 `gestalt device stop --device <id>`로 바로 끈다. `--device`를 빼면 다른 작업이 쓰는 러너까지 모두 꺼진다.
+- 좌표는 픽셀이 아니라 포인트다. `read`가 준 좌표를 그대로 쓴다. 캡처 이미지에서 잰 픽셀 좌표를 넣지 않는다.
+- 글자는 포커스된 칸에만 들어간다. 입력 칸을 먼저 누른다. 한글도 그대로 들어간다.
+- 방해 금지는 바꾸지 못한다. `not_sent`와 함께 안내가 오면 사용자에게 켜 달라고 부탁하고 끝나면 되돌려 달라고 말한다.
+- iPad 창 모드에서는 누르기와 밀기를 거절한다. 앱을 전체 화면으로 바꿔 달라고 한다.
+- 화면 녹화는 없다. 시뮬레이터 녹화는 [idb](#idb-check와-qa-ios-시뮬레이터)로 한다.
 
 ## iph (research와 check, iOS 27 이상 실기기)
 
@@ -223,7 +245,16 @@ MAESTRO_CLI_NO_ANALYTICS=1 maestro --version
 
 Java 17 이상이 필요하다. 기본 `java`가 더 낮으면 전역 설정은 두고 `JAVA_HOME=$(/usr/libexec/java_home -v 17+) maestro …`처럼 실행할 때만 잡는다.
 
-flow는 YAML이라 레포에 커밋해 두고 CI에서 돌린다. qa 용도면 제어 루프에서 성공한 동작을 이 파일로 옮긴다. 로그인 값은 flow에 쓰지 않고 `${MAESTRO_TEST_USER}`처럼 `MAESTRO_`로 시작하는 변수로 둔다. Maestro가 이 접두어가 붙은 셸 환경변수를 flow에 알아서 넣으니 `-e` 없이 `maestro test <flow.yaml>`만 돌린다. 값은 사용자가 셸 환경이나 CI 시크릿으로 올리고 로컬 `.env`는 `git check-ignore -q .env`가 통과할 때만 `set -a; . ./.env; set +a`로 불러온다. 에이전트는 `.env`를 열거나 출력하지 않는다.
+flow는 YAML이라 레포에 커밋해 두고 CI에서 돌린다. qa 용도면 제어 루프에서 성공한 동작을 이 파일로 옮긴다.
+
+### Maestro 로그인 값
+
+flow에 로그인 값을 쓰지 않는다. `${MAESTRO_TEST_USER}`처럼 `MAESTRO_`로 시작하는 변수만 둔다. Maestro가 이 접두어가 붙은 셸 환경변수를 flow에 알아서 넣으니 에이전트는 `-e` 없이 `maestro test <flow.yaml>`만 실행한다.
+
+- 값은 사용자가 셸 환경이나 CI 시크릿으로 올린다. 로컬 `.env`는 `git check-ignore -q .env`가 통과할 때만 사용자가 `set -a; . ./.env; set +a`로 불러온다.
+- 에이전트는 `.env`를 열거나 출력하지 않고 값을 입력하지도 않는다.
+- 실제 사용자 계정 말고 전용 테스트 계정만 쓴다.
+- 저장하기 전에 flow에 비밀번호나 토큰 문자열이 없는지 훑는다.
 
 ## idb (check와 qa, iOS 시뮬레이터)
 

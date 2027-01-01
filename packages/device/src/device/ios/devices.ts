@@ -7,6 +7,9 @@ import { runCommand, type CommandRunner } from '../command.js';
 import { DeviceError, type Device } from '../types.js';
 import { runXcodeTool, type Xcode } from './xcode.js';
 
+export const SIMULATOR_ID = /^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/i;
+export const REAL_DEVICE_ID = /^([0-9A-F]{8}-[0-9A-F]{16}|[0-9A-F]{40})$/i;
+
 function unreadable(tool: string, cause?: unknown): DeviceError {
   return new DeviceError('failed', `${tool} 출력을 읽지 못했어요`, { cause });
 }
@@ -63,6 +66,9 @@ function unavailableReason(device: Record<string, unknown>): string | null {
   const connection = section(device, 'connectionProperties');
   if (connection['pairingState'] !== 'paired') {
     return '기기에서 이 컴퓨터를 신뢰한다고 눌러 주세요';
+  }
+  if (connection['transportType'] === 'localNetwork') {
+    return '케이블로 연결해 주세요. Wi-Fi 연결은 아직 못 써요';
   }
   if (connection['tunnelState'] === 'unavailable') return '기기를 연결하고 잠금을 풀어 주세요';
   if (section(device, 'deviceProperties')['developerModeStatus'] === 'disabled') {

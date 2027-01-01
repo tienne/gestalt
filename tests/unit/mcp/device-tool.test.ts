@@ -55,6 +55,7 @@ describe('ges_device', () => {
         { type: 'swipe', from: point, to: { x: 3, y: 4 }, durationMs: 300 },
       ],
       [{ action: 'back' }, { type: 'back' }],
+      [{ action: 'stop' }, { type: 'stop' }],
       [
         { action: 'launch_app', appId: 'com.example.app' },
         { type: 'launch_app', appId: 'com.example.app' },

@@ -470,7 +470,7 @@ git worktree list | grep -c "gestalt-base-wt"   # 0이어야 합니다
 
 **iOS 시뮬레이터 녹화.** `platform`이 `ios`인 쌍은 4번 대신 이 절을 따릅니다. 웹과 다른 건 `steps`를 도구 호출로 옮기는 부분과 수정 전 화면을 만드는 부분뿐입니다. 녹화본은 아래 5번 webp 변환을 그대로 탑니다. 아래 목록의 번호는 이 절 안의 순서이고 바깥 절은 "위 3번", "아래 5번"처럼 위치를 붙여 부릅니다.
 
-기기 도구는 [`device` 스킬 Step 2](../device/SKILL.md#step-2--도구-고르기)의 표로 고릅니다. 우리 앱을 시뮬레이터에서 확인하는 자리라 `check` 줄의 idb입니다. 명령은 [idb 절](../device/references/tools.md#idb-check와-qa-ios-시뮬레이터)에 있습니다. `idb`가 없으면 설치하지 않고 `fallback`에 `녹화 도구 없음: idb`를 적고 이미지로 대체합니다. 아래 `idb` 명령에는 전부 `--udid "$udid"`를 붙입니다.
+기기 도구는 [`device` 스킬 Step 2](../device/SKILL.md#step-2--도구-고르기)의 표로 고릅니다. 우리 앱을 시뮬레이터에서 확인하는 자리라 `check` 줄이 맞지만 그 줄의 `gestalt device`는 녹화를 못 합니다. 그래서 녹화는 idb로 합니다. 명령은 [idb 절](../device/references/tools.md#idb-check와-qa-ios-시뮬레이터)에 있습니다. `idb`가 없으면 설치하지 않고 `fallback`에 `녹화 도구 없음: idb`를 적고 이미지로 대체합니다. 아래 `idb` 명령에는 전부 `--udid "$udid"`를 붙입니다.
 
 1. 쌍에 `app`이 없으면 레포를 보고 값을 정해 manifest에 먼저 적습니다. 꼴은 [`../_shared/screen-change.md`](../_shared/screen-change.md#움직임-쌍)에 있습니다. 이미 있으면 고치지 않고 그대로 씁니다. 그다음 `idb list-targets`로 기기 목록을 받아 이름이 `app.device`와 같은 iOS 시뮬레이터를 고르고 그 udid를 `$udid`로 씁니다. 같은 이름이 없으면 `fallback`에 `녹화 도구 없음: 시뮬레이터 <app.device>`를 적고 이미지로 대체합니다. 켜진 시뮬레이터가 없으면 `xcrun simctl boot "$udid"`로 켭니다. 그다음 `idb connect "$udid"`로 companion을 붙입니다. 안 붙이면 다음 `idb` 호출이 companion 소켓을 못 찾고 실패합니다. 수정 전과 수정 후는 같은 시뮬레이터에서 찍습니다.
 2. 수정 전 앱을 준비합니다. 녹화할 화면이 어디서 그려지는지에 따라 길이 갈립니다.

@@ -1,0 +1,342 @@
+{
+  "bundleId": "com.apple.Preferences",
+  "width": 402,
+  "height": 874,
+  "root": {
+    "children": [
+      {
+        "frame": [0, 0, 402, 874],
+        "children": [
+          {
+            "type": "other",
+            "frame": [0, 0, 402, 874],
+            "children": [
+              {
+                "children": [
+                  {
+                    "type": "navigation_bar",
+                    "frame": [0, 62, 402, 54],
+                    "children": [
+                      {
+                        "frame": [162, 73.67, 77.67, 20.67],
+                        "label": "손쉬운 사용",
+                        "type": "static_text"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "other",
+                    "children": [
+                      {
+                        "type": "other",
+                        "children": [
+                          {
+                            "children": [
+                              {
+                                "frame": [20, 133.67, 362, 222.67],
+                                "children": [
+                                  {
+                                    "children": [
+                                      {
+                                        "type": "image",
+                                        "frame": [36, 149.33, 60, 60.0]
+                                      },
+                                      {
+                                        "label": "손쉬운 사용",
+                                        "type": "static_text",
+                                        "frame": [36, 224.17, 100, 26.33]
+                                      },
+                                      {
+                                        "label": "시각, 동작, 청각, 말하기 및 인지를 지원하는 ‘손쉬운 사용’ 기능과 함께 iPhone을 사용자에게 꼭 맞는 방식으로 최적화할 수 있습니다. 더 알아보기…",
+                                        "type": "static_text",
+                                        "frame": [36, 254.5, 323, 86.33],
+                                        "children": [
+                                          {
+                                            "label": "더 알아보기…",
+                                            "type": "link",
+                                            "frame": [36, 320.52, 91.12, 20.29]
+                                          }
+                                        ]
+                                      }
+                                    ],
+                                    "type": "other",
+                                    "frame": [20, 133.67, 362, 222.67]
+                                  },
+                                  {
+                                    "type": "other",
+                                    "frame": [20, 133.67, 362, 222.67]
+                                  }
+                                ],
+                                "type": "cell"
+                              },
+                              {
+                                "frame": [0, 373.67, 402, 38],
+                                "type": "other",
+                                "children": [
+                                  {
+                                    "type": "other",
+                                    "label": "시각 지원",
+                                    "frame": [20, 373.67, 362, 38]
+                                  }
+                                ]
+                              },
+                              {
+                                "label": "VoiceOver, 끔",
+                                "type": "cell",
+                                "children": [
+                                  {
+                                    "frame": [20, 411.67, 331.67, 53.33],
+                                    "type": "other",
+                                    "children": [
+                                      {
+                                        "type": "button",
+                                        "children": [
+                                          {
+                                            "type": "image",
+                                            "frame": [34, 424.33, 28, 28]
+                                          },
+                                          {
+                                            "type": "static_text",
+                                            "label": "VoiceOver",
+                                            "frame": [76, 428.17, 78.67, 20.33]
+                                          },
+                                          {
+                                            "frame": [328.67, 428.17, 15, 20.33],
+                                            "type": "static_text",
+                                            "label": "끔"
+                                          }
+                                        ],
+                                        "label": "VoiceOver, 끔",
+                                        "frame": [34, 424.33, 309.67, 28]
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "type": "other",
+                                    "frame": [20, 411.67, 362, 53.33]
+                                  },
+                                  {
+                                    "label": "chevron",
+                                    "frame": [351.67, 431.33, 10.33, 14],
+                                    "type": "button",
+                                    "enabled": false
+                                  }
+                                ],
+                                "frame": [20, 411.67, 362, 53.33]
+                              },
+                              {
+                                "type": "cell",
+                                "frame": [20, 518.33, 362, 53.33],
+                                "label": "디스플레이 및 텍스트 크기",
+                                "children": [
+                                  {
+                                    "type": "other",
+                                    "frame": [20, 518.33, 331.67, 53.33],
+                                    "children": [
+                                      {
+                                        "label": "디스플레이 및 텍스트 크기",
+                                        "frame": [34, 531, 217, 28],
+                                        "children": [
+                                          {
+                                            "frame": [34, 531, 217, 28],
+                                            "label": "디스플레이 및 텍스트 크기",
+                                            "type": "static_text"
+                                          },
+                                          {
+                                            "type": "image",
+                                            "frame": [34, 531.0, 28, 28]
+                                          }
+                                        ],
+                                        "type": "button"
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "frame": [20, 518.33, 362, 53.33],
+                                    "type": "other"
+                                  },
+                                  {
+                                    "label": "chevron",
+                                    "type": "button",
+                                    "enabled": false,
+                                    "frame": [351.67, 538.0, 10.33, 14]
+                                  }
+                                ]
+                              },
+                              {
+                                "frame": [0, 695.67, 402, 38],
+                                "type": "other"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "frame": [20, 857.67, 362, 38],
+                                    "label": "청각 지원",
+                                    "type": "other"
+                                  }
+                                ],
+                                "frame": [0, 857.67, 402, 38],
+                                "type": "other"
+                              },
+                              {
+                                "frame": [0, 966.33, 402, 38],
+                                "type": "other"
+                              },
+                              {
+                                "frame": [20, 1004.33, 362, 53.33],
+                                "label": "실시간 말하기, 끔",
+                                "type": "cell",
+                                "children": [
+                                  {
+                                    "frame": [20, 1004.33, 362, 53.33],
+                                    "type": "other"
+                                  },
+                                  {
+                                    "frame": [351.67, 1024.0, 10.33, 14.0],
+                                    "type": "button",
+                                    "enabled": false,
+                                    "label": "chevron"
+                                  },
+                                  {
+                                    "frame": [20, 1004.33, 331.67, 53.33],
+                                    "children": [
+                                      {
+                                        "frame": [34, 1017, 309.67, 28],
+                                        "label": "실시간 말하기, 끔",
+                                        "children": [
+                                          {
+                                            "type": "image",
+                                            "frame": [34, 1017.0, 28, 28.0]
+                                          },
+                                          {
+                                            "type": "static_text",
+                                            "label": "실시간 말하기",
+                                            "frame": [76, 1020.83, 92.67, 20.33]
+                                          },
+                                          {
+                                            "type": "static_text",
+                                            "frame": [328.67, 1020.83, 15, 20.33],
+                                            "label": "끔"
+                                          }
+                                        ],
+                                        "type": "button"
+                                      }
+                                    ],
+                                    "type": "other"
+                                  }
+                                ]
+                              },
+                              {
+                                "frame": [0, 1075.0, 402, 38],
+                                "type": "other"
+                              },
+                              {
+                                "type": "other",
+                                "frame": [0, 1183.67, 402, 38]
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "frame": [396, 119, 3, 490.67],
+                                    "type": "other"
+                                  }
+                                ],
+                                "frame": [369, 116, 30, 696],
+                                "type": "other",
+                                "label": "수직 스크롤 막대, 2페이지",
+                                "value": "0%"
+                              },
+                              {
+                                "type": "other",
+                                "label": "수평 스크롤 막대, 1페이지",
+                                "frame": [62, 841, 278, 30],
+                                "value": "0%"
+                              }
+                            ],
+                            "type": "table",
+                            "frame": [0, 0, 402, 874]
+                          }
+                        ],
+                        "frame": [0, 116, 402, 724]
+                      }
+                    ],
+                    "frame": [0, 0, 402, 874]
+                  },
+                  {
+                    "children": [
+                      {
+                        "type": "other",
+                        "frame": [0, 62, 402, 812],
+                        "children": [
+                          {
+                            "children": [
+                              {
+                                "type": "other",
+                                "frame": [28, 798, 346, 48],
+                                "children": [
+                                  {
+                                    "children": [
+                                      {
+                                        "frame": [28, 808, 346, 28],
+                                        "label": "검색",
+                                        "children": [
+                                          {
+                                            "type": "button",
+                                            "label": "받아쓰기",
+                                            "frame": [341.67, 811, 17.33, 22]
+                                          },
+                                          {
+                                            "label": "검색",
+                                            "type": "image",
+                                            "frame": [40, 812, 20.67, 19.33]
+                                          },
+                                          {
+                                            "frame": [341.67, 811, 17.33, 22],
+                                            "type": "button",
+                                            "label": "받아쓰기"
+                                          }
+                                        ],
+                                        "type": "search_field",
+                                        "placeholder": "검색"
+                                      }
+                                    ],
+                                    "frame": [28, 808, 346, 28],
+                                    "type": "other"
+                                  }
+                                ]
+                              }
+                            ],
+                            "type": "other",
+                            "frame": [0, 62, 0, 0]
+                          }
+                        ]
+                      }
+                    ],
+                    "frame": [0, 0, 402, 874],
+                    "type": "toolbar",
+                    "label": "도구 막대"
+                  }
+                ],
+                "frame": [0, 0, 402, 874],
+                "type": "other"
+              },
+              {
+                "frame": [0, 0, 402, 874],
+                "label": "도구 막대",
+                "type": "toolbar"
+              }
+            ]
+          },
+          {
+            "frame": [0, 0, 402, 874],
+            "type": "other"
+          }
+        ],
+        "type": "window"
+      }
+    ],
+    "label": "설정",
+    "type": "application",
+    "frame": [0, 0, 402, 874]
+  }
+}
