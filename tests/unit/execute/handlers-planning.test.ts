@@ -1,4 +1,7 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   createExecuteFixture,
   figureGround,
@@ -162,11 +165,19 @@ describe('ges_execute plan_step 핸들러', () => {
 
 describe('버그 수정 표시와 계획 프롬프트', () => {
   let fx: ExecuteFixture;
+  let home: string;
 
+  // 막힌 태스크가 홈에 사용자 결정으로 남는다. 같은 워커의 다른 테스트가 읽지 않게 홈을 따로 쓴다
   beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'handlers-planning-bugfix-'));
+    vi.stubEnv('GESTALT_HOME', home);
     fx = createExecuteFixture('handlers-planning-bugfix');
   });
-  afterEach(() => fx.close());
+  afterEach(() => {
+    fx.close();
+    vi.unstubAllEnvs();
+    rmSync(home, { recursive: true, force: true });
+  });
 
   // 계획을 한 번에 낼 때 쓰는 프롬프트와 closure 단계만 낼 때 쓰는 프롬프트
   async function planningPrompts(spec: Spec): Promise<string[]> {
