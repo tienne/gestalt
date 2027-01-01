@@ -222,13 +222,13 @@ describe('버그 수정 표시와 계획 프롬프트', () => {
       );
       expect(prompt).toContain('This adds no dependency between the other fix tasks');
       expect(prompt).toMatch(
-        /or the only fix task when there is one, lists the AC of the bug in sourceAC and sourceACIds.*unless the reproduction task recorded 미증명, run the reproduction test after the fix.*because of the bug or the changed code after further fixing, submit the task as failed instead of completed/,
+        /or the only fix task when there is one, lists the AC of the bug in sourceAC and sourceACIds.*unless the reproduction task recorded 미증명, run the reproduction test after the fix.*if it still fails after further fixing, submit the task as failed instead of completed/,
       );
       expect(prompt).toContain(
         'If the reproduction task recorded 미증명, do not submit failed because of that test',
       );
       expect(prompt).toContain(
-        'If the test cannot run for a reason unrelated to the code, submit completed, start output with 미증명, and do not say it passed',
+        'If the test cannot run or stops before its assertion for a reason unrelated to the code, submit completed, start output with 미증명, and do not say it passed',
       );
       expect(plain[i]).not.toMatch(/reproduc|미증명/i);
 

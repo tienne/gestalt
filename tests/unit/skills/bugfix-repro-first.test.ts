@@ -140,7 +140,7 @@ describe('고친 뒤에도 재현 테스트가 실패할 때', () => {
       /둘 이상이면 그중 맨 뒤 하나가 나머지 수정 태스크 전부에 직접 또는 다른 태스크를 거쳐 의존한다.*이 의존도 예외다/,
     );
     expect(section(detail, '## 계획')).toMatch(
-      /판정 태스크의 `sourceAC`와 `sourceACIds`에 그 버그의 AC가.*`미증명`이 아니면.*`failed`로 낸다.*`미증명`이거나 코드와 상관없는 이유로 못 돌리면.*`failed`로 내지 않는다.*하나여도 본다/,
+      /판정 태스크의 `sourceAC`와 `sourceACIds`에 그 버그의 AC가.*`미증명`이 아니면.*더 고쳐 보고도 실패하면 `failed`로 낸다.*`미증명`이거나 코드와 상관없는 이유로 못 돌리거나 단언까지 못 가면.*`failed`로 내지 않는다.*하나여도 본다/,
     );
     expect(judge).toContain('`evolve`로 다시 돌 때는 다시 도는 수정 태스크 중 맨 뒤 것이 판정한다');
     expect(readDoc('execute/references/dependency-warnings.md')).toMatch(
