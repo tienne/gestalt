@@ -93,4 +93,19 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'off',
     },
   },
+  {
+    // 긴 입력에서 만든 배열을 펼치면 인자 수 한도에 걸려 RangeError가 난다
+    files: ['packages/core/src/utils/**/*.ts', 'packages/engine/src/execute/command-trust/**/*.ts'],
+    // 펼치는 배열이 짧다. trustedCommands는 스키마가 128개까지만 받고 배포 환경은 dev, stage, prod뿐이다
+    ignores: ['packages/engine/src/execute/command-trust/sources/gestalt-json.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'CallExpression[callee.property.name="push"] > SpreadElement',
+          message: '긴 배열을 push(...)로 펼치면 RangeError가 난다. for...of로 하나씩 넣는다',
+        },
+      ],
+    },
+  },
 );
