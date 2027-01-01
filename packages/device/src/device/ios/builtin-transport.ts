@@ -27,6 +27,7 @@ const BRIDGE_ERRORS = {
   connection_failed: 'iPhone 내장 서비스의 USB 연결을 열지 못했어요',
   service_not_found: '요청한 내장 서비스를 iPhone이 제공하지 않았어요',
   channel_error: 'iPhone 내장 서비스와 데이터를 주고받지 못했어요',
+  tunnel_write_failed: 'iPhone의 USB 터널로 데이터를 보내지 못했어요',
   timeout: 'iPhone 내장 서비스의 응답 시간이 지났어요',
   message_too_large: 'iOS USB 브리지 메시지 크기 한도를 넘었어요',
 } as const;
@@ -258,6 +259,7 @@ export class BuiltinTransport {
     } catch (error) {
       if (
         error instanceof BuiltinTransportError &&
+        error.code !== 'tunnel_write_failed' &&
         this.readOutcome(channel, error.outcome) !== error.outcome
       ) {
         throw new BuiltinTransportError(error.code, 'unknown');
@@ -342,9 +344,16 @@ export class BuiltinTransport {
       !Object.hasOwn(response, 'result')
     ) {
       const code = error['code'];
-      const outcome = error['unknown'] ? 'unknown' : 'rejected';
+      let outcome: BuiltinTransportError['outcome'] =
+        code === 'tunnel_write_failed' ? 'not_sent' : 'rejected';
+      if (error['unknown']) outcome = 'unknown';
       this.takePending()?.reject(new BuiltinTransportError(code, outcome));
-      if (error['unknown'] || code === 'usb_disconnected' || code === 'usb_unavailable') {
+      if (
+        error['unknown'] ||
+        code === 'usb_disconnected' ||
+        code === 'usb_unavailable' ||
+        code === 'tunnel_write_failed'
+      ) {
         this.fail(code);
       }
     } else if (Object.hasOwn(response, 'result') && !Object.hasOwn(response, 'error')) {

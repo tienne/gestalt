@@ -71,6 +71,7 @@ pub enum Code {
     ConnectionFailed,
     ServiceNotFound,
     ChannelError,
+    TunnelWriteFailed,
     Timeout,
     MessageTooLarge,
 }

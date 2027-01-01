@@ -7,7 +7,7 @@ use idevice::{
     core_device_proxy::CoreDeviceProxy,
     provider::{IdeviceProvider, UsbmuxdProvider},
     rsd::RsdHandshake,
-    tcp::handle::AdapterHandle,
+    tcp::{adapter::Adapter, handle::AdapterHandle},
     usbmuxd::{Connection, UsbmuxdAddr, UsbmuxdListenEvent, errors::UsbmuxdError},
 };
 use serde_json::{Value, json};
@@ -19,14 +19,18 @@ use tokio::{
 use crate::{
     bounded::{BoundedStream, ReadBudget},
     protocol::{Code, Failure, MAX_BYTES, Mode, Operation},
+    tunnel_write::{TunnelStream, TunnelWriteFault},
     xpc::{Stream, parse_message},
 };
 
 const MAX_CHANNELS: usize = 8;
 const MAX_NAME: usize = 256;
+const MAX_TUNNEL_MTU: usize = 8192;
+const IPV6_TCP_HEADER: usize = 60;
 
 pub struct UsbSession {
     adapter: AdapterHandle,
+    write_fault: TunnelWriteFault,
     rsd: RsdHandshake,
     channels: HashMap<u32, Channel>,
     next_channel: u32,
@@ -87,11 +91,21 @@ impl UsbSession {
         let proxy = CoreDeviceProxy::connect(provider)
             .await
             .map_err(|error| device_code(error, Code::ConnectionFailed))?;
-        let port = proxy.tunnel_info().server_rsd_port;
-        let mut adapter = proxy
-            .create_software_tunnel()
-            .map_err(|_| Code::ConnectionFailed)?
-            .to_async_handle();
+        let info = proxy.tunnel_info();
+        let port = info.server_rsd_port;
+        let local = info
+            .client_address
+            .parse()
+            .map_err(|_| Code::ConnectionFailed)?;
+        let remote = info
+            .server_address
+            .parse()
+            .map_err(|_| Code::ConnectionFailed)?;
+        let mss = tunnel_mss(info.mtu as usize).ok_or(Code::ConnectionFailed)?;
+        let (stream, write_fault) = TunnelStream::new(proxy.into_tunnel().into_inner());
+        let mut adapter = Adapter::new(Box::new(stream), local, remote);
+        adapter.set_mss(mss);
+        let mut adapter = adapter.to_async_handle();
         let socket = adapter
             .connect(port)
             .await
@@ -100,8 +114,12 @@ impl UsbSession {
         let rsd = RsdHandshake::new(socket)
             .await
             .map_err(|error| bounded_device_code(error, &budget, Code::ConnectionFailed))?;
+        if write_fault.failed() {
+            return Err(Code::ConnectionFailed.into());
+        }
         Ok(Self {
             adapter,
+            write_fault,
             rsd,
             channels: HashMap::new(),
             next_channel: 1,
@@ -109,6 +127,18 @@ impl UsbSession {
     }
 
     pub async fn execute(&mut self, operation: Operation) -> Result<Value, Failure> {
+        if self.write_fault.failed() {
+            return Err(Code::TunnelWriteFailed.into());
+        }
+        let result = self.execute_operation(operation).await;
+        // jktcp는 하위 쓰기 오류를 받은 뒤 flush 성공을 반환할 수 있다.
+        if self.write_fault.failed() {
+            return Err(Failure::unknown(Code::TunnelWriteFailed));
+        }
+        result
+    }
+
+    async fn execute_operation(&mut self, operation: Operation) -> Result<Value, Failure> {
         match operation {
             Operation::Services => {
                 let mut services: Vec<_> = self.rsd.services.iter().collect();
@@ -230,6 +260,12 @@ impl UsbSession {
     }
 }
 
+fn tunnel_mss(mtu: usize) -> Option<usize> {
+    mtu.min(MAX_TUNNEL_MTU)
+        .checked_sub(IPV6_TCP_HEADER)
+        .filter(|size| *size > 0)
+}
+
 async fn write_raw(socket: &mut (impl AsyncWrite + Unpin), bytes: &[u8]) -> io::Result<()> {
     socket.write_all(bytes).await?;
     // jktcp는 큐에 넣은 쓰기의 결과를 flush에서 돌려준다.
@@ -334,60 +370,4 @@ pub(crate) fn decode(data: &str) -> Result<Vec<u8>, Failure> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn reports_raw_send_errors_reported_by_flush() {
-        use std::{
-            pin::Pin,
-            task::{Context, Poll},
-        };
-
-        struct FlushFails(Vec<u8>);
-
-        impl AsyncWrite for FlushFails {
-            fn poll_write(
-                mut self: Pin<&mut Self>,
-                _: &mut Context<'_>,
-                data: &[u8],
-            ) -> Poll<io::Result<usize>> {
-                self.0.extend_from_slice(data);
-                Poll::Ready(Ok(data.len()))
-            }
-            fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
-                Poll::Ready(Err(io::ErrorKind::BrokenPipe.into()))
-            }
-            fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
-                Poll::Ready(Ok(()))
-            }
-        }
-
-        let mut socket = FlushFails(Vec::new());
-        let error = write_raw(&mut socket, b"request").await.unwrap_err();
-        assert_eq!(socket.0, b"request");
-        assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
-    }
-
-    #[test]
-    fn normalizes_only_usb_udid_formats() {
-        let fixture = "01234567-AAAAAAAAAAAAAAAA";
-        assert_eq!(
-            normalize_udid(fixture),
-            normalize_udid(&fixture.replace('-', ""))
-        );
-        assert!(normalize_udid("").is_none());
-        assert!(normalize_udid("host.example:1234").is_none());
-    }
-
-    #[tokio::test]
-    async fn reports_only_the_selected_device_detach() {
-        let events = futures::stream::iter([
-            Ok(UsbmuxdListenEvent::Disconnected(1)),
-            Ok(UsbmuxdListenEvent::Disconnected(2)),
-        ]);
-        assert_eq!(wait_for_detach(events, 2).await, Code::UsbDisconnected);
-        let events = futures::stream::iter([Ok(UsbmuxdListenEvent::Disconnected(1))]);
-        assert_eq!(wait_for_detach(events, 2).await, Code::UsbUnavailable);
-    }
-}
+mod tests;
