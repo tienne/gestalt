@@ -254,12 +254,13 @@ export class BuiltinTransport {
   }
 
   private async readResponse(channel: number, operation: Op, length?: number): Promise<Buffer> {
+    const terminalBeforeRead = this.closing || this.failure !== undefined;
     try {
       return this.decode(await this.call(operation), length);
     } catch (error) {
       if (
         error instanceof BuiltinTransportError &&
-        error.code !== 'tunnel_write_failed' &&
+        !terminalBeforeRead &&
         this.readOutcome(channel, error.outcome) !== error.outcome
       ) {
         throw new BuiltinTransportError(error.code, 'unknown');

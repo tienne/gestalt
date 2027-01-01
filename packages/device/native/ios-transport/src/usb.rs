@@ -27,6 +27,8 @@ const MAX_CHANNELS: usize = 8;
 const MAX_NAME: usize = 256;
 const MAX_TUNNEL_MTU: usize = 8192;
 const IPV6_TCP_HEADER: usize = 60;
+// jktcp의 IPv6 SYN에는 TCP 윈도 크기 옵션 4바이트가 추가된다.
+const MIN_TUNNEL_MTU: usize = IPV6_TCP_HEADER + 4;
 
 pub struct UsbSession {
     adapter: AdapterHandle,
@@ -261,9 +263,7 @@ impl UsbSession {
 }
 
 fn tunnel_mss(mtu: usize) -> Option<usize> {
-    mtu.min(MAX_TUNNEL_MTU)
-        .checked_sub(IPV6_TCP_HEADER)
-        .filter(|size| *size > 0)
+    (mtu >= MIN_TUNNEL_MTU).then(|| mtu.min(MAX_TUNNEL_MTU) - IPV6_TCP_HEADER)
 }
 
 async fn write_raw(socket: &mut (impl AsyncWrite + Unpin), bytes: &[u8]) -> io::Result<()> {

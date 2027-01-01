@@ -193,7 +193,10 @@ async fn adapter_cannot_repeat_bytes_after_lower_stream_recovers() {
     assert_eq!(fixture.mode.load(Ordering::Relaxed), 0);
     assert_eq!(fixture.failures.load(Ordering::Relaxed), 1);
     let before = fixture.writes.load(Ordering::Relaxed);
-    // 어댑터가 다시 송신을 시도해도 회복된 하위 스트림에는 닿지 않아야 한다.
+    // jktcp의 재전송 타이머가 돌아도 회복된 하위 스트림에는 닿지 않아야 한다.
+    let mut data = [0];
+    let remaining = timeout(Duration::from_millis(500), peer.read(&mut data)).await;
+    assert!(matches!(remaining, Err(_) | Ok(Ok(0))));
     assert!(
         timeout(IO_BUDGET, session.adapter.connect(PORT + 1))
             .await
@@ -201,9 +204,6 @@ async fn adapter_cannot_repeat_bytes_after_lower_stream_recovers() {
             .is_err()
     );
     assert_eq!(fixture.writes.load(Ordering::Relaxed), before);
-    let mut data = [0];
-    let remaining = timeout(Duration::from_millis(100), peer.read(&mut data)).await;
-    assert!(matches!(remaining, Err(_) | Ok(Ok(0))));
 }
 
 #[tokio::test]
@@ -242,8 +242,8 @@ async fn xpc_send_checks_the_same_lower_tunnel_fault() {
 fn caps_mss_and_rejects_an_mtu_without_payload_space() {
     assert_eq!(tunnel_mss(1500), Some(1440));
     assert_eq!(tunnel_mss(9000), Some(8132));
-    assert_eq!(tunnel_mss(61), Some(1));
-    assert_eq!(tunnel_mss(60), None);
+    assert_eq!(tunnel_mss(64), Some(4));
+    assert_eq!(tunnel_mss(63), None);
     assert_eq!(tunnel_mss(59), None);
 }
 

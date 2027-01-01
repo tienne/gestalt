@@ -130,14 +130,7 @@ async fn serve(
                 result.unwrap_or_else(|_| Err(Failure::unknown(Code::Timeout)))
             }
         };
-        // 서비스 소켓과 usbmuxd 이벤트는 서로 다른 연결에서 도착한다.
-        let result = if matches!(&result, Err(error) if error.code == Code::ChannelError)
-            && let Ok(code) = timeout(DETACH_GRACE, &mut detached).await
-        {
-            Err(Failure::unknown(code.unwrap_or(Code::UsbUnavailable)))
-        } else {
-            result
-        };
+        let result = prefer_detach_reason(result, &mut detached).await;
         let end_session = result.as_ref().is_err_and(|error| {
             error.unknown
                 || matches!(
@@ -151,6 +144,20 @@ async fn serve(
         }
     }
     Ok(())
+}
+
+async fn prefer_detach_reason(
+    result: Result<Value, Failure>,
+    detached: &mut oneshot::Receiver<Code>,
+) -> Result<Value, Failure> {
+    // 터널 쓰기 실패와 usbmuxd의 분리 이벤트는 서로 다른 연결에서 도착한다.
+    if matches!(&result, Err(error) if error.code == Code::ChannelError ||
+        (error.code == Code::TunnelWriteFailed && error.unknown))
+        && let Ok(code) = timeout(DETACH_GRACE, detached).await
+    {
+        return Err(Failure::unknown(code.unwrap_or(Code::UsbUnavailable)));
+    }
+    result
 }
 
 fn protocol_error(request: &Request) -> Failure {
@@ -185,6 +192,23 @@ mod tests {
         io::{BufReader, Write},
         os::unix::net::UnixStream,
     };
+
+    #[tokio::test]
+    async fn tunnel_write_errors_report_a_delayed_usb_detach() {
+        let (report, mut detached) = oneshot::channel();
+        tokio::spawn(async move {
+            tokio::task::yield_now().await;
+            let _ = report.send(Code::UsbDisconnected);
+        });
+        let result = prefer_detach_reason(
+            Err(Failure::unknown(Code::TunnelWriteFailed)),
+            &mut detached,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(result.code, Code::UsbDisconnected);
+        assert!(result.unknown);
+    }
 
     #[tokio::test]
     async fn stdin_eof_cancels_an_operation_that_has_started() {

@@ -247,7 +247,7 @@ describe('iOS USB 브리지 통신', () => {
     expect(readFileSync(trace, 'utf8')).toBe('send_xpc\n');
   });
 
-  it('브리지가 이미 고장 난 USB 터널을 발견하면 다음 요청을 보내지 않았다고 알려준다', async () => {
+  it('이전 송신의 응답을 잃은 경우와 고장 난 터널에 보내지 않은 다음 요청을 구분한다', async () => {
     const connection = await open(
       fakeBridge(`
       if (request.op === 'write') send(null);
@@ -255,6 +255,10 @@ describe('iOS USB 브리지 통신', () => {
     `),
     );
     await connection.write(1, Buffer.from(PAYLOAD));
+    await expect(connection.read(1, 4)).rejects.toMatchObject({
+      code: 'tunnel_write_failed',
+      outcome: 'unknown',
+    });
     await expect(connection.read(1, 4)).rejects.toMatchObject({
       code: 'tunnel_write_failed',
       outcome: 'not_sent',
