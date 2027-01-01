@@ -140,7 +140,7 @@ describe('고친 뒤에도 재현 테스트가 실패할 때', () => {
       /둘 이상이면 그중 맨 뒤 하나가 나머지 수정 태스크 전부에 직접 또는 다른 태스크를 거쳐 의존한다.*이 의존도 예외다/,
     );
     expect(section(detail, '## 계획')).toMatch(
-      /판정 태스크의 `sourceAC`와 `sourceACIds`에 그 버그의 AC가.*`failed`로 내라는 말이 있다.*하나여도 본다/,
+      /판정 태스크의 `sourceAC`와 `sourceACIds`에 그 버그의 AC가.*`미증명`이 아니면.*`failed`로 낸다.*`미증명`이거나 코드와 상관없는 이유로 못 돌리면.*`failed`로 내지 않는다.*하나여도 본다/,
     );
     expect(judge).toContain('`evolve`로 다시 돌 때는 다시 도는 수정 태스크 중 맨 뒤 것이 판정한다');
     expect(readDoc('execute/references/dependency-warnings.md')).toMatch(
@@ -184,14 +184,17 @@ describe('고친 뒤에도 재현 테스트가 실패할 때', () => {
       /`evolve_re_execute`로 `failed`를 내면.*다시 내지 않는다.*나머지를 마저 낸 뒤 evaluate를 부른다/,
     );
     expect(after).toMatch(
-      /아직 실패하면 evaluate가 성공으로 끝나도 성공으로 보고하지 않는다.*채점을 고치지 않는다/,
+      /아직 실패하면 evaluate가 성공으로 끝나도 성공으로 보고하지 않는다.*채점도 고치지 않는다/,
+    );
+    expect(after).toMatch(
+      /구조 검사의 test에서 재현 테스트가 떨어지면 `evolve_fix`에서 제품 코드를 고친다.*테스트를 약하게 바꾸지 않는다/,
     );
     expect(section(detail, '## 평가와 보고')).toContain('고쳐졌다고 적지 않는다');
     expect(section(skillBody('solve'), '### 완료 보고')).toContain(
       '고친 뒤 재현 테스트 결과도 한 줄 넣는다',
     );
     expect(section(skillBody('solve'), '### 완료 보고')).toContain(
-      '아직 실패하면 평가가 성공으로 끝났어도 버그가 남았다고 적는다',
+      '아직 실패하면 평가가 성공으로 끝났어도 성공으로 보고하지 않고 버그가 남았다고 실패한 단언과 함께 적는다',
     );
   });
 });
