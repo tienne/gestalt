@@ -381,6 +381,22 @@ describe('iOS 기기 목록', () => {
     expect(await service.run({ type: 'back' })).toMatchObject({ status: 'done', device });
   });
 
+  it('devicectl에 시뮬레이터가 섞여 나와도 켜진 시뮬레이터 하나를 시뮬레이터로 쓴다', async () => {
+    const xctestrun = await placeRunner({ kind: 'simulator' });
+    const [phone] = PHONES.result.devices;
+    const devices = [SIMULATOR, OFF_SIMULATOR].map((udid) => ({
+      ...phone!,
+      hardwareProperties: { udid, platform: 'iOS', reality: 'simulated' },
+    }));
+    const { driver, launches } = await connected(answer, { phones: { result: { devices } } });
+    const service = new DeviceService({ createDrivers: () => [driver], settleMs: 0 });
+    expect(await service.run({ type: 'back' })).toMatchObject({
+      status: 'done',
+      device: { id: SIMULATOR, kind: 'simulator' },
+    });
+    expect(launches).toEqual([{ xcode: XCODE, kind: 'simulator', deviceId: SIMULATOR, xctestrun }]);
+  });
+
   it('실기기를 못 읽어도 시뮬레이터는 알려준다', async () => {
     const { driver } = await connected(answer, { phones: null });
     expect((await driver.listDevices()).map(({ id }) => id)).toEqual([SIMULATOR]);

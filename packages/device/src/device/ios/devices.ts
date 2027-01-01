@@ -77,7 +77,7 @@ function unavailableReason(device: Record<string, unknown>): string | null {
   return null;
 }
 
-/** devicectl이 알려주는 iPhone과 iPad 전부. 짝짓지 않았거나 지금 못 쓰는 것은 이유가 들어 있다 */
+/** devicectl이 알려주는 iPhone과 iPad 가운데 시뮬레이터를 뺀 전부. 짝짓지 않았거나 지금 못 쓰는 것은 이유가 들어 있다 */
 export async function listRealDevices(
   xcode: Xcode,
   run: CommandRunner = runCommand,
@@ -93,6 +93,8 @@ export async function listRealDevices(
       const hardware = section(device, 'hardwareProperties');
       const id = text(hardware['udid']);
       if (id === null || !/^(iOS|iPadOS)$/.test(String(hardware['platform']))) return [];
+      // 시뮬레이터도 섞여 나온다. 연결이 끊긴 실기기는 reality가 없기도 해서 physical만 남기지 않는다
+      if (hardware['reality'] === 'simulated') return [];
       const properties = section(device, 'deviceProperties');
       const reason = unavailableReason(device);
       return [

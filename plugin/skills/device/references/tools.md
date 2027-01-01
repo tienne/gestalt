@@ -7,7 +7,7 @@
 ## 기기 확인
 
 ```sh
-xcrun devicectl list devices        # iOS 실기기. Xcode가 있어야 한다
+xcrun devicectl list devices        # iOS 실기기. Xcode가 있어야 한다. Reality 열이 simulated면 시뮬레이터라 뺀다
 xcrun simctl list devices booted    # 켜진 iOS 시뮬레이터
 iph devices                         # iph가 있으면 iOS 버전까지 나온다
 xcrun devicectl device info details --device <UDID>   # iph가 없을 때 iOS 버전(osVersionNumber)
