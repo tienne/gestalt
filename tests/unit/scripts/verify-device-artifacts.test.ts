@@ -37,6 +37,8 @@ describe('배포 전 검사', () => {
   it('소스와 문서만 있으면 통과한다', () => {
     write('dist/a.js', `// ${PEM} 로 시작하는 글을 가린다\nconst teamId = config.teamId;`);
     write('dist/project.yml', 'DEVELOPMENT_TEAM: ""\n');
+    write('dist/packages/device/native/ios-transport/Cargo.lock', 'version = 4');
+    write('dist/packages/device/native/ios-transport/src/main.rs', 'fn main() {}');
     write('dist/icon.png', Buffer.from('89504e470d0a1a0a', 'hex'));
     expect(verifyDeviceArtifacts(root)).toBe(0);
     expect(errors).toEqual([]);
@@ -112,6 +114,14 @@ describe('배포 전 검사', () => {
     ],
     ['dist/classes.bin', Buffer.from('6465780a30333500', 'hex')],
     ['dist/runner', Buffer.from('cffaedfe0c000001', 'hex')],
+    ['dist/packages/device/native/ios-transport/target/debug/build/marker', 'x'],
+    ['dist/packages/device/native/ios-transport/gestalt-ios-transport', 'x'],
+    ['dist/helper.node', 'x'],
+    ['dist/renamed.data', Buffer.from('feedfacf00000000', 'hex')],
+    ['dist/pairing-record.plist', '<plist/>'],
+    ['dist/device.plist', '<plist><dict><key>EscrowBag</key><data>QQ==</data></dict></plist>'],
+    ['dist/device.json', JSON.stringify({ HostPrivateKey: 'placeholder' })],
+    ['dist/device.bin', Buffer.from('bplist00\x01RootPrivateKey\x02')],
     ['dist/libhelper.so', 'x'],
     ['dist/Helper.dylib', 'x'],
     ['dist/libhelper.a', 'x'],

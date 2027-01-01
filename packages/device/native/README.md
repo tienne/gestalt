@@ -1,18 +1,19 @@
-# 기기에 까는 프로그램의 소스
+# 기기 제어용 프로그램의 소스
 
-`gestalt device`가 기기에 까는 프로그램을 소스로만 두는 폴더다. 빌드한 앱과 서명 키는 레포에도 npm 패키지에도 넣지 않는다. 사용자가 셋업할 때 자기 컴퓨터에서 빌드하고 서명한다.
+`gestalt device`가 기기를 제어할 때 쓰는 프로그램의 소스를 둔다. 빌드한 실행 파일과 앱, 서명 키는 레포와 npm 패키지에서 뺀다. 사용자가 자기 컴퓨터에서 빌드하고, 기기에 까는 앱은 필요한 경우 서명한다.
 
-| 폴더 | 하는 일 |
-|---|---|
-| `android-helper/` | Android에서 화면을 빠르게 읽고 한글을 입력하는 보조 앱 |
-| `ios-runner/` | iOS에서 화면을 읽고 조작하는 러너. 셋업은 빌드까지 하고 첫 조작 명령이 기기에 띄운다 |
+| 폴더              | 하는 일                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------ |
+| `android-helper/` | Android에서 화면을 빠르게 읽고 한글을 입력하는 보조 앱                               |
+| `ios-runner/`     | iOS에서 화면을 읽고 조작하는 러너. 셋업은 빌드까지 하고 첫 조작 명령이 기기에 띄운다 |
+| `ios-transport/`  | macOS에서 실행하는 iOS 내장 서비스 USB 브리지                                        |
 
 ## 배포와 빌드 위치
 
 - 이 폴더는 `pnpm build`의 postbuild가 `dist/packages/device/native/`로 그대로 복사해 npm 패키지에 싣는다.
 - 빌드 결과는 `~/.gestalt/cache/device/native/<이름>/<버전>/`에 생긴다. `GESTALT_HOME`을 정했으면 그 아래다.
 - 버전은 소스 내용으로 만든 해시다. 소스를 한 글자라도 고치면 다음 셋업이 다시 빌드한다. Android 보조 앱은 기기에 깔기까지 하고 iOS 러너는 빌드만 한다. 점으로 시작하는 파일과 `.md`는 해시에 들어가지 않는다.
-- `pnpm build` 끝에서 `verify:device-artifacts`가 배포 파일에 서명된 앱, 인증서와 키, 프로파일, 팀 ID가 섞였는지 본다. 하나라도 있으면 빌드가 실패한다.
+- `pnpm build` 끝에서 `verify:device-artifacts`가 배포 파일에 서명된 앱, 인증서와 키, 프로파일, 팀 ID, 페어링 기록과 Rust 빌드물이 섞였는지 본다. 하나라도 있으면 빌드가 실패한다.
 
 ## Android 보조 앱
 
@@ -20,12 +21,12 @@
 
 gradle은 쓰지 않는다. 외부 의존성이 없는 작은 앱이라 Android SDK와 JDK에 든 명령만으로 빌드된다. gradle을 쓰면 바이너리인 래퍼를 레포에 넣거나 사용자가 gradle을 따로 깔아야 한다.
 
-| 도구 | 버전 | 찾는 자리 |
-|---|---|---|
-| Android SDK build-tools | 30 이상 | `ANDROID_HOME`, `ANDROID_SDK_ROOT`, OS별 기본 설치 위치 |
-| Android SDK platforms | `android-26` 이상 | 위와 같다 |
-| Android SDK platform-tools(`adb`) | 정해 둔 버전 없음 | 위와 같다. 없으면 `PATH` |
-| JDK | 11 이상 | `JAVA_HOME`, macOS의 `java_home`과 Android Studio에 든 JDK, `PATH` |
+| 도구                              | 버전              | 찾는 자리                                                          |
+| --------------------------------- | ----------------- | ------------------------------------------------------------------ |
+| Android SDK build-tools           | 30 이상           | `ANDROID_HOME`, `ANDROID_SDK_ROOT`, OS별 기본 설치 위치            |
+| Android SDK platforms             | `android-26` 이상 | 위와 같다                                                          |
+| Android SDK platform-tools(`adb`) | 정해 둔 버전 없음 | 위와 같다. 없으면 `PATH`                                           |
+| JDK                               | 11 이상           | `JAVA_HOME`, macOS의 `java_home`과 Android Studio에 든 JDK, `PATH` |
 
 여러 버전이 깔려 있으면 build-tools와 platforms는 정식 버전 중 가장 새것을 쓴다. platforms는 `android-35`나 `android-36.1` 같은 폴더가 정식이다. 하나도 없을 때만 `android-35-ext15` 같은 확장판을 쓴다. JDK는 `javac -version`이 실제로 도는 첫 번째 것을 쓴다.
 
@@ -61,17 +62,17 @@ gradle은 쓰지 않는다. 외부 의존성이 없는 작은 앱이라 Android 
 
 XCUITest로 도는 Swift 프로그램이다. iOS에서 다른 앱의 화면을 읽고 누르려면 UI 테스트로 떠 있어야 한다. 그래서 타깃이 둘이다.
 
-| 타깃 | 하는 일 |
-|---|---|
-| `GestaltDeviceRunner` | UI 테스트를 띄우려면 있어야 하는 빈 앱 |
+| 타깃                         | 하는 일                                                                    |
+| ---------------------------- | -------------------------------------------------------------------------- |
+| `GestaltDeviceRunner`        | UI 테스트를 띄우려면 있어야 하는 빈 앱                                     |
 | `GestaltDeviceRunnerUITests` | 요청을 받아 화면을 읽고 조작하는 UI 테스트. `testServe` 하나가 세션 하나다 |
 
 ### 필요한 도구
 
-| 도구 | 버전 | 찾는 자리 |
-|---|---|---|
-| Xcode | 16 이상 | `DEVELOPER_DIR`, `xcode-select`가 가리키는 곳, `/Applications`와 `~/Applications`의 `Xcode*.app` |
-| 시뮬레이터나 기기 | iOS 15.0 이상 | Xcode에서 받은 iOS 런타임, 이 컴퓨터에 연결한 기기 |
+| 도구              | 버전          | 찾는 자리                                                                                        |
+| ----------------- | ------------- | ------------------------------------------------------------------------------------------------ |
+| Xcode             | 16 이상       | `DEVELOPER_DIR`, `xcode-select`가 가리키는 곳, `/Applications`와 `~/Applications`의 `Xcode*.app` |
+| 시뮬레이터나 기기 | iOS 15.0 이상 | Xcode에서 받은 iOS 런타임, 이 컴퓨터에 연결한 기기                                               |
 
 `xcode-select`가 명령줄 도구만 가리켜도 설치된 Xcode를 찾아서 쓴다. 찾은 경로는 그때 띄운 명령에만 넘기고 시스템 설정은 바꾸지 않는다. 앱 폴더에서 찾았는데 여러 개면 정식 버전 중 가장 새것을 쓴다. 무엇을 골랐는지는 늘 알린다.
 
@@ -117,3 +118,13 @@ XCUITest로 도는 Swift 프로그램이다. iOS에서 다른 앱의 화면을 �
 이 테스트는 Swift를 컴파일하지 않는다. 소스를 고쳤으면 iOS 26 이하와 27 이상 시뮬레이터에 하나씩 직접 띄워 본다.
 
 Xcode로 프로젝트를 열어 서명 팀을 고르면 `project.pbxproj`에 팀 ID가 적힌다. 커밋하기 전에 되돌린다. 남아 있으면 `verify:device-artifacts`가 빌드를 멈춘다.
+
+## iOS 내장 서비스 USB 브리지
+
+macOS에서 이미 신뢰한 기기를 UDID로 지정하면 로컬 USB 연결 서비스에서 기존 신뢰 기록을 읽는다. 그 연결에서 CoreDeviceProxy 터널을 열고 RSD로 서비스 목록을 읽는다. 기기에는 앱을 설치하지 않는다.
+
+`packages/device/src/device/ios/builtin-build.ts`의 `buildIosBuiltinTransport()`가 Cargo 잠금 파일로 빌드한다. Cargo와 Rust 도구 체인을 먼저 설치해야 한다. 빌드 작업 폴더는 Gestalt 캐시에 두고, 성공한 실행 파일만 소스 해시 아래 남긴다. `builtin-transport.ts`는 이 실행 파일을 셸 없이 띄워 버전이 있는 JSON 줄로 요청을 주고받는다.
+
+한 연결에서 요청은 한 번에 하나를 보낸다. RSD 목록을 읽고 이름으로 채널을 연다. DTX처럼 호출자가 프레임을 처리하는 서비스는 raw 채널을 쓰고, RemoteXPC 채널은 타입을 지정한 값을 보내고 선택한 스트림에서 binary plist를 받는다. 화면 해석과 조작은 TypeScript 드라이버에서 처리한다. USB 터널 쓰기가 실패하면 해당 세션의 송신을 중단한다. 요청이 실행됐는지 확인할 수 없으면 `unknown`으로 돌려주고 같은 세션의 다음 요청은 보내기 전에 거절한다. 조작 뒤 실행 여부를 알 수 없으면 화면을 먼저 확인한다.
+
+기기 없이 확인하려면 `CARGO_TARGET_DIR`를 소스 밖 임시 폴더로 정하고 `cargo test --locked`를 실행한다. 빌드에 쓰는 `idevice` 버전과 기능은 `ios-transport/Cargo.toml`에 고정했다. 제품 브리지의 실기기 검증은 아직 하지 않았다.

@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * npm 패키지에 실릴 파일에 서명된 앱, 인증서와 키, 프로비저닝 프로파일, 팀 ID가 섞였는지 본다.
+ * npm 패키지에 실릴 파일에 서명된 앱, 인증서와 키, 프로비저닝 프로파일, 팀 ID, 페어링 기록과 Rust 빌드물이 섞였는지 본다.
  *
  * 네이티브 프로그램은 소스만 배포한다. 섞인 채로 배포하면 되돌릴 수 없어서 검사를 끄거나
  * 대상을 좁히는 인자와 환경변수, 허용 목록을 두지 않는다. 걸리면 파일을 빼거나 고친다.
@@ -19,7 +19,10 @@ const ALWAYS_SHIPPED = /^(?:package\.json|readme|licen[cs]e|changelog)/i;
 const FORBIDDEN_NAMES: [RegExp, string][] = [
   [/\.(?:app|ipa|apk|apks|aab|dex|xctestrun|xctest|xcarchive|xcresult|idsig)$/i, '빌드한 앱'],
   [/^(?:_CodeSignature|DerivedData)$/, '빌드한 앱'],
-  [/\.(?:so|dylib|a|o)$/i, '빌드한 라이브러리'],
+  [/\.(?:so|dylib|a|o|node)$/i, '빌드한 라이브러리'],
+  [/^(?:gestalt-ios-transport|.+\.exe)$/i, '실행 파일'],
+  [/^target$/i, 'Rust 빌드 폴더'],
+  [/^pair(?:ing)?[-_. ]?records?(?:\.(?:plist|json|bin|xml))?$/i, '페어링 기록'],
   [/\.(?:zip|jar|aar|tar|tgz|gz|bz2|xz|7z)$/i, '압축 파일'],
   [/\.(?:jks|keystore|p12|pfx|p8|pem|cer|crt|der|certSigningRequest)$/i, '인증서나 키'],
   [/\.(?:mobileprovision|provisionprofile)$/i, '프로비저닝 프로파일'],
@@ -41,7 +44,11 @@ const DECLARED_TYPE = `(?:\\s*\\??\\s*:\\s*(?:${NIL}\\s*\\|\\s*)*(?:(?:Swift\\.|
 const UNQUOTED_CONFIG = /\.(?:ya?ml|xcconfig|pbxproj)$/i;
 const UNQUOTED_TEAM_ID = new RegExp(`${TEAM_ID_NAME}${ASSIGN}${TEAM_ID}`);
 
+const PAIRING_FIELD =
+  /(?:<key>(?:HostPrivateKey|RootPrivateKey|EscrowBag)<\/key>|"(?:HostPrivateKey|RootPrivateKey|EscrowBag)"\s*:)/;
+
 const FORBIDDEN_TEXT: [RegExp, string][] = [
+  [PAIRING_FIELD, '페어링 기록'],
   // 코드가 머리말만 언급하는 것과 가르려고 뒤에 내용이 이어질 때만 잡는다
   [
     /-----BEGIN [A-Z0-9 ]*(?:PRIVATE KEY|CERTIFICATE)-----(?:\\[rn]|\s)*[A-Za-z0-9+/=]{16}/,
@@ -86,8 +93,21 @@ const FORBIDDEN_TEXT: [RegExp, string][] = [
 function binaryKind(content: Buffer): string | null {
   const head = content.subarray(0, 16).toString('hex');
   if (head.startsWith('6465780a')) return '빌드한 앱'; // dex
-  if (/^(?:cffaedfe|cefaedfe|cafebabe|cafed00d)/.test(head)) return '빌드한 앱'; // Mach-O, Java class
-  if (/^(?:7f454c46|213c617263683e)/.test(head)) return '빌드한 라이브러리'; // ELF, ar
+  if (
+    /^(?:cffaedfe|cefaedfe|feedfacf|feedface|cafebabe|cafebabf|bebafeca|bfbafeca|7f454c46)/.test(
+      head,
+    )
+  ) {
+    return '실행 파일'; // Mach-O, Java class, ELF
+  }
+  if (head.startsWith('cafed00d')) return '빌드한 앱'; // dex
+  if (head.startsWith('213c617263683e')) return '빌드한 라이브러리'; // ar
+  if (head.startsWith('4d5a') && content.length >= 64) {
+    const offset = content.readUInt32LE(60);
+    if (content.subarray(offset, offset + 4).equals(Buffer.from([0x50, 0x45, 0, 0]))) {
+      return '실행 파일'; // PE
+    }
+  }
   if (/^(?:feedfeed|cececece)/.test(head)) return '인증서나 키'; // JKS, JCEKS
   // DER로 적은 것. 앞은 RSA 개인 키와 PKCS12, X.509이고 뒤는 길이가 짧은 EC와 Ed25519 개인 키다
   if (/^3082....(?:0201(?:00|03)|3082)/.test(head)) return '인증서나 키';
@@ -132,6 +152,9 @@ export function artifactKind(path: string, read: () => Buffer): string | null {
   if (named) return named[1];
   const content = read();
   const text = content.toString('latin1');
+  if (text.startsWith('bplist00') && /(?:HostPrivateKey|RootPrivateKey|EscrowBag)/.test(text)) {
+    return '페어링 기록';
+  }
   if (UNQUOTED_CONFIG.test(path) && UNQUOTED_TEAM_ID.test(text)) return '팀 ID';
   return binaryKind(content) ?? FORBIDDEN_TEXT.find(([pattern]) => pattern.test(text))?.[1] ?? null;
 }
@@ -154,7 +177,7 @@ export function verifyDeviceArtifacts(root: string = ROOT): number {
     return 1;
   }
   if (hits.length === 0) {
-    console.log('[device-artifacts] 배포 파일에 서명물과 팀 ID 없음');
+    console.log('[device-artifacts] 배포 파일 검사 통과');
     return 0;
   }
   console.error(`[device-artifacts] 배포하면 안 되는 파일 ${hits.length}개`);

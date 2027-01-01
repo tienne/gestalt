@@ -332,6 +332,14 @@ describe('native 잡의 칸', () => {
   const UBUNTU = 'ubuntu-latest 22';
   const MACOS = ['macos-latest 22', 'macos-latest 24'];
 
+  it('iOS USB 브리지 소스와 잠금 파일이 바뀌면 macOS에서 확인한다', () => {
+    for (const path of ['src/usb.rs', 'Cargo.lock']) {
+      const files = [`packages/device/native/ios-transport/${path}`];
+      expect(macosReasons(files, () => [])).toHaveLength(1);
+      expect(cellsFor(files, ['@gestalt/device'])).toContain('macos-latest 22');
+    }
+  });
+
   it('네이티브 모듈을 안 쓰는 core와 engine 소스만 바뀌면 전체를 돌아도 macOS는 안 돈다', () => {
     const changed = [
       'packages/core/src/core/types.ts',
