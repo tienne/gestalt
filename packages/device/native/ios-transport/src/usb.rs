@@ -12,7 +12,7 @@ use idevice::{
 };
 use serde_json::{Value, json};
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
+    io::{AsyncReadExt, AsyncWrite, AsyncWriteExt},
     sync::oneshot,
 };
 
@@ -135,8 +135,7 @@ impl UsbSession {
             Operation::Write { channel, data } => {
                 let bytes = decode(&data)?;
                 let socket = self.raw(channel)?;
-                socket
-                    .write_all(&bytes)
+                write_raw(socket, &bytes)
                     .await
                     .map_err(|error| Failure::unknown(io_code(&error, Code::ChannelError)))?;
                 Ok(Value::Null)
@@ -229,6 +228,12 @@ impl UsbSession {
             _ => Err(Code::InvalidRequest.into()),
         }
     }
+}
+
+async fn write_raw(socket: &mut (impl AsyncWrite + Unpin), bytes: &[u8]) -> io::Result<()> {
+    socket.write_all(bytes).await?;
+    // jktcp는 큐에 넣은 쓰기의 결과를 flush에서 돌려준다.
+    socket.flush().await
 }
 
 impl From<Code> for Failure {
@@ -331,6 +336,38 @@ pub(crate) fn decode(data: &str) -> Result<Vec<u8>, Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn reports_raw_send_errors_reported_by_flush() {
+        use std::{
+            pin::Pin,
+            task::{Context, Poll},
+        };
+
+        struct FlushFails(Vec<u8>);
+
+        impl AsyncWrite for FlushFails {
+            fn poll_write(
+                mut self: Pin<&mut Self>,
+                _: &mut Context<'_>,
+                data: &[u8],
+            ) -> Poll<io::Result<usize>> {
+                self.0.extend_from_slice(data);
+                Poll::Ready(Ok(data.len()))
+            }
+            fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+                Poll::Ready(Err(io::ErrorKind::BrokenPipe.into()))
+            }
+            fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+                Poll::Ready(Ok(()))
+            }
+        }
+
+        let mut socket = FlushFails(Vec::new());
+        let error = write_raw(&mut socket, b"request").await.unwrap_err();
+        assert_eq!(socket.0, b"request");
+        assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
+    }
 
     #[test]
     fn normalizes_only_usb_udid_formats() {
