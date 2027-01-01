@@ -101,8 +101,8 @@ it('명령이 끝나도 러너를 남겨 다음 명령이 이어 쓰고 stop이 
   expect(processes().join('\n')).not.toContain(token);
   expect(readFileSync(join(first!, 'log'), 'utf8')).not.toContain(token);
 
-  expect(await stopRunnerSessions('SIM-2')).toEqual([]);
-  expect(await stopRunnerSessions('SIM-1')).toEqual(['SIM-1']);
+  expect(await stopRunnerSessions({ deviceId: 'SIM-2' })).toEqual([]);
+  expect(await stopRunnerSessions({ deviceId: 'SIM-1' })).toEqual(['SIM-1']);
   expect(sessions()).toEqual([]);
   expect(processes()).toEqual([]);
 });

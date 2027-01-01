@@ -20,6 +20,7 @@ import {
   type ActionResult,
   type Device,
   type FailReason,
+  type Platform,
   type ScreenTree,
 } from './types.js';
 
@@ -150,12 +151,12 @@ export class DeviceService {
 /** 기기가 끊긴 뒤에도 끌 수 있게 기기 목록을 보지 않는다 */
 async function stopSessions(
   drivers: readonly Driver[],
-  { platform, deviceId }: DeviceTarget,
+  { platform, ...query }: DeviceTarget,
 ): Promise<PartialResult> {
   const stopped = await Promise.all(
     drivers
       .filter((driver) => platform === undefined || driver.platform === platform)
-      .map((driver) => driver.closeSessions?.(deviceId) ?? []),
+      .map((driver) => driver.closeSessions?.(query) ?? []),
   );
   return { status: 'done', stopped: stopped.flat(), warnings: [] };
 }
@@ -175,6 +176,8 @@ function pickFrom({ devices, warnings }: FoundDevices, target: DeviceTarget): De
   }
 }
 
+const PLATFORM_NAME: Record<Platform, string> = { android: 'Android', ios: 'iOS' };
+
 /** Xcode를 쓸 수 없는 컴퓨터에서는 iOS 기기를 못 찾는 것이 정상이다 */
 function isUnsupported(error: unknown): boolean {
   return error instanceof DeviceError && error.code === 'unsupported';
@@ -190,9 +193,13 @@ async function listDevices(
   if (usable.length === 0) {
     throw new DeviceError('unsupported', `${target.platform}는 아직 지원하지 않아요`);
   }
-  const lists = await Promise.allSettled(usable.map((d) => d.listDevices(target.deviceId)));
-  const failures = lists.flatMap((list) => (list.status === 'rejected' ? [list.reason] : []));
-  if (failures.length === usable.length) throw failures[0];
+  const lists = await Promise.allSettled(
+    usable.map((driver) => driver.listDevices({ deviceId: target.deviceId, kind: target.kind })),
+  );
+  const failures = lists.flatMap((list, i) =>
+    list.status === 'rejected' ? [{ platform: usable[i]!.platform, error: list.reason }] : [],
+  );
+  if (failures.length === usable.length) throw failures[0]!.error;
 
   const byId = new Map<string, Device>();
   for (const list of lists) {
@@ -206,8 +213,11 @@ async function listDevices(
   return {
     devices: [...byId.values()],
     warnings: failures
-      .filter((e) => !isUnsupported(e))
-      .map((e) => `일부 기기를 못 찾았을 수 있어요 (${errorMessage(e)})`),
+      .filter(({ error }) => !isUnsupported(error))
+      .map(({ platform, error }) => {
+        const name = PLATFORM_NAME[platform];
+        return `${name} 기기는 확인하지 못했어요. ${name}를 안 쓰면 넘어가도 돼요 (${errorMessage(error)})`;
+      }),
   };
 }
 

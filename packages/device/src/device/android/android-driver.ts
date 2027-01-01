@@ -3,7 +3,14 @@ import { writeFile } from 'node:fs/promises';
 import { errorMessage } from '#core/core/errors.js';
 import { log } from '#core/core/log.js';
 import type { CleanupRegistrar, TrackedResource } from '../cleanup.js';
-import type { Capability, DndReading, DndState, Driver, SendResult } from '../driver.js';
+import type {
+  Capability,
+  DeviceQuery,
+  DndReading,
+  DndState,
+  Driver,
+  SendResult,
+} from '../driver.js';
 import { LocalTransportError } from '../local-transport.js';
 import {
   ABORTED,
@@ -129,7 +136,8 @@ export class AndroidDriver implements Driver {
     this.signal = options.signal;
   }
 
-  async listDevices(deviceId?: string): Promise<Device[]> {
+  async listDevices({ deviceId, kind }: DeviceQuery = {}): Promise<Device[]> {
+    if (kind === 'simulator') return [];
     const output = readOutput(await this.adb.run(['devices', '-l']), '기기 목록을 읽다가');
     const lines = parseDeviceList(output).filter(
       ({ serial }) => deviceId === undefined || serial === deviceId,

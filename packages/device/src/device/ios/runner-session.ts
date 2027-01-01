@@ -11,6 +11,7 @@ import { isPlainObject, writeJsonAtomic } from '#core/core/json-file.js';
 import { log } from '#core/core/log.js';
 import { isProcessAlive } from '#core/core/process.js';
 import type { CleanupRegistrar } from '../cleanup.js';
+import type { DeviceQuery } from '../driver.js';
 import { findFreePort } from '../local-transport.js';
 import { createSessionToken } from '../session-token.js';
 import { ABORTED, DeviceError } from '../types.js';
@@ -227,9 +228,11 @@ async function endSession(session: Session): Promise<void> {
   rmSync(session.dir, { recursive: true, force: true });
 }
 
-/** 떠 있는 러너를 끄고 끈 기기를 돌려준다. deviceId가 없으면 gestalt가 띄운 것을 모두 끈다 */
-export async function stopRunnerSessions(deviceId?: string): Promise<string[]> {
-  const sessions = runningSessions(deviceId);
+/** 떠 있는 러너를 끄고 끈 기기를 돌려준다. 조건이 없으면 gestalt가 띄운 것을 모두 끈다 */
+export async function stopRunnerSessions({ deviceId, kind }: DeviceQuery = {}): Promise<string[]> {
+  const sessions = runningSessions(deviceId).filter(
+    ({ record }) => kind === undefined || record.kind === kind,
+  );
   await Promise.all(sessions.map(endSession));
   return sessions.map(({ record }) => record.deviceId);
 }

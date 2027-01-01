@@ -24,8 +24,9 @@ import type { Redactor } from '#device/device/redactor.js';
 import { DeviceService } from '#device/device/service.js';
 import { createSessionToken } from '#device/device/session-token.js';
 import { centerOf } from '#device/device/tree.js';
-import type { Action, ScreenTree } from '#device/device/types.js';
+import { ABORTED, type Action, type Device, type ScreenTree } from '#device/device/types.js';
 import { FakeCompanion, type CompanionHandler } from './fake-companion.js';
+import { FakeDriver } from './fake-driver.js';
 import {
   ACCESSIBILITY_IOS27,
   KEYBOARD_LANDSCAPE_IOS26,
@@ -124,6 +125,23 @@ describe('러너 트리 맞추기', () => {
       },
     );
     expect(find(screen, '저장').frame.y).toBe(700);
+  });
+
+  it('세운 기준으로 온 키보드 창의 자리를 눕힌 화면의 자리로 바꾼다', () => {
+    const [x, y, width, height] = [300, 80, 50, 70];
+    const key: RunnerNode = { type: 'key', frame: [x, y, width, height], label: 'ㅂ' };
+    const keyboard: RunnerNode = {
+      type: 'keyboard',
+      frame: [238, 75, 162, 724],
+      children: [key],
+    };
+    const root: RunnerNode = {
+      type: 'application',
+      frame: [0, 0, 874, 402],
+      children: [{ type: 'window', frame: [0, 0, 402, 874], children: [keyboard] }],
+    };
+    const screen = treeFromRunner({ bundleId: 'com.example.shop', width: 874, height: 402, root });
+    expect(find(screen, 'ㅂ').frame).toEqual({ x: 724, y: 300, width: 70, height: 50 });
   });
 
   it('켜고 끄는 요소의 상태를 on과 off로 맞춘다', () => {
@@ -249,10 +267,11 @@ interface World {
   /** 실기기에 깔린 앱 */
   apps?: string[];
   phones?: object | null;
+  simulators?: object;
 }
 
 /** simctl과 devicectl을 흉내 낸다 */
-function tools({ apps = [], phones = PHONES }: World = {}) {
+function tools({ apps = [], phones = PHONES, simulators = SIMULATORS }: World = {}) {
   const calls: string[] = [];
   const run: CommandRunner = async (_file, args) => {
     calls.push(args.join(' '));
@@ -261,7 +280,7 @@ function tools({ apps = [], phones = PHONES }: World = {}) {
       stderr: code === 0 ? '' : '못 읽었어요',
       code,
     });
-    if (args.includes('simctl')) return reply(JSON.stringify(SIMULATORS));
+    if (args.includes('simctl')) return reply(JSON.stringify(simulators));
     if (phones === null) return reply('', 1);
     const output = args.includes('apps')
       ? { result: { apps: apps.map((bundleIdentifier) => ({ bundleIdentifier })) } }
@@ -281,7 +300,11 @@ const refuse =
   (code: string): CompanionHandler =>
   () => ({ ok: false, error: { code, message: '러너의 이유' } });
 
-async function connected(handler: CompanionHandler = answer, world: World = {}) {
+async function connected(
+  handler: CompanionHandler = answer,
+  world: World = {},
+  { signal, onConnect }: { signal?: AbortSignal; onConnect?: () => void } = {},
+) {
   const token = createSessionToken();
   companion = await FakeCompanion.start(token, handler);
   const { endpoint, handled } = companion;
@@ -289,6 +312,7 @@ async function connected(handler: CompanionHandler = answer, world: World = {}) 
   const connector = {
     connect: async (launch: RunnerLaunch) => {
       launches.push(launch);
+      onConnect?.();
       return new RunnerClient(endpoint, token);
     },
   };
@@ -298,6 +322,7 @@ async function connected(handler: CompanionHandler = answer, world: World = {}) 
     run,
     findXcode: async () => XCODE,
     connector,
+    signal,
   });
   return { driver, handled, launches, calls };
 }
@@ -306,26 +331,60 @@ describe('iOS 기기 목록', () => {
   it('꺼진 시뮬레이터는 id로 물을 때만 알려준다', async () => {
     const { driver } = await connected();
     expect((await driver.listDevices()).map(({ id }) => id)).toEqual([SIMULATOR, PHONE]);
-    expect(await driver.listDevices(OFF_SIMULATOR)).toMatchObject([{ state: 'unavailable' }]);
+    expect(await driver.listDevices({ deviceId: OFF_SIMULATOR })).toMatchObject([
+      { state: 'unavailable' },
+    ]);
   });
 
   it('id의 모양으로 필요한 도구만 부르고 iOS 기기가 아니면 Xcode도 찾지 않는다', async () => {
     const { driver, calls } = await connected();
-    await driver.listDevices(SIMULATOR);
+    await driver.listDevices({ deviceId: SIMULATOR });
     expect(calls).toEqual([expect.stringContaining('simctl')]);
-    await driver.listDevices(PHONE);
+    await driver.listDevices({ deviceId: PHONE });
     expect(calls).toEqual([expect.anything(), expect.stringContaining('devicectl')]);
 
     const findXcode = vi.fn();
     const android = new IosRunnerDriver({ cleanup: new CleanupScope(), findXcode });
-    expect(await android.listDevices('emulator-5554')).toEqual([]);
+    expect(await android.listDevices({ deviceId: 'emulator-5554' })).toEqual([]);
     expect(findXcode).not.toHaveBeenCalled();
+  });
+
+  it('종류를 주면 그 종류의 도구만 부르고 Android 종류면 Xcode도 찾지 않는다', async () => {
+    const { driver, calls } = await connected();
+    expect(await driver.listDevices({ kind: 'real' })).toMatchObject([{ id: PHONE }]);
+    expect(calls).toEqual([expect.stringContaining('devicectl')]);
+    calls.length = 0;
+    expect(await driver.listDevices({ kind: 'simulator' })).toMatchObject([{ id: SIMULATOR }]);
+    expect(calls).toEqual([expect.stringContaining('simctl')]);
+
+    const findXcode = vi.fn();
+    const android = new IosRunnerDriver({ cleanup: new CleanupScope(), findXcode });
+    expect(await android.listDevices({ kind: 'emulator' })).toEqual([]);
+    expect(findXcode).not.toHaveBeenCalled();
+  });
+
+  it('Wi-Fi로만 이어진 iPhone이 있어도 붙어 있는 Android 기기를 쓴다', async () => {
+    const [phone] = PHONES.result.devices;
+    const wireless = { ...phone!.connectionProperties, transportType: 'localNetwork' };
+    const phones = { result: { devices: [{ ...phone!, connectionProperties: wireless }] } };
+    const { driver } = await connected(answer, { phones, simulators: { devices: {} } });
+    const device: Device = {
+      id: 'SERIAL1',
+      platform: 'android',
+      kind: 'real',
+      osVersion: '15',
+      name: 'Phone',
+      state: 'ready',
+    };
+    const drivers = [new FakeDriver({ devices: [device] }), driver];
+    const service = new DeviceService({ createDrivers: () => drivers, settleMs: 0 });
+    expect(await service.run({ type: 'back' })).toMatchObject({ status: 'done', device });
   });
 
   it('실기기를 못 읽어도 시뮬레이터는 알려준다', async () => {
     const { driver } = await connected(answer, { phones: null });
     expect((await driver.listDevices()).map(({ id }) => id)).toEqual([SIMULATOR]);
-    await expect(driver.listDevices(PHONE)).rejects.toThrow();
+    await expect(driver.listDevices({ deviceId: PHONE })).rejects.toThrow();
   });
 });
 
@@ -378,6 +437,17 @@ describe('iOS 조작', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('러너에 잇는 사이에 중단하면 조작을 보내지 않는다', async () => {
+    await placeRunner({ kind: 'simulator' });
+    const stop = new AbortController();
+    const hooks = { signal: stop.signal, onConnect: () => stop.abort() };
+    const { driver, handled, launches } = await connected(answer, {}, hooks);
+    const result = await driver.tap(SIMULATOR, { x: 1, y: 1 });
+    expect(result).toEqual({ status: 'not_sent', failReason: ABORTED });
+    expect(launches).toHaveLength(1);
+    expect(handled).toEqual([]);
   });
 
   it('잘못된 값은 러너에 잇지 않고 알린다', async () => {

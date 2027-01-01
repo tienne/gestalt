@@ -2,6 +2,7 @@ import type {
   ActionStatus,
   ActionType,
   Device,
+  DeviceKind,
   FailReason,
   Platform,
   Point,
@@ -15,6 +16,12 @@ export interface SendResult {
   status: ActionStatus;
   failReason?: FailReason;
   warnings?: string[];
+}
+
+/** 찾는 기기를 좁히는 조건. 비어 있는 칸은 가리지 않는다 */
+export interface DeviceQuery {
+  deviceId?: string;
+  kind?: DeviceKind;
 }
 
 export interface DndState {
@@ -47,8 +54,11 @@ export interface Driver {
   /** 이 기기를 맡을 수 있는지. 없으면 platform이 같은 기기를 모두 맡는다 */
   supports?(device: Device): boolean;
 
-  /** deviceId를 주면 그 기기만 본다. 지정하지 않은 기기에는 명령을 보내지 않는다 */
-  listDevices(deviceId?: string): Promise<Device[]>;
+  /**
+   * deviceId를 주면 그 기기만 본다. 지정하지 않은 기기에는 명령을 보내지 않는다.
+   * kind는 필요 없는 도구를 안 부르려고 준다. 다른 종류가 섞여 나와도 호출하는 쪽이 거른다.
+   */
+  listDevices(query?: DeviceQuery): Promise<Device[]>;
   readScreen(deviceId: string): Promise<ScreenTree>;
   tap(deviceId: string, point: Point): Promise<SendResult>;
   inputText(deviceId: string, text: string): Promise<SendResult>;
@@ -62,7 +72,7 @@ export interface Driver {
   setDnd(deviceId: string, state: DndState): Promise<SendResult>;
   /**
    * 명령이 끝나도 켜 두는 세션이 있는 드라이버만 둔다. 끈 기기의 id를 돌려준다.
-   * deviceId가 없으면 gestalt가 켠 것을 모두 끈다.
+   * 조건에 맞는 것만 끄고 조건이 없으면 gestalt가 켠 것을 모두 끈다.
    */
-  closeSessions?(deviceId?: string): Promise<string[]>;
+  closeSessions?(query?: DeviceQuery): Promise<string[]>;
 }

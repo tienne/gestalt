@@ -8,7 +8,7 @@ import { isPlainObject } from '#core/core/json-file.js';
 import { log } from '#core/core/log.js';
 import type { CleanupRegistrar } from '../cleanup.js';
 import { runCommand, type CommandRunner } from '../command.js';
-import type { Capability, DndReading, Driver, SendResult } from '../driver.js';
+import type { Capability, DeviceQuery, DndReading, Driver, SendResult } from '../driver.js';
 import { LocalTransportError } from '../local-transport.js';
 import {
   ABORTED,
@@ -25,11 +25,13 @@ import { RunnerConnector, stopRunnerSessions, type RunnerLaunch } from './runner
 import { treeFromRunner } from './runner-tree.js';
 import { readIosSigningConfig } from './signing-config.js';
 import { runsRunner } from './steps.js';
-import { findXcode, runXcodeTool, type Xcode } from './xcode.js';
+import { rememberXcode, runXcodeTool, type Xcode } from './xcode.js';
 
 const CAPTURE_FILE_MODE = 0o600;
 const SIMULATOR_ID = /^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/i;
 const REAL_DEVICE_ID = /^([0-9A-F]{8}-[0-9A-F]{16}|[0-9A-F]{40})$/i;
+/** MCP 서버는 호출마다 드라이버를 새로 만들어서 드라이버 밖에 둔다 */
+const findRecentXcode = rememberXcode();
 const DND_UNSUPPORTED =
   'iOS는 제어 센터의 집중 모드를 다른 앱이 확실하게 바꿀 방법이 없어 gestalt가 방해 금지를 켜거나 끄지 않아요';
 
@@ -109,11 +111,12 @@ export class IosRunnerDriver implements Driver {
     return runsRunner(device);
   }
 
-  async listDevices(deviceId?: string): Promise<Device[]> {
-    const mayBe = (pattern: RegExp): boolean => deviceId === undefined || pattern.test(deviceId);
+  async listDevices({ deviceId, kind }: DeviceQuery = {}): Promise<Device[]> {
+    const mayBe = (wanted: RunnerTarget['kind'], id: RegExp): boolean =>
+      (kind === undefined || kind === wanted) && (deviceId === undefined || id.test(deviceId));
     const sources = [
-      ...(mayBe(SIMULATOR_ID) ? [listSimulators] : []),
-      ...(mayBe(REAL_DEVICE_ID) ? [listRealDevices] : []),
+      ...(mayBe('simulator', SIMULATOR_ID) ? [listSimulators] : []),
+      ...(mayBe('real', REAL_DEVICE_ID) ? [listRealDevices] : []),
     ];
     if (sources.length === 0) return [];
     const xcode = await this.findXcode();
@@ -202,17 +205,17 @@ export class IosRunnerDriver implements Driver {
     return notSent('unsupported', DND_UNSUPPORTED);
   }
 
-  closeSessions(deviceId?: string): Promise<string[]> {
-    return stopRunnerSessions(deviceId);
+  closeSessions(query?: DeviceQuery): Promise<string[]> {
+    return stopRunnerSessions(query);
   }
 
   private findXcode(): Promise<Xcode> {
-    this.xcode ??= (this.options.findXcode ?? (() => findXcode({ run: this.run })))();
+    this.xcode ??= (this.options.findXcode ?? findRecentXcode)();
     return this.xcode;
   }
 
   private async describe(deviceId: string): Promise<Device> {
-    const known = this.devices.get(deviceId) ?? (await this.listDevices(deviceId))[0];
+    const known = this.devices.get(deviceId) ?? (await this.listDevices({ deviceId }))[0];
     if (known) return known;
     throw new DeviceError('device_not_found', `iOS 기기를 못 찾았어요: ${deviceId}`);
   }

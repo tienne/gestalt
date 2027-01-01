@@ -64,6 +64,9 @@ function unavailableReason(device: Record<string, unknown>): string | null {
   if (connection['pairingState'] !== 'paired') {
     return '기기에서 이 컴퓨터를 신뢰한다고 눌러 주세요';
   }
+  if (connection['transportType'] === 'localNetwork') {
+    return '케이블로 연결해 주세요. Wi-Fi 연결은 아직 못 써요';
+  }
   if (connection['tunnelState'] === 'unavailable') return '기기를 연결하고 잠금을 풀어 주세요';
   if (section(device, 'deviceProperties')['developerModeStatus'] === 'disabled') {
     return '기기의 설정에서 개발자 모드를 켜 주세요';
