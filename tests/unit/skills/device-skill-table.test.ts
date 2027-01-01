@@ -60,9 +60,9 @@ describe('device 스킬의 도구 선택표', () => {
       expect(cli, name).toMatch(new RegExp(`deviceCommand\\(\\s*'${name}[ ']`));
   });
 
-  it('iOS 실기기에서 확인하지 않았다는 점과 애플 계정에 남는 것을 적는다', () => {
+  it('iOS 실기기에서 확인한 범위와 애플 계정에 남는 것을 적는다', () => {
     expect(section(skill, '## Step 2')).toContain(
-      'iOS 실기기에서는 `gestalt device`를 아직 확인하지 않았다',
+      'iOS 실기기는 iOS 26 아이패드 한 대에서만 확인했다',
     );
     const setup = section(skill, '## Step 3');
     expect(setup).toContain('Xcode가 그 기기를 개발 팀에 등록하고 러너의 앱 ID를 만든다');
