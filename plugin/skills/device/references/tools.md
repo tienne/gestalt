@@ -110,7 +110,7 @@ gestalt에 든 도구다. MCP의 `ges_device`와 CLI `gestalt device`가 같은 
 
 iOS는 러너로 화면을 읽고 누른다. 러너는 Xcode로 빌드해 기기에서 띄우는 프로그램이다. 러너가 없으면 읽기도 안 되고 `helper_required`로 실패한다. iOS 15.0 이상 기기와 시뮬레이터에서 된다.
 
-**실기기는 iOS 26.0.1 아이패드 한 대에서만 확인했다.** USB로 연결해 셋업부터 종료까지 돌려 봤다. 아이폰과 iOS 27 이상 실기기에서는 아직 확인하지 않았다. 실기기에서 실패하면 출력을 사용자에게 보여주고 다른 도구로 간다. iOS 27 이상이면 [iph](#iph-research와-check-ios-27-이상-실기기), 26 이하면 [mobile-mcp](#mobile-mcp-research와-check-ios-26-이하-실기기)다.
+**USB로 연결한 아이패드(iOS 26.0.1)와 아이폰(iOS 27.0.1) 각 한 대에서 확인했다.** 화면 읽기, 라벨 탭, 뒤로 가기, 한글 입력, 캡처와 정리를 돌려 봤다. Wi-Fi 연결은 지원하지 않는다. 실기기에서 실패하면 출력을 사용자에게 보여주고 다른 도구로 간다. iOS 27 이상이면 [iph](#iph-research와-check-ios-27-이상-실기기), 26 이하면 [mobile-mcp](#mobile-mcp-research와-check-ios-26-이하-실기기)다.
 
 | 대상 | 셋업 전에 있어야 하는 것 | 셋업이 하는 일 |
 |---|---|---|

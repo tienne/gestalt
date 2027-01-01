@@ -2022,7 +2022,7 @@ index.html        render가 쓴 HTML
 
 ## `ges_device`
 
-Android와 iOS의 실기기, 에뮬레이터, 시뮬레이터 화면을 읽고 조작하는 도구다. iOS 실기기는 iOS 26 아이패드 한 대에서만 확인했다. CLI `gestalt device`와 같은 실행기를 쓰므로 동작과 결과가 같다. 사용 방법과 결과 읽는 법은 [기기 제어](./device.md)에 있다.
+Android와 iOS의 실기기, 에뮬레이터, 시뮬레이터 화면을 읽고 조작하는 도구다. iOS 실기기는 USB로 연결한 아이패드(iOS 26.0.1)와 아이폰(iOS 27.0.1) 각 한 대에서 확인했다. Wi-Fi 연결은 지원하지 않는다. CLI `gestalt device`와 같은 실행기를 쓰므로 동작과 결과가 같다. 사용 방법과 결과 읽는 법은 [기기 제어](./device.md)에 있다.
 
 ### Actions
 
