@@ -177,6 +177,8 @@ async function readSettledInput(
     const remaining = remainingMs(deadline);
     if (remaining < INPUT_SCREEN_POLL_MS) break;
     try {
+      // 응답이 늦게 올 수 있으므로 확인 조회를 시작한 시각까지의 간격을 본다.
+      const readStartedAt = performance.now();
       const screen = await driver.readScreen(deviceId, remaining);
       const now = performance.now();
       result.screenAfter = screen;
@@ -185,7 +187,7 @@ async function readSettledInput(
       if (!candidate || !sameIosScreen(candidate, screen)) {
         candidate = screen;
         stableSince = now;
-      } else if (now - stableSince >= INPUT_SCREEN_QUIET_MS) {
+      } else if (readStartedAt - stableSince >= INPUT_SCREEN_QUIET_MS) {
         return;
       }
     } catch (e) {
