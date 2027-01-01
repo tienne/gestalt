@@ -61,9 +61,9 @@ describe('device 스킬의 도구 선택표', () => {
   });
 
   it('iOS 실기기에서 확인한 범위와 애플 계정에 남는 것을 적는다', () => {
-    expect(section(skill, '## Step 2')).toContain(
-      'iOS 실기기는 iOS 26 아이패드 한 대에서만 확인했다',
-    );
+    const tools = section(skill, '## Step 2');
+    expect(tools).toContain('USB로 아이패드(iOS 26.0.1)와 아이폰(iOS 27.0.1) 각 한 대');
+    expect(tools).toContain('Wi-Fi 연결은 지원하지 않는다');
     const setup = section(skill, '## Step 3');
     expect(setup).toContain('Xcode가 그 기기를 개발 팀에 등록하고 러너의 앱 ID를 만든다');
     expect(setup).toContain('승인받을 때 이 사실을 맨 먼저 보여준다');

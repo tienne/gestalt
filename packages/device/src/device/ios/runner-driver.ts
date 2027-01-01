@@ -15,6 +15,7 @@ import {
   DeviceError,
   type Device,
   type FailCode,
+  type FailReason,
   type Point,
   type ScreenTree,
 } from '../types.js';
@@ -136,10 +137,10 @@ export class IosRunnerDriver implements Driver {
     return found;
   }
 
-  async readScreen(deviceId: string): Promise<ScreenTree> {
+  async readScreen(deviceId: string, timeoutMs?: number): Promise<ScreenTree> {
     try {
       const client = await this.connect(deviceId);
-      return treeFromRunner(await client.readTree());
+      return treeFromRunner(await client.readTree(timeoutMs));
     } catch (e) {
       throw readFailure(e, '화면을 읽지');
     }
@@ -165,6 +166,15 @@ export class IosRunnerDriver implements Driver {
 
   async back(deviceId: string): Promise<SendResult> {
     return this.send(deviceId, (client) => client.back());
+  }
+
+  async prepareForBack(deviceId: string): Promise<FailReason | undefined> {
+    try {
+      await this.connect(deviceId);
+      return undefined;
+    } catch (e) {
+      return readFailure(e, 'iOS 러너에 연결하지').failReason;
+    }
   }
 
   async launchApp(deviceId: string, appId: string): Promise<SendResult> {

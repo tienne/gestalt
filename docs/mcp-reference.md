@@ -2022,7 +2022,7 @@ index.html        render가 쓴 HTML
 
 ## `ges_device`
 
-Android와 iOS의 실기기, 에뮬레이터, 시뮬레이터 화면을 읽고 조작하는 도구다. iOS 실기기는 iOS 26 아이패드 한 대에서만 확인했다. CLI `gestalt device`와 같은 실행기를 쓰므로 동작과 결과가 같다. 사용 방법과 결과 읽는 법은 [기기 제어](./device.md)에 있다.
+Android와 iOS의 실기기, 에뮬레이터, 시뮬레이터 화면을 읽고 조작하는 도구다. iOS 실기기는 USB로 연결한 아이패드(iOS 26.0.1)와 아이폰(iOS 27.0.1) 각 한 대에서 확인했다. Wi-Fi 연결은 지원하지 않는다. CLI `gestalt device`와 같은 실행기를 쓰므로 동작과 결과가 같다. 사용 방법과 결과 읽는 법은 [기기 제어](./device.md)에 있다.
 
 ### Actions
 
@@ -2076,6 +2076,8 @@ Android와 iOS의 실기기, 에뮬레이터, 시뮬레이터 화면을 읽고 �
 ```
 
 `ok`는 `status`가 `done`일 때만 `true`다. `status`가 `unknown`이면 명령을 보냈지만 기기가 받았는지 모르는 상태다. 도구는 다시 보내지 않으므로 화면을 확인하고 다음 동작을 정한다. `not_sent`면 기기가 바뀌지 않았으니 이유를 고쳐 다시 불러도 된다.
+
+iOS에서 `input_text`가 `done` 또는 `unknown`이면 같은 화면이 2초 동안 이어질 때까지 최대 5초간 다시 읽는다. 한도에 닿으면 `warnings`에 안내를 남기고 읽은 화면이 있으면 마지막 화면을 `screenAfter`로 돌려준다. 입력 상태와 실패 사유는 그대로다.
 
 `purpose`가 `research`인 캡처는 가린 사본을 `.gestalt/research/<slug>/captures/<captureId>.png`에 두고 그 경로만 `capturePath`로 준다. `pii`는 가짜 값으로 바꾼 것이 있으면 `replaced`, 바꿀 것을 못 찾았으면 `none`이다. 가리지 못하면 `capturePath` 없이 `failReason`만 준다. 어느 쪽이든 원본은 지운다.
 

@@ -24,7 +24,13 @@ import type { Redactor } from '#device/device/redactor.js';
 import { DeviceService } from '#device/device/service.js';
 import { createSessionToken } from '#device/device/session-token.js';
 import { centerOf } from '#device/device/tree.js';
-import { ABORTED, type Action, type Device, type ScreenTree } from '#device/device/types.js';
+import {
+  ABORTED,
+  DeviceError,
+  type Action,
+  type Device,
+  type ScreenTree,
+} from '#device/device/types.js';
 import { FakeCompanion, type CompanionHandler } from './fake-companion.js';
 import { FakeDriver } from './fake-driver.js';
 import {
@@ -453,6 +459,45 @@ describe('iOS 조작', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('화면 읽기에 지정한 시간 상한을 러너 요청까지 전달한다', async () => {
+    await placeRunner({ kind: 'simulator' });
+    const { driver, handled } = await connected(() => {
+      vi.advanceTimersByTime(100);
+      return undefined;
+    });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await expect(driver.readScreen(SIMULATOR, 100)).rejects.toMatchObject({ code: 'timeout' });
+      expect(handled.map(({ method }) => method)).toEqual(['read_tree']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('뒤로 가기 전에 러너 연결이 실패하면 한 번만 시도한다', async () => {
+    await placeRunner({ kind: 'simulator' });
+    const { driver, launches, handled } = await connected(
+      answer,
+      {},
+      {
+        onConnect: () => {
+          throw new DeviceError('timeout', '러너가 제때 안 떴어요');
+        },
+      },
+    );
+    const service = new DeviceService({ createDrivers: () => [driver], settleMs: 0 });
+    const result = await service.run({ type: 'back' }, { target: { deviceId: SIMULATOR } });
+
+    expect(result).toMatchObject({
+      status: 'not_sent',
+      device: { id: SIMULATOR },
+      driverUsed: 'ios-runner',
+      failReason: { code: 'timeout' },
+    });
+    expect(launches).toHaveLength(1);
+    expect(handled).toEqual([]);
   });
 
   it('러너에 잇는 사이에 중단하면 조작을 보내지 않는다', async () => {
