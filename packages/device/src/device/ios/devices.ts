@@ -93,6 +93,8 @@ export async function listRealDevices(
       const hardware = section(device, 'hardwareProperties');
       const id = text(hardware['udid']);
       if (id === null || !/^(iOS|iPadOS)$/.test(String(hardware['platform']))) return [];
+      // 시뮬레이터도 섞여 나온다. 연결이 끊긴 실기기는 reality가 없기도 해서 physical만 남기지 않는다
+      if (hardware['reality'] === 'simulated') return [];
       const properties = section(device, 'deviceProperties');
       const reason = unavailableReason(device);
       return [

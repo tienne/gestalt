@@ -41,6 +41,7 @@ const TEAM = 'TEAM'.padEnd(10, '0');
 const SIMULATOR_16 = '00000000-0000-0000-0000-000000000016';
 const SIMULATOR_27 = '00000000-0000-0000-0000-000000000027';
 const PHONE = '00000000-000000000000PHONE';
+const OLD_PHONE = '00000000-0000000OLD0PHONE';
 const COMMAND_LINE_TOOLS = '/Library/Developer/CommandLineTools';
 
 interface Call {
@@ -277,7 +278,12 @@ const SIMCTL_DEVICES = {
 
 function realDevice(overrides: Record<string, Record<string, unknown>> = {}) {
   return {
-    hardwareProperties: { udid: PHONE, platform: 'iOS' },
+    hardwareProperties: {
+      udid: PHONE,
+      platform: 'iOS',
+      reality: 'physical',
+      ...overrides['hardwareProperties'],
+    },
     deviceProperties: {
       name: '시험용 폰',
       osVersionNumber: '26.1',
@@ -290,6 +296,14 @@ function realDevice(overrides: Record<string, Record<string, unknown>> = {}) {
       ...overrides['connectionProperties'],
     },
   };
+}
+
+/** Xcode 27.1의 devicectl은 시뮬레이터도 꺼졌는지와 상관없이 이렇게 돌려준다 */
+function simulatorInDevicectl(udid: string) {
+  return realDevice({
+    hardwareProperties: { udid, reality: 'simulated' },
+    connectionProperties: { transportType: 'sameMachine' },
+  });
 }
 
 describe('기기 목록', () => {
@@ -376,6 +390,22 @@ describe('기기 목록', () => {
     const devices = await listRealDevices(xcode, run);
     expect(devices).toMatchObject([{ id: PHONE, kind: 'real', osVersion: '26.1', state }]);
     if (detail) expect(devices[0]!.stateDetail).toContain(detail);
+  });
+
+  it('devicectl이 함께 돌려준 시뮬레이터는 빼고 reality가 없는 실기기는 남긴다', async () => {
+    const disconnected = realDevice({
+      hardwareProperties: { udid: OLD_PHONE, reality: undefined },
+      connectionProperties: { tunnelState: 'unavailable' },
+    });
+    const { run } = fakeRunner(({ args }) => {
+      const devices = [simulatorInDevicectl(SIMULATOR_27), realDevice(), disconnected];
+      writeFileSync(args.at(-1)!, JSON.stringify({ result: { devices } }));
+      return {};
+    });
+    expect(await listRealDevices(xcode, run)).toMatchObject([
+      { id: PHONE, kind: 'real', state: 'ready' },
+      { id: OLD_PHONE, state: 'unavailable', stateDetail: expect.stringContaining('연결') },
+    ]);
   });
 });
 
@@ -717,6 +747,16 @@ describe('iOS 셋업과 점검', () => {
     expect((await mac.setup({})).exitCode).toBe(0);
     expect(mac.builds()[0]!.args).toContain('CODE_SIGN_IDENTITY=-');
     expect((await mac.doctor({})).steps[1]).toMatchObject({ status: 'failed' });
+  });
+
+  it('devicectl에 시뮬레이터가 섞여 나와도 실기기로 고르지 않는다', async () => {
+    const mac = computer('Shutdown', { phones: [simulatorInDevicectl(SIMULATOR_27)] });
+    expect((await mac.setup({})).exitCode).toBe(0);
+    expect(mac.builds()[0]!.args).toContain('CODE_SIGN_IDENTITY=-');
+    expect((await mac.setup({ kind: 'real', deviceId: SIMULATOR_27 })).steps[1]).toMatchObject({
+      status: 'failed',
+      code: 'device_not_found',
+    });
   });
 
   it('못 쓰는 폰이 있으면 시뮬레이터용으로 빌드하면서 이유를 알린다', async () => {
