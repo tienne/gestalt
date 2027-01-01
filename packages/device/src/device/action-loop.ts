@@ -83,7 +83,8 @@ export async function runSendAction(
     }
   }
   if (iosBack && !signal?.aborted) {
-    await driver.prepareForBack?.(deviceId);
+    const failReason = await driver.prepareForBack?.(deviceId);
+    if (failReason) return { status: 'not_sent', warnings, failReason };
     if (signal?.aborted) return { status: 'not_sent', warnings, failReason: ABORTED };
     try {
       before = await driver.readScreen(deviceId);

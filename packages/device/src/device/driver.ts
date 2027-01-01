@@ -64,8 +64,8 @@ export interface Driver {
   tap(deviceId: string, point: Point): Promise<SendResult>;
   inputText(deviceId: string, text: string): Promise<SendResult>;
   swipe(deviceId: string, from: Point, to: Point, durationMs?: number): Promise<SendResult>;
-  /** 뒤로 가기 전 화면 읽기와 조작이 같은 러너를 쓰도록 연결을 준비한다 */
-  prepareForBack?(deviceId: string): Promise<void>;
+  /** 뒤로 가기 전에 연결을 준비하고 연결하지 못하면 사유를 준다 */
+  prepareForBack?(deviceId: string): Promise<FailReason | undefined>;
   back(deviceId: string): Promise<SendResult>;
   launchApp(deviceId: string, appId: string): Promise<SendResult>;
   /** 가리지 않은 PNG를 outputPath에 쓴다. 파일을 밖에 돌려줄지는 호출하는 쪽이 정한다 */

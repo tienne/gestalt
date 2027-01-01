@@ -490,7 +490,12 @@ describe('iOS 조작', () => {
     const service = new DeviceService({ createDrivers: () => [driver], settleMs: 0 });
     const result = await service.run({ type: 'back' }, { target: { deviceId: SIMULATOR } });
 
-    expect(result).toMatchObject({ status: 'not_sent', failReason: { code: 'timeout' } });
+    expect(result).toMatchObject({
+      status: 'not_sent',
+      device: { id: SIMULATOR },
+      driverUsed: 'ios-runner',
+      failReason: { code: 'timeout' },
+    });
     expect(launches).toHaveLength(1);
     expect(handled).toEqual([]);
   });

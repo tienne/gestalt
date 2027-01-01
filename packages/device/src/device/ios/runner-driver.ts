@@ -15,6 +15,7 @@ import {
   DeviceError,
   type Device,
   type FailCode,
+  type FailReason,
   type Point,
   type ScreenTree,
 } from '../types.js';
@@ -167,11 +168,12 @@ export class IosRunnerDriver implements Driver {
     return this.send(deviceId, (client) => client.back());
   }
 
-  async prepareForBack(deviceId: string): Promise<void> {
+  async prepareForBack(deviceId: string): Promise<FailReason | undefined> {
     try {
       await this.connect(deviceId);
+      return undefined;
     } catch (e) {
-      throw readFailure(e, 'iOS 러너에 연결하지');
+      return readFailure(e, 'iOS 러너에 연결하지').failReason;
     }
   }
 
