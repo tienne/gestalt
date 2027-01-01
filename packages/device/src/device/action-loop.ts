@@ -26,8 +26,9 @@ const BACK_SAME_SCREEN_WARNING = `뒤로 가기를 보낸 뒤에도 화면이 �
 const INPUT_SCREEN_WARNING =
   '정해진 시간 안에 입력 뒤 화면이 안정됐는지 확인하지 못했어요. 화면을 다시 읽어 주세요';
 const INPUT_SCREEN_POLL_MS = 150;
-const INPUT_SCREEN_QUIET_MS = 650;
-const INPUT_SCREEN_LIMIT_MS = 3_000;
+// 입력 뒤 키보드가 다시 뜨기까지 같은 중간 화면이 약 1.9초 이어질 수 있다.
+const INPUT_SCREEN_QUIET_MS = 2_000;
+const INPUT_SCREEN_LIMIT_MS = 5_000;
 const BACK_SCREEN_LIMIT_MS = 5_000;
 const SUGGESTION_LIMIT = 5;
 

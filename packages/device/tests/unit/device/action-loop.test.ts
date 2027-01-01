@@ -163,6 +163,48 @@ describe('조작 루프', () => {
     expect(driver.callCount('inputText')).toBe(1);
   });
 
+  it.each([true, false])(
+    'iOS 입력 뒤 키보드가 사라진 화면을 확인한다 (다시 뜸: %s)',
+    async (returns) => {
+      const keyboardKey = element('완료', { y: 1800 });
+      const search = (value: string, y: number): Element => ({
+        ...element('검색', { y }),
+        role: 'text_field',
+        value,
+      });
+      const before = screenOf(search('', 391), keyboardKey);
+      const withoutKeyboard = screenOf(search('한글', 786));
+      const withKeyboard = screenOf(search('한글', 391), element('검색 결과'), keyboardKey);
+      let elapsedMs = 0;
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => elapsedMs);
+      const driver = new FakeDriver({ platform: 'ios' });
+      vi.spyOn(driver, 'readScreen').mockImplementation(async () => {
+        elapsedMs += 400;
+        if (elapsedMs === 400) return before;
+        if (returns && elapsedMs >= 2_400) return withKeyboard;
+        return withoutKeyboard;
+      });
+
+      try {
+        const result = await runSendAction(
+          driver,
+          'device-1',
+          { type: 'input_text', text: '한글' },
+          FAST,
+        );
+
+        expect(result).toEqual({
+          status: 'done',
+          warnings: [],
+          screenAfter: returns ? withKeyboard : withoutKeyboard,
+        });
+        expect(driver.callCount('inputText')).toBe(1);
+      } finally {
+        clock.mockRestore();
+      }
+    },
+  );
+
   it('iOS 입력 응답을 잃어도 기존 상태를 유지하고 읽기에는 상한을 준다', async () => {
     const failReason = { code: 'connection_failed', message: '응답이 끊겼어요' } as const;
     const screen = screenOf(element('한글'));
@@ -191,7 +233,7 @@ describe('조작 루프', () => {
     expect(result).toMatchObject({ status: 'unknown', failReason, screenAfter: screen });
     expect(result.warnings).toEqual([expect.stringContaining('화면이 안정됐는지')]);
     expect(read).toHaveBeenCalledTimes(4);
-    expect(read.mock.calls.every(([, budget]) => budget !== undefined && budget <= 3_000)).toBe(
+    expect(read.mock.calls.every(([, budget]) => budget !== undefined && budget <= 5_000)).toBe(
       true,
     );
     expect(driver.callCount('inputText')).toBe(1);
@@ -203,7 +245,7 @@ describe('조작 루프', () => {
     const driver = new FakeDriver({ platform: 'ios' });
     const screen = () => screenOf(element('입력 중', { y: same ? 200 : elapsedMs / 10 }));
     const read = vi.spyOn(driver, 'readScreen').mockImplementation(async () => {
-      elapsedMs += same ? 1_500 : 750;
+      elapsedMs += same ? 2_500 : 1_250;
       return screen();
     });
 
@@ -221,7 +263,7 @@ describe('조작 루프', () => {
         screenAfter: screen(),
       });
       expect(read.mock.calls.map(([, budget]) => budget)).toEqual(
-        same ? [3_000, 1_500] : [3_000, 2_250, 1_500, 750],
+        same ? [5_000, 2_500] : [5_000, 3_750, 2_500, 1_250],
       );
       expect(driver.callCount('inputText')).toBe(1);
     } finally {
@@ -321,7 +363,7 @@ describe('조작 루프', () => {
     const first = screenOf(element('입력 중'));
     const driver = new FakeDriver({ platform: 'ios' });
     const read = vi.spyOn(driver, 'readScreen').mockImplementation(async () => {
-      elapsedMs += 2_900;
+      elapsedMs += 4_900;
       return first;
     });
 
