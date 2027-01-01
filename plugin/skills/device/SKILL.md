@@ -116,7 +116,7 @@ phone-harness처럼 화면을 OCR로 읽는 도구는 다른 도구가 다 안 �
 
 같은 동작을 세 번 해도 화면이 안 바뀌면 멈추고 사용자에게 상황을 알린다. 이 한도는 이 루프에만 걸린다. 남겨 둔 Maestro flow를 다시 돌릴 때는 flow의 재시도 설정을 따른다.
 
-`gestalt device`는 `screenAfter`로 3번을 대신한다. 화면이 없거나 읽기 실패·안정 미확인·화면 유지 경고가 오면 다시 읽는다.
+`gestalt device`는 `screenAfter`로 3번을 대신한다. 화면이 없거나 화면에 관한 경고가 오면 다시 읽는다.
 
 `gestalt device`와 `iph`는 결과를 `done`, `not_sent`, `unknown`으로 돌려준다. `unknown`이면 같은 동작을 다시 보내지 않는다. 화면을 먼저 읽어서 이미 반영됐는지 확인한다. 두 번 눌리면 주문이나 좋아요처럼 되돌리기 어려운 일이 생긴다.
 
