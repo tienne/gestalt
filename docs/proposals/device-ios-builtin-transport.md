@@ -1,6 +1,6 @@
 # iOS 27 이상 실기기의 내장 서비스 통신
 
-**Wi-Fi는 `idevice` 0.1.69에 USB 페어링 뒤 이어 붙는 코드가 있다.** 케이블을 뺀 iOS 27 실기기에서 같은 기능이 되는지는 아직 확인하지 않았다. 제품에서 Wi-Fi를 켜려면 피어 인증과 아래 실기기 시험을 먼저 확인해야 한다. 추천은 `idevice = "=0.1.69"`로 통신을 시험하는 안이다. 채택과 배포 시점은 사용자가 확정한다.
+**`idevice` 0.1.69에는 USB 페어링에서 만든 기록으로 Wi-Fi에 연결하는 코드가 있다.** 케이블을 뺀 iOS 27 실기기에서 같은 기능이 되는지는 아직 확인하지 않았다. 제품에서 Wi-Fi를 켜려면 피어 인증과 아래 실기기 시험을 먼저 확인해야 한다. 추천은 `idevice = "=0.1.69"`로 통신을 시험하는 안이다. 채택과 배포 시점은 사용자가 확정한다.
 
 2027-01-01에 배포본, 고정 커밋의 소스, 레지스트리와 보안 권고를 확인했다. 대상은 iOS 27 이상 실기기다. iOS 26 이하와 시뮬레이터는 기존 러너를 쓴다.
 
@@ -42,14 +42,14 @@
 
 - 같은 LAN에서도 게스트망 또는 AP 격리, VLAN/멀티캐스트 차단, 로컬 네트워크 권한, 방화벽, 잠금과 신뢰 철회로 실패할 수 있다. 직접 주소는 탐색이 막힐 때만 도움이 된다. 기기까지 TCP가 막히면 USB가 필요하다. 포트를 고정하거나 넓은 주소 범위를 스캔하지 않는다.
 - 기존 기록으로만 찾고 연결한다. 자동 탐색의 TXT 일치는 검색 필터다. 직접 주소 입력 시에도 제품은 대상 신원을 같은 신뢰 기준으로 확인해야 한다. 고정 버전의 `validate_pairing`에서 저장된 기기 신원을 상호 검증하는지 확인하지 못해 Wi-Fi 배포는 보류한다. 독립적으로 확인하기 전까지 직접 주소 시험은 본인이 관리하는 격리망의 시험기에서만 한다. [고정 버전의 Pair Verify와 기록 형식][i-rp]
-- USB 우선, 연결 종류를 결과에 표시, 연결 실패 이유와 케이블 안내를 제안한다. Wi-Fi만 남았으면 USB 러너로 내려가지 않는다. 탭이나 입력을 보낸 뒤 응답을 잃었으면 먼저 화면을 다시 읽는다.
+- USB를 먼저 시도하고 사용한 연결 방식을 결과에 표시한다. 연결에 실패하면 이유와 함께 케이블이 필요한지 안내한다. Wi-Fi만 남았으면 USB 러너로 내려가지 않는다. 탭이나 입력을 보낸 뒤 응답을 잃었으면 먼저 화면을 다시 읽는다.
 - Wi-Fi 기록은 별도 사용자 디렉터리 `0700`과 파일 `0600`으로 보호한다. 기존 시스템 기록, 기기 식별자, 토큰, 캡처를 로그나 PR에 넣지 않는다. 초기 페어링은 사람이 승인하고 무선 재접속은 새 페어링으로 넘어가지 않는다. 기기나 맥에 외부 접속을 허용하는 상시 리스너를 두지 않는다.
 
 ## 의존성과 공개 보안 권고
 
-2027-01-01에 [OSV 쿼리 API][osv]로 이름과 버전을 대조했다. 아래 결과는 대상 버전의 패키지 일치 여부다. 해당 기능에서의 도달성이나 취약점 부재를 보증하지 않는다.
+2027-01-01에 [OSV 쿼리 API][osv]로 이름과 버전을 대조했다. 이 조회는 패키지와 버전이 공개 권고의 대상과 일치하는지 확인했다. 해당 기능에서 취약한 코드를 호출하는지나 다른 취약점이 있는지는 확인하지 않았다.
 
-- **idevice**의 [feature 의존성][i-cargo] 중 `tokio`, `plist`, `serde`, `sirocco`, `ns-keyed-archive`가 I/O와 포맷을 처리한다. 시험의 Apple Silicon 시험의 잠금 파일에 기록한 주요 버전은 `jktcp 0.1.8`, `sirocco 0.4.3`, `ns-keyed-archive 0.1.5`, `rustls 0.23.49`, `ring 0.17.14`, `idevice-srp 0.6.0`, `ed25519-dalek 3.0.0`, `x25519-dalek 3.0.0`, `chacha20poly1305 0.10.1`, `rsa 0.9.10`이다. 전체 잠금과 그래프는 외부 시험의 `Cargo.lock`, `cargo-metadata.json`에 남긴다. 조회한 crates.io 패키지 155개 중 `rsa 0.9.10`이 [RUSTSEC-2023-0071 / CVE-2023-49092][rsa]와 일치했다. 보안 권고는 `0.10.0` 이상을 패치 버전으로 적고 `idevice`의 RemotePairing feature는 `0.9` 계열을 고른다. 제품에 쓰기 전에 업스트림 수정 버전 또는 해당 feature에서의 영향 평가가 필요하다.
+- **idevice**의 [feature 의존성][i-cargo] 중 `tokio`, `plist`, `serde`, `sirocco`, `ns-keyed-archive`가 I/O와 포맷을 처리한다. Apple Silicon 시험의 `Cargo.lock`에서 확인한 주요 버전은 `jktcp 0.1.8`, `sirocco 0.4.3`, `ns-keyed-archive 0.1.5`, `rustls 0.23.49`, `ring 0.17.14`, `idevice-srp 0.6.0`, `ed25519-dalek 3.0.0`, `x25519-dalek 3.0.0`, `chacha20poly1305 0.10.1`, `rsa 0.9.10`이다. 전체 잠금과 그래프는 외부 시험의 `Cargo.lock`, `cargo-metadata.json`에 남긴다. 조회한 crates.io 패키지 155개 중 `rsa 0.9.10`이 [RUSTSEC-2023-0071 / CVE-2023-49092][rsa]와 일치했다. 보안 권고는 `0.10.0` 이상을 패치 버전으로 적고 `idevice`의 RemotePairing feature는 `0.9` 계열을 고른다. 제품에 쓰기 전에 업스트림 수정 버전 또는 해당 feature에서의 영향 평가가 필요하다.
 - **pymobiledevice3**의 [빌드 및 런타임 목록][p-deps]에 `cryptography`, `qh3`, `pytun-pmd3`, `pmd-pytcp`, `bytestruct`, `developer_disk_image`, `Pillow`가 있다. Python 3.13 / Apple Silicon wheel로 해석한 97개 중 `Pillow 13.0.0`이 [GHSA-rr9w-vmjp-9cg9][pillow]와 일치했다. 다른 Python 버전에서는 의존성 버전을 다시 고정하고 조회한다. 이 비교에서 Python 패키지를 실행하지 않았다.
 - **go-ios**의 [go.mod][g-mod]에 `quic-go 0.59.1`, `x/crypto 0.52.0`, `x/net 0.55.0`, `gvisor`, `water`, `wintun`, `zeroconf`, `howett.net/plist`가 있다. 모듈과 명시 의존성 43개 중 `x/crypto`, `x/net`, `x/mod`, `x/text`에 권고가 일치했다. 예로 [GO-2026-5932][go-crypto], [GO-2026-5026][go-net], [GO-2026-6179][go-mod], [GO-2026-5970][go-text]가 있다. Go 툴체인 표준 라이브러리와 실행 경로까지 감사한 결과는 아니다.
 
@@ -75,7 +75,7 @@ Gestalt만 아는 실행 파일 경로로 `spawn`하고 셸을 거치지 않는�
 | 화면 읽기, 라벨 탭, 글 입력, 캡처                      | 입력 검증과 이미지 응답 형식은 fixture로 확인할 수 있다                                                                                                    | 아직 확인하지 않음                                 |
 | USB 제거 후 Wi-Fi, Bonjour 차단과 직접 주소, 신뢰 철회 | 정상·실패 응답과 시간 제한은 모의 연결로 확인할 수 있다                                                                                                    | 아직 확인하지 않음                                 |
 
-별도 시험은 `idevice` 0.1.69를 빌드하고 USB와 직접 주소 Wi-Fi에 같은 RSD 점검, AX 읽기와 라벨 탭, PNG 캡처 명령을 제공한다. AX 확인에는 [별도 AX 클라이언트][ax-session]를 시험용으로 붙였으며 레지스트리 `idevice`에 빠진 DTX 응답 헤더 생성 API만 시험 쪽에서 맞췄다. Apple Silicon 맥에서 `cargo build --frozen`, `cargo test --frozen`의 테스트 3개와 `--help`를 확인했다. 이 조합의 실기기 결과는 아직 확인하지 않음으로 기록했다.
+별도 시험은 `idevice` 0.1.69를 빌드하고 USB와 직접 주소 Wi-Fi에 같은 RSD 점검, AX 읽기와 라벨 탭, PNG 캡처 명령을 제공한다. AX 확인에는 [별도 AX 클라이언트][ax-session]를 시험용으로 붙였으며 레지스트리 `idevice`에 빠진 AX 크레이트의 포크 전용 feature와 DTX 응답 헤더 생성 호출을 시험에 한해 공개 crate에 맞췄다. Apple Silicon 맥에서 `cargo build --frozen`, `cargo test --frozen`의 테스트 3개와 `--help`를 확인했다. 이 조합의 실기기 결과는 아직 확인하지 않음으로 기록했다.
 
 ## 사용자 확인과 다음 변경 파일
 
@@ -85,7 +85,7 @@ Gestalt만 아는 실행 파일 경로로 `spawn`하고 셸을 거치지 않는�
 | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 25     | `packages/device/src/device/ios/builtin-transport.ts`, `packages/device/native/ios-transport/`(제안), `packages/device/tests/unit/device/ios-builtin-transport.test.ts`, `THIRD_PARTY_NOTICES`, 배포 및 `scripts/verify-device-artifacts.ts`. 별도 npm 의존성을 채택하면 루트와 device의 `package.json`, `pnpm-lock.yaml`을 함께 맞춘다 |
 | 26     | `packages/device/src/device/ios/`의 `builtin-driver.ts`, `builtin-tree.ts`, `builtin-doctor.ts`와 `packages/device/tests/unit/device/ios-builtin-driver.test.ts`, `packages/device/tests/fixtures/ios-builtin/`                                                                                                                         |
-| 27     | `packages/device/src/device/`의 `driver-select.ts`, `default-drivers.ts`, `setup.ts`, `doctor.ts`와 `packages/device/tests/unit/device/driver-select.test.ts`. `ios/devices.ts`의 `localNetwork` 분기에서 iOS 27 이상 내장 경로를 열고 `usbmux.ts`의 `usbDeviceId` 호출부는 러너가 USB를 요구하는 경계를 확인한다                      |
+| 27     | `packages/device/src/device/`의 `driver-select.ts`, `default-drivers.ts`, `setup.ts`, `doctor.ts`와 `packages/device/tests/unit/device/driver-select.test.ts`. `ios/devices.ts`의 `localNetwork` 분기에서 iOS 27 이상 내장 경로를 열고 `usbmux.ts`의 `usbDeviceId` 호출부는 러너가 USB를 요구하는 경계를 확인한다                       |
 | 28     | `docs/device.md`, `plugin/skills/device/SKILL.md`, `plugin/skills/device/references/tools.md`, `tests/unit/skills/device-skill-table.test.ts`, `changelog.d/device-ios-builtin.md`                                                                                                                                                      |
 
 [i-reg]: https://crates.io/crates/idevice/0.1.69
