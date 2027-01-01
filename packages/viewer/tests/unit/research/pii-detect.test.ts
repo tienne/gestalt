@@ -787,6 +787,25 @@ describe('다른 대시로 나눈 번호의 꼴', () => {
     expect(pii.redactText(value).text).not.toMatch(/ (?:ABCD)?1234|(?:1234|7890)$/);
   });
 
+  it('길이 상한을 넘는 번호가 한 글에 둘이어도 둘 다 끝까지 바꾼다', () => {
+    const text = '주문번호 ' + 'A1B2C3'.repeat(7) + ' 주문번호 ' + 'D4E5F6'.repeat(7);
+    const out = pii.redactText(text).text;
+    expect(out).not.toMatch(/A1B2C3 |D4E5F6$/);
+    expect(out).toMatch(/^주문번호 [A-F0-9]{42} 주문번호 [A-F0-9]{42}$/);
+  });
+
+  it('뒤에 길이 상한을 넘는 번호가 있어도 앞 번호 다음의 가격은 둔다', () => {
+    const text = '주문번호 1234 5678 9012 / 12000원 주문번호 ' + 'D4E5F6'.repeat(7);
+    expect(pii.redactText(text).text).toMatch(
+      /^주문번호 0000 0000 \d{4} \/ 12000원 주문번호 [A-F0-9]{42}$/,
+    );
+  });
+
+  it('아주 긴 번호 뒤를 이을 때 정규식이 너무 커지지 않는다', () => {
+    const out = pii.redactText('주문번호 ' + '1'.repeat(33_000)).text;
+    expect(out).not.toContain('1'.repeat(32));
+  });
+
   it('계좌번호 뒤에 이어 적은 전화번호는 전화번호 가명으로 바꾼다', () => {
     const phone = pii.redactText('010-1234-5678').text;
     expect(pii.redactText('계좌번호 110-123-456789 예금주 홍길동 010-1234-5678').text).toContain(
@@ -903,32 +922,63 @@ describe('라벨만 적힌 줄', () => {
 });
 
 describe('긴 입력', () => {
-  const LENGTH = 20_000;
-  it.each([
-    ['숫자', '전화 ' + '1'.repeat(LENGTH)],
-    ['0', '전화 ' + '0'.repeat(LENGTH)],
-    ['공백', '전화 010' + ' '.repeat(LENGTH) + '1'],
-    ['띄어 쓴 0', '전화 ' + '0   '.repeat(LENGTH / 4)],
-    ['대시', '전화 010' + '–'.repeat(LENGTH)],
-    ['여는 괄호', '전화 ' + '('.repeat(LENGTH)],
-    ['라벨', '전화 0   0   0   0 '.repeat(LENGTH / 18)],
-    ['번호', '전화 ' + '010 – 1111 – 2222 / '.repeat(LENGTH / 20)],
-    ['라벨과 국제번호', '전화 +82 10-1111-2222 '.repeat(2_000)],
-    // 공백을 더 길게 잡으면 느려졌을 때 테스트가 안 끝난다
-    ['계좌와 공백', ('계좌' + ' '.repeat(200) + 'x').repeat(10)],
-    ['가운뎃점과 공백', '계좌번호 ' + '1 · '.repeat(LENGTH / 4)],
-    ['주소와 줄바꿈', '주소' + '\n'.repeat(LENGTH * 4)],
-    ['주소 설명과 공백', '주소: (자택)' + ' '.repeat(LENGTH * 4)],
-    ['계좌번호 여럿', '계좌번호 ' + '110-123-456789 / '.repeat(LENGTH / 17)],
-    ['라벨과 계좌번호 여럿', '계좌번호 110-123-456789 / '.repeat(800)],
-    ['주문번호의 숫자', '주문번호 ' + '1'.repeat(33_000)],
-    ['여는 괄호와 계좌', '계좌('.repeat(LENGTH / 3)],
-    ['붙은 라벨과 숫자', 'PIN1'.repeat(5_000)],
-  ])('%s만 이어진 긴 글도 금방 끝난다', (_, text) => {
-    // 벽시계로 재면 다른 작업이 CPU를 나눠 쓸 때 코드가 그대로여도 깨진다
+  // 시간이 길이에 비례하면 4배, 길이의 제곱으로 늘면 16배가 된다. 8배는 양쪽에서 두 배씩 떨어진 값이다
+  const TIMES_LONGER = 4;
+  const MAX_TIMES_SLOWER = 8;
+  const ROUNDS = 5;
+
+  // 벽시계로 재면 다른 작업이 CPU를 나눠 쓸 때 코드가 그대로여도 깨진다
+  const cpuTime = (text: string) => {
     const started = process.cpuUsage();
     pii.detect(text);
     const { user, system } = process.cpuUsage(started);
-    expect((user + system) / 1_000).toBeLessThan(5_000);
+    return user + system;
+  };
+
+  /**
+   * 정해 둔 시간과 견주면 느린 러너에서 깨져서 같은 자리에서 잰 두 길이의 시간을 나눈다.
+   * 짧은 시간은 GC나 다른 작업에 크게 흔들리는데 늘어나기만 하므로 길이마다 가장 짧게 나온 값을 쓴다
+   */
+  function timesSlower(textOf: (length: number) => string, length: number) {
+    const short = textOf(length);
+    const long = textOf(length * TIMES_LONGER);
+    let shortTime = Infinity;
+    let longTime = Infinity;
+    for (let round = 0; round < ROUNDS; round++) {
+      // 한 번만 재면 첫 실행이라 길게 나온 시간이 섞여 배수가 작아지고 제곱으로 느려진 코드도 통과한다
+      shortTime = Math.min(shortTime, cpuTime(short), cpuTime(short), cpuTime(short));
+      longTime = Math.min(longTime, cpuTime(long));
+      if (longTime / shortTime < MAX_TIMES_SLOWER) break;
+    }
+    return longTime / shortTime;
+  }
+
+  // 기본 길이로 재면 느려졌을 때 테스트가 몇 분씩 안 끝나는 입력은 길이를 줄였다. 기본 길이로는 느려진 게 안 드러나는 입력은 늘렸다
+  it.each<[name: string, textOf: (length: number) => string, length?: number]>([
+    ['숫자', (n) => '전화 ' + '1'.repeat(n)],
+    ['0', (n) => '전화 ' + '0'.repeat(n)],
+    ['공백', (n) => '전화 010' + ' '.repeat(n) + '1'],
+    ['띄어 쓴 0', (n) => '전화 ' + '0   '.repeat(n / 4)],
+    ['대시', (n) => '전화 010' + '–'.repeat(n)],
+    ['여는 괄호', (n) => '전화 ' + '('.repeat(n)],
+    ['라벨', (n) => '전화 0   0   0   0 '.repeat(n / 18)],
+    ['번호', (n) => '전화 ' + '010 – 1111 – 2222 / '.repeat(n / 20)],
+    ['라벨과 국제번호', (n) => '전화 +82 10-1111-2222 '.repeat(n / 20)],
+    ['계좌와 공백', (n) => ('계좌' + ' '.repeat(n) + 'x').repeat(10), 50],
+    ['가운뎃점과 공백', (n) => '계좌번호 ' + '1 · '.repeat(n / 4)],
+    ['주소와 줄바꿈', (n) => '주소' + '\n'.repeat(n), 20_000],
+    ['주소 설명과 공백', (n) => '주소: (자택)' + ' '.repeat(n), 20_000],
+    ['계좌번호 여럿', (n) => '계좌번호 ' + '110-123-456789 / '.repeat(n / 17)],
+    ['라벨과 계좌번호 여럿', (n) => '계좌번호 110-123-456789 / '.repeat(n / 22), 1_000],
+    ['주문번호의 숫자', (n) => '주문번호 ' + '1'.repeat(n)],
+    ['여는 괄호와 계좌', (n) => '계좌('.repeat(n / 3)],
+    // 라벨만 이으면 재는 시간이 세 배쯤 걸려서 뒤쪽은 숫자로 채운다
+    ['붙은 라벨과 숫자', (n) => 'PIN1'.repeat(n / 20) + '1'.repeat(n * 0.8), 40_000],
+    ['라벨 없는 숫자', (n) => '1'.repeat(n)],
+    ['영문', (n) => 'a'.repeat(n)],
+    ['점과 영문', (n) => 'a@' + 'a.'.repeat(n / 2)],
+    ['전화번호 뒤 내선의 숫자', (n) => '전화 010-1111-2222-' + '1'.repeat(n) + '-1'],
+  ])('%s만 이어진 글이 길어져도 시간은 길이만큼만 는다', (_, textOf, length = 5_000) => {
+    expect(timesSlower(textOf, length)).toBeLessThan(MAX_TIMES_SLOWER);
   });
 });

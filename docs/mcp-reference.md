@@ -798,7 +798,7 @@ ges_execute({
   - `no_baseline`: git 레포가 아니라 시작 시점 상태가 없는 경우. git 밖의 폴더에서 시작한 세션에 `cwd` 없이 냈거나 git 작업 트리가 아닌 `cwd`로 냈을 때다. 시작 기준을 기록하지 않던 이전 버전에서 시작한 세션에도 이 값이 온다
   - `baseline_failed`: `execute_start` 때 git 호출이 실패해 시작 시점 상태를 못 잡은 경우
   - `baseline_truncated`: 시작 시점에 커밋 안 된 파일이 2000개(`BASELINE_EVENT_DIRTY_LIMIT`)를 넘어 이벤트에 해시를 다 못 남겼고 이 세션을 다른 서버 프로세스가 이벤트에서 불러와 대조하지 못한 경우. 해시는 실행을 시작한 프로세스 메모리에만 있고 이벤트에는 사유만 남는다. 그래서 서버가 재시작됐거나 MCP 서버를 따로 띄우는 dispatch 워커가 보고하면 대조 없이 통과한다. 시작한 프로세스는 상태를 잡았으므로 `execute_start` 응답의 `artifactCheck.baseline`은 이때도 `captured`로 나간다. 실행 중에 더한 워크트리의 해시는 그 `execute_start`를 받은 프로세스 메모리에 있다. dispatch를 쓸 땐 시작 전에 커밋 안 된 파일을 줄여 둔다
-  - `worktree_missing`: 계획을 세운 작업 폴더가 지워져 견줄 곳이 없어 대조 없이 받은 경우. `evolve_re_execute`의 `completed`에서만 나온다. `execute_task`는 이때 `cwd`를 비웠으면 `serverError: true`로, 지워진 폴더를 `cwd`로 넘겼으면 `worktree_not_found`로 돌아온다. 컨덕터용 세션(`prepare_conductor`나 `conductor: true`로 준비했거나 워크트리를 배정받은 세션)에서는 계획에 기록된 체크아웃이 지워졌거나 지워진 폴더를 `cwd`로 넘기면 두 액션이 이 응답들 대신 `error`와 `nextStep`으로 거절된다
+  - `worktree_missing`: 계획을 세운 작업 폴더가 지워져 견줄 곳이 없어 대조 없이 받은 경우. `evolve_re_execute`의 `completed`에서만 나온다. `execute_task`는 이때 `cwd`를 비웠으면 `serverError: true`로, 지워진 폴더를 `cwd`로 넘겼으면 `worktree_not_found`로 돌아온다. 컨덕터용 세션(`prepare_conductor`나 `conductor: true`로 준비했거나 워크트리를 배정받은 세션)에서는 두 액션이 이 응답들 대신 `error`와 `nextStep`으로 거절되기도 한다. `cwd`나 계획에 기록된 체크아웃에서 대상 레포를 확인하지 못하거나(폴더가 지워진 경우 포함) 다른 레포일 때가 그렇다. 배정된 워크트리가 아닌 `cwd`를 넘겨도 같다
 - `baselineScope`: 무엇과 견줬는지. `task`면 태스크 기준점이고 `session`이면 실행 시작 시점이다. `execute.taskBaseline`이 `session`이거나 태스크 기준점이 없을 때(이전 버전에서 시작한 세션, 태스크 기준점의 커밋 안 된 파일이 2000개를 넘었고 그 기준점을 다른 프로세스가 불러온 경우 등) `session`이 온다. 돌려보낸 응답에도 붙고 대조하지 않은 응답에는 없다
 - `attribution: "shared"`, `sharedFiles`(20개까지), `sharedFileCount`: 보고에 없는 파일 중 형제 태스크가 바꿨을 수 있어 이유를 묻지 않고 통과시킨 파일. 형제는 동시에 열려 있거나 이 태스크가 시작한 뒤 끝난 태스크다. 형제의 `files`나 이미 기록된 `artifacts`에 있는 파일이 여기 들고 `files`가 없는 형제가 있으면 보고에 없는 파일이 전부 든다
 - `driftScore.code`: 바뀐 파일이 보고와 계획에서 벗어난 정도. `completed`가 기록되면 붙고 `EXECUTE_DRIFT_MEASURED` 이벤트의 `driftScore`에도 실린다. 기록만 하는 값이라 대조 통과 여부와 재실행 대상 선별에 안 쓴다. 호스트가 이 값 때문에 할 일은 없다
@@ -835,14 +835,14 @@ ges_execute({
 
 응답에 `serverError: true`가 있으면 보고 내용 문제가 아니라 서버 쪽 git 호출이 실패한 것이다. 잠시 뒤 같은 결과를 그대로 다시 낸다. 계속 실패하면 `status: "failed"`로 내지 말고 사람에게 오류를 알린다. `failed`로 내면 태스크의 연속 실패로 센다.
 
-`execute_task`에 넣은 `cwd`로 견줄 워크트리를 못 정하면 `completed`를 기록하지 않고 아래 `status`로 돌려준다. 보고가 틀린 게 아니라서 연속 실패로 세지 않는다. `failed`와 `skipped`는 어느 `cwd`로 내도 기록한다.
+`execute_task`에 넣은 `cwd`로 견줄 워크트리를 못 정하면 `completed`를 기록하지 않고 아래 `status`로 돌려준다. 보고가 틀린 게 아니라서 연속 실패로 세지 않는다. `failed`와 `skipped`는 어느 `cwd`로 내도 기록한다. 다만 컨덕터용 세션은 표 아래에 적은 경우에 `failed`와 `skipped`도 거절한다.
 
 | `status` | 언제 | `nextAction` |
 |----------|------|--------------|
 | `worktree_not_started` | `cwd`의 워크트리에 시작 기준이 없다 | `execute_start` |
 | `worktree_not_found` | `cwd`가 git 작업 트리로 확인되지 않는다. 폴더가 지워졌거나 경로가 틀렸을 때다 | `execute_task` |
 
-컨덕터용 세션(`prepare_conductor`나 `conductor: true`로 준비했거나 워크트리를 배정받은 세션)은 `cwd`나 계획에 기록된 체크아웃에서 대상 레포를 확인하지 못하거나(폴더가 지워진 경우 포함) 다른 레포이면 `worktree_not_found` 대신 `error`와 `nextStep`으로 거절한다. 배정된 워크트리가 아닌 `cwd`를 넘겨도 같다. 이때는 `failed`와 `skipped`도 기록하지 않는다.
+컨덕터용 세션(`prepare_conductor`나 `conductor: true`로 준비했거나 워크트리를 배정받은 세션)은 `cwd`나 계획에 기록된 체크아웃에서 대상 레포를 확인하지 못하거나(폴더가 지워진 경우 포함) 다른 레포이면 위 `status` 대신 `error`와 `nextStep`으로 거절한다. 배정된 워크트리가 아닌 `cwd`를 넘겨도 같다. 이때는 어떤 결과도 기록하지 않으니 `nextStep`을 따른다.
 
 ```json
 {
