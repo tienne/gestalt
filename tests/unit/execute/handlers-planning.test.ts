@@ -214,6 +214,16 @@ describe('버그 수정 표시와 계획 프롬프트', () => {
       expect(prompt).toMatch(
         /When there are two or more, pick one to run last and make it depend on every other fix task.*decides whether the bug is gone/,
       );
+      expect(prompt).toContain(
+        'A fix task is any other task that changes product code, not only tests or docs',
+      );
+      expect(prompt).toContain(
+        'In its dependencyEvidence put the files those tasks change in uses',
+      );
+      expect(prompt).toContain('This adds no dependency between the other fix tasks');
+      expect(prompt).toMatch(
+        /or the only fix task when there is one, lists the AC of the bug in sourceAC and sourceACIds.*still fails after further fixing, submit the task as failed instead of completed/,
+      );
       expect(plain[i]).not.toMatch(/reproduc|미증명/i);
 
       // 표시가 있을 때 더해진 줄만 걷으면 표시가 없을 때와 같다
