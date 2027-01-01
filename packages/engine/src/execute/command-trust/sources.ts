@@ -169,7 +169,7 @@ export function collectRepoEntries(repoRoot: string, commit: string): CollectedT
     ...picked.map((p) => p.file),
     ...execSyncFiles,
   ]);
-  sourceErrors.push(...errors);
+  for (const error of errors) sourceErrors.push(error);
 
   const rootFiles = new Set(tree.files.filter((f) => !f.path.includes('/')).map((f) => f.path));
   // 잠금 파일을 하나도 커밋하지 않은 pnpm 워크스페이스도 pnpm으로 본다
@@ -183,11 +183,13 @@ export function collectRepoEntries(repoRoot: string, commit: string): CollectedT
   const entries: TrustedEntry[] = [];
   for (const { file, kind } of picked) {
     const text = texts.get(file.path);
-    if (text !== undefined) entries.push(...entriesFor(kind, text, file.path, pm, sourceErrors));
+    if (text === undefined) continue;
+    for (const entry of entriesFor(kind, text, file.path, pm, sourceErrors)) entries.push(entry);
   }
   for (const { path } of execSyncFiles) {
     const text = texts.get(path);
-    if (text !== undefined) entries.push(...entriesFromExecSync(text, path));
+    if (text === undefined) continue;
+    for (const entry of entriesFromExecSync(text, path)) entries.push(entry);
   }
   return { entries, sourceErrors };
 }
