@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { runSendAction } from '#device/device/action-loop.js';
+import { LocalTransportError } from '#device/device/local-transport.js';
 import { DeviceError, type Element, type ScreenTree } from '#device/device/types.js';
 import { FakeDriver } from './fake-driver.js';
 
@@ -172,6 +173,11 @@ describe('조작 루프', () => {
     const read = vi
       .spyOn(driver, 'readScreen')
       .mockRejectedValueOnce(new DeviceError('failed', '화면 크기를 알 수 없어요'))
+      .mockRejectedValueOnce(
+        new DeviceError('connection_failed', '연결이 끊겼어요', {
+          cause: new LocalTransportError('connection_failed', '연결이 끊겼어요', true),
+        }),
+      )
       .mockResolvedValueOnce(screen)
       .mockRejectedValueOnce(new DeviceError('timeout', '정해진 시간 안에 답이 없어요'));
 
@@ -184,7 +190,7 @@ describe('조작 루프', () => {
 
     expect(result).toMatchObject({ status: 'unknown', failReason, screenAfter: screen });
     expect(result.warnings).toEqual([expect.stringContaining('화면이 안정됐는지')]);
-    expect(read).toHaveBeenCalledTimes(3);
+    expect(read).toHaveBeenCalledTimes(4);
     expect(read.mock.calls.every(([, budget]) => budget !== undefined && budget <= 3_000)).toBe(
       true,
     );
@@ -273,6 +279,70 @@ describe('조작 루프', () => {
 
     expect(result).toEqual({ status: 'done', warnings: [], screenAfter: root });
     expect(driver.callCount('back')).toBe(1);
+  });
+
+  it.each([false, true])(
+    'iOS 뒤로 가기의 읽기 상한에 닿아도 마지막 화면과 안내를 남긴다 (러너 시간 초과: %s)',
+    async (transportTimeout) => {
+      let elapsedMs = 0;
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => elapsedMs);
+      const root = screenOf(element('설정'));
+      const driver = new FakeDriver({ platform: 'ios' });
+      const read = vi.spyOn(driver, 'readScreen').mockImplementation(async (_, budget) => {
+        if (budget !== undefined) elapsedMs += 2_500;
+        if (transportTimeout && elapsedMs === 5_000) {
+          throw new DeviceError('timeout', '정해진 시간 안에 답이 없어요');
+        }
+        return root;
+      });
+
+      try {
+        const result = await runSendAction(driver, 'device-1', { type: 'back' }, FAST);
+
+        expect(result).toEqual({
+          status: 'done',
+          warnings: [
+            expect.stringContaining('조작한 뒤 화면을 다시 못 읽었어요'),
+            expect.stringContaining('앱에 뒤로 가기나 닫기 버튼이 보이는지 확인'),
+          ],
+          screenAfter: root,
+        });
+        expect(read.mock.calls.map(([, budget]) => budget)).toEqual([undefined, 5_000, 2_500]);
+        expect(driver.callCount('back')).toBe(1);
+      } finally {
+        clock.mockRestore();
+      }
+    },
+  );
+
+  it('iOS 입력 화면을 읽을 시간이 150ms도 남지 않으면 새로 읽지 않는다', async () => {
+    let elapsedMs = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => elapsedMs);
+    const first = screenOf(element('입력 중'));
+    const driver = new FakeDriver({ platform: 'ios' });
+    const read = vi.spyOn(driver, 'readScreen').mockImplementation(async () => {
+      elapsedMs += 2_900;
+      return first;
+    });
+
+    try {
+      const result = await runSendAction(
+        driver,
+        'device-1',
+        { type: 'input_text', text: '한글' },
+        FAST,
+      );
+
+      expect(result).toEqual({
+        status: 'done',
+        warnings: [expect.stringContaining('화면이 안정됐는지')],
+        screenAfter: first,
+      });
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(driver.callCount('inputText')).toBe(1);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('iOS에서 뒤로 가기 전 화면만 못 읽어도 동작은 한 번 보낸다', async () => {
