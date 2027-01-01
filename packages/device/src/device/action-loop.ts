@@ -20,6 +20,13 @@ export const SETTLE_MS = 500;
 const SAME_SCREEN_REREADS = 3;
 const SAME_SCREEN_WARNING =
   '누른 뒤에도 화면이 그대로예요. 늦게 바뀔 수 있으니 또 누르지 말고 화면을 다시 읽어 주세요';
+const BACK_SAME_SCREEN_WARNING =
+  '뒤로 가기를 보낸 뒤에도 화면이 그대로예요. 화면을 다시 읽고 앱에 뒤로 가기나 닫기 버튼이 보이는지 확인해 주세요';
+const INPUT_SCREEN_WARNING =
+  '정해진 시간 안에 입력 뒤 화면이 안정됐는지 확인하지 못했어요. 화면을 다시 읽어 주세요';
+const INPUT_SCREEN_POLL_MS = 150;
+const INPUT_SCREEN_QUIET_MS = 650;
+const INPUT_SCREEN_LIMIT_MS = 3_000;
 const SUGGESTION_LIMIT = 5;
 
 export type SendAction = Extract<
@@ -58,6 +65,7 @@ export async function runSendAction(
   const warnings: string[] = [];
   let pressedTarget: PressedTarget | undefined;
   let before: ScreenTree | undefined;
+  const iosBack = driver.platform === 'ios' && action.type === 'back';
   if (action.type === 'tap') {
     if ('targetLabel' in action) {
       before = await driver.readScreen(deviceId);
@@ -70,6 +78,13 @@ export async function runSendAction(
       warnings.push(...found.warnings);
     } else {
       pressedTarget = { coordinates: action.coordinates };
+    }
+  }
+  if (iosBack && !signal?.aborted) {
+    try {
+      before = await driver.readScreen(deviceId);
+    } catch (e) {
+      warnings.push(`뒤로 가기 전 화면을 못 읽었어요 (${errorMessage(e)})`);
     }
   }
   // 화면을 읽는 사이에 중단했으면 아직 아무것도 안 눌렀으니 여기서 멈춘다
@@ -92,17 +107,53 @@ export async function runSendAction(
   if (signal?.aborted) return result;
 
   try {
+    if (driver.platform === 'ios' && action.type === 'input_text' && sent.status === 'done') {
+      await readSettledInput(driver, deviceId, result, signal);
+      return result;
+    }
+    const compare = iosBack ? sameIosScreen : sameScreen;
     for (let reads = 0; reads <= SAME_SCREEN_REREADS; reads++) {
       await sleep(settleMs);
       if (reads > 0 && signal?.aborted) break;
       result.screenAfter = await driver.readScreen(deviceId);
-      if (!before || !sameScreen(before, result.screenAfter)) return result;
+      if (!before || !compare(before, result.screenAfter)) return result;
     }
-    warnings.push(SAME_SCREEN_WARNING);
+    warnings.push(iosBack ? BACK_SAME_SCREEN_WARNING : SAME_SCREEN_WARNING);
   } catch (e) {
     warnings.push(`조작한 뒤 화면을 다시 못 읽었어요 (${errorMessage(e)})`);
   }
   return result;
+}
+
+async function readSettledInput(
+  driver: Driver,
+  deviceId: string,
+  result: ActionResult,
+  signal?: AbortSignal,
+): Promise<void> {
+  const deadline = performance.now() + INPUT_SCREEN_LIMIT_MS;
+  let candidate: ScreenTree | undefined;
+  let stableSince = 0;
+  while (!signal?.aborted) {
+    const remaining = Math.floor(deadline - performance.now());
+    if (remaining <= 0) break;
+    try {
+      const screen = await driver.readScreen(deviceId, remaining);
+      const now = performance.now();
+      result.screenAfter = screen;
+      if (!candidate || !sameIosScreen(candidate, screen)) {
+        candidate = screen;
+        stableSince = now;
+      } else if (now - stableSince >= INPUT_SCREEN_QUIET_MS) {
+        return;
+      }
+    } catch (e) {
+      if (!(e instanceof DeviceError) || e.code !== 'timeout') throw e;
+      break;
+    }
+    await sleep(Math.min(INPUT_SCREEN_POLL_MS, Math.max(0, deadline - performance.now())));
+  }
+  if (!signal?.aborted) result.warnings.push(INPUT_SCREEN_WARNING);
 }
 
 function send(
@@ -129,6 +180,27 @@ function sameScreen(before: ScreenTree, after: ScreenTree): boolean {
   return (
     before.foregroundApp === after.foregroundApp &&
     JSON.stringify(before.elements) === JSON.stringify(after.elements)
+  );
+}
+
+function sameIosScreen(before: ScreenTree, after: ScreenTree): boolean {
+  const { width, height } = before.screenSize;
+  return (
+    before.foregroundApp === after.foregroundApp &&
+    width === after.screenSize.width &&
+    height === after.screenSize.height &&
+    before.elements.length === after.elements.length &&
+    before.elements.every(({ frame, ...element }, index) => {
+      const { frame: next, ...nextElement } = after.elements[index]!;
+      // XCTest는 같은 자리도 소수점 좌표를 조금씩 다르게 돌려준다.
+      return (
+        JSON.stringify(element) === JSON.stringify(nextElement) &&
+        Math.abs(frame.x - next.x) <= 1 &&
+        Math.abs(frame.y - next.y) <= 1 &&
+        Math.abs(frame.width - next.width) <= 1 &&
+        Math.abs(frame.height - next.height) <= 1
+      );
+    })
   );
 }
 

@@ -136,10 +136,10 @@ export class IosRunnerDriver implements Driver {
     return found;
   }
 
-  async readScreen(deviceId: string): Promise<ScreenTree> {
+  async readScreen(deviceId: string, timeoutMs?: number): Promise<ScreenTree> {
     try {
       const client = await this.connect(deviceId);
-      return treeFromRunner(await client.readTree());
+      return treeFromRunner(await client.readTree(timeoutMs));
     } catch (e) {
       throw readFailure(e, '화면을 읽지');
     }

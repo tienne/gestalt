@@ -59,7 +59,8 @@ export interface Driver {
    * kind는 필요 없는 도구를 안 부르려고 준다. 다른 종류가 섞여 나와도 호출하는 쪽이 거른다.
    */
   listDevices(query?: DeviceQuery): Promise<Device[]>;
-  readScreen(deviceId: string): Promise<ScreenTree>;
+  /** timeoutMs는 iOS에서 화면을 나눠 읽을 때 요청마다 남은 시간을 넘기는 데 쓴다 */
+  readScreen(deviceId: string, timeoutMs?: number): Promise<ScreenTree>;
   tap(deviceId: string, point: Point): Promise<SendResult>;
   inputText(deviceId: string, text: string): Promise<SendResult>;
   swipe(deviceId: string, from: Point, to: Point, durationMs?: number): Promise<SendResult>;

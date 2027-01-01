@@ -30,8 +30,8 @@ export class RunnerClient {
     await this.call(RUNNER_METHODS.hello, {}, RUNNER_HELLO_TIMEOUT_MS);
   }
 
-  async readTree(): Promise<RunnerTree> {
-    const tree = await this.call(RUNNER_METHODS.readTree);
+  async readTree(timeoutMs?: number): Promise<RunnerTree> {
+    const tree = await this.call(RUNNER_METHODS.readTree, {}, timeoutMs);
     if (isRunnerTree(tree)) return tree;
     throw new LocalTransportError('bad_response', '러너가 보낸 화면을 읽을 수 없어요', true);
   }
