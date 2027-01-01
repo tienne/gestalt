@@ -1,6 +1,6 @@
 # iOS 27 이상 실기기의 내장 서비스 통신
 
-**iOS 27 이상 실기기 통신 라이브러리는 `idevice = "=0.1.69"`로 확정했다.** npm에는 브리지 소스와 잠금 파일을 싣고 사용자의 맥에서 `device setup`이 `cargo build --locked`를 실행한다. USB를 먼저 검증한다. USB 배포는 실기기 시험을 통과한 뒤 결정한다. Wi-Fi는 저장된 페어링 기록으로 상대 기기의 신원을 확인할 수 있는지 검증할 때까지 배포를 보류한다. 실기기 결과는 아직 확인하지 않음이다.
+**iOS 27 이상 실기기 통신 라이브러리는 `idevice = "=0.1.69"`로 확정했다.** npm에는 브리지 소스와 잠금 파일을 싣고 사용자의 맥에서 `device setup`이 `cargo build --locked`를 실행한다. 실기기 동작은 아직 확인하지 않았다. USB부터 시험하고 결과를 보고 배포 여부를 결정한다. Wi-Fi는 저장된 기록으로 상대 기기의 신원을 확인할 수 있는지와 케이블 없이 연결할 수 있는지를 검증할 때까지 배포를 보류한다.
 
 2027-01-01에 배포본, 고정 커밋의 소스, 레지스트리와 보안 권고를 확인했다. 대상은 iOS 27 이상 실기기다. iOS 26 이하와 시뮬레이터는 기존 러너를 쓴다.
 
@@ -41,7 +41,7 @@
 **제품의 연결 규칙 제안**
 
 - 같은 LAN에서도 게스트망 또는 AP 격리, VLAN/멀티캐스트 차단, 로컬 네트워크 권한, 방화벽, 잠금과 신뢰 철회로 실패할 수 있다. 직접 주소는 탐색이 막힐 때만 도움이 된다. 기기까지 TCP가 막히면 USB가 필요하다. 포트를 고정하거나 넓은 주소 범위를 스캔하지 않는다.
-- 기존 기록으로만 찾고 연결한다. 자동 탐색의 TXT 일치는 검색 필터다. 직접 주소 입력 시에도 제품은 대상 신원을 같은 신뢰 기준으로 확인해야 한다. 저장 기록으로 상대 기기의 신원까지 검증하는지는 미확인이다. 제품의 Wi-Fi 경로는 피어 인증 계약과 실기기 동작을 확인한 뒤 연다. 직접 주소 시험은 본인이 관리하는 격리망의 시험기에서만 한다. [고정 버전의 RemotePairing API][i-rp]
+- 기존 기록으로만 찾고 연결한다. 자동 탐색의 TXT 일치는 검색 필터다. 직접 주소 입력 시에도 제품은 대상 신원을 같은 신뢰 기준으로 확인해야 한다. 저장된 페어링 기록으로 상대 기기의 신원을 검증할 수 있는지와 Wi-Fi 실기기 동작은 아직 확인하지 않았다. 둘을 확인한 뒤 제품의 Wi-Fi 경로를 연다. 직접 주소 시험은 본인이 관리하는 격리망의 시험기에서만 한다. [고정 버전의 RemotePairing API][i-rp]
 - USB를 먼저 시도하고 사용한 연결 방식을 결과에 표시한다. 연결에 실패하면 이유와 함께 케이블이 필요한지 안내한다. Wi-Fi만 남았으면 USB 러너로 내려가지 않는다. 탭이나 입력을 보낸 뒤 응답을 잃었으면 먼저 화면을 다시 읽는다.
 - Wi-Fi 기록은 별도 사용자 디렉터리 `0700`과 파일 `0600`으로 보호한다. 기존 시스템 기록, 기기 식별자, 토큰, 캡처를 로그나 PR에 넣지 않는다. 초기 페어링은 사람이 승인하고 무선 재접속은 새 페어링으로 넘어가지 않는다. 기기나 맥에 외부 접속을 허용하는 상시 리스너를 두지 않는다.
 
@@ -63,7 +63,7 @@
 | USB에서 새 Lockdown 페어링을 라이브러리로 처리 | USB 구성에 `pair` 추가           | `0.9.10`             |
 | USB 신뢰 뒤 Wi-Fi에 다시 연결                  | USB 구성에 `remote_pairing` 추가 | `0.9.10`             |
 
-USB 검증은 macOS에서 신뢰를 마친 기기와 `rsa`가 없는 구성으로 진행한다. 제품 빌드의 잠금 파일과 feature 목록에서도 같은 그래프를 확인한다. 이 결과는 빌드에 포함된 의존성 확인이다. 실기기 연결이나 권고 대상 코드의 실행 여부는 미확인이다. Wi-Fi를 제품에 넣기 전에 피어 인증 계약을 확인하고 [공개 보안 권고][rsa]를 반영한 의존성을 고정한다.
+USB 검증은 macOS에서 신뢰를 마친 기기와 `rsa`가 없는 구성으로 진행한다. 제품 빌드의 잠금 파일과 feature 목록에서도 같은 그래프를 확인한다. 이 결과는 빌드에 포함된 의존성 확인이다. 실기기 연결이나 권고 대상 코드의 실행 여부는 미확인이다. Wi-Fi를 배포하기 전에 [공개 보안 권고][rsa]를 해소한 의존성을 고정한다.
 
 ## TypeScript에 연결하는 방법
 
@@ -79,26 +79,26 @@ Gestalt만 아는 실행 파일 경로로 `spawn`하고 셸을 거치지 않는�
 
 ## 실기기와 모의 환경에서 확인할 것
 
-| 확인 항목                                              | 기기 없는 시험 또는 시뮬레이터                                                                                                                             | iOS 27 이상 실기기                                 |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| 버전 고정, 빌드, 명령 인자                             | 레포 밖 Rust 시험의 잠금 파일로 Apple Silicon 빌드, 도움말과 유효하지 않은 입력 시험                                                                       | 필요 없음                                          |
-| 공통 트리와 드라이버 선택                              | AX/서비스 응답 fixture로 트리 변환, 라벨 없음·중복, iOS 27 이상 실기기 우선 선택과 USB 하위 전환을 확인할 수 있다. 시뮬레이터는 기존 러너 경로 확인에 쓴다 | 실제 AX 서비스 노출과 값, 앱과 OS 소버전 차이 확인 |
-| USB 신뢰, RemotePairing 기록, DDI, RSD                 | 소스에서 호출 경로 확인                                                                                                                                    | 아직 확인하지 않음                                 |
-| 화면 읽기, 라벨 탭, 글 입력, 캡처                      | 입력 검증과 이미지 응답 형식은 fixture로 확인할 수 있다                                                                                                    | 아직 확인하지 않음                                 |
-| USB 제거 후 Wi-Fi, Bonjour 차단과 직접 주소, 신뢰 철회 | 정상·실패 응답과 시간 제한은 모의 연결로 확인할 수 있다                                                                                                    | 아직 확인하지 않음                                 |
+| 확인 항목                                                    | 기기 없는 시험 또는 시뮬레이터                                                                                                                             | iOS 27 이상 실기기                                 |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| 버전 고정, 빌드, 명령 인자                                   | 레포 밖 Rust 시험의 잠금 파일로 Apple Silicon 빌드, 도움말과 유효하지 않은 입력 시험                                                                       | 필요 없음                                          |
+| 공통 트리와 드라이버 선택                                    | AX/서비스 응답 fixture로 트리 변환, 라벨 없음·중복, iOS 27 이상 실기기 우선 선택과 USB 하위 전환을 확인할 수 있다. 시뮬레이터는 기존 러너 경로 확인에 쓴다 | 실제 AX 서비스 노출과 값, 앱과 OS 소버전 차이 확인 |
+| 기존 USB 신뢰 기록, DDI, USB RSD                             | 소스에서 호출 경로 확인                                                                                                                                    | 아직 확인하지 않음                                 |
+| 화면 읽기, 라벨 탭, 글 입력, 캡처                            | 입력 검증과 이미지 응답 형식은 fixture로 확인할 수 있다                                                                                                    | 아직 확인하지 않음                                 |
+| RemotePairing 기록 생성, USB 제거 뒤 Wi-Fi, 탐색과 신뢰 철회 | 정상·실패 응답과 시간 제한은 모의 연결로 확인할 수 있다                                                                                                    | 아직 확인하지 않음                                 |
 
 별도 시험은 `idevice` 0.1.69를 빌드하고 USB와 직접 주소 Wi-Fi에 같은 RSD 점검, AX 읽기와 라벨 탭, PNG 캡처 명령을 제공한다. AX는 [별도 클라이언트 `ictl-ax`][ax-session]로 확인할 수 있게 했다. 시험용 `ictl-ax`의 매니페스트에서 crates.io에 배포된 `idevice` 0.1.69의 `dvt` 기능을 지정했다. 포크에만 있는 생성자를 사용할 수 없어 시험용 `ictl-ax`의 `dtx.rs`에서 헤더를 구성했다. 이 헤더는 DTX 응답에 값을 실을 때 쓴다. Apple Silicon 맥에서 `cargo build --frozen`, `cargo test --frozen`의 테스트 3개와 `--help`를 확인했다. 이 조합의 실기기 결과는 아직 확인하지 않음으로 기록했다.
 
 ## 후속 결정과 다음 변경 파일
 
-`idevice` 0.1.69와 사용자 쪽 Rust 빌드는 확정했다. USB 우선, 직접 주소 허용과 연결 결과 표시는 제품 정책으로 남아 있다. 실기기에서 AX 트리 또는 Wi-Fi 신뢰 조건이 안 맞으면 구현 범위를 다시 정한다. 좌표 OCR이나 Wi-Fi 없이 출시하려면 합격 기준을 바꾸는 결정을 먼저 받는다.
+`idevice` 0.1.69와 사용자 쪽 Rust 빌드는 확정했다. USB와 Wi-Fi를 모두 쓸 수 있는 상황에서 어떤 연결을 먼저 시도할지 정해야 한다. 주소 직접 입력과 연결 방식 표시 여부도 제품 정책으로 남아 있다. 실기기에서 AX 트리 또는 Wi-Fi 신뢰 조건이 안 맞으면 구현 범위를 다시 정한다. 좌표 OCR이나 Wi-Fi 없이 출시하려면 합격 기준을 바꾸는 결정을 먼저 받는다.
 
-| 태스크 | 변경 위치                                                                                                                                                                                                                                                                                                                                                             |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 25     | `packages/device/src/device/ios/builtin-transport.ts`, `packages/device/native/ios-transport/`(제안), `packages/device/tests/unit/device/ios-builtin-transport.test.ts`, `THIRD_PARTY_NOTICES`, 배포 및 `scripts/verify-device-artifacts.ts`. 별도 npm 의존성을 채택하면 루트와 device의 `package.json`, `pnpm-lock.yaml`을 함께 맞춘다                               |
-| 26     | `packages/device/src/device/ios/`의 `builtin-driver.ts`, `builtin-tree.ts`, `builtin-doctor.ts`와 `packages/device/tests/unit/device/ios-builtin-driver.test.ts`, `packages/device/tests/fixtures/ios-builtin/`                                                                                                                                                       |
-| 27     | `packages/device/src/device/`의 `driver-select.ts`, `default-drivers.ts`, `setup.ts`, `doctor.ts`와 `packages/device/tests/unit/device/driver-select.test.ts`. `ios/devices.ts`의 `localNetwork` 분기에서 iOS 27 이상 내장 경로를 연다. 기존 러너는 실기기에 USB로만 연결한다. `local-transport.ts`는 `usbmux.ts`의 `usbDeviceId`를 호출해 USB로 연결된 기기를 찾는다 |
-| 28     | `docs/device.md`, `plugin/skills/device/SKILL.md`, `plugin/skills/device/references/tools.md`, `tests/unit/skills/device-skill-table.test.ts`, `changelog.d/device-ios-builtin.md`                                                                                                                                                                                    |
+| 태스크 | 변경 위치                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 25     | `packages/device/src/device/ios/builtin-transport.ts`, `packages/device/native/ios-transport/`(제안), `packages/device/tests/unit/device/ios-builtin-transport.test.ts`, `THIRD_PARTY_NOTICES`, 배포 및 `scripts/verify-device-artifacts.ts`. 별도 npm 의존성을 채택하면 루트와 device의 `package.json`, `pnpm-lock.yaml`을 함께 맞춘다                                                              |
+| 26     | `packages/device/src/device/ios/`의 `builtin-driver.ts`, `builtin-tree.ts`, `builtin-doctor.ts`와 `packages/device/tests/unit/device/ios-builtin-driver.test.ts`, `packages/device/tests/fixtures/ios-builtin/`                                                                                                                                                                                      |
+| 27     | `packages/device/src/device/`의 `driver-select.ts`, `default-drivers.ts`, `setup.ts`, `doctor.ts`와 `packages/device/tests/unit/device/driver-select.test.ts`. `ios/devices.ts`의 `localNetwork` 분기는 Wi-Fi 배포 보류 조건을 해소한 뒤 iOS 27 이상 내장 경로를 연다. 기존 러너는 실기기에 USB로만 연결한다. `local-transport.ts`는 `usbmux.ts`의 `usbDeviceId`를 호출해 USB로 연결된 기기를 찾는다 |
+| 28     | `docs/device.md`, `plugin/skills/device/SKILL.md`, `plugin/skills/device/references/tools.md`, `tests/unit/skills/device-skill-table.test.ts`, `changelog.d/device-ios-builtin.md`                                                                                                                                                                                                                   |
 
 [i-reg]: https://crates.io/crates/idevice/0.1.69
 [i-index]: https://index.crates.io/id/ev/idevice
