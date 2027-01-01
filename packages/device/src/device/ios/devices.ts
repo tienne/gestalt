@@ -7,6 +7,9 @@ import { runCommand, type CommandRunner } from '../command.js';
 import { DeviceError, type Device } from '../types.js';
 import { runXcodeTool, type Xcode } from './xcode.js';
 
+export const SIMULATOR_ID = /^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/i;
+export const REAL_DEVICE_ID = /^([0-9A-F]{8}-[0-9A-F]{16}|[0-9A-F]{40})$/i;
+
 function unreadable(tool: string, cause?: unknown): DeviceError {
   return new DeviceError('failed', `${tool} 출력을 읽지 못했어요`, { cause });
 }

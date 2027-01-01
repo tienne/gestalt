@@ -11,6 +11,7 @@ import { createDefaultDrivers, type DefaultDriverOptions } from './default-drive
 import { readDndStatus, turnOffDnd, turnOnDnd, type DndResult } from './dnd.js';
 import type { DndState, Driver } from './driver.js';
 import { selectDriver } from './driver-select.js';
+import { REAL_DEVICE_ID, SIMULATOR_ID } from './ios/devices.js';
 import type { RedactedPii, Redactor } from './redactor.js';
 import { pickDevice, type StepTarget } from './steps.js';
 import {
@@ -183,15 +184,23 @@ function isUnsupported(error: unknown): boolean {
   return error instanceof DeviceError && error.code === 'unsupported';
 }
 
+/** `--target real`만 주면 두 플랫폼이 다 해당해서 정하지 않는다 */
+function platformOf({ platform, kind, deviceId }: DeviceTarget): Platform | undefined {
+  if (platform !== undefined) return platform;
+  if (kind === 'simulator') return 'ios';
+  if (kind === 'emulator') return 'android';
+  if (deviceId === undefined) return undefined;
+  return SIMULATOR_ID.test(deviceId) || REAL_DEVICE_ID.test(deviceId) ? 'ios' : 'android';
+}
+
 async function listDevices(
   drivers: readonly Driver[],
   target: DeviceTarget,
 ): Promise<FoundDevices> {
-  const usable = drivers.filter(
-    ({ platform }) => target.platform === undefined || platform === target.platform,
-  );
+  const wanted = platformOf(target);
+  const usable = drivers.filter(({ platform }) => wanted === undefined || platform === wanted);
   if (usable.length === 0) {
-    throw new DeviceError('unsupported', `${target.platform}는 아직 지원하지 않아요`);
+    throw new DeviceError('unsupported', `${wanted}는 아직 지원하지 않아요`);
   }
   const lists = await Promise.allSettled(
     usable.map((driver) => driver.listDevices({ deviceId: target.deviceId, kind: target.kind })),

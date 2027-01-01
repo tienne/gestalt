@@ -282,6 +282,35 @@ describe('기기 목록', () => {
     });
   });
 
+  it.each([
+    ['종류가 시뮬레이터', 'ios', { kind: 'simulator' }],
+    ['시뮬레이터 id', 'ios', { deviceId: '11111111-2222-3333-4444-555555555555' }],
+    ['종류가 에뮬레이터', 'android', { kind: 'emulator' }],
+    ['adb 기기 id', 'android', { deviceId: 'emulator-5554' }],
+  ] as const)(
+    '%s면 그 플랫폼을 못 읽은 이유를 다른 플랫폼과 섞지 않는다',
+    async (_, platform, target) => {
+      const other = fake({ platform: platform === 'ios' ? 'android' : 'ios', devices: [] });
+      const drivers = [broken('도구를 못 찾았어요', 'tool_missing', { platform }), other];
+      const service = new DeviceService({ createDrivers: () => drivers });
+      const { failReason } = await service.run({ type: 'back' }, { target });
+      expect(failReason).toEqual({ code: 'tool_missing', message: '도구를 못 찾았어요' });
+      expect(other.calls).toEqual([]);
+    },
+  );
+
+  it('시뮬레이터를 못 쓰는 컴퓨터면 기기가 없다고 하지 않고 그 이유를 알린다', async () => {
+    const ios = broken('macOS에서만 돼요', 'unsupported', { platform: 'ios' });
+    const result = await list([fake(), ios], { target: { kind: 'simulator' } });
+    expect(result.failReason).toEqual({ code: 'unsupported', message: 'macOS에서만 돼요' });
+  });
+
+  it('플랫폼과 종류가 어긋나면 플랫폼을 따르고 빈 목록을 준다', async () => {
+    const drivers = [fake(), fake({ platform: 'ios', devices: [] })];
+    const result = await list(drivers, { target: { platform: 'ios', kind: 'emulator' } });
+    expect(result).toMatchObject({ status: 'done', devices: [] });
+  });
+
   it('같은 기기를 두 드라이버가 알리면 쓸 수 있다는 쪽을 싣는다', async () => {
     const offline = fake({ devices: [{ ...DEVICE, state: 'unavailable' }] });
     expect((await list([offline, fake()])).devices).toEqual([DEVICE]);

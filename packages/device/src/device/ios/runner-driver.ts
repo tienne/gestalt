@@ -18,7 +18,7 @@ import {
   type Point,
   type ScreenTree,
 } from '../types.js';
-import { listRealDevices, listSimulators } from './devices.js';
+import { listRealDevices, listSimulators, REAL_DEVICE_ID, SIMULATOR_ID } from './devices.js';
 import { findBuiltRunner, RUNNER_STATE_MESSAGE, type RunnerTarget } from './runner-build.js';
 import type { RunnerClient } from './runner-client.js';
 import { RunnerConnector, stopRunnerSessions, type RunnerLaunch } from './runner-session.js';
@@ -28,8 +28,6 @@ import { runsRunner } from './steps.js';
 import { rememberXcode, runXcodeTool, type Xcode } from './xcode.js';
 
 const CAPTURE_FILE_MODE = 0o600;
-const SIMULATOR_ID = /^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/i;
-const REAL_DEVICE_ID = /^([0-9A-F]{8}-[0-9A-F]{16}|[0-9A-F]{40})$/i;
 /** MCP 서버는 호출마다 드라이버를 새로 만들어서 드라이버 밖에 둔다 */
 const findRecentXcode = rememberXcode();
 const DND_UNSUPPORTED =
