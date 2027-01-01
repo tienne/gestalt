@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { runSendAction } from '#device/device/action-loop.js';
-import type { Element, ScreenTree } from '#device/device/types.js';
+import { DeviceError, type Element, type ScreenTree } from '#device/device/types.js';
 import { FakeDriver } from './fake-driver.js';
 
 const FAST = { settleMs: 0 };
@@ -136,6 +136,90 @@ describe('조작 루프', () => {
     expect(result.status).toBe('done');
     expect(result.screenAfter).toBeUndefined();
     expect(result.warnings[0]).toContain('화면이 움직여요');
+  });
+
+  it('iOS 입력 뒤 여러 화면을 읽어 좌표가 안정된 화면을 싣는다', async () => {
+    const search = (y: number) =>
+      screenOf({ ...element('검색', { y }), role: 'text_field', value: '한글' });
+    const stable = search(405);
+    const driver = new FakeDriver({ platform: 'ios', screen: stable });
+    const read = vi
+      .spyOn(driver, 'readScreen')
+      .mockResolvedValueOnce(search(800))
+      .mockResolvedValueOnce(search(560));
+
+    const result = await runSendAction(
+      driver,
+      'device-1',
+      { type: 'input_text', text: '한글' },
+      FAST,
+    );
+
+    expect(result).toEqual({ status: 'done', warnings: [], screenAfter: stable });
+    expect(read.mock.calls.length).toBeGreaterThan(2);
+    expect(driver.callCount('inputText')).toBe(1);
+  });
+
+  it('iOS 입력 뒤 읽기 상한에 닿으면 마지막 화면과 완료 상태를 남긴다', async () => {
+    const first = screenOf(element('입력 중'));
+    const driver = new FakeDriver({ platform: 'ios' });
+    const read = vi
+      .spyOn(driver, 'readScreen')
+      .mockResolvedValueOnce(first)
+      .mockRejectedValueOnce(new DeviceError('timeout', '정해진 시간 안에 답이 없어요'));
+
+    const result = await runSendAction(
+      driver,
+      'device-1',
+      { type: 'input_text', text: '한글' },
+      FAST,
+    );
+
+    expect(result).toEqual({
+      status: 'done',
+      warnings: [expect.stringContaining('화면이 안정됐는지')],
+      screenAfter: first,
+    });
+    expect(driver.callCount('inputText')).toBe(1);
+    const [firstBudget, nextBudget] = read.mock.calls.map(([, timeout]) => timeout!);
+    expect(nextBudget).toBeGreaterThan(0);
+    expect(nextBudget).toBeLessThan(firstBudget!);
+  });
+
+  it('iOS 뒤로 가기 뒤 그대로면 완료 상태와 함께 화면 확인을 안내한다', async () => {
+    const root = screenOf(element('설정'));
+    const driver = new FakeDriver({ platform: 'ios', screen: root });
+
+    const result = await runSendAction(driver, 'device-1', { type: 'back' }, FAST);
+
+    expect(result).toEqual({
+      status: 'done',
+      warnings: [expect.stringContaining('화면이 그대로예요')],
+      screenAfter: root,
+    });
+    expect(driver.callCount('back')).toBe(1);
+  });
+
+  it('iOS 뒤로 가기 뒤 늦게 바뀌어도 안내 없이 돌아간 화면을 싣는다', async () => {
+    const detail = screenOf(element('일반'));
+    const root = screenOf(element('설정'));
+    const driver = new FakeDriver({ platform: 'ios', screen: root });
+    vi.spyOn(driver, 'readScreen').mockResolvedValueOnce(detail).mockResolvedValueOnce(detail);
+
+    const result = await runSendAction(driver, 'device-1', { type: 'back' }, FAST);
+
+    expect(result).toEqual({ status: 'done', warnings: [], screenAfter: root });
+    expect(driver.callCount('back')).toBe(1);
+  });
+
+  it('Android 뒤로 가기는 지금처럼 보낸 뒤 화면을 한 번 읽는다', async () => {
+    const root = screenOf(element('설정'));
+    const driver = new FakeDriver({ screen: root });
+
+    const result = await runSendAction(driver, 'device-1', { type: 'back' }, FAST);
+
+    expect(result).toEqual({ status: 'done', warnings: [], screenAfter: root });
+    expect(driver.calls.map(({ method }) => method)).toEqual(['back', 'readScreen']);
   });
 
   it('못 보냈으면 화면을 다시 읽지 않고 누른 자리도 싣지 않는다', async () => {
