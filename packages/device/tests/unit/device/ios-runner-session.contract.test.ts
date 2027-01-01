@@ -204,7 +204,7 @@ it('이어 쓰던 러너는 중단하거나 답이 없어도 남긴다', async (
   try {
     const busy = await command(launch(), { busyTimeoutMs: 500 });
     expect(busy).toMatchObject({ status: 'failed', error: { code: 'timeout' } });
-    expect(errorOf(busy).message).toContain('device stop');
+    expect(errorOf(busy).message).toContain('device stop에 기기 id(SIM-1)를 지정해');
     expect(sessions()).toEqual([first]);
   } finally {
     process.kill(-pid, 'SIGCONT');

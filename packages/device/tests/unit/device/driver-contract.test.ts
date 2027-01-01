@@ -285,6 +285,8 @@ describe('기기 목록', () => {
   it.each([
     ['종류가 시뮬레이터', 'ios', { kind: 'simulator' }],
     ['시뮬레이터 id', 'ios', { deviceId: '11111111-2222-3333-4444-555555555555' }],
+    ['실기기 UDID', 'ios', { deviceId: '00000000-0000000000000001' }],
+    ['옛 형식의 실기기 UDID', 'ios', { deviceId: 'a'.repeat(40) }],
     ['종류가 에뮬레이터', 'android', { kind: 'emulator' }],
     ['adb 기기 id', 'android', { deviceId: 'emulator-5554' }],
   ] as const)(
