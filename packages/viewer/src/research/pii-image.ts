@@ -1,47 +1,45 @@
 import { execFile } from 'node:child_process';
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { promisify } from 'node:util';
+import { z } from 'zod';
 import type { PiiRedactor, PiiSpan } from './pii.js';
 import { errorMessage } from '#core/core/errors.js';
 
 const execFileAsync = promisify(execFile);
+const MAX_SWIFT_OUTPUT_BYTES = 64 * 1024 * 1024;
 
-export interface VisionBox {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-export interface OcrToken {
-  start: number;
-  end: number;
-  box: VisionBox;
-}
+const visionBoxSchema = z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() });
+const ocrTokenSchema = z.object({ start: z.number(), end: z.number(), box: visionBoxSchema });
 
 /** 배경과 다른 색으로 이어진 픽셀 덩어리의 칸. 글자 하나보다 크면 core에 줄 가운데 높이에서 차지한 열 구간이 있다 */
-export interface InkPart extends VisionBox {
-  core?: [number, number][] | null;
-}
+const inkPartSchema = visionBoxSchema.extend({
+  core: z.array(z.tuple([z.number(), z.number()])).nullish(),
+});
+const ocrLineSchema = z.object({
+  text: z.string(),
+  box: visionBoxSchema,
+  confidence: z.number(),
+  tokens: z.array(ocrTokenSchema),
+  ink: z.array(inkPartSchema).optional(),
+});
+const ocrResultSchema = z.object({
+  width: z.number(),
+  height: z.number(),
+  languages: z.array(z.string()),
+  lines: z.array(ocrLineSchema),
+  faces: z.array(visionBoxSchema),
+  barcodes: z.array(
+    z.object({ payload: z.string().nullish(), symbology: z.string(), box: visionBoxSchema }),
+  ),
+});
 
-export interface OcrLine {
-  text: string;
-  box: VisionBox;
-  confidence: number;
-  tokens: OcrToken[];
-  ink?: InkPart[];
-}
-
-export interface OcrResult {
-  width: number;
-  height: number;
-  languages: string[];
-  lines: OcrLine[];
-  faces: VisionBox[];
-  barcodes: { payload?: string | null; symbology: string; box: VisionBox }[];
-}
+export type VisionBox = z.infer<typeof visionBoxSchema>;
+export type OcrToken = z.infer<typeof ocrTokenSchema>;
+export type InkPart = z.infer<typeof inkPartSchema>;
+export type OcrLine = z.infer<typeof ocrLineSchema>;
+export type OcrResult = z.infer<typeof ocrResultSchema>;
 
 export interface PaintItem {
   type: 'text' | 'avatar' | 'barcode';
@@ -388,12 +386,25 @@ export function planRedaction(ocr: OcrResult, pii: PiiRedactor): RedactionPlan {
 export type VisionRunner = (args: string[]) => Promise<string>;
 
 export function swiftRunner(scriptPath: string, timeoutMs = 180_000): VisionRunner {
+  const options = { timeout: timeoutMs, maxBuffer: MAX_SWIFT_OUTPUT_BYTES };
   return async (args) => {
-    const { stdout } = await execFileAsync('swift', [scriptPath, ...args], {
-      timeout: timeoutMs,
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    return stdout;
+    if (args[0] !== 'ocr') {
+      const { stdout } = await execFileAsync('swift', [scriptPath, ...args], options);
+      return stdout;
+    }
+
+    // Vision을 부르면 stdout에 진단 메시지가 섞일 수 있다.
+    const dir = mkdtempSync(join(tmpdir(), 'ges-pii-ocr-'));
+    const resultPath = join(dir, 'result.json');
+    try {
+      await execFileAsync('swift', [scriptPath, ...args, resultPath], options);
+      if (statSync(resultPath).size > MAX_SWIFT_OUTPUT_BYTES) {
+        throw new Error('OCR 결과가 허용 크기를 넘었다.');
+      }
+      return readFileSync(resultPath, 'utf8');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   };
 }
 
@@ -448,9 +459,12 @@ export async function redactImageFile(opts: RedactImageOptions): Promise<ImageRe
 
   let ocr: OcrResult;
   try {
-    ocr = JSON.parse(await opts.run(['ocr', opts.inputPath])) as OcrResult;
+    const result = ocrResultSchema.safeParse(JSON.parse(await opts.run(['ocr', opts.inputPath])));
+    if (!result.success) throw new Error('OCR 결과의 형식이 올바르지 않다.');
+    ocr = result.data;
   } catch (e) {
-    warnings.push(`OCR을 못 돌려 치환을 건너뛰었다: ${errorMessage(e)}`);
+    const reason = e instanceof SyntaxError ? 'OCR 결과를 JSON으로 읽을 수 없다.' : errorMessage(e);
+    warnings.push(`OCR을 못 돌려 치환을 건너뛰었다: ${reason}`);
     return { pii: 'unchecked', outputPath: copyAs(false), counts: emptyCounts, warnings };
   }
 
