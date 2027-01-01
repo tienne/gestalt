@@ -157,6 +157,7 @@ async function buildBridge(
   let work: string | undefined;
   try {
     mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
+    assertTrustedParents(cacheDir);
     if (!ownedAndPrivate(cacheDir, 'directory')) {
       throw new DeviceError('failed', 'iOS USB 브리지 캐시의 소유자와 쓰기 권한을 확인해 주세요');
     }
