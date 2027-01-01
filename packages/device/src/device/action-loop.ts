@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { errorMessage } from '#core/core/errors.js';
 import type { Driver, SendResult } from './driver.js';
+import { LocalTransportError } from './local-transport.js';
 import { centerOf } from './tree.js';
 import {
   ABORTED,
@@ -20,8 +21,8 @@ export const SETTLE_MS = 500;
 const SAME_SCREEN_REREADS = 3;
 const SAME_SCREEN_WARNING =
   '누른 뒤에도 화면이 그대로예요. 늦게 바뀔 수 있으니 또 누르지 말고 화면을 다시 읽어 주세요';
-const BACK_SAME_SCREEN_WARNING =
-  '뒤로 가기를 보낸 뒤에도 화면이 그대로예요. 화면을 다시 읽고 앱에 뒤로 가기나 닫기 버튼이 보이는지 확인해 주세요';
+const BACK_CHECK_GUIDANCE = '화면을 다시 읽고 앱에 뒤로 가기나 닫기 버튼이 보이는지 확인해 주세요';
+const BACK_SAME_SCREEN_WARNING = `뒤로 가기를 보낸 뒤에도 화면이 그대로예요. ${BACK_CHECK_GUIDANCE}`;
 const INPUT_SCREEN_WARNING =
   '정해진 시간 안에 입력 뒤 화면이 안정됐는지 확인하지 못했어요. 화면을 다시 읽어 주세요';
 const INPUT_SCREEN_POLL_MS = 150;
@@ -127,6 +128,9 @@ export async function runSendAction(
     warnings.push(SAME_SCREEN_WARNING);
   } catch (e) {
     warnings.push(`조작한 뒤 화면을 다시 못 읽었어요 (${errorMessage(e)})`);
+    if (iosBack && before && result.screenAfter) {
+      warnings.push(`마지막으로 읽은 화면이 뒤로 가기 전과 같아요. ${BACK_CHECK_GUIDANCE}`);
+    }
   }
   return result;
 }
@@ -185,7 +189,9 @@ async function readSettledInput(
     } catch (e) {
       if (!(e instanceof DeviceError)) throw e;
       if (e.code === 'timeout') break;
-      if (e.code !== 'failed') throw e;
+      const disconnected =
+        e.cause instanceof LocalTransportError && e.cause.code === 'connection_failed';
+      if (e.code !== 'failed' && !disconnected) throw e;
       candidate = undefined;
       lastReadError = e.message;
     }
