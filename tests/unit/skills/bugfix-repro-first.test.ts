@@ -92,7 +92,9 @@ describe('버그 수정 스펙의 재현 우선', () => {
   it('계획을 내기 전에 재현 태스크의 자리를 확인하고 그 의존은 경고를 받아도 빼지 않는다', () => {
     const body = skillBody('execute');
     expect(body).toMatch(/`bugfix` 스펙이면 내기 전에 \[재현 태스크의 자리\].*를 확인한다/);
-    expect(body).toContain('버그 수정 스펙의 재현 태스크에 거는 의존만 예외다');
+    expect(body).toContain(
+      '버그 수정 스펙에서 재현 태스크에 거는 의존과 판정 태스크가 다른 수정 태스크에 거는 의존만 예외다',
+    );
     expect(readDoc('execute/references/dependency-warnings.md')).toContain(
       '버그 수정 스펙의 재현 태스크를 향한 `dependsOn`은 빼지 않는다',
     );
@@ -117,6 +119,16 @@ describe('고친 뒤에도 재현 테스트가 실패할 때', () => {
     expect(row('통과했다')[2]).toBe('`completed`');
   });
 
+  it('execute 본문은 수정 태스크를 돌리거나 결과를 낼 때도 이 문서를 따르게 한다', () => {
+    const summary = section(skillBody('execute'), '### 버그 수정 스펙이면 재현부터');
+    expect(summary).toContain(
+      '읽기 전에는 계획을 내거나 재현 태스크와 수정 태스크를 실행하지 않고 그 결과도 내지 않는다',
+    );
+    expect(summary).toMatch(
+      /재현됐으면 수정 태스크의 결과는.*\.\/references\/bugfix-repro\.md#수정-태스크\) 절을 따라 낸다/,
+    );
+  });
+
   it('더 고쳐 보기 전에는 failed로 내지 않고 테스트를 약하게 바꿔 통과시키지 않는다', () => {
     expect(verdict).toMatch(
       /한 번 실패했다고 바로 `failed`로 내지 않는다.*더 고쳐 본 것이 없으면 아직 낼 때가 아니다/,
@@ -137,7 +149,7 @@ describe('고친 뒤에도 재현 테스트가 실패할 때', () => {
     );
     expect(judge).toMatch(/같은 병렬 그룹에 있으면 함께 띄우지 않고 맨 뒤에 따로 돌린다/);
     expect(section(detail, '## 계획')).toMatch(
-      /둘 이상이면 그중 맨 뒤 하나가 나머지 수정 태스크 전부에 직접 또는 다른 태스크를 거쳐 의존한다.*이 의존도 예외다/,
+      /둘 이상이면 그중 맨 뒤 하나가 나머지 수정 태스크 전부에 직접 또는 다른 태스크를 거쳐 의존한다.*이 의존은 빼지 않는다/,
     );
     expect(section(detail, '## 계획')).toMatch(
       /판정 태스크의 `sourceAC`와 `sourceACIds`에 그 버그의 AC가.*`미증명`이 아니면.*더 고쳐 보고도 실패하면 `failed`로 낸다.*`미증명`이거나 코드와 상관없는 이유로 못 돌리거나 단언까지 못 가면.*`failed`로 내지 않는다.*하나여도 본다/,
