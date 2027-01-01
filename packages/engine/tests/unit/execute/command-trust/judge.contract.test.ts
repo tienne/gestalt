@@ -781,6 +781,14 @@ describe('judgeCommand', { timeout: 30_000 }, () => {
       expect(r.sourceErrors).toEqual([expect.stringContaining('docs/big.md')]);
     });
 
+    it.each([
+      ['셸 스크립트', 'scripts/many.sh', 'a b\n'.repeat(200_000)],
+      ['execSync 문자열', 'src/many.ts', `execSync('${'a b;'.repeat(200_000)}');\n`],
+    ])('1MB 안에 명령이 수십만 개 든 %s도 읽는다', (_name, path, content) => {
+      const base = pnpmRepo({ [path]: content });
+      expect(judge('a b', base).verdict).toBe('trusted');
+    });
+
     it('심링크가 가리키는 경로 글자는 명령으로 읽지 않는다', () => {
       const base = (() => {
         pnpmRepo({ 'scripts/real.sh': 'node tools/real.mjs\n' });
