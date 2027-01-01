@@ -1,0 +1,155 @@
+mod bounded;
+mod protocol;
+mod usb;
+
+use std::{io, process::ExitCode, thread, time::Duration};
+
+use serde_json::{Value, json};
+use tokio::{
+    sync::{mpsc, oneshot},
+    time::timeout,
+};
+
+use protocol::{Code, Failure, Operation, Request, VERSION, read_request, write_reply};
+use usb::UsbSession;
+
+const OP_TIMEOUT: Duration = Duration::from_secs(20);
+const DETACH_GRACE: Duration = Duration::from_millis(100);
+
+struct Reply {
+    id: u32,
+    result: Result<Value, Failure>,
+    finished: oneshot::Sender<io::Result<()>>,
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> ExitCode {
+    // 기기 응답이 오류나 panic에 담겨도 표준 오류로 나가지 않게 한다.
+    std::panic::set_hook(Box::new(|_| {}));
+    let (requests, mut incoming) = mpsc::channel(1);
+    let (end, read_stopped) = oneshot::channel();
+    let _ = thread::spawn(move || {
+        let mut input = io::stdin().lock();
+        let reason = loop {
+            match read_request(&mut input) {
+                Ok(Some(request)) => {
+                    if requests.try_send(request).is_err() {
+                        break ExitCode::FAILURE;
+                    }
+                }
+                Ok(None) => break ExitCode::SUCCESS,
+                _ => break ExitCode::FAILURE,
+            }
+        };
+        // 입력이 닫히면 응답이나 기기 작업을 기다리지 않고 터널을 닫는다.
+        let _ = end.send(reason);
+    });
+    let (outgoing, mut replies) = mpsc::channel::<Reply>(1);
+    let _ = thread::spawn(move || {
+        let mut output = io::stdout().lock();
+        while let Some(reply) = replies.blocking_recv() {
+            let result = write_reply(&mut output, reply.id, reply.result);
+            let _ = reply.finished.send(result);
+        }
+    });
+
+    tokio::select! {
+        biased;
+        reason = read_stopped => reason.unwrap_or(ExitCode::FAILURE),
+        result = serve(&mut incoming, &outgoing) => ExitCode::from(u8::from(result.is_err())),
+    }
+}
+
+async fn serve(
+    incoming: &mut mpsc::Receiver<Request>,
+    outgoing: &mpsc::Sender<Reply>,
+) -> io::Result<()> {
+    let Some(hello) = incoming.recv().await else {
+        return Ok(());
+    };
+    if !matches!(hello.operation, Operation::Hello) || hello.id == 0 || hello.version != VERSION {
+        return reply(outgoing, hello.id, Err(protocol_error(&hello))).await;
+    }
+    reply(outgoing, hello.id, Ok(Value::Null)).await?;
+
+    let Some(connect) = incoming.recv().await else {
+        return Ok(());
+    };
+    if connect.version != VERSION || connect.id <= hello.id {
+        return reply(outgoing, connect.id, Err(protocol_error(&connect))).await;
+    }
+    let Operation::Connect { udid } = connect.operation else {
+        return reply(outgoing, connect.id, Err(Code::InvalidRequest.into())).await;
+    };
+    let (mut session, mut detached) = match timeout(OP_TIMEOUT, UsbSession::connect(&udid)).await {
+        Ok(Ok(session)) => session,
+        Ok(Err(error)) => return reply(outgoing, connect.id, Err(error)).await,
+        Err(_) => return reply(outgoing, connect.id, Err(Code::Timeout.into())).await,
+    };
+    reply(outgoing, connect.id, Ok(json!({ "transport": "usb" }))).await?;
+
+    let mut previous_id = connect.id;
+    while let Some(request) = incoming.recv().await {
+        if request.version != VERSION || request.id <= previous_id {
+            return reply(outgoing, request.id, Err(protocol_error(&request))).await;
+        }
+        previous_id = request.id;
+        match detached.try_recv() {
+            Ok(code) => return reply(outgoing, request.id, Err(code.into())).await,
+            Err(oneshot::error::TryRecvError::Closed) => {
+                return reply(outgoing, request.id, Err(Code::UsbUnavailable.into())).await;
+            }
+            Err(oneshot::error::TryRecvError::Empty) => {}
+        }
+        let result = tokio::select! {
+            biased;
+            code = &mut detached => {
+                return reply(outgoing, request.id, Err(Failure::unknown(code.unwrap_or(Code::UsbUnavailable)))).await;
+            }
+            result = timeout(OP_TIMEOUT, session.execute(request.operation)) => {
+                result.unwrap_or_else(|_| Err(Failure::unknown(Code::Timeout)))
+            }
+        };
+        // 서비스 소켓과 usbmuxd 이벤트는 서로 다른 연결에서 도착한다.
+        let result = if matches!(&result, Err(error) if error.code == Code::ChannelError)
+            && let Ok(code) = timeout(DETACH_GRACE, &mut detached).await
+        {
+            Err(Failure::unknown(code.unwrap_or(Code::UsbUnavailable)))
+        } else {
+            result
+        };
+        let end_session = result.as_ref().is_err_and(|error| {
+            error.unknown || matches!(error.code, Code::UsbDisconnected | Code::UsbUnavailable)
+        });
+        reply(outgoing, request.id, result).await?;
+        if end_session {
+            break;
+        }
+    }
+    Ok(())
+}
+
+fn protocol_error(request: &Request) -> Failure {
+    if request.version == VERSION {
+        Code::InvalidRequest.into()
+    } else {
+        Code::VersionMismatch.into()
+    }
+}
+
+async fn reply(
+    outgoing: &mpsc::Sender<Reply>,
+    id: u32,
+    result: Result<Value, Failure>,
+) -> io::Result<()> {
+    let (finished, written) = oneshot::channel();
+    outgoing
+        .send(Reply {
+            id,
+            result,
+            finished,
+        })
+        .await
+        .map_err(|_| io::ErrorKind::BrokenPipe)?;
+    written.await.map_err(|_| io::ErrorKind::BrokenPipe)?
+}
