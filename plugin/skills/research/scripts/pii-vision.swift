@@ -1,12 +1,14 @@
 // macOS Vision으로 이미지 속 글자와 얼굴, 바코드 위치를 찾고(ocr), 지정한 칸을 가짜 값으로 덮어 그린다(paint).
 // 무엇이 개인정보인지는 판정하지 않는다. 그건 ges_research가 한다. 이 파일은 읽기와 그리기만 한다.
 //
-//   swift pii-vision.swift ocr   <이미지>                 → JSON을 stdout으로
+//   swift pii-vision.swift ocr   <이미지> <결과.json>
 //   swift pii-vision.swift paint <이미지> <계획.json> <출력> → 출력 확장자가 jpg면 품질 0.8, 아니면 png
 import AppKit
 import CoreImage
 import Foundation
 import Vision
+
+let maxOcrResultBytes = 64 * 1024 * 1024
 
 struct Box: Codable {
   var x: Double
@@ -255,7 +257,7 @@ func inkParts(_ pixels: UnsafePointer<UInt8>, _ rowBytes: Int, _ w: Int, _ h: In
   }.sorted { ($0.x, $0.y) < ($1.x, $1.y) }
 }
 
-func runOcr(_ path: String) {
+func runOcr(_ path: String, _ output: String) {
   let cg = loadCGImage(path)
   let width = cg.width
   let height = cg.height
@@ -311,8 +313,13 @@ func runOcr(_ path: String) {
         payload: $0.payloadStringValue, symbology: $0.symbology.rawValue,
         box: toBox($0.boundingBox, width, height))
     })
-  let data = try! JSONEncoder().encode(result)
-  FileHandle.standardOutput.write(data)
+  do {
+    let data = try JSONEncoder().encode(result)
+    guard data.count <= maxOcrResultBytes else { fail("OCR 결과가 허용 크기를 넘었다.") }
+    try data.write(to: URL(fileURLWithPath: output), options: .atomic)
+  } catch {
+    fail("OCR 결과를 못 썼다: \(error)")
+  }
 }
 
 struct Rgb {
@@ -497,10 +504,10 @@ func runPaint(_ input: String, _ planPath: String, _ output: String) {
 }
 
 let args = CommandLine.arguments
-if args.count >= 3 && args[1] == "ocr" {
-  runOcr(args[2])
+if args.count >= 4 && args[1] == "ocr" {
+  runOcr(args[2], args[3])
 } else if args.count >= 5 && args[1] == "paint" {
   runPaint(args[2], args[3], args[4])
 } else {
-  fail("사용법: ocr <이미지> | paint <이미지> <계획.json> <출력>")
+  fail("사용법: ocr <이미지> <결과.json> | paint <이미지> <계획.json> <출력>")
 }
