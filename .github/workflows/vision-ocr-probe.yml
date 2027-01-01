@@ -1,0 +1,60 @@
+name: Vision OCR probe
+
+on:
+  push:
+    branches: [vision-ocr-output]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ['22', '24']
+    env:
+      ONNXRUNTIME_NODE_INSTALL: skip
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 9
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Capture child process streams
+        run: |
+          mkdir -p .gestalt-test/vision-probe
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('packages/viewer/src/research/pii-image.ts')
+          source = path.read_text()
+          source = source.replace("const { stdout } = await execFileAsync('swift'", "const { stdout, stderr } = await execFileAsync('swift'")
+          path.write_text(source.replace('    return stdout;', """    const prefix = '.gestalt-test/vision-probe/' + process.pid + '-' + args[0] + '-' + process.hrtime.bigint();
+              writeFileSync(prefix + '.stdout', stdout);
+              writeFileSync(prefix + '.stderr', stderr);
+              return stdout;"""))
+          PY
+          sw_vers
+          swift --version
+          pnpm exec vitest run packages/viewer/tests/unit/research/pii-paint.test.ts
+      - name: Show diagnostic output outside the JSON result
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          for p in sorted(Path('.gestalt-test/vision-probe').glob('*.stdout')):
+              s = p.read_text(errors='replace')
+              try:
+                  _, end = json.JSONDecoder().raw_decode(s)
+              except ValueError:
+                  end = 0
+              print(p.name, 'bytes of JSON:', len(s[:end].encode()), 'remaining stdout:', repr(s[end:][:2000]))
+              print(p.name, 'stderr:', repr(p.with_suffix('.stderr').read_text(errors='replace')[:2000]))
+          PY
