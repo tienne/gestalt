@@ -77,7 +77,7 @@ function unavailableReason(device: Record<string, unknown>): string | null {
   return null;
 }
 
-/** devicectl이 알려주는 iPhone과 iPad 전부. 짝짓지 않았거나 지금 못 쓰는 것은 이유가 들어 있다 */
+/** devicectl이 알려주는 iPhone과 iPad 가운데 시뮬레이터를 뺀 전부. 짝짓지 않았거나 지금 못 쓰는 것은 이유가 들어 있다 */
 export async function listRealDevices(
   xcode: Xcode,
   run: CommandRunner = runCommand,
