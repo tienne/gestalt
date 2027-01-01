@@ -244,7 +244,7 @@ it('띄운 러너를 쓰는 중에 중단해도 남기지 않는다', async () =
 });
 
 it('제때 안 뜨면 이유를 알리고 신호를 무시하는 러너도 끈다', async () => {
-  const outcome = await command(launch('deaf'), { startTimeoutMs: 500 });
+  const outcome = await command(launch('deaf'), { startTimeoutMs: 5_000 });
   expect(outcome).toMatchObject({ status: 'failed', error: { code: 'timeout' }, leftovers: [] });
   const { message } = errorOf(outcome);
   expect(message).toContain('제때 안 떴어요');
