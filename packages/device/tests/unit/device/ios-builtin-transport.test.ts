@@ -201,6 +201,28 @@ describe('iOS USB 브리지 통신', () => {
     });
   });
 
+  it('송신 뒤 다음 응답을 읽기 전에 USB가 끊겨도 실행 여부를 모른다고 돌려준다', async () => {
+    const bridge = fakeBridge(`
+      if (request.op === 'write' || request.op === 'send_xpc') send(null);
+      else if (request.op === 'read' && request.length === 1) send('QQ==');
+      else fail('usb_disconnected', false);
+    `);
+    const raw = await open(bridge);
+    await raw.write(1, Buffer.from(PAYLOAD));
+    await expect(raw.read(1, 1)).resolves.toEqual(Buffer.from('A'));
+    await expect(raw.read(1, 4)).rejects.toMatchObject({
+      code: 'usb_disconnected',
+      outcome: 'unknown',
+    });
+
+    const xpc = await open(bridge);
+    await xpc.sendXpc(1, { type: 'null' }, true);
+    await expect(xpc.receiveXpc(1, 'reply')).rejects.toMatchObject({
+      code: 'usb_disconnected',
+      outcome: 'unknown',
+    });
+  });
+
   it('유효하지 않은 XPC 실수는 거절하고 연결을 유지한다', async () => {
     const connection = await open(
       fakeBridge(`

@@ -130,6 +130,7 @@ export class BuiltinTransport {
   private closePromise: Promise<void> | undefined;
   private readonly exited: Promise<void>;
   private readonly frameParts: Buffer[] = [];
+  private readonly writtenChannels = new Set<number>();
   private frameLength = 0;
 
   private constructor(
@@ -203,15 +204,16 @@ export class BuiltinTransport {
   /** raw 채널에서 정해진 길이를 채울 때까지 읽는다. */
   async read(channel: number, length: number): Promise<Buffer> {
     if (!validChannel(channel) || !Number.isInteger(length) || length < 1 || length > MAX_BYTES) {
-      throw new BuiltinTransportError('invalid_request', 'not_sent');
+      throw new BuiltinTransportError('invalid_request', this.readOutcome(channel, 'not_sent'));
     }
-    return this.decode(await this.call({ op: 'read', channel, length }), length);
+    return this.readResponse(channel, { op: 'read', channel, length }, length);
   }
 
   /** raw 채널에 데이터를 모두 쓰고 끝난다. 서비스의 응답은 read()로 받는다. */
   async write(channel: number, bytes: Buffer): Promise<void> {
     if (!validChannel(channel)) throw new BuiltinTransportError('invalid_request', 'not_sent');
     this.expectNull(await this.call({ op: 'write', channel, data: encode(bytes) }));
+    this.writtenChannels.add(channel);
   }
 
   /** RemoteXPC 값을 보낸다. 응답은 receiveXpc()의 reply 스트림에서 받는다. */
@@ -220,6 +222,7 @@ export class BuiltinTransport {
       throw new BuiltinTransportError('invalid_request', 'not_sent');
     }
     this.expectNull(await this.call({ op: 'send_xpc', channel, message, reply }));
+    this.writtenChannels.add(channel);
   }
 
   /** 선택한 RemoteXPC 스트림에서 메시지 하나를 binary plist로 돌려준다. */
@@ -227,13 +230,14 @@ export class BuiltinTransport {
     if (!validChannel(channel) || (stream !== 'root' && stream !== 'reply' && stream !== 'any')) {
       throw new BuiltinTransportError('invalid_request', 'not_sent');
     }
-    return this.decode(await this.call({ op: 'receive_xpc', channel, stream }));
+    return this.readResponse(channel, { op: 'receive_xpc', channel, stream });
   }
 
   /** 서비스 채널 하나를 닫는다. */
   async closeService(channel: number): Promise<void> {
     if (!validChannel(channel)) throw new BuiltinTransportError('invalid_request', 'not_sent');
     this.expectNull(await this.call({ op: 'close', channel }));
+    this.writtenChannels.delete(channel);
   }
 
   /** stdin을 닫고 브리지 프로세스가 끝날 때까지 기다린다. */
@@ -246,6 +250,28 @@ export class BuiltinTransport {
     const timer = setTimeout(() => this.child.kill('SIGKILL'), CLOSE_GRACE_MS);
     this.closePromise = this.exited.finally(() => clearTimeout(timer));
     return this.closePromise;
+  }
+
+  private async readResponse(channel: number, operation: Op, length?: number): Promise<Buffer> {
+    try {
+      return this.decode(await this.call(operation), length);
+    } catch (error) {
+      if (
+        error instanceof BuiltinTransportError &&
+        this.readOutcome(channel, error.outcome) !== error.outcome
+      ) {
+        throw new BuiltinTransportError(error.code, 'unknown');
+      }
+      throw error;
+    }
+  }
+
+  private readOutcome(
+    channel: number,
+    outcome: BuiltinTransportError['outcome'],
+  ): BuiltinTransportError['outcome'] {
+    // raw 응답의 헤더와 본문을 나눠 읽을 수 있다. 채널을 닫기 전까지 송신 사실을 기억한다.
+    return this.writtenChannels.has(channel) ? 'unknown' : outcome;
   }
 
   private call(operation: Op, timeoutMs = this.timeoutMs): Promise<unknown> {
