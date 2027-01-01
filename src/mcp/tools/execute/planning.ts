@@ -1,4 +1,3 @@
-import { PlanRepositoryError } from '#core/core/errors.js';
 import { real } from '#core/utils/parent-worktree.js';
 import { githubRepositoryName } from '#engine/harness-review/related-repos.js';
 import { isDeepStrictEqual } from 'node:util';
@@ -16,6 +15,7 @@ import { specSchema, storedSpecSchema } from '#engine/spec/schema.js';
 import { validateFinalizedSession } from '#conductor/conductor/prepared-plan.js';
 import { PlanRejectedError, PlanningRewoundError } from '#engine/execute/orchestrators/planning.js';
 import { pendingDecisionFields } from '../pending-decisions.js';
+import { initialRepositoryError } from '#engine/execute/session.js';
 import type { DependencyWarning } from '#engine/execute/dependency-check.js';
 import { sessionNextTask, sessionReadyTaskIds } from '#engine/execute/task-breaker.js';
 
@@ -73,6 +73,9 @@ export function handlePrepareConductor(
     if ((input.spec && (input.sessionId || input.planId)) || (input.sessionId && input.planId))
       return formatError('Select one of spec, sessionId or planId');
     const root = real(input.codeGraphRepoRoot ?? input.cwd ?? process.cwd());
+    const passedAs = (['codeGraphRepoRoot', 'cwd'] as const).find(
+      (key) => input[key] !== undefined,
+    );
     const target = githubRepositoryName(root);
     const belongsToTarget = (candidate: ExecuteSession) =>
       candidate.targetRepository?.name === target &&
@@ -117,10 +120,7 @@ export function handlePrepareConductor(
         return formatError('저장된 실행 세션의 Spec 내용이 선택한 Spec과 달라요');
       if (!session && spec) {
         if (!target) {
-          throw new PlanRepositoryError(
-            '현재 작업 위치의 대상 레포를 확인할 수 없어요',
-            '대상 레포의 origin을 확인한 뒤 Spec으로 계획을 준비해 주세요',
-          );
+          throw initialRepositoryError(root, passedAs);
         }
         return handleStart(engine, { ...input, codeGraphRepoRoot: root, spec }, adapter);
       }

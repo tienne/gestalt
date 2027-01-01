@@ -128,6 +128,23 @@ function restoreWorktreeBaseline(session: ExecuteSession, baseline: WorkingTreeB
   session.worktreeBaselines = { ...session.worktreeBaselines, [repoRoot]: { baseline } };
 }
 
+/** 계획을 처음 준비할 때 대상 레포를 못 정한 이유. root를 어느 인자로도 안 넘겼으면 passedAs를 비운다 */
+export function initialRepositoryError(
+  root: string | undefined,
+  passedAs?: 'codeGraphRepoRoot' | 'cwd',
+): PlanRepositoryError {
+  if (root === undefined || existsSync(root))
+    return new PlanRepositoryError(
+      '현재 작업 위치의 대상 레포를 확인할 수 없어요',
+      '대상 레포의 origin을 확인한 뒤 Spec으로 계획을 준비해 주세요',
+    );
+  const folder = JSON.stringify(root);
+  return new PlanRepositoryError(
+    '현재 작업 위치의 폴더가 없어 대상 레포를 확인할 수 없어요',
+    `${passedAs ? `${passedAs}로 넘긴 폴더` : '서버를 실행한 폴더'} ${folder}가 없어요. 대상 레포의 체크아웃 중 실제로 있는 폴더의 경로를 ${passedAs ?? 'codeGraphRepoRoot'}로 넘겨 주세요`,
+  );
+}
+
 /**
  * 실행 세션의 인메모리 캐시. 기준은 이벤트 스토어이고 캐시 무효화는 EventSourcedSessionCache가 맡는다.
  * 모든 변경 메서드가 get()부터 부르므로 쓰기도 최신 상태 위에서 한다.
@@ -196,10 +213,7 @@ export class ExecuteSessionManager {
     const name = root ? githubRepositoryName(root) : undefined;
     const targetRepository = name && root ? { name, root } : undefined;
     if (opts.conductorPlan && !targetRepository)
-      throw new PlanRepositoryError(
-        '현재 작업 위치의 대상 레포를 확인할 수 없어요',
-        '대상 레포의 origin을 확인한 뒤 Spec으로 계획을 준비해 주세요',
-      );
+      throw initialRepositoryError(root, 'codeGraphRepoRoot');
     const session = createInitialExecuteSession({
       sessionId: randomUUID(),
       specId: spec.metadata.specId,
