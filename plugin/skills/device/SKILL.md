@@ -155,7 +155,7 @@ research는 이미지를 저장하거나 LLM에 넘기기 전에 개인정보를
 - **`gestalt device`는 가린 사본만 돌려준다.** `capture`에 `purpose: research`와 `slug`, `captureId`를 넘긴다. `captureId`는 제품, 화면, 상태를 이어 이번 slug 안에서 겹치지 않게 짓는다(예: `app-a-coupon-box-empty`). 다시 찍을 때도 새 id를 쓴다. 돌아온 `capturePath`를 `screenshots`에, `pii`를 `captureId`와 함께 `pii`에 넣는다. 원본은 성공하든 실패하든 도구가 지우므로 `rawDir`는 돌려주지 않는다. 경고는 앞에 `captureId`를 붙여 `warnings`에 옮긴다. 못 가리면 이미지 없이 이유만 온다. 이때 `purpose` 없이 다시 찍지 않는다. 그러면 가리지 않은 원본이 나온다.
 - **다른 도구의 스크린샷은 파일로만 찍는다.** 레포 밖 임시 폴더(`mktemp -d "${T%/}/gestalt-device.XXXXXX"`로 만든 폴더)에 저장하는 명령만 쓴다. `iph screenshot -o`, mobile-mcp `mobile_save_screenshot`이 여기에 든다. 이미지를 바로 돌려주는 `mobile_take_screenshot`은 쓰지 않는다. 명령은 [캡처 저장 위치](./references/tools.md#캡처-저장-위치)에 있다.
 - **다른 도구의 원본은 열지 않는다.** 찍은 파일 경로를 `screenshots`로, 임시 폴더를 `rawDir`로 돌려주면 research가 `redact_image`에 넘기고 끝나면 폴더째 지운다. 치환이 실패하거나 중간에 멈춰도 지우는 쪽은 research다. 치환본만 본다. 트리가 비어서 화면을 봐야 할 때도 같다.
-- **iPhone 미러링은 파일 경로가 없다.** 원본 화면이 그대로 LLM에 넘어간다. 이 경로로 가야 하면 개인정보가 드러날 수 있다고 먼저 알리고 승인받는다. `screenshots`와 `rawDir`는 비워서 돌려주고 가리지 않은 화면을 봤다고 `warnings`에 적는다.
+- **iPhone 미러링은 파일 경로가 없다.** 원본 화면이 그대로 LLM에 넘어간다. 쓰기 전에 개인정보가 드러날 수 있다고 알리고 승인받는다. 어느 화면을 가리지 않고 봤는지 `warnings`에 적는다. 앞서 다른 도구로 찍은 경로와 `rawDir`는 그대로 돌려준다.
 
 ### check와 qa (우리 앱, 테스트 계정)
 

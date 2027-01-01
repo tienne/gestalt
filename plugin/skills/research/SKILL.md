@@ -215,7 +215,7 @@ MCP로 쓰는 출처는 응답에 `mcpServer`가 붙는다. 그 출처의 도구
 3. 모바일 앱. [`device`](../device/SKILL.md) 스킬을 `purpose: research`와 이번 `slug`로 부른다. 도구 고르기와 셋업, 조작은 그 스킬이 맡는다. 셋업을 못 하거나 사용자가 도구 설치를 거절하면 4번으로 내려간다. `gestalt device`의 보조 앱만 거절했거나 못 깐 것은 여기에 들지 않는다. 조작 중에 읽는 접근성 트리는 이동과 화면 지도 `entryPath`에만 쓰고 그 밖의 결과물에는 옮기지 않는다. `entryPath`에는 device가 돌려준 `navPath`를 적는다. 캡처를 받는 방법은 캡처마다 경로를 보고 정한다. 중간에 도구를 바꿨으면 가린 사본과 원본이 섞여 온다.
    - **경로가 `captures/<captureId>.png`면(`gestalt device`)** 이미 가린 사본이다. `redact_image`에 다시 넘기지 않고 그대로 쓴다. 원본은 device가 지웠으므로 지울 것이 없다. 그 캡처의 `pii`에는 device가 `captureId`별로 돌려준 `pii` 값을 그대로 적는다. 가리지 못한 캡처는 경로 없이 이유만 온다.
    - **경로가 `rawDir` 안이면(`iph`나 mobile-mcp)** 원본이다. 열지 말고 그 경로를 아래 `redact_image`에 넘겨 치환본만 본다.
-   - **둘 다 아니고 `screenshots`와 `rawDir`도 비었으면(iPhone 미러링)** 가린 사본으로 보지 않는다. 파일이 없으니 `captures`에는 넣지 않는다. 화면 지도의 `capture`를 `not-captured`로 적고 가리지 않은 화면을 봤다는 점을 0번 전제에 한계로 남긴다.
+   - **device의 `tool`에 iPhone 미러링이 들어 있으면** 미러링으로 본 화면은 경로가 없다(어느 화면인지는 `warnings`에 있다). 다른 도구의 캡처나 `rawDir`가 함께 와도 그 화면은 `captures`에 넣지 않는다. 화면 지도의 `capture`를 `not-captured`로 적고 가리지 않은 화면을 봤다는 점을 0번 전제에 한계로 남긴다.
    - **`rawDir`를 받았으면** 캡처 경로나 장수와 상관없이 이 출처를 끝낼 때 반드시 지운다. 마지막 `redact_image`가 끝났을 때, `redact_image`가 실패했을 때, 사용자가 멈췄을 때, 4번 출처로 내려갈 때가 모두 여기에 든다. 스크린샷이 하나도 없어도, `pii`가 `unchecked`여도 지운다. 지울 때는 `rm -rf`를 바로 쓰지 않고 device [캡처 저장 위치](../device/references/tools.md#캡처-저장-위치)의 가드를 쓰고 가드 첫 줄 `<rawDir 값>` 자리에 돌려받은 `rawDir`를 넣는다. 가드가 지우지 않았다고 하면 그 경로를 사용자에게 보여준다. 셋업이 실패해 `rawDir`를 못 받았으면 지울 것이 없다.
 4. 공개 영상과 스토어 스크린샷.
 5. 확인 못함. 0번 전제에 한계로 적는다.
