@@ -1817,6 +1817,7 @@ export const DEVICE_ACTIONS = [
   'launch_app',
   'capture',
   'dnd',
+  'stop',
   'setup',
   'doctor',
 ] as const;
@@ -1828,7 +1829,7 @@ export const deviceInputSchema = guardObject(
     action: z
       .enum(DEVICE_ACTIONS)
       .describe(
-        'list_devices: 붙어 있는 기기 목록. read_screen: 화면 요소와 좌표. tap: label이나 coordinates로 누른다. input_text: 지금 포커스된 칸에 넣는다. swipe, back, launch_app: 조작. capture: 스크린샷. dnd: 방해 금지. setup: 사용자가 셋업을 요청했을 때만 부른다. Android는 보조 앱을 빌드해 기기에 깔고 iOS는 러너를 빌드만 한다. iOS 실기기를 자동 서명으로 빌드하면 그 기기가 애플 개발 팀에 등록되고 계정에 앱 ID가 생기므로 부르기 전에 사용자에게 알린다. doctor: 연결과 셋업 점검',
+        'list_devices: 붙어 있는 기기 목록. read_screen: 화면 요소와 좌표. tap: label이나 coordinates로 누른다. input_text: 지금 포커스된 칸에 넣는다. swipe, back, launch_app: 조작. capture: 스크린샷. dnd: 방해 금지. iOS에서는 못 바꾼다. stop: iOS에서 다음 조작에 다시 쓰려고 켜 둔 러너를 끈다. 작업이 끝나면 쓴 기기의 deviceId를 넣어 부른다. deviceId를 비우면 다른 작업이 쓰는 러너까지 꺼진다. setup: 사용자가 셋업을 요청했을 때만 부른다. Android는 보조 앱을 빌드해 기기에 깔고 iOS는 러너를 빌드만 한다. iOS 실기기를 자동 서명으로 빌드하면 그 기기가 애플 개발 팀에 등록되고 계정에 앱 ID가 생기므로 부르기 전에 사용자에게 알린다. doctor: 연결과 셋업 점검',
       ),
     platform: z
       .enum(['android', 'ios'])
@@ -1842,7 +1843,7 @@ export const deviceInputSchema = guardObject(
       .string()
       .optional()
       .describe(
-        'list_devices가 준 id. 쓸 수 있는 기기가 둘 이상이면 필요하다. iOS 기기는 아직 list_devices에 안 나온다. iOS의 setup과 doctor에서는 비워 두고 kind로 real이나 simulator를 정한다. 기기가 여럿이라고 실패하면 steps의 detail에 나온 id를 준다',
+        'list_devices가 준 id. 쓸 수 있는 기기가 둘 이상이면 필요하다. iOS의 setup과 doctor에서는 비워 두고 kind로 real이나 simulator를 정한다. 기기가 여럿이라고 실패하면 steps의 detail에 나온 id를 준다',
       ),
     label: z.string().optional().describe('tap: 누를 요소의 라벨. 화면의 라벨과 똑같아야 한다'),
     coordinates: devicePointSchema

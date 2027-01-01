@@ -143,7 +143,7 @@ function exitCodeOf({ status }: DeviceActionResult): number {
 }
 
 function printResult(result: DeviceActionResult): void {
-  const { status, failReason, pressedTarget, capturePath, pii, dnd, warnings } = result;
+  const { status, failReason, pressedTarget, capturePath, pii, dnd, stopped, warnings } = result;
   if (result.devices) printDevices(result.devices);
   if (pressedTarget) {
     const { label, coordinates } = pressedTarget;
@@ -152,9 +152,12 @@ function printResult(result: DeviceActionResult): void {
   if (capturePath) console.log(capturePath);
   if (pii) console.log(`pii: ${pii}`);
   if (dnd) console.log(`방해 금지: ${dnd.on ? '켜짐' : '꺼짐'}`);
+  if (stopped) {
+    console.log(stopped.length > 0 ? `껐어요: ${stopped.join(', ')}` : '켜 둔 세션이 없어요');
+  }
   const screen = result.screen ?? result.screenAfter;
   if (screen) printScreen(screen);
-  if (status === 'done' && !result.devices && !capturePath && !dnd && !screen)
+  if (status === 'done' && !result.devices && !capturePath && !dnd && !stopped && !screen)
     console.log('됐어요');
 
   for (const warning of warnings) console.error(`경고: ${warning}`);

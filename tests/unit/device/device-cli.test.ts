@@ -36,7 +36,7 @@ afterEach(() => {
 const cli = (...args: string[]) => createCli().parseAsync(['node', 'gestalt', 'device', ...args]);
 
 describe('gestalt device', () => {
-  it('하위 명령 열한 개를 보여준다', () => {
+  it('하위 명령 열두 개를 보여준다', () => {
     const device = createCli().commands.find((command) => command.name() === 'device');
     expect(device?.commands.map((command) => command.name())).toEqual([
       'list',
@@ -48,6 +48,7 @@ describe('gestalt device', () => {
       'launch',
       'capture',
       'dnd',
+      'stop',
       'setup',
       'doctor',
     ]);
@@ -68,6 +69,7 @@ describe('gestalt device', () => {
       { type: 'swipe', from: POINT, to: { x: 3, y: 4 }, durationMs: 300 },
     ],
     [['back'], { type: 'back' }],
+    [['stop'], { type: 'stop' }],
     [['launch', 'com.example.app'], { type: 'launch_app', appId: 'com.example.app' }],
     [['capture'], { type: 'capture', purpose: 'default' }],
     [
@@ -166,6 +168,8 @@ describe('gestalt device', () => {
     expect((await show({ pressedTarget }, 'tap', '다음'))[0]).toBe('누른 자리: "다음" 10,20');
     expect(await show({ dnd: { on: true } }, 'dnd', 'on')).toEqual(['방해 금지: 켜짐']);
     expect(await show({ dnd: { on: false } }, 'dnd', 'off')).toEqual(['방해 금지: 꺼짐']);
+    expect(await show({ stopped: ['SIM-1'] }, 'stop')).toEqual(['껐어요: SIM-1']);
+    expect(await show({ stopped: [] }, 'stop')).toEqual(['켜 둔 세션이 없어요']);
     expect((await show({ devices: [] }, 'list'))[0]).toContain('찾는 기기가 없어요');
   });
 

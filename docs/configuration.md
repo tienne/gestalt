@@ -1021,7 +1021,7 @@ Makefile 타깃과 justfile 레시피, `scripts/` 아래 셸 파일은 레포에
 | --------- | ------------------------------------------------------------------------------------------------ |
 | 위치      | `~/.gestalt/device.json`. `GESTALT_HOME`을 절대 경로로 주면 `$GESTALT_HOME/.gestalt/device.json` |
 | 만드는 법 | `ios.teamId`는 손으로 적는다. `ios.appId`는 비워 두면 셋업이 만들어 적는다                       |
-| 읽는 곳   | `gestalt device setup`과 `gestalt device doctor`                                                 |
+| 읽는 곳   | `gestalt device setup`과 `doctor`, 실기기 화면을 읽고 조작하는 명령                             |
 | 깨졌을 때 | JSON이 아니거나 칸의 값이 틀리면 어느 칸인지 알리고 멈춘다. 기본값으로 넘어가지 않는다           |
 
 ```json

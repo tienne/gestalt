@@ -31,7 +31,7 @@ import {
   RUNNER_TOKEN_VARIABLE,
 } from '#device/device/ios/runner-protocol.js';
 import { deviceSettingsPath } from '#device/device/ios/signing-config.js';
-import { findXcode, type Xcode } from '#device/device/ios/xcode.js';
+import { findXcode, rememberXcode, type Xcode } from '#device/device/ios/xcode.js';
 import { PROTOCOL_VERSION, REMOTE_ERROR_CODES } from '#device/device/local-transport.js';
 import { resolveCompanion } from '#device/device/native-companion.js';
 import { iosSetupSteps, runSetup } from '#device/device/setup.js';
@@ -143,6 +143,44 @@ describe('Xcode 찾기', () => {
     ]);
     const { found } = search(COMMAND_LINE_TOOLS, {}, versions);
     expect(await found).toMatchObject({ version: '26.0' });
+  });
+
+  it('찾은 Xcode를 1분 동안 기억하고 고른 것이 바뀌면 바로 다시 찾는다', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const old = placeXcode('Xcode-26.app');
+    const next = placeXcode('Xcode-27.app');
+    let selected = old;
+    const { run, calls } = fakeRunner(({ file, options }) => {
+      if (file.endsWith('xcode-select')) return { stdout: `${selected}\n` };
+      const version = options.env!['DEVELOPER_DIR'] === old ? '26.0' : '27.0';
+      return { stdout: `Xcode ${version}\nBuild version A1\n` };
+    });
+    const probes = () => calls.filter(({ file }) => file.endsWith('xcodebuild')).length;
+    try {
+      const find = rememberXcode({ env: {}, run, platform: 'darwin' });
+      await find();
+      expect(await find()).toMatchObject({ version: '26.0' });
+      expect(probes()).toBe(1);
+      selected = next;
+      expect(await find()).toMatchObject({ version: '27.0' });
+      expect(probes()).toBe(2);
+      vi.advanceTimersByTime(60_000);
+      await find();
+      expect(probes()).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('못 찾은 결과는 기억하지 않는다', async () => {
+    const { run } = fakeRunner(({ file }) =>
+      file.endsWith('xcode-select') ? { code: 2 } : { stdout: 'Xcode 27.0\nBuild version A1\n' },
+    );
+    const applicationDirs = [join(dir, 'apps')];
+    const find = rememberXcode({ env: {}, run, applicationDirs, platform: 'darwin' });
+    await expect(find()).rejects.toMatchObject({ code: 'tool_missing' });
+    placeXcode('Xcode.app');
+    expect(await find()).toMatchObject({ version: '27.0' });
   });
 
   it('하나가 실행이 안 돼도 나머지에서 고른다', async () => {
@@ -315,6 +353,12 @@ describe('기기 목록', () => {
       { connectionProperties: { tunnelState: 'unavailable' } },
       'unavailable',
       '연결',
+    ],
+    [
+      'Wi-Fi로만 이어져 있으면 케이블로 연결하라고 안내한다',
+      { connectionProperties: { transportType: 'localNetwork', tunnelState: 'connected' } },
+      'unavailable',
+      '케이블',
     ],
     [
       '개발자 모드가 꺼져 있으면 켜라고 안내한다',

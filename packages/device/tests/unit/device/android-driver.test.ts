@@ -439,9 +439,15 @@ describe('Android 드라이버', () => {
   it('기기를 지정하면 다른 기기에는 명령을 보내지 않는다', async () => {
     const list = `List of devices attached\n${ID} device\nSERIAL2 device usb:1-2\n`;
     const adb = new FakeAdb([[/^devices -l$/, { stdout: list }]]);
-    const devices = await new AndroidDriver({ adb }).listDevices(ID);
+    const devices = await new AndroidDriver({ adb }).listDevices({ deviceId: ID });
     expect(devices.map(({ id }) => id)).toEqual([ID]);
     expect(adb.matching(/SERIAL2/)).toEqual([]);
+  });
+
+  it('시뮬레이터를 찾을 때는 adb를 부르지 않는다', async () => {
+    const adb = new FakeAdb([]);
+    expect(await new AndroidDriver({ adb }).listDevices({ kind: 'simulator' })).toEqual([]);
+    expect(adb.matching(/./)).toEqual([]);
   });
 
   describe('캡처', () => {

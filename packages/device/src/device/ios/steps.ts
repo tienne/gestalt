@@ -18,7 +18,7 @@ export interface IosFindings {
   target: RunnerTarget;
 }
 
-function runsRunner({ osVersion }: Device): boolean {
+export function runsRunner({ osVersion }: Device): boolean {
   return (
     osVersion === null || osVersion.localeCompare(MIN_IOS_VERSION, 'en', { numeric: true }) >= 0
   );

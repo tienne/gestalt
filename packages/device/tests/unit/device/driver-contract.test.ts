@@ -1,10 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { selectDriver } from '#device/device/driver-select.js';
 import { DeviceService, type RunActionOptions } from '#device/device/service.js';
-import { DeviceError, type Action, type Device, type ScreenTree } from '#device/device/types.js';
+import {
+  DeviceError,
+  type Action,
+  type Device,
+  type FailCode,
+  type ScreenTree,
+} from '#device/device/types.js';
 import { FakeDriver, type FakeDriverOptions } from './fake-driver.js';
 
 const DEVICE: Device = {
@@ -167,7 +173,7 @@ describe('공통 실행기', () => {
     const target = { deviceId: 'other' };
     const result = await run(driver, { type: 'back' }, { target });
     expect(result).toMatchObject({ status: 'not_sent', failReason: { code: 'device_not_found' } });
-    expect(driver.calls).toEqual([{ method: 'listDevices', args: ['other'] }]);
+    expect(driver.calls).toEqual([{ method: 'listDevices', args: [{ deviceId: 'other' }] }]);
   });
 
   it('방해 금지를 켜는 도중에 중단하면 끝나기를 기다리고 끄는 방법을 알린다', async () => {
@@ -182,13 +188,39 @@ describe('공통 실행기', () => {
   });
 });
 
+describe('켜 둔 세션 끄기', () => {
+  const stop = (drivers: FakeDriver[], target: RunActionOptions['target']) =>
+    new DeviceService({ createDrivers: () => drivers }).run({ type: 'stop' }, { target });
+
+  it('기기 목록을 안 보고 세션을 남기는 드라이버에만 끄라고 한다', async () => {
+    const closeSessions = vi.fn().mockResolvedValue(['SIM-1']);
+    const keeps = Object.assign(fake(), { closeSessions });
+    const drivers = [fake(), keeps];
+    expect(await stop(drivers, { deviceId: 'SIM-1', kind: 'simulator' })).toEqual({
+      action: 'stop',
+      status: 'done',
+      stopped: ['SIM-1'],
+      warnings: [],
+    });
+    expect(closeSessions).toHaveBeenCalledWith({ deviceId: 'SIM-1', kind: 'simulator' });
+    expect(drivers.flatMap(({ calls }) => calls)).toEqual([]);
+  });
+
+  it('다른 플랫폼의 세션은 두고 끌 것이 없으면 빈 목록을 준다', async () => {
+    const closeSessions = vi.fn();
+    const keeps = Object.assign(fake(), { closeSessions });
+    expect(await stop([keeps], { platform: 'ios' })).toMatchObject({ status: 'done', stopped: [] });
+    expect(closeSessions).not.toHaveBeenCalled();
+  });
+});
+
 describe('기기 목록', () => {
   const list = (drivers: FakeDriver[], options?: RunActionOptions) =>
     new DeviceService({ createDrivers: () => drivers }).run({ type: 'list_devices' }, options);
-  const broken = (message: string) =>
-    Object.assign(fake(), {
+  const broken = (message: string, code: FailCode = 'tool_missing', options?: FakeDriverOptions) =>
+    Object.assign(fake(options), {
       listDevices: async () => {
-        throw new DeviceError('tool_missing', message);
+        throw new DeviceError(code, message);
       },
     });
 
@@ -211,7 +243,74 @@ describe('기기 목록', () => {
     });
     const partial = await list([broken('adb를 못 찾았어요'), fake()]);
     expect(partial).toMatchObject({ status: 'done', devices: [DEVICE] });
-    expect(partial.warnings).toEqual([expect.stringContaining('adb를 못 찾았어요')]);
+    expect(partial.warnings).toEqual([
+      expect.stringMatching(/^Android 기기는 확인하지 못했어요.*adb를 못 찾았어요/),
+    ]);
+  });
+
+  it('붙은 기기가 없으면 그 이유를 먼저 말하고 못 읽은 플랫폼을 덧붙인다', async () => {
+    const ios = broken('Xcode를 못 찾았어요', 'tool_missing', { platform: 'ios' });
+    const service = new DeviceService({ createDrivers: () => [fake({ devices: [] }), ios] });
+    const { failReason } = await service.run({ type: 'back' });
+    expect(failReason!.code).toBe('device_not_found');
+    expect(failReason!.message).toMatch(/^붙어 있는 기기가 없어요/);
+    expect(failReason!.message).toContain('iOS 기기는 확인하지 못했어요');
+  });
+
+  it('드라이버에 id와 종류를 넘겨 필요한 도구만 부르게 한다', async () => {
+    const driver = fake();
+    const target = { deviceId: DEVICE.id, kind: DEVICE.kind };
+    await list([driver], { target });
+    expect(driver.calls).toEqual([{ method: 'listDevices', args: [target] }]);
+  });
+
+  it('이 컴퓨터에서 원래 안 되는 플랫폼은 경고하지 않는다', async () => {
+    const unsupported = broken('macOS에서만 돼요', 'unsupported');
+    expect(await list([unsupported, fake()])).toMatchObject({ devices: [DEVICE], warnings: [] });
+  });
+
+  it('찾는 기기가 없으면 못 읽은 드라이버의 이유도 함께 알린다', async () => {
+    const drivers = [broken('Xcode를 못 찾았어요'), fake()];
+    const service = new DeviceService({ createDrivers: () => drivers });
+    const result = await service.run({ type: 'back' }, { target: { deviceId: 'gone' } });
+    expect(result).toMatchObject({
+      status: 'not_sent',
+      failReason: {
+        code: 'device_not_found',
+        message: expect.stringContaining('Xcode를 못 찾았어요'),
+      },
+    });
+  });
+
+  it.each([
+    ['종류가 시뮬레이터', 'ios', { kind: 'simulator' }],
+    ['시뮬레이터 id', 'ios', { deviceId: '11111111-2222-3333-4444-555555555555' }],
+    ['실기기 UDID', 'ios', { deviceId: '00000000-0000000000000001' }],
+    ['옛 형식의 실기기 UDID', 'ios', { deviceId: 'a'.repeat(40) }],
+    ['종류가 에뮬레이터', 'android', { kind: 'emulator' }],
+    ['adb 기기 id', 'android', { deviceId: 'emulator-5554' }],
+  ] as const)(
+    '%s면 그 플랫폼을 못 읽은 이유를 다른 플랫폼과 섞지 않는다',
+    async (_, platform, target) => {
+      const other = fake({ platform: platform === 'ios' ? 'android' : 'ios', devices: [] });
+      const drivers = [broken('도구를 못 찾았어요', 'tool_missing', { platform }), other];
+      const service = new DeviceService({ createDrivers: () => drivers });
+      const { failReason } = await service.run({ type: 'back' }, { target });
+      expect(failReason).toEqual({ code: 'tool_missing', message: '도구를 못 찾았어요' });
+      expect(other.calls).toEqual([]);
+    },
+  );
+
+  it('시뮬레이터를 못 쓰는 컴퓨터면 기기가 없다고 하지 않고 그 이유를 알린다', async () => {
+    const ios = broken('macOS에서만 돼요', 'unsupported', { platform: 'ios' });
+    const result = await list([fake(), ios], { target: { kind: 'simulator' } });
+    expect(result.failReason).toEqual({ code: 'unsupported', message: 'macOS에서만 돼요' });
+  });
+
+  it('플랫폼과 종류가 어긋나면 플랫폼을 따르고 빈 목록을 준다', async () => {
+    const drivers = [fake(), fake({ platform: 'ios', devices: [] })];
+    const result = await list(drivers, { target: { platform: 'ios', kind: 'emulator' } });
+    expect(result).toMatchObject({ status: 'done', devices: [] });
   });
 
   it('같은 기기를 두 드라이버가 알리면 쓸 수 있다는 쪽을 싣는다', async () => {
