@@ -95,7 +95,7 @@ gestalt에 든 도구다. MCP의 `ges_device`와 CLI `gestalt device`가 같은 
 | 우리 앱 캡처 | `gestalt device capture --out <경로>.png` | `capture`, `outputPath` |
 | research 캡처 | `gestalt device capture --research --slug <slug> --capture-id <id>` | `capture`, `purpose: "research"`, `slug`, `captureId` |
 | 방해 금지 | `gestalt device dnd on`, `off`, `status` | `dnd`, `mode` |
-| iOS 러너 끄기 | `gestalt device stop` | `stop` |
+| iOS 러너 끄기 | `gestalt device stop --device <id>` | `stop`, `deviceId` |
 | Android 보조 앱 설치 | `gestalt device setup --platform android` | `setup`, `platform: "android"` |
 | iOS 러너 빌드 | `gestalt device setup --platform ios` | `setup`, `platform: "ios"` |
 | 점검 | `gestalt device doctor --platform <android나 ios>` | `doctor`, `platform` |
@@ -119,7 +119,7 @@ iOS는 러너로 화면을 읽고 누른다. 러너는 Xcode로 빌드해 기기
 
 - 실기기 셋업을 승인받을 때는 기기 등록과 앱 ID 이야기를 맨 먼저 보여준다. 팀 ID는 사용자가 직접 적는다. 에이전트가 키체인이나 계정에서 찾아오지 않는다. 프로파일을 직접 지정했으면 Xcode가 등록하지 않는다.
 - 시뮬레이터만 셋업하려면 `--target simulator`(`kind: "simulator"`), 실기기면 `--target real`(`kind: "real"`)을 붙인다.
-- 셋업 뒤 첫 명령은 러너가 뜨느라 10초에서 1분 넘게 걸린다. 다음 명령부터는 떠 있는 러너를 이어 쓴다. 5분 동안 안 쓰면 스스로 꺼진다. 작업이 끝나면 `gestalt device stop`으로 바로 끈다.
+- 셋업 뒤 첫 명령은 러너가 뜨느라 10초에서 1분 넘게 걸린다. 다음 명령부터는 떠 있는 러너를 이어 쓴다. 5분 동안 안 쓰면 스스로 꺼진다. 작업이 끝나면 `gestalt device stop --device <id>`로 바로 끈다. `--device`를 빼면 다른 작업이 쓰는 러너까지 모두 꺼진다.
 - 좌표는 픽셀이 아니라 포인트다. `read`가 준 좌표를 그대로 쓴다. 캡처 이미지에서 잰 픽셀 좌표를 넣지 않는다.
 - 글자는 포커스된 칸에만 들어간다. 입력 칸을 먼저 누른다. 한글도 그대로 들어간다.
 - 방해 금지는 바꾸지 못한다. `not_sent`와 함께 안내가 오면 사용자에게 켜 달라고 부탁하고 끝나면 되돌려 달라고 말한다.

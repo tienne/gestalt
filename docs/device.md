@@ -62,14 +62,14 @@ gestalt device setup --platform ios --target real
 러너가 뜨는 데 10초에서 1분 넘게 걸린다. CLI는 명령마다 프로세스가 끝나므로 매번 새로 띄우면 탭 한 번에 그만큼 기다려야 한다. 그래서 첫 명령이 띄운 러너를 켜 두고 다음 명령이 이어 쓴다. `gestalt device`와 `ges_device`가 같은 러너를 쓴다.
 
 - 5분 동안 쓰지 않으면 러너가 스스로 꺼진다.
-- 바로 끄려면 `gestalt device stop`을 부른다. `--device`를 주면 그 기기의 러너만 끈다.
+- 바로 끄려면 `gestalt device stop`을 부른다. `--device`를 주면 그 기기의 러너만, `--target simulator`나 `--target real`을 주면 그 종류의 러너만 끈다.
 - 러너가 뜨는 중이나 그 러너를 띄운 명령이 도는 중에 Ctrl+C를 누르면 러너도 꺼진다. 앞선 명령이 띄운 러너를 이어 쓰던 중이면 남아 있다.
 - 기기마다 하나만 뜬다. 명령을 동시에 불러도 같은 러너를 쓴다.
 - 셋업을 다시 해서 러너가 바뀌면 다음 명령이 새 러너를 띄운다.
 
-이어 쓰려면 다음 명령이 포트와 세션 토큰을 알아야 한다. 이 둘을 `~/.gestalt/cache/device/ios-sessions/` 아래 파일에 적는다. 폴더는 0700, 파일은 0600이라 이 컴퓨터의 다른 사용자는 읽지 못한다. 러너가 꺼지면 폴더째 지운다. 토큰은 띄울 때마다 새로 만들고 명령줄과 로그에는 남기지 않는다.
+이어 쓰려면 다음 명령이 포트와 세션 토큰을 알아야 한다. 이 둘을 `~/.gestalt/cache/device/ios-sessions/` 아래 파일에 적는다. 폴더는 0700, 파일은 0600이라 이 컴퓨터의 다른 사용자는 읽지 못한다. 토큰은 같은 폴더에 생기는 xcodebuild 결과 묶음에도 적힌다. 러너가 꺼지면 폴더째 지운다. 토큰은 띄울 때마다 새로 만들고 gestalt는 명령줄과 로그에 적지 않는다.
 
-시뮬레이터에는 이 컴퓨터의 `127.0.0.1`로 연결한다. 실기기에는 macOS에 든 `usbmuxd`로 USB를 거쳐 연결한다. 러너는 기기 자신의 `127.0.0.1`에만 포트를 열어서 같은 와이파이의 다른 기기는 접속할 수 없다.
+시뮬레이터에는 이 컴퓨터의 `127.0.0.1`로 연결한다. 실기기에는 macOS에 든 `usbmuxd`로 USB를 거쳐 연결한다. Wi-Fi로만 이어진 기기는 아직 쓸 수 없다. 러너는 기기 자신의 `127.0.0.1`에만 포트를 열어서 같은 와이파이의 다른 기기는 접속할 수 없다.
 
 ## 명령
 
@@ -144,11 +144,12 @@ Ctrl+C를 누르거나 터미널을 닫으면 원본 캡처와 그 명령이 띄
 | `tool_missing` | `adb`나 빌드 도구를 못 찾았다. iOS는 Xcode를 못 찾았거나 실행이 안 되거나 버전이 낮다 | Android는 SDK를 깔고 `ANDROID_HOME`이나 `PATH`를 맞춘다. iOS는 Xcode 16 이상을 깐다. `DEVELOPER_DIR`을 정했으면 그 경로를 확인한다. 자세한 원인은 메시지를 본다 |
 | `device_not_found` | 조건에 맞는 기기가 없다 | `list`로 id와 연결을 확인한다. iOS 시뮬레이터는 켜져 있어야 한다 |
 | `app_not_found` | 열려는 앱이 기기에 없다 | 패키지 이름이나 번들 ID를 확인하고 앱을 깐다 |
-| `device_unavailable` | 기기가 있지만 못 쓰는 상태다 | Android는 `list`가 보여주는 이유를 본다. 디버깅 허용 창이 떠 있을 때가 많다. iOS는 "기기 상태" 단계에 나온 이유를 본다 |
+| `device_unavailable` | 기기가 있지만 못 쓰는 상태다 | Android는 `list`가 보여주는 이유를 본다. 디버깅 허용 창이 떠 있을 때가 많다. iOS는 "기기 상태" 단계에 나온 이유를 본다. Wi-Fi로만 이어진 iPhone이면 케이블로 연결한다 |
 | `helper_required` | Android에서는 보조 앱 없이 한글을 넣으려 했다. iOS는 러너나 앱 ID가 없거나 러너의 서명이 만료됐다 | `setup`을 한다. 만료됐는데 프로파일을 직접 지정했으면 [`~/.gestalt/device.json`](./configuration.md#기기-제어-gestaltdevicejson)에서 새 프로파일로 바꾼 뒤에 한다 |
 | `invalid_input` | 라벨이 없거나 여러 곳에 있다. 기기를 골라야 할 때도 나온다. iOS는 개발 팀이나 프로파일이 없거나 `device.json`의 값이 틀렸을 때도 나온다 | 메시지에 나온 라벨이나 좌표, 기기 id로 다시 부른다. iOS 서명 때문이면 메시지를 따라 [`~/.gestalt/device.json`](./configuration.md#기기-제어-gestaltdevicejson)을 고친다 |
-| `connection_failed` | iOS 러너가 뜨지 않았거나 연결이 끊겼다 | 메시지를 보고 `doctor --platform ios`로 점검한다. 잠긴 기기면 잠금을 푼다 |
-| `rejected` | 기기나 애플이 요청을 거절했다. iOS에서 입력할 칸을 고르지 않았을 때도 나온다. iOS는 기기가 개발 팀에 등록돼 있지 않거나 러너의 앱 ID를 다른 팀이나 앱이 이미 쓰고 있다 | 메시지의 안내를 따른다 |
+| `connection_failed` | 러너나 보조 앱과의 연결이 끊겼다 | 메시지를 보고 `doctor`로 점검한다. iOS는 `gestalt device stop --device <id>`로 러너를 끄고 다시 한다 |
+| `timeout` | 정한 시간 안에 안 끝났다. iOS 러너가 제때 안 떴거나 떠 있는 러너가 답하지 않을 때, `adb`나 Xcode 명령이 오래 걸릴 때 나온다 | `status`가 `unknown`이면 조작이 됐을 수도 있으니 다시 하기 전에 `read`로 화면부터 본다. iOS 기기가 잠겨 있으면 잠금을 푼다. 러너가 답하지 않으면 `gestalt device stop --device <id>`로 끄고 다시 한다 |
+| `rejected` | 기기나 애플이 요청을 거절했다. iOS에서 입력할 칸을 고르지 않았을 때도 나온다. iOS에서 기기가 개발 팀에 등록돼 있지 않거나 러너의 앱 ID를 다른 팀이나 앱이 이미 쓰고 있을 때도 나온다 | 메시지의 안내를 따른다 |
 | `unsupported` | 이 기기나 환경에서 안 되는 동작이다 | 메시지의 안내를 따른다 |
 
 ## research 캡처

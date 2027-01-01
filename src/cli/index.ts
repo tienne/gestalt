@@ -902,7 +902,7 @@ export function createCli(): Command {
 
   deviceCommand(
     'stop',
-    'iOS에서 다음 명령이 이어 쓰려고 켜 둔 러너를 끈다. 안 꺼도 5분 동안 안 쓰면 스스로 꺼진다',
+    'iOS에서 다음 명령에 다시 쓰려고 켜 둔 러너를 끈다. 안 꺼도 5분 동안 안 쓰면 스스로 꺼진다',
   ).action((o) => deviceActionCommand({ type: 'stop' }, o));
 
   deviceCommand(
