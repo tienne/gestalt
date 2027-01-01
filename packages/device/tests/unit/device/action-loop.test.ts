@@ -175,7 +175,7 @@ describe('조작 루프', () => {
       const before = screenOf(search('', 391), keyboardKey);
       const withoutKeyboard = screenOf(search('한글', 786));
       const withKeyboard = screenOf(search('한글', 391), element('검색 결과'), keyboardKey);
-      // 200ms에 처음 본 중간 화면을 2,100ms에 다시 읽고, 키보드가 돌아온 뒤에 응답을 받는다.
+      // 200ms에 처음 본 중간 화면을 2,100ms에 다시 읽는다. 응답은 키보드가 돌아온 뒤에 받는다.
       const samplesMs = [100, 200, 600, 1_000, 1_400, 1_800, 2_100, 2_250, 2_350];
       let reads = 0;
       let elapsedMs = 0;
