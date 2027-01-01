@@ -77,7 +77,7 @@ export class FakeDriver implements Driver {
     return deviceId === undefined ? devices : devices.filter(({ id }) => id === deviceId);
   }
 
-  async readScreen(deviceId: string): Promise<ScreenTree> {
+  async readScreen(deviceId: string, _timeoutMs?: number): Promise<ScreenTree> {
     this.record('readScreen', deviceId);
     return this.screen;
   }
