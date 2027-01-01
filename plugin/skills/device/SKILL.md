@@ -100,7 +100,7 @@ phone-harness처럼 화면을 OCR로 읽는 도구는 다른 도구가 다 안 �
    Android 보조 앱을 거절하면 도구를 바꾸지 않고 보조 앱 없이 쓴다. 이때는 한글 입력이 안 되고 화면을 느리게 읽는다. 그 밖의 것을 거절하거나 못 갖추면 표의 다음 도구로 내려간다. iOS 러너도 여기에 든다. 표 한 칸 안의 대체 도구도 다음 도구로 본다. iOS 26 이하 실기기면 `gestalt device`, mobile-mcp, iPhone 미러링 순서다. 다 안 되면 셋업 실패로 끝내고 부른 쪽에 알린다. research는 그때 다음 화면 출처로 넘어간다.
 3. **사람만 할 수 있는 단계를 안내하고 기다린다.** USB 연결, "이 컴퓨터를 신뢰" 누르기, 개발자 모드 켜기, 잠금 해제, 앱스토어 로그인, iOS 서명 준비가 여기에 든다. 끝났다고 답하면 다음으로 간다.
 4. **붙었는지 확인한다.** `gestalt device doctor --platform <android나 ios>`, `iph doctor --no-touch-test`, `idb list-targets`, `maestro --version`처럼 도구마다 정한 명령으로 확인한다. 실패하면 출력을 그대로 보여주고 1번이나 3번으로 돌아간다.
-   Android의 `gestalt device doctor`는 `adb`와 `기기 연결` 단계가 되면 통과다. iOS는 모든 단계가 되어야 통과다. `보조 앱`이나 `러너` 단계만 실패하면 2번에서 셋업을 승인받는다. 보조 앱은 거절했거나 못 깔아도 Step 4로 간다.
+   Android의 `gestalt device doctor`는 `adb`와 `기기 연결` 단계가 되면 통과다. iOS는 모든 단계가 되어야 통과다. `device setup`을 하라며 실패하면 2번에서 셋업을 승인받는다. 보조 앱은 거절했거나 못 깔아도 Step 4로 간다.
 
 셋업 결과(도구, 버전, 기기 이름과 OS)는 `warnings`가 아니라 `tool`에 적는다. 4번의 통과 기준을 못 채운 채로 Step 4로 넘어가지 않는다.
 

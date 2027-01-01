@@ -357,7 +357,7 @@ export class RunnerConnector {
         throw new DeviceError(
           'timeout',
           wasReady
-            ? `떠 있는 iOS 러너가 답하지 않아요 (${reason}). device stop으로 끄고 다시 해 주세요`
+            ? `떠 있는 iOS 러너가 답하지 않아요 (${reason}). device stop에 기기 id(${session.record.deviceId})를 지정해 끄고 다시 해 주세요`
             : `iOS 러너가 제때 안 떴어요 (${reason})`,
         );
       }
