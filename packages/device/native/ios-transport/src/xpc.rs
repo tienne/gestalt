@@ -10,7 +10,7 @@ use crate::{
 
 #[derive(Deserialize)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
-pub enum Message {
+enum Message {
     Null,
     Boolean(bool),
     Signed(String),
@@ -29,6 +29,11 @@ pub enum Stream {
     Root,
     Reply,
     Any,
+}
+
+pub fn parse_message(value: serde_json::Value) -> Result<XPCObject, Failure> {
+    let message: Message = serde_json::from_value(value).map_err(|_| Code::InvalidRequest)?;
+    XPCObject::try_from(message)
 }
 
 impl TryFrom<Message> for XPCObject {
@@ -69,7 +74,7 @@ mod tests {
 
     #[test]
     fn preserves_unsigned_values_and_nested_null() {
-        let message: Message = serde_json::from_value(serde_json::json!({
+        let result = parse_message(serde_json::json!({
             "type": "dictionary",
             "value": {
                 "usage": { "type": "unsigned", "value": "4" },
@@ -78,11 +83,16 @@ mod tests {
             }
         }))
         .unwrap();
-        let result = XPCObject::try_from(message).unwrap();
         let fields = result.as_dictionary().unwrap();
         assert!(matches!(fields.get("usage"), Some(XPCObject::UInt64(4))));
         assert!(matches!(fields.get("metadata"), Some(XPCObject::Null)));
         assert!(matches!(fields.get("data"), Some(XPCObject::Data(bytes)) if bytes == b"A"));
+        assert_eq!(
+            parse_message(serde_json::json!({ "type": "double", "value": null }))
+                .unwrap_err()
+                .code,
+            Code::InvalidRequest
+        );
         assert!(XPCObject::try_from(Message::Unsigned("-1".into())).is_err());
     }
 }

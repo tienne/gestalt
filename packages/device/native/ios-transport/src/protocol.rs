@@ -2,7 +2,7 @@ use std::io::{self, BufRead, Write};
 
 use serde::{Deserialize, Serialize};
 
-use crate::xpc::{Message, Stream};
+use crate::xpc::Stream;
 
 pub const VERSION: u32 = 1;
 pub const MAX_FRAME: usize = 12 * 1024 * 1024;
@@ -42,7 +42,7 @@ pub enum Operation {
     },
     SendXpc {
         channel: u32,
-        message: Message,
+        message: serde_json::Value,
         reply: bool,
     },
     Close {

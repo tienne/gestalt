@@ -201,6 +201,22 @@ describe('iOS USB 브리지 통신', () => {
     });
   });
 
+  it('유효하지 않은 XPC 실수는 거절하고 연결을 유지한다', async () => {
+    const connection = await open(
+      fakeBridge(`
+      if (request.op === 'send_xpc' && request.message.value === null) {
+        fail('invalid_request', false);
+      } else {
+        send([]);
+      }
+    `),
+    );
+    await expect(
+      connection.sendXpc(1, { type: 'double', value: Number.NaN }, true),
+    ).rejects.toMatchObject({ code: 'invalid_request', outcome: 'rejected' });
+    await expect(connection.listServices()).resolves.toEqual([]);
+  });
+
   it('기기가 응답한 시간이 지났다는 오류도 실행 여부와 같이 돌려준다', async () => {
     const connection = await open(fakeBridge("fail('timeout', true);"));
     await expect(connection.read(1, 4)).rejects.toMatchObject({
@@ -349,6 +365,17 @@ describe('iOS USB 브리지 캐시', () => {
     expect(findBuiltBuiltinTransport(sourceDir)).toBeNull();
     await buildIosBuiltinTransport({ sourceDir, run });
     expect(run).toHaveBeenCalledTimes(3);
+  });
+
+  it('다른 사용자가 캐시 폴더를 바꿔 넣을 수 있는 상위 경로에서 실행하지 않는다', async () => {
+    const sourceDir = sources();
+    const built = await buildIosBuiltinTransport({ sourceDir, run: mockCargo });
+    chmodSync(join(temp, 'home'), 0o777);
+    expect(() => findBuiltBuiltinTransport(sourceDir)).toThrow('상위 폴더');
+    const run = vi.fn(mockCargo);
+    await expect(buildIosBuiltinTransport({ sourceDir, run })).rejects.toThrow('상위 폴더');
+    expect(run).not.toHaveBeenCalled();
+    expect(existsSync(built.executable)).toBe(true);
   });
 
   it('소스 트리 안을 가리키는 캐시는 만들지 않는다', async () => {

@@ -1,4 +1,12 @@
-import { lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync } from 'node:fs';
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+} from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { packagePath, RUNTIME_EXT } from '#core/core/package-root.js';
 import { isPlainObject } from '#core/core/json-file.js';
@@ -60,6 +68,23 @@ function ownedAndPrivate(path: string, kind: 'directory' | 'file'): boolean {
   }
 }
 
+function assertTrustedParents(path: string): void {
+  const uid = process.getuid?.();
+  for (let dir = path; ; dir = resolve(dir, '..')) {
+    const entry = lstatSync(dir);
+    const trustedOwner = uid === undefined || entry.uid === uid || entry.uid === 0;
+    // /tmp처럼 sticky bit가 있는 공용 폴더는 다른 사용자가 기존 하위 폴더를 바꿀 수 없다.
+    const replaceable = (entry.mode & 0o022) !== 0 && (entry.mode & 0o1000) === 0;
+    if (!entry.isDirectory() || !trustedOwner || replaceable) {
+      throw new DeviceError(
+        'failed',
+        'iOS USB 브리지 캐시의 상위 폴더 소유자와 쓰기 권한을 확인해 주세요',
+      );
+    }
+    if (resolve(dir, '..') === dir) return;
+  }
+}
+
 function isTrustedExecutable(path: string): boolean {
   return ownedAndPrivate(path, 'file') && isExecutableFile(path);
 }
@@ -109,6 +134,7 @@ function cacheLocation(companion: NativeCompanion): string {
     }
     const canonical = join(parent, ...missing);
     assertOutsidePackage(canonical);
+    assertTrustedParents(parent);
     if (missing.length === 0 && !ownedAndPrivate(canonical, 'directory')) {
       throw new DeviceError('failed', 'iOS USB 브리지 캐시의 소유자와 쓰기 권한을 확인해 주세요');
     }
@@ -153,7 +179,8 @@ async function buildBridge(
       !binary ||
       !isAbsolute(binary) ||
       !contains(target, realpathSync(binary)) ||
-      !isTrustedExecutable(binary)
+      !lstatSync(binary).isFile() ||
+      !isExecutableFile(binary)
     ) {
       throw new DeviceError(
         'failed',
@@ -166,6 +193,7 @@ async function buildBridge(
         '빌드 도중 iOS USB 브리지 소스가 바뀌었어요. 빌드를 다시 실행해 주세요',
       );
     }
+    chmodSync(binary, 0o700);
     renameSync(binary, executable);
     return { executable, version: companion.version };
   } catch (error) {

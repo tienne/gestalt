@@ -9,7 +9,6 @@ use idevice::{
     rsd::RsdHandshake,
     tcp::handle::AdapterHandle,
     usbmuxd::{Connection, UsbmuxdAddr, UsbmuxdListenEvent, errors::UsbmuxdError},
-    xpc::XPCObject,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -20,7 +19,7 @@ use tokio::{
 use crate::{
     bounded::{BoundedStream, ReadBudget},
     protocol::{Code, Failure, MAX_BYTES, Mode, Operation},
-    xpc::Stream,
+    xpc::{Stream, parse_message},
 };
 
 const MAX_CHANNELS: usize = 8;
@@ -167,7 +166,7 @@ impl UsbSession {
                 message,
                 reply,
             } => {
-                let value = XPCObject::try_from(message)?;
+                let value = parse_message(message)?;
                 let (client, _) = self.xpc(channel)?;
                 client
                     .send_object(value, reply)
