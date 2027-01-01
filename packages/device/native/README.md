@@ -125,6 +125,6 @@ macOS에서 이미 신뢰한 기기를 UDID로 지정하면 로컬 USB 연결 �
 
 `packages/device/src/device/ios/builtin-build.ts`의 `buildIosBuiltinTransport()`가 Cargo 잠금 파일로 빌드한다. Cargo와 Rust 도구 체인을 먼저 설치해야 한다. 빌드 작업 폴더는 Gestalt 캐시에 두고, 성공한 실행 파일만 소스 해시 아래 남긴다. `builtin-transport.ts`는 이 실행 파일을 셸 없이 띄워 버전이 있는 JSON 줄로 요청을 주고받는다.
 
-한 연결에서 요청은 한 번에 하나를 보낸다. RSD 목록을 읽고 이름으로 채널을 연다. DTX처럼 호출자가 프레임을 처리하는 서비스는 raw 채널을 쓰고, RemoteXPC 채널은 plist 바이트를 주고받는다. 화면 해석과 조작은 TypeScript 드라이버에서 처리한다. 요청을 보낸 뒤 응답을 받지 못하면 실행 여부를 알 수 없다고 돌려준다. 조작 뒤 이 오류가 나면 화면을 먼저 확인한다.
+한 연결에서 요청은 한 번에 하나를 보낸다. RSD 목록을 읽고 이름으로 채널을 연다. DTX처럼 호출자가 프레임을 처리하는 서비스는 raw 채널을 쓰고, RemoteXPC 채널은 타입을 지정한 값을 보내고 선택한 스트림에서 binary plist를 받는다. 화면 해석과 조작은 TypeScript 드라이버에서 처리한다. 요청을 보낸 뒤 응답을 받지 못하면 실행 여부를 알 수 없다고 돌려준다. 조작 뒤 이 오류가 나면 화면을 먼저 확인한다.
 
 기기 없이 확인하려면 `CARGO_TARGET_DIR`를 소스 밖 임시 폴더로 정하고 `cargo test --locked`를 실행한다. 빌드에 쓰는 `idevice` 버전과 기능은 `ios-transport/Cargo.toml`에 고정했다. 제품 브리지의 실기기 검증은 아직 하지 않았다.

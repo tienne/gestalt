@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { packagePath, RUNTIME_EXT } from '#core/core/package-root.js';
 import { isPlainObject } from '#core/core/json-file.js';
@@ -25,7 +25,7 @@ export interface BuiltinBuildOptions {
 export function findBuiltBuiltinTransport(sourceDir?: string): BuiltBuiltinTransport | null {
   const companion = readCompanion(sourceDir);
   const executable = join(cacheLocation(companion), EXECUTABLE);
-  return isExecutableFile(executable) ? { executable, version: companion.version } : null;
+  return isTrustedExecutable(executable) ? { executable, version: companion.version } : null;
 }
 
 /** 잠금 파일로 브리지를 빌드하고 캐시에 실행 파일 하나를 둔다. */
@@ -36,7 +36,7 @@ export async function buildIosBuiltinTransport({
   const companion = readCompanion(sourceDir);
   const cacheDir = cacheLocation(companion);
   const executable = join(cacheDir, EXECUTABLE);
-  if (isExecutableFile(executable)) return { executable, version: companion.version };
+  if (isTrustedExecutable(executable)) return { executable, version: companion.version };
 
   const active = building.get(executable);
   if (active) return active;
@@ -47,6 +47,21 @@ export async function buildIosBuiltinTransport({
   } finally {
     building.delete(executable);
   }
+}
+
+function ownedAndPrivate(path: string, kind: 'directory' | 'file'): boolean {
+  try {
+    const entry = lstatSync(path);
+    const expectedKind = kind === 'directory' ? entry.isDirectory() : entry.isFile();
+    const uid = process.getuid?.();
+    return expectedKind && (uid === undefined || entry.uid === uid) && (entry.mode & 0o022) === 0;
+  } catch {
+    return false;
+  }
+}
+
+function isTrustedExecutable(path: string): boolean {
+  return ownedAndPrivate(path, 'file') && isExecutableFile(path);
 }
 
 function readCompanion(sourceDir?: string): NativeCompanion {
@@ -94,6 +109,9 @@ function cacheLocation(companion: NativeCompanion): string {
     }
     const canonical = join(parent, ...missing);
     assertOutsidePackage(canonical);
+    if (missing.length === 0 && !ownedAndPrivate(canonical, 'directory')) {
+      throw new DeviceError('failed', 'iOS USB 브리지 캐시의 소유자와 쓰기 권한을 확인해 주세요');
+    }
     return canonical;
   } catch (error) {
     if (error instanceof DeviceError) throw error;
@@ -113,6 +131,9 @@ async function buildBridge(
   let work: string | undefined;
   try {
     mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
+    if (!ownedAndPrivate(cacheDir, 'directory')) {
+      throw new DeviceError('failed', 'iOS USB 브리지 캐시의 소유자와 쓰기 권한을 확인해 주세요');
+    }
     work = mkdtempSync(join(cacheDir, 'build-'));
     const target = join(work, 'target');
     const manifest = join(companion.sourceDir, 'Cargo.toml');
@@ -132,7 +153,7 @@ async function buildBridge(
       !binary ||
       !isAbsolute(binary) ||
       !contains(target, realpathSync(binary)) ||
-      !isExecutableFile(binary)
+      !isTrustedExecutable(binary)
     ) {
       throw new DeviceError(
         'failed',
@@ -168,7 +189,13 @@ async function buildBridge(
       'iOS USB 브리지를 캐시에 저장하지 못했어요. GESTALT_HOME의 디스크 공간과 쓰기 권한을 확인해 주세요',
     );
   } finally {
-    if (work) rmSync(work, { recursive: true, force: true });
+    if (work) {
+      try {
+        rmSync(work, { recursive: true, force: true });
+      } catch {
+        // 임시 폴더 정리 실패로 설치된 브리지나 Cargo의 실패 원인을 가리지 않는다.
+      }
+    }
   }
 }
 
@@ -222,6 +249,6 @@ function cargoFailure(stderr: string, code: number): DeviceError {
   }
   return new DeviceError(
     'failed',
-    `iOS USB 브리지 빌드가 실패했어요 (Cargo 종료 코드 ${code}). Rust 도구 체인을 확인하고 cargo build --locked로 빌드 오류를 확인해 주세요`,
+    `iOS USB 브리지 빌드가 실패했어요 (Cargo 종료 코드 ${code}). Rust 도구 체인을 확인하고 소스 폴더 밖에서 CARGO_TARGET_DIR을 임시 폴더로 지정한 뒤 cargo build --locked --release --manifest-path <Cargo.toml>로 원인을 확인해 주세요`,
   );
 }

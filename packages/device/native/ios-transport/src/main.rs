@@ -1,6 +1,8 @@
 mod bounded;
+mod heap;
 mod protocol;
 mod usb;
+mod xpc;
 
 use std::{io, process::ExitCode, thread, time::Duration};
 
@@ -15,6 +17,11 @@ use usb::UsbSession;
 
 const OP_TIMEOUT: Duration = Duration::from_secs(20);
 const DETACH_GRACE: Duration = Duration::from_millis(100);
+const HEAP_LIMIT: usize = 128 * 1024 * 1024;
+
+// 하위 라이브러리의 수신 큐와 디코더가 잡는 메모리도 브리지 안에서 제한한다.
+#[global_allocator]
+static ALLOCATOR: heap::LimitedHeap = heap::LimitedHeap::new(HEAP_LIMIT);
 
 struct Reply {
     id: u32,

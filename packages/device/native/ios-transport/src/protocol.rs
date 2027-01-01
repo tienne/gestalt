@@ -2,6 +2,8 @@ use std::io::{self, BufRead, Write};
 
 use serde::{Deserialize, Serialize};
 
+use crate::xpc::{Message, Stream};
+
 pub const VERSION: u32 = 1;
 pub const MAX_FRAME: usize = 12 * 1024 * 1024;
 pub const MAX_BYTES: usize = 8 * 1024 * 1024;
@@ -36,10 +38,11 @@ pub enum Operation {
     },
     ReceiveXpc {
         channel: u32,
+        stream: Stream,
     },
     SendXpc {
         channel: u32,
-        data: String,
+        message: Message,
         reply: bool,
     },
     Close {

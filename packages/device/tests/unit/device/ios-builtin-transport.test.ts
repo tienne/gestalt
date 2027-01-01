@@ -1,4 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -74,7 +83,9 @@ describe('iOS USB 브리지 통신', () => {
         case 'write':
         case 'send_xpc': fs.writeFileSync(${JSON.stringify(join(temp, 'written'))}, JSON.stringify(request)); send(null); break;
         case 'read':
-        case 'receive_xpc': send(Buffer.from('${PAYLOAD}').toString('base64')); break;
+        case 'receive_xpc':
+          fs.writeFileSync(${JSON.stringify(join(temp, 'received'))}, JSON.stringify(request));
+          send(Buffer.from('${PAYLOAD}').toString('base64')); break;
         case 'close': send(null); break;
       }
       `,
@@ -96,13 +107,37 @@ describe('iOS USB 브리지 통신', () => {
     await connection.closeService(raw);
 
     const xpc = await connection.openService(SERVICE, 'xpc');
-    await connection.sendXpc(xpc, Buffer.from(PAYLOAD), true);
+    await connection.sendXpc(
+      xpc,
+      {
+        type: 'dictionary',
+        value: {
+          usage: { type: 'unsigned', value: '4' },
+          metadata: { type: 'null' },
+        },
+      },
+      true,
+    );
     expect(JSON.parse(readFileSync(join(temp, 'written'), 'utf8'))).toMatchObject({
       op: 'send_xpc',
       channel: xpc,
       reply: true,
+      message: {
+        type: 'dictionary',
+        value: {
+          usage: { type: 'unsigned', value: '4' },
+          metadata: { type: 'null' },
+        },
+      },
     });
-    expect((await connection.receiveXpc(xpc)).toString()).toBe(PAYLOAD);
+    for (const stream of ['reply', 'root'] as const) {
+      expect((await connection.receiveXpc(xpc, stream)).toString()).toBe(PAYLOAD);
+      expect(JSON.parse(readFileSync(join(temp, 'received'), 'utf8'))).toMatchObject({
+        op: 'receive_xpc',
+        channel: xpc,
+        stream,
+      });
+    }
   });
 
   it('UDID가 없거나 유효하지 않으면 브리지를 시작하지 않는다', async () => {
@@ -295,6 +330,25 @@ describe('iOS USB 브리지 캐시', () => {
       }),
     ).rejects.toMatchObject({ message: expect.stringContaining('crates.io') });
     expect(findBuiltBuiltinTransport(sourceDir)).toBeNull();
+  });
+
+  it('심볼릭 링크와 다른 사용자가 수정할 수 있는 캐시 실행 파일은 재사용하지 않는다', async () => {
+    const sourceDir = sources();
+    const run = vi.fn(mockCargo);
+    const first = await buildIosBuiltinTransport({ sourceDir, run });
+    const target = join(temp, 'outside');
+    writeFileSync(target, 'untrusted fixture', { mode: 0o700 });
+    rmSync(first.executable);
+    symlinkSync(target, first.executable);
+    expect(findBuiltBuiltinTransport(sourceDir)).toBeNull();
+    const second = await buildIosBuiltinTransport({ sourceDir, run });
+    expect(readFileSync(second.executable, 'utf8')).toBe('fixture executable');
+    expect(readFileSync(target, 'utf8')).toBe('untrusted fixture');
+
+    chmodSync(second.executable, 0o777);
+    expect(findBuiltBuiltinTransport(sourceDir)).toBeNull();
+    await buildIosBuiltinTransport({ sourceDir, run });
+    expect(run).toHaveBeenCalledTimes(3);
   });
 
   it('소스 트리 안을 가리키는 캐시는 만들지 않는다', async () => {

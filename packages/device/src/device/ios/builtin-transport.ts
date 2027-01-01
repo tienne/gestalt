@@ -67,6 +67,18 @@ export interface BuiltinService {
   usesRemoteXpc: boolean;
 }
 
+/** RemoteXPC 값. 정수는 부호와 64비트 정밀도를 보존하도록 10진 문자열로 보낸다. */
+export type BuiltinXpcValue =
+  | { type: 'null' }
+  | { type: 'boolean'; value: boolean }
+  | { type: 'signed' | 'unsigned' | 'string' | 'uuid'; value: string }
+  | { type: 'double'; value: number }
+  | { type: 'data'; value: string } // base64
+  | { type: 'array'; value: BuiltinXpcValue[] }
+  | { type: 'dictionary'; value: Record<string, BuiltinXpcValue> };
+
+export type BuiltinXpcStream = 'root' | 'reply' | 'any';
+
 type Op =
   | { op: 'hello' }
   | { op: 'connect'; udid: string }
@@ -74,8 +86,8 @@ type Op =
   | { op: 'open'; service: string; mode: 'raw' | 'xpc' }
   | { op: 'read'; channel: number; length: number }
   | { op: 'write'; channel: number; data: string }
-  | { op: 'receive_xpc'; channel: number }
-  | { op: 'send_xpc'; channel: number; data: string; reply: boolean }
+  | { op: 'receive_xpc'; channel: number; stream: BuiltinXpcStream }
+  | { op: 'send_xpc'; channel: number; message: BuiltinXpcValue; reply: boolean }
   | { op: 'close'; channel: number };
 
 interface Pending {
@@ -202,18 +214,20 @@ export class BuiltinTransport {
     this.expectNull(await this.call({ op: 'write', channel, data: encode(bytes) }));
   }
 
-  /** plist 바이트를 RemoteXPC 메시지로 보낸다. 응답은 receiveXpc()로 받는다. */
-  async sendXpc(channel: number, plist: Buffer, reply: boolean): Promise<void> {
+  /** RemoteXPC 값을 보낸다. 응답은 receiveXpc()의 reply 스트림에서 받는다. */
+  async sendXpc(channel: number, message: BuiltinXpcValue, reply: boolean): Promise<void> {
     if (!validChannel(channel) || typeof reply !== 'boolean') {
       throw new BuiltinTransportError('invalid_request', 'not_sent');
     }
-    this.expectNull(await this.call({ op: 'send_xpc', channel, data: encode(plist), reply }));
+    this.expectNull(await this.call({ op: 'send_xpc', channel, message, reply }));
   }
 
-  /** RemoteXPC 메시지 하나를 binary plist로 돌려준다. */
-  async receiveXpc(channel: number): Promise<Buffer> {
-    if (!validChannel(channel)) throw new BuiltinTransportError('invalid_request', 'not_sent');
-    return this.decode(await this.call({ op: 'receive_xpc', channel }));
+  /** 선택한 RemoteXPC 스트림에서 메시지 하나를 binary plist로 돌려준다. */
+  async receiveXpc(channel: number, stream: BuiltinXpcStream): Promise<Buffer> {
+    if (!validChannel(channel) || (stream !== 'root' && stream !== 'reply' && stream !== 'any')) {
+      throw new BuiltinTransportError('invalid_request', 'not_sent');
+    }
+    return this.decode(await this.call({ op: 'receive_xpc', channel, stream }));
   }
 
   /** 서비스 채널 하나를 닫는다. */
@@ -242,7 +256,12 @@ export class BuiltinTransport {
       return Promise.reject(new BuiltinTransportError('closed', 'not_sent'));
 
     const id = this.nextId++;
-    const line = JSON.stringify({ version: VERSION, id, ...operation });
+    let line: string;
+    try {
+      line = JSON.stringify({ version: VERSION, id, ...operation });
+    } catch {
+      return Promise.reject(new BuiltinTransportError('invalid_request', 'not_sent'));
+    }
     if (Buffer.byteLength(line) > MAX_FRAME) {
       return Promise.reject(new BuiltinTransportError('message_too_large', 'not_sent'));
     }

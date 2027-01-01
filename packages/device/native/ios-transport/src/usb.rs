@@ -1,4 +1,4 @@
-use std::{collections::HashMap, io, io::Cursor};
+use std::{collections::HashMap, io};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use futures::StreamExt;
@@ -20,6 +20,7 @@ use tokio::{
 use crate::{
     bounded::{BoundedStream, ReadBudget},
     protocol::{Code, Failure, MAX_BYTES, Mode, Operation},
+    xpc::Stream,
 };
 
 const MAX_CHANNELS: usize = 8;
@@ -141,10 +142,15 @@ impl UsbSession {
                     .map_err(|error| Failure::unknown(io_code(&error, Code::ChannelError)))?;
                 Ok(Value::Null)
             }
-            Operation::ReceiveXpc { channel } => {
+            Operation::ReceiveXpc { channel, stream } => {
                 let (client, budget) = self.xpc(channel)?;
                 budget.reset();
-                let message = client.recv_any().await.map_err(|error| {
+                let message = match stream {
+                    Stream::Root => client.recv_root().await,
+                    Stream::Reply => client.recv().await,
+                    Stream::Any => client.recv_any().await,
+                }
+                .map_err(|error| {
                     Failure::unknown(bounded_device_code(error, budget, Code::ChannelError))
                 })?;
                 let mut bytes = Vec::new();
@@ -158,13 +164,10 @@ impl UsbSession {
             }
             Operation::SendXpc {
                 channel,
-                data,
+                message,
                 reply,
             } => {
-                let bytes = decode(&data)?;
-                let value = plist::Value::from_reader(Cursor::new(bytes))
-                    .map_err(|_| Code::InvalidRequest)?;
-                let value = plist_to_xpc(value)?;
+                let value = XPCObject::try_from(message)?;
                 let (client, _) = self.xpc(channel)?;
                 client
                     .send_object(value, reply)
@@ -315,37 +318,7 @@ fn normalize_udid(udid: &str) -> Option<String> {
     valid.then(|| udid.replace('-', "").to_ascii_lowercase())
 }
 
-fn plist_to_xpc(value: plist::Value) -> Result<XPCObject, Failure> {
-    use plist::Value as Plist;
-
-    // idevice의 기본 변환은 unsigned 정수와 Date, UID를 만나면 panic한다.
-    Ok(match value {
-        Plist::Array(items) => XPCObject::Array(
-            items
-                .into_iter()
-                .map(plist_to_xpc)
-                .collect::<Result<_, _>>()?,
-        ),
-        Plist::Dictionary(items) => XPCObject::Dictionary(
-            items
-                .into_iter()
-                .map(|(key, value)| Ok((key, plist_to_xpc(value)?)))
-                .collect::<Result<_, Failure>>()?,
-        ),
-        Plist::Boolean(value) => XPCObject::Bool(value),
-        Plist::Data(value) => XPCObject::Data(value),
-        Plist::Date(value) => XPCObject::Date(value.into()),
-        Plist::Integer(value) => match value.as_signed() {
-            Some(signed) => XPCObject::Int64(signed),
-            None => XPCObject::UInt64(value.as_unsigned().ok_or(Code::InvalidRequest)?),
-        },
-        Plist::Real(value) => XPCObject::Double(value),
-        Plist::String(value) => XPCObject::String(value),
-        _ => return Err(Code::InvalidRequest.into()),
-    })
-}
-
-fn decode(data: &str) -> Result<Vec<u8>, Failure> {
+pub(crate) fn decode(data: &str) -> Result<Vec<u8>, Failure> {
     if data.is_empty() || data.len() > MAX_BYTES.div_ceil(3) * 4 {
         return Err(Code::InvalidRequest.into());
     }
