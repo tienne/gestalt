@@ -175,8 +175,8 @@ describe('조작 루프', () => {
       const before = screenOf(search('', 391), keyboardKey);
       const withoutKeyboard = screenOf(search('한글', 786));
       const withKeyboard = screenOf(search('한글', 391), element('검색 결과'), keyboardKey);
-      // 마지막 중간 화면의 응답은 키보드가 다시 뜬 뒤인 2,450ms에 도착한다.
-      const samplesMs = [200, 400, 800, 1_200, 1_600, 2_000, 2_450, 2_500];
+      // 200ms에 처음 본 중간 화면을 2,100ms에 다시 읽고, 키보드가 돌아온 뒤에 응답을 받는다.
+      const samplesMs = [100, 200, 600, 1_000, 1_400, 1_800, 2_100, 2_250, 2_350];
       let reads = 0;
       let elapsedMs = 0;
       const clock = vi.spyOn(performance, 'now').mockImplementation(() => elapsedMs);
@@ -184,7 +184,7 @@ describe('조작 루프', () => {
       vi.spyOn(driver, 'readScreen').mockImplementation(async () => {
         elapsedMs = samplesMs[reads++] ?? elapsedMs + 400;
         if (reads === 1) return before;
-        if (returns && elapsedMs >= 2_500) return withKeyboard;
+        if (returns && elapsedMs >= 2_350) return withKeyboard;
         return withoutKeyboard;
       });
 
@@ -201,7 +201,7 @@ describe('조작 루프', () => {
           warnings: [],
           screenAfter: returns ? withKeyboard : withoutKeyboard,
         });
-        expect(elapsedMs).toBe(returns ? 4_900 : 2_500);
+        expect(elapsedMs).toBe(returns ? 4_750 : 2_350);
         expect(driver.callCount('inputText')).toBe(1);
       } finally {
         clock.mockRestore();
