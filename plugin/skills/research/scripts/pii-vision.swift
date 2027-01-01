@@ -8,6 +8,8 @@ import CoreImage
 import Foundation
 import Vision
 
+let maxOcrResultBytes = 64 * 1024 * 1024
+
 struct Box: Codable {
   var x: Double
   var y: Double
@@ -312,7 +314,9 @@ func runOcr(_ path: String, _ output: String) {
         box: toBox($0.boundingBox, width, height))
     })
   do {
-    try JSONEncoder().encode(result).write(to: URL(fileURLWithPath: output), options: .atomic)
+    let data = try JSONEncoder().encode(result)
+    guard data.count <= maxOcrResultBytes else { fail("OCR 결과가 허용 크기를 넘었다.") }
+    try data.write(to: URL(fileURLWithPath: output), options: .atomic)
   } catch {
     fail("OCR 결과를 못 썼다: \(error)")
   }

@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -398,10 +399,11 @@ export function swiftRunner(scriptPath: string, timeoutMs = 180_000): VisionRunn
     const resultPath = join(dir, 'result.json');
     try {
       await execFileAsync('swift', [scriptPath, ...args, resultPath], options);
-      if (statSync(resultPath).size > MAX_SWIFT_OUTPUT_BYTES) {
+      if ((await stat(resultPath)).size > MAX_SWIFT_OUTPUT_BYTES) {
         throw new Error('OCR 결과가 허용 크기를 넘었다.');
       }
-      return readFileSync(resultPath, 'utf8');
+      const bytes = await readFile(resultPath);
+      return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
