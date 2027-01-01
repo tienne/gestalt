@@ -3,8 +3,8 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 const TOKEN_BYTES = 32;
 
 /**
- * 세션마다 새로 만든다. 명령줄과 로그에 남기지 않는다.
- * 명령 사이에 이어 쓰는 iOS 러너의 토큰만 사용자만 읽는 파일에 두고 세션이 끝나면 지운다(ios/runner-session.ts).
+ * 세션마다 새로 만든다. gestalt는 명령줄과 로그에 적지 않는다.
+ * iOS 러너 토큰은 사용자만 읽는 세션 폴더의 파일과 xcodebuild 결과 묶음에 남고 세션이 끝나면 지운다(ios/runner-session.ts).
  */
 export function createSessionToken(): string {
   return randomBytes(TOKEN_BYTES).toString('hex');

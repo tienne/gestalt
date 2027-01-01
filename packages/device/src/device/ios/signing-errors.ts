@@ -98,7 +98,7 @@ export function classifySigningFailure(output: string): SigningFailure | null {
 }
 
 /** 원인은 대개 error 줄에 있다. first는 맨 앞에 두고 보여줄 것이 하나도 없으면 끝부분을 보여준다 */
-function originalError(output: string, first: readonly string[] = []): string {
+export function originalError(output: string, first: readonly string[] = []): string {
   const lines = output
     .split(/\r?\n/)
     .map((line) => line.trim())

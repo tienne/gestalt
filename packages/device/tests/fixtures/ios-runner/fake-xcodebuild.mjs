@@ -19,10 +19,11 @@ mkdirSync(bundle, { recursive: true });
 writeFileSync(join(bundle, 'Staging.log'), `GESTALT_TOKEN=${token}`);
 
 if (mode === 'fail') {
-  console.log(`GESTALT_TOKEN=${token}\nxcodebuild: error: 러너를 못 깔았다`);
+  console.log(`xcodebuild: error: 러너를 못 깔았다 GESTALT_TOKEN=${token}`);
   process.exit(65);
 }
 if (mode === 'deaf') {
+  console.log(`xcodebuild: error: 기기가 잠겨 있다 GESTALT_TOKEN=${token}`);
   process.on('SIGTERM', () => {});
   setInterval(() => {}, 1000);
 } else {
@@ -40,7 +41,10 @@ if (mode === 'deaf') {
         reply({ ok: false, error: { code: 'unauthorized', message: '토큰이 달라요' } });
         return;
       }
-      if (method === 'close') socket.once('finish', () => process.exit(0));
+      if (method === 'close') {
+        writeFileSync(`${after('-xctestrun')}.closed`, '');
+        socket.once('finish', () => process.exit(0));
+      }
       reply({ ok: true, result: {} });
       if (method === 'close') socket.end();
     });

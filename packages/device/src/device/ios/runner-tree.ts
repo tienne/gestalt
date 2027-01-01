@@ -4,7 +4,8 @@ import type { Element, ElementRole, Frame, ScreenSize, ScreenTree } from '../typ
 
 /**
  * 러너가 보내는 트리. 빈 글자와 기본값은 보내지 않는다.
- * native/ios-runner의 TreeReader.swift가 이 모양으로 만들고 비밀번호 칸의 글자도 거기서 가린다.
+ * native/ios-runner의 TreeReader.swift가 이 모양으로 만든다.
+ * 비밀번호 칸을 가리는 일은 TreeReader.swift 몫이고 여기서는 다시 가리지 않는다.
  */
 export interface RunnerNode {
   type: string;

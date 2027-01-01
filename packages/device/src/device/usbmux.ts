@@ -2,7 +2,7 @@ import { isPlainObject } from '#core/core/json-file.js';
 
 /**
  * macOS에 든 usbmuxd와 주고받는 형식. USB로 꽂은 iOS 기기의 포트에 잇는 데만 쓴다.
- * 메시지는 16바이트 머리(전체 길이, 버전, 종류, 번호. 모두 리틀 엔디언 32비트)와 XML plist다.
+ * 메시지는 16바이트 헤더(전체 길이, 버전, 종류, 번호. 모두 리틀 엔디언 32비트)와 XML plist다.
  * 소켓을 여는 일은 local-transport.ts에만 있다.
  */
 const HEADER_BYTES = 16;

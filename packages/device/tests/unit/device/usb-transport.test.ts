@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { callLocal, type LocalTransportError } from '#device/device/local-transport.js';
 import { createSessionToken } from '#device/device/session-token.js';
+import { decodeUsbmux } from '#device/device/usbmux.js';
 import { FakeCompanion } from './fake-companion.js';
 
 const UDID = '00000000-0000000000000001';
@@ -137,3 +138,12 @@ it('usbmuxd가 답하지 않으면 제한 시간에 그만둔다', async () => {
   silent = true;
   await expect(call(100)).rejects.toMatchObject({ code: 'timeout', mayHaveRun: false });
 });
+
+it.each([8, 4 * 1024 * 1024 + 1])(
+  '길이가 %i바이트라는 메시지는 기다리지 않고 거절한다',
+  (length) => {
+    const header = Buffer.alloc(HEADER_BYTES);
+    header.writeUInt32LE(length);
+    expect(() => decodeUsbmux(header)).toThrow('읽을 수 없어요');
+  },
+);

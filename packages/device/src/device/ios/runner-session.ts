@@ -2,14 +2,13 @@ import { spawn, spawnSync } from 'node:child_process';
 import { randomInt, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { errorMessage } from '#core/core/errors.js';
 import { withFileLock } from '#core/core/file-lock.js';
 import { gestaltPath } from '#core/core/home.js';
 import { isPlainObject, writeJsonAtomic } from '#core/core/json-file.js';
 import { log } from '#core/core/log.js';
-import { isProcessAlive } from '#core/core/process.js';
 import type { CleanupRegistrar } from '../cleanup.js';
 import type { DeviceQuery } from '../driver.js';
 import { findFreePort } from '../local-transport.js';
@@ -22,7 +21,7 @@ import {
   RUNNER_PORT_VARIABLE,
   RUNNER_TOKEN_VARIABLE,
 } from './runner-protocol.js';
-import { xcodebuildError } from './signing-errors.js';
+import { originalError, xcodebuildError } from './signing-errors.js';
 import type { Xcode } from './xcode.js';
 
 /**
@@ -58,6 +57,7 @@ const CLOSE_WAIT_MS = 3_000;
 const TERMINATE_WAIT_MS = 2_000;
 const ABANDONED_AFTER_MS = 60_000;
 const MAX_ATTEMPTS = 3;
+const PS_MAX_BUFFER = 64 * 1024 * 1024;
 const PRIVATE_DIR_MODE = 0o700;
 const PRIVATE_FILE_MODE = 0o600;
 /** 기기 안에서 빈 포트를 미리 알 수 없어 임시로 쓰라고 비워 둔 범위에서 고른다 */
@@ -115,13 +115,20 @@ function readSession(dir: string): Session | null {
   }
 }
 
-/** 세션이 끝난 뒤 다른 프로그램이 같은 pid를 받았을 수 있어 명령줄에 이 세션의 폴더가 있는지까지 본다 */
-function isRunning({ dir, record }: Session): boolean {
-  if (!isProcessAlive(record.pid)) return false;
-  const { stdout } = spawnSync('ps', ['-ww', '-o', 'command=', '-p', String(record.pid)], {
+/**
+ * 세션이 끝난 뒤 다른 프로그램이 같은 번호를 받았을 수 있어 명령줄에 이 세션의 폴더가 있는지까지 본다.
+ * ps는 로케일에 따라 한글 경로를 다른 글자로 바꿔 적어서 영문과 숫자뿐인 폴더 이름만 맞춰 본다.
+ */
+function isRunning(session: Session): boolean {
+  if (!signalGroup(session, 0)) return false;
+  const { stdout } = spawnSync('ps', ['-ax', '-ww', '-o', 'pgid=,command='], {
     encoding: 'utf8',
+    maxBuffer: PS_MAX_BUFFER,
   });
-  return stdout?.includes(dir) ?? false;
+  const name = basename(session.dir);
+  return (stdout ?? '')
+    .split('\n')
+    .some((line) => parseInt(line, 10) === session.record.pid && line.includes(name));
 }
 
 function sessionFolders(deviceId?: string): string[] {
@@ -237,17 +244,26 @@ export async function stopRunnerSessions({ deviceId, kind }: DeviceQuery = {}): 
   return sessions.map(({ record }) => record.deviceId);
 }
 
-function startFailure({ dir, record }: Session): DeviceError {
+function readLog({ dir, record }: Session): string {
   const path = join(dir, LOG_FILE);
   const output = existsSync(path) ? readFileSync(path, 'utf8') : '';
-  const hint =
-    record.kind === 'real'
-      ? '. 기기의 잠금을 풀고 설정의 개발자 메뉴에서 UI 자동화를 켜 주세요. 무료 계정으로 서명했으면 설정의 VPN 및 기기 관리에서 개발자 앱을 신뢰해 주세요'
-      : '';
-  return xcodebuildError(
-    output.replaceAll(record.token, '(토큰)'),
-    `iOS 러너를 띄우지 못했어요${hint}`,
-  );
+  return output.replaceAll(record.token, '(토큰)');
+}
+
+function startHint({ record }: Session): string {
+  return record.kind === 'real'
+    ? '. 기기의 잠금을 풀고 설정의 개발자 메뉴에서 UI 자동화를 켜 주세요. 무료 계정으로 서명했으면 설정의 VPN 및 기기 관리에서 개발자 앱을 신뢰해 주세요'
+    : '';
+}
+
+function startFailure(session: Session): DeviceError {
+  return xcodebuildError(readLog(session), `iOS 러너를 띄우지 못했어요${startHint(session)}`);
+}
+
+/** xcodebuild가 안 끝나고 멈춰 있을 때도 이유는 로그에 있다 */
+function startTimeout(session: Session, { message }: DeviceError): DeviceError {
+  const detail = originalError(readLog(session));
+  return new DeviceError('timeout', `${message}${startHint(session)}${detail && `\n${detail}`}`);
 }
 
 /** 러너를 찾거나 띄워서 요청할 준비가 된 연결을 돌려준다 */
@@ -260,7 +276,7 @@ export class RunnerConnector {
     return cleanup.open(label, async () => {
       const { session, started } = await this.open(launch);
       if (started) {
-        // 잘 끝난 작업의 러너는 다음 명령이 이어 쓰게 남긴다
+        // 중단하지 않은 작업의 러너는 다음 명령이 이어 쓰게 남긴다
         cleanup.track(label, async () => {
           if (signal?.aborted) await endSession(session);
         });
@@ -282,8 +298,11 @@ export class RunnerConnector {
       try {
         if (await this.waitUntilReady(session)) return reserved;
       } catch (e) {
-        if (started) await endSession(session);
-        throw e;
+        if (!started) throw e;
+        const timedOut = e instanceof DeviceError && e.code === 'timeout';
+        const failure = timedOut ? startTimeout(session, e) : e;
+        await endSession(session);
+        throw failure;
       }
       if (started) {
         const failure = startFailure(session);
@@ -323,7 +342,7 @@ export class RunnerConnector {
     const client = clientOf(session);
     for (;;) {
       if (signal?.aborted) throw new DeviceError(ABORTED.code, ABORTED.message);
-      if (!existsSync(join(session.dir, SESSION_FILE)) || !isProcessAlive(session.record.pid)) {
+      if (!existsSync(join(session.dir, SESSION_FILE)) || !signalGroup(session, 0)) {
         return false;
       }
       let reason: string;

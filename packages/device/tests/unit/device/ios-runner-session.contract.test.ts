@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
   chmodSync,
@@ -19,12 +19,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { gestaltPath } from '#core/core/home.js';
 import { runWithCleanup } from '#device/device/cleanup.js';
 import type { RunnerClient } from '#device/device/ios/runner-client.js';
+import { IosRunnerDriver } from '#device/device/ios/runner-driver.js';
 import {
   RunnerConnector,
   stopRunnerSessions,
   type RunnerConnectorOptions,
   type RunnerLaunch,
 } from '#device/device/ios/runner-session.js';
+import { DeviceService } from '#device/device/service.js';
 
 const FAKE = fileURLToPath(
   new URL('../../fixtures/ios-runner/fake-xcodebuild.mjs', import.meta.url),
@@ -73,11 +75,26 @@ function sessions(): string[] {
     .map((name) => join(root, name));
 }
 
-function record(session: string): { token: string; pid: number } {
-  return JSON.parse(readFileSync(join(session, 'session.json'), 'utf8')) as {
-    token: string;
-    pid: number;
-  };
+type SessionRecord = Omit<RunnerLaunch, 'xcode'> & { token: string; port: number; pid: number };
+
+function record(session: string): SessionRecord {
+  return JSON.parse(readFileSync(join(session, 'session.json'), 'utf8')) as SessionRecord;
+}
+
+function writeRecord(session: string, value: SessionRecord): void {
+  writeFileSync(join(session, 'session.json'), JSON.stringify(value));
+}
+
+/** device stop과 MCP의 stop이 부르는 길 */
+function stop(target: { deviceId?: string; kind?: 'simulator' | 'real' }) {
+  const service = new DeviceService({
+    createDrivers: ({ cleanup }) => [new IosRunnerDriver({ cleanup })],
+  });
+  return service.run({ type: 'stop' }, { target });
+}
+
+function errorOf(outcome: object): Error {
+  return (outcome as { error: Error }).error;
 }
 
 /** 이 테스트가 띄운 프로세스의 명령줄 */
@@ -101,10 +118,97 @@ it('명령이 끝나도 러너를 남겨 다음 명령이 이어 쓰고 stop이 
   expect(processes().join('\n')).not.toContain(token);
   expect(readFileSync(join(first!, 'log'), 'utf8')).not.toContain(token);
 
-  expect(await stopRunnerSessions({ deviceId: 'SIM-2' })).toEqual([]);
-  expect(await stopRunnerSessions({ deviceId: 'SIM-1' })).toEqual(['SIM-1']);
+  const { xctestrun } = launch();
+  expect(await stop({ deviceId: 'SIM-2' })).toMatchObject({ status: 'done', stopped: [] });
+  expect(existsSync(`${xctestrun}.closed`)).toBe(false);
+  expect(await stop({ deviceId: 'SIM-1' })).toMatchObject({ status: 'done', stopped: ['SIM-1'] });
+  // 강제로 끄기 전에 러너에 먼저 끝내라고 한다
+  expect(existsSync(`${xctestrun}.closed`)).toBe(true);
   expect(sessions()).toEqual([]);
   expect(processes()).toEqual([]);
+});
+
+it('종류를 주면 그 종류의 러너만 끈다', async () => {
+  await command(launch());
+  await command({ ...launch(), deviceId: 'SIM-2' });
+  const other = sessions().find((session) => record(session).deviceId === 'SIM-2')!;
+  const simulator = record(other);
+  writeRecord(other, { ...simulator, kind: 'real' });
+  expect(await stop({ kind: 'simulator' })).toMatchObject({ stopped: ['SIM-1'] });
+  expect(sessions()).toEqual([other]);
+  writeRecord(other, simulator);
+});
+
+it('폴더 이름에 한글이 있고 로케일을 안 정했어도 떠 있는 러너를 알아본다', async () => {
+  vi.stubEnv('GESTALT_HOME', join(dir, '홈 폴더'));
+  vi.stubEnv('LC_ALL', 'C');
+  await command(launch());
+  const [first] = sessions();
+  expect(await command(launch())).toMatchObject(DONE);
+  expect(sessions()).toEqual([first]);
+  expect(await stop({})).toMatchObject({ stopped: ['SIM-1'] });
+  expect(processes()).toEqual([]);
+});
+
+it('띄운 스크립트만 죽고 xcodebuild가 남았어도 stop이 마저 끈다', async () => {
+  await command(launch());
+  const [session] = sessions();
+  process.kill(record(session!).pid, 'SIGKILL');
+  expect(processes().length).toBeGreaterThan(0);
+  expect(await stop({})).toMatchObject({ stopped: ['SIM-1'] });
+  expect(sessions()).toEqual([]);
+  expect(processes()).toEqual([]);
+});
+
+it('세션의 pid를 다른 프로그램이 받았으면 그 프로그램은 두고 폴더만 지운다', async () => {
+  await command(launch());
+  const [first] = sessions();
+  const stale = record(first!);
+  await stopRunnerSessions();
+  const other = spawn('/bin/sleep', ['30'], { detached: true, stdio: 'ignore' });
+  try {
+    mkdirSync(first!, { recursive: true });
+    writeRecord(first!, { ...stale, pid: other.pid! });
+    expect(await stopRunnerSessions()).toEqual([]);
+    expect(process.kill(other.pid!, 0)).toBe(true);
+    expect(sessions()).toEqual([]);
+  } finally {
+    other.kill('SIGKILL');
+  }
+});
+
+it('다른 명령이 러너를 띄우는 중이면 새로 띄우지 않고 알린다', async () => {
+  const lock = gestaltPath('cache', 'device', 'ios-sessions', 'SIM-1.lock');
+  mkdirSync(lock, { recursive: true });
+  writeFileSync(join(lock, 'owner'), JSON.stringify({ token: 'x', pid: process.pid }));
+  const outcome = await command(launch());
+  expect(outcome.status).toBe('failed');
+  expect(errorOf(outcome).message).toContain('다른 작업이 iOS 러너를 띄우는 중');
+  expect(sessions()).toEqual([]);
+  rmSync(lock, { recursive: true });
+});
+
+it('이어 쓰던 러너는 중단하거나 답이 없어도 남긴다', async () => {
+  await command(launch());
+  const [first] = sessions();
+  const abort = new AbortController();
+  const aborted = await command(launch(), { signal: abort.signal }, async () => {
+    abort.abort();
+    await new Promise(() => {});
+  });
+  expect(aborted).toMatchObject({ status: 'aborted', leftovers: [] });
+  expect(sessions()).toEqual([first]);
+
+  const { pid } = record(first!);
+  process.kill(-pid, 'SIGSTOP');
+  try {
+    const busy = await command(launch(), { busyTimeoutMs: 500 });
+    expect(busy).toMatchObject({ status: 'failed', error: { code: 'timeout' } });
+    expect(errorOf(busy).message).toContain('device stop');
+    expect(sessions()).toEqual([first]);
+  } finally {
+    process.kill(-pid, 'SIGCONT');
+  }
 });
 
 it('명령 여럿이 한꺼번에 불러도 러너는 하나만 뜬다', async () => {
@@ -119,19 +223,19 @@ it('러너가 스스로 끝나면 아무도 안 불러도 토큰 파일이 지�
 });
 
 it('띄우는 중에 중단하면 러너와 토큰 파일을 남기지 않는다', async () => {
-  const stop = new AbortController();
-  const running = command(launch('deaf'), { signal: stop.signal });
+  const abort = new AbortController();
+  const running = command(launch('deaf'), { signal: abort.signal });
   await vi.waitFor(() => expect(processes().length).toBeGreaterThan(1), { timeout: 5_000 });
-  stop.abort();
+  abort.abort();
   expect(await running).toMatchObject({ status: 'aborted', leftovers: [] });
   expect(sessions()).toEqual([]);
   expect(processes()).toEqual([]);
 });
 
 it('띄운 러너를 쓰는 중에 중단해도 남기지 않는다', async () => {
-  const stop = new AbortController();
-  const outcome = await command(launch(), { signal: stop.signal }, async () => {
-    stop.abort();
+  const abort = new AbortController();
+  const outcome = await command(launch(), { signal: abort.signal }, async () => {
+    abort.abort();
     await new Promise(() => {});
   });
   expect(outcome).toMatchObject({ status: 'aborted', leftovers: [] });
@@ -142,14 +246,17 @@ it('띄운 러너를 쓰는 중에 중단해도 남기지 않는다', async () =
 it('제때 안 뜨면 이유를 알리고 신호를 무시하는 러너도 끈다', async () => {
   const outcome = await command(launch('deaf'), { startTimeoutMs: 500 });
   expect(outcome).toMatchObject({ status: 'failed', error: { code: 'timeout' }, leftovers: [] });
+  const { message } = errorOf(outcome);
+  expect(message).toContain('제때 안 떴어요');
+  expect(message).toContain('기기가 잠겨 있다 GESTALT_TOKEN=(토큰)');
   expect(sessions()).toEqual([]);
   expect(processes()).toEqual([]);
 });
 
 it('러너가 못 뜨면 xcodebuild의 이유를 토큰 없이 알린다', async () => {
   const outcome = await command(launch('fail'));
-  const { message } = (outcome as { error: Error }).error;
-  expect(message).toContain('러너를 못 깔았다');
+  const { message } = errorOf(outcome);
+  expect(message).toContain('러너를 못 깔았다 GESTALT_TOKEN=(토큰)');
   expect(message).not.toMatch(/[0-9a-f]{32}/);
   expect(sessions()).toEqual([]);
 });
