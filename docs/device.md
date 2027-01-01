@@ -2,7 +2,7 @@
 
 Android와 iOS의 실기기, 에뮬레이터, 시뮬레이터 화면을 읽고 누르는 도구다. 같은 일을 터미널에서는 CLI `gestalt device`로, 에이전트는 MCP 도구 [`ges_device`](./mcp-reference.md#ges_device)로 한다.
 
-iOS는 시뮬레이터에서만 확인했다. 아이폰과 아이패드 실기기에 연결하는 코드는 있지만 아직 실제 기기에서 돌려 보지 않았다. 실기기에서 안 되면 [device 스킬](../plugin/skills/device/SKILL.md)의 표에 있는 다른 도구를 쓴다.
+iOS는 시뮬레이터와 iOS 26.0.1 아이패드 한 대에서 확인했다. 아이폰과 iOS 27 이상 실기기에서는 아직 돌려 보지 않았다. 실기기에서 안 되면 [device 스킬](../plugin/skills/device/SKILL.md)의 표에 있는 다른 도구를 쓴다.
 
 직접 만든 이유와 정한 것은 [설계 문서](./proposals/device-control.md)에 있다.
 
