@@ -75,7 +75,7 @@ Gestalt만 아는 실행 파일 경로로 `spawn`하고 셸을 거치지 않는�
 | 화면 읽기, 라벨 탭, 글 입력, 캡처                      | 입력 검증과 이미지 응답 형식은 fixture로 확인할 수 있다                                                                                                    | 아직 확인하지 않음                                 |
 | USB 제거 후 Wi-Fi, Bonjour 차단과 직접 주소, 신뢰 철회 | 정상·실패 응답과 시간 제한은 모의 연결로 확인할 수 있다                                                                                                    | 아직 확인하지 않음                                 |
 
-별도 시험은 `idevice` 0.1.69를 빌드하고 USB와 직접 주소 Wi-Fi에 같은 RSD 점검, AX 읽기와 라벨 탭, PNG 캡처 명령을 제공한다. AX는 [별도 클라이언트 `ictl-ax`][ax-session]로 확인할 수 있게 했다. 시험용 `ictl-ax`의 매니페스트에서 crates.io에 배포된 `idevice` 0.1.69의 `dvt` 기능을 지정했다. 포크에만 있는 생성자를 사용할 수 없어 시험용 `ictl-ax`의 `dtx.rs`에서 DTX 반환값 헤더를 구성했다. Apple Silicon 맥에서 `cargo build --frozen`, `cargo test --frozen`의 테스트 3개와 `--help`를 확인했다. 이 조합의 실기기 결과는 아직 확인하지 않음으로 기록했다.
+별도 시험은 `idevice` 0.1.69를 빌드하고 USB와 직접 주소 Wi-Fi에 같은 RSD 점검, AX 읽기와 라벨 탭, PNG 캡처 명령을 제공한다. AX는 [별도 클라이언트 `ictl-ax`][ax-session]로 확인할 수 있게 했다. 시험용 `ictl-ax`의 매니페스트에서 crates.io에 배포된 `idevice` 0.1.69의 `dvt` 기능을 지정했다. 포크에만 있는 생성자를 사용할 수 없어 시험용 `ictl-ax`의 `dtx.rs`에서 DTX 응답에 값을 실을 때 쓰는 헤더를 구성했다. Apple Silicon 맥에서 `cargo build --frozen`, `cargo test --frozen`의 테스트 3개와 `--help`를 확인했다. 이 조합의 실기기 결과는 아직 확인하지 않음으로 기록했다.
 
 ## 사용자 확인과 다음 변경 파일
 
