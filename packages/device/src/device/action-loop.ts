@@ -27,6 +27,7 @@ const INPUT_SCREEN_WARNING =
 const INPUT_SCREEN_POLL_MS = 150;
 const INPUT_SCREEN_QUIET_MS = 650;
 const INPUT_SCREEN_LIMIT_MS = 3_000;
+const BACK_SCREEN_LIMIT_MS = 5_000;
 const SUGGESTION_LIMIT = 5;
 
 export type SendAction = Extract<
@@ -81,6 +82,8 @@ export async function runSendAction(
     }
   }
   if (iosBack && !signal?.aborted) {
+    await driver.prepareForBack?.(deviceId);
+    if (signal?.aborted) return { status: 'not_sent', warnings, failReason: ABORTED };
     try {
       before = await driver.readScreen(deviceId);
     } catch (e) {
@@ -107,22 +110,51 @@ export async function runSendAction(
   if (signal?.aborted) return result;
 
   try {
-    if (driver.platform === 'ios' && action.type === 'input_text' && sent.status === 'done') {
+    if (driver.platform === 'ios' && action.type === 'input_text') {
       await readSettledInput(driver, deviceId, result, signal);
       return result;
     }
-    const compare = iosBack ? sameIosScreen : sameScreen;
+    if (iosBack) {
+      await readAfterBack(driver, deviceId, before, result, settleMs, signal);
+      return result;
+    }
     for (let reads = 0; reads <= SAME_SCREEN_REREADS; reads++) {
       await sleep(settleMs);
       if (reads > 0 && signal?.aborted) break;
       result.screenAfter = await driver.readScreen(deviceId);
-      if (!before || !compare(before, result.screenAfter)) return result;
+      if (!before || !sameScreen(before, result.screenAfter)) return result;
     }
-    warnings.push(iosBack ? BACK_SAME_SCREEN_WARNING : SAME_SCREEN_WARNING);
+    warnings.push(SAME_SCREEN_WARNING);
   } catch (e) {
     warnings.push(`조작한 뒤 화면을 다시 못 읽었어요 (${errorMessage(e)})`);
   }
   return result;
+}
+
+function remainingMs(deadline: number): number {
+  return Math.max(0, Math.floor(deadline - performance.now()));
+}
+
+async function readAfterBack(
+  driver: Driver,
+  deviceId: string,
+  before: ScreenTree | undefined,
+  result: ActionResult,
+  settleMs: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  const deadline = performance.now() + BACK_SCREEN_LIMIT_MS;
+  for (let reads = 0; reads <= SAME_SCREEN_REREADS; reads++) {
+    await sleep(Math.min(settleMs, remainingMs(deadline)));
+    if (signal?.aborted) return;
+    const remaining = remainingMs(deadline);
+    if (remaining === 0) {
+      throw new DeviceError('timeout', '확인 시간이 지났어요. 화면을 다시 읽어 주세요');
+    }
+    result.screenAfter = await driver.readScreen(deviceId, remaining);
+    if (!before || !sameIosScreen(before, result.screenAfter)) return;
+  }
+  result.warnings.push(BACK_SAME_SCREEN_WARNING);
 }
 
 async function readSettledInput(
@@ -134,13 +166,16 @@ async function readSettledInput(
   const deadline = performance.now() + INPUT_SCREEN_LIMIT_MS;
   let candidate: ScreenTree | undefined;
   let stableSince = 0;
+  let lastReadError: string | undefined;
   while (!signal?.aborted) {
-    const remaining = Math.floor(deadline - performance.now());
-    if (remaining <= 0) break;
+    const remaining = remainingMs(deadline);
+    if (remaining < INPUT_SCREEN_POLL_MS) break;
     try {
       const screen = await driver.readScreen(deviceId, remaining);
       const now = performance.now();
       result.screenAfter = screen;
+      lastReadError = undefined;
+      if (now >= deadline) break;
       if (!candidate || !sameIosScreen(candidate, screen)) {
         candidate = screen;
         stableSince = now;
@@ -148,12 +183,19 @@ async function readSettledInput(
         return;
       }
     } catch (e) {
-      if (!(e instanceof DeviceError) || e.code !== 'timeout') throw e;
-      break;
+      if (!(e instanceof DeviceError)) throw e;
+      if (e.code === 'timeout') break;
+      if (e.code !== 'failed') throw e;
+      candidate = undefined;
+      lastReadError = e.message;
     }
-    await sleep(Math.min(INPUT_SCREEN_POLL_MS, Math.max(0, deadline - performance.now())));
+    await sleep(Math.min(INPUT_SCREEN_POLL_MS, remainingMs(deadline)));
   }
-  if (!signal?.aborted) result.warnings.push(INPUT_SCREEN_WARNING);
+  if (!signal?.aborted) {
+    result.warnings.push(
+      lastReadError ? `${INPUT_SCREEN_WARNING} (${lastReadError})` : INPUT_SCREEN_WARNING,
+    );
+  }
 }
 
 function send(

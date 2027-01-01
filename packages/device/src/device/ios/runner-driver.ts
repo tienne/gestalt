@@ -167,6 +167,14 @@ export class IosRunnerDriver implements Driver {
     return this.send(deviceId, (client) => client.back());
   }
 
+  async prepareForBack(deviceId: string): Promise<void> {
+    try {
+      await this.connect(deviceId);
+    } catch (e) {
+      throw readFailure(e, 'iOS 러너에 연결하지');
+    }
+  }
+
   async launchApp(deviceId: string, appId: string): Promise<SendResult> {
     if (!/^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(appId)) {
       return notSent('invalid_input', `앱의 번들 ID가 아니에요: ${appId}`);
