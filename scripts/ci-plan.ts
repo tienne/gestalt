@@ -73,6 +73,7 @@ const MACOS_FILES: readonly RegExp[] = [
   /^\.(nvmrc|node-version|tool-versions)$/,
   // native 잡이 도는 테스트와 그 설정
   /^tests\/native\//,
+  /^packages\/device\/native\/ios-transport\//,
   /^tests\/env-setup\.ts$/,
   /^vitest\.config\.ts$/,
   // CI 설정과 이 계획을 만드는 스크립트

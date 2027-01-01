@@ -36,7 +36,8 @@
     "dist",
     "plugin",
     "schemas",
-    "CLAUDE.md"
+    "CLAUDE.md",
+    "THIRD_PARTY_NOTICES"
   ],
   "scripts": {
     "dev": "tsx bin/gestalt.ts",

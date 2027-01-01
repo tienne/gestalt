@@ -290,6 +290,17 @@ jobs:
       - name: Native smoke test
         run: pnpm vitest run tests/native
 
+      - name: iOS USB bridge tests
+        if: runner.os == 'macOS' && matrix.node-version == '22'
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/gestalt-ios-transport-target
+        run: |
+          if command -v cargo >/dev/null 2>&1; then
+            cargo test --locked --manifest-path packages/device/native/ios-transport/Cargo.toml
+          else
+            echo 'Cargo is unavailable. Skipping the iOS USB bridge tests.'
+          fi
+
   # PR에서 뺀 Node 22 전체 테스트를 main push와 nightly에서, macOS 전체 테스트를 nightly에서만 돈다.
   # macOS는 러너를 못 받아 코드와 상관없이 실패하는 일이 잦아서 main push에서 뺐다. 여기서 깨지면
   # PR의 native 잡이 놓친 것이므로 그 케이스를 tests/native에 더한다. macOS 칸이 안 돌아서 놓쳤으면
