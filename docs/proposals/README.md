@@ -17,6 +17,8 @@
 | [resolution-calibration.md](./resolution-calibration.md) | Interview, 머지 뒤 | 해상도 점수 옆에 서버가 세는 신호와 다시 채점한 흔들림을 남기고 실제 결과와 구간별로 맞춰본 뒤에만 판정 규칙을 옮긴다 |
 | [verification-loop.md](./verification-loop.md)         | Spec, Execute, Evaluate, Evolve | 속성 테스트와 차분 테스트를 AC에 담고 변이(`mutation`)로 테스트 판별력을 본다. 검사를 fast와 gate로 나누고 실패 출력을 줄이며 흔들리는 검사와 E2E 기능 지도를 다룬다 |
 
+- [iOS 27 이상 실기기의 내장 서비스 통신](./device-ios-builtin-transport.md)에서 USB와 Wi-Fi 통신 후보와 검증 계획을 비교한다.
+
 공통 계약은 `ac-verification.md`의 `AcceptanceCriterion` 하나다. 나머지 문서는 이 타입이 들어온다고 보고 썼다.
 
 ## 문서끼리 겹치는 자리
