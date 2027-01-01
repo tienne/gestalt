@@ -1,4 +1,7 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   createExecuteFixture,
   figureGround,
@@ -162,11 +165,19 @@ describe('ges_execute plan_step 핸들러', () => {
 
 describe('버그 수정 표시와 계획 프롬프트', () => {
   let fx: ExecuteFixture;
+  let home: string;
 
+  // 막힌 태스크가 홈에 사용자 결정으로 남는다. 같은 워커의 다른 테스트가 읽지 않게 홈을 따로 쓴다
   beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'handlers-planning-bugfix-'));
+    vi.stubEnv('GESTALT_HOME', home);
     fx = createExecuteFixture('handlers-planning-bugfix');
   });
-  afterEach(() => fx.close());
+  afterEach(() => {
+    fx.close();
+    vi.unstubAllEnvs();
+    rmSync(home, { recursive: true, force: true });
+  });
 
   // 계획을 한 번에 낼 때 쓰는 프롬프트와 closure 단계만 낼 때 쓰는 프롬프트
   async function planningPrompts(spec: Spec): Promise<string[]> {
@@ -200,12 +211,31 @@ describe('버그 수정 표시와 계획 프롬프트', () => {
       );
       expect(prompt).toContain('submit the task as completed, and let the fix tasks go on');
       expect(prompt).toContain('dependsOn [], sourceAC [], sourceACIds [] and isImplicit false');
+      expect(prompt).toMatch(
+        /When there are two or more, pick one to run last and make it depend on every other fix task.*decides whether the bug is gone/,
+      );
+      expect(prompt).toContain(
+        'A fix task is any other task that changes product code, not only tests or docs',
+      );
+      expect(prompt).toContain(
+        'In its dependencyEvidence put the files those tasks change in uses',
+      );
+      expect(prompt).toContain('This adds no dependency between the other fix tasks');
+      expect(prompt).toMatch(
+        /or the only fix task when there is one, lists the AC of the bug in sourceAC and sourceACIds.*unless the reproduction task recorded 미증명, run the reproduction test after the fix.*if it still fails after further fixing, submit the task as failed instead of completed/,
+      );
+      expect(prompt).toContain(
+        'If the reproduction task recorded 미증명, do not submit failed because of that test',
+      );
+      expect(prompt).toContain(
+        'If the test cannot run or stops before its assertion for a reason unrelated to the code, submit completed, start output with 미증명, and do not say it passed',
+      );
       expect(plain[i]).not.toMatch(/reproduc|미증명/i);
 
       // 표시가 있을 때 더해진 줄만 걷으면 표시가 없을 때와 같다
       const plainLines = new Set(plain[i]!.split('\n'));
       const added = prompt.split('\n').filter((line) => !plainLines.has(line));
-      expect(added).toHaveLength(4);
+      expect(added).toHaveLength(5);
       expect(
         prompt
           .split('\n')
@@ -264,6 +294,125 @@ describe('버그 수정 표시와 계획 프롬프트', () => {
     });
     expect(res).not.toHaveProperty('error');
     expect(res.nextTaskIds).toEqual(['task-1']);
+  });
+
+  interface TaskResponse {
+    error?: string;
+    nextTaskIds?: string[];
+    blockedTasks?: Array<{ taskId: string }>;
+    taskAttempts?: { remaining: number; blocked: boolean };
+  }
+
+  const bugfixSpec = (): Spec => ({ ...makeSpec(['버그가 고쳐진다']), bugfix: true });
+
+  /** 재현(task-0), 나란히 도는 수정 둘(task-1, task-2), 판정하는 수정(task-3), 문서(task-4) */
+  function multiFixTasks(): AtomicTask[] {
+    const uses = (taskId: string, file: string) => ({
+      taskId,
+      uses: [file],
+      reason: '결과를 쓴다',
+    });
+    const reproduced = uses('task-0', 'tests/bug.test.ts');
+    return [
+      {
+        ...makeTask('task-0', [], 0),
+        sourceAC: [],
+        isImplicit: false,
+        files: ['tests/bug.test.ts'],
+      },
+      {
+        ...makeTask('task-1', ['task-0'], 0),
+        files: ['src/parse.ts'],
+        dependencyEvidence: [reproduced],
+      },
+      {
+        ...makeTask('task-2', ['task-0'], 0),
+        files: ['src/format.ts'],
+        dependencyEvidence: [reproduced],
+      },
+      {
+        ...makeTask('task-3', ['task-1', 'task-2'], 0),
+        files: ['src/bug.ts'],
+        dependencyEvidence: [uses('task-1', 'src/parse.ts'), uses('task-2', 'src/format.ts')],
+      },
+      {
+        ...makeTask('task-4', ['task-3'], 0),
+        files: ['docs/bug.md'],
+        dependencyEvidence: [uses('task-3', 'src/bug.ts')],
+      },
+    ];
+  }
+
+  const submit = (sessionId: string, taskId: string, status: 'completed' | 'failed', output = '') =>
+    fx.call<TaskResponse>({
+      action: 'execute_task',
+      sessionId,
+      taskResult: {
+        taskId,
+        status,
+        output,
+        artifacts: [],
+        ...(status === 'completed' ? { noCodeChange: true } : {}),
+      },
+    });
+
+  it('판정 태스크가 다른 수정 태스크에 의존하는 계획은 의존 경고 없이 확정되고 맨 뒤에 열린다', async () => {
+    const spec = bugfixSpec();
+    const { sessionId } = fx.startedSession(spec);
+    let res: PlanStepResponse = {};
+    for (const step of planningSteps(spec, multiFixTasks())) {
+      res = await fx.call<PlanStepResponse>({ action: 'plan_step', sessionId, stepResult: step });
+    }
+    expect(res).not.toHaveProperty('error');
+    expect(res).not.toHaveProperty('dependencyWarnings');
+
+    const done = await fx.call<PlanCompleteResponse>({ action: 'plan_complete', sessionId });
+    expect(done.executionPlan!.parallelGroups).toEqual([
+      ['task-0'],
+      ['task-1', 'task-2'],
+      ['task-3'],
+      ['task-4'],
+    ]);
+  });
+
+  it('앞의 수정 태스크를 completed로 내야 판정 태스크가 열리고 failed면 안 열린다', async () => {
+    const { sessionId } = fx.executingSession(multiFixTasks(), bugfixSpec());
+    await submit(sessionId, 'task-0', 'completed', 'reproduced');
+    await submit(
+      sessionId,
+      'task-1',
+      'completed',
+      '재현 테스트는 아직 실패한다. task-3이 판정한다',
+    );
+
+    expect((await submit(sessionId, 'task-2', 'failed')).nextTaskIds).toEqual(['task-2']);
+    expect((await submit(sessionId, 'task-2', 'completed')).nextTaskIds).toEqual(['task-3']);
+  });
+
+  it('판정 태스크를 failed로 내면 그 태스크만 남고 다시 고쳐 completed로 내면 이어진다', async () => {
+    const { sessionId } = fx.executingSession(multiFixTasks(), bugfixSpec());
+    for (const id of ['task-0', 'task-1', 'task-2']) await submit(sessionId, id, 'completed');
+
+    const failed = await submit(sessionId, 'task-3', 'failed', '고친 뒤에도 재현됨');
+    expect(failed).not.toHaveProperty('error');
+    expect(failed.nextTaskIds).toEqual(['task-3']);
+    expect(failed.taskAttempts).toMatchObject({ remaining: 2, blocked: false });
+
+    const fixed = await submit(sessionId, 'task-3', 'completed', '고친 뒤 통과');
+    expect(fixed.nextTaskIds).toEqual(['task-4']);
+  });
+
+  it('판정 태스크를 연속 세 번 failed로 내면 막히고 의존하는 태스크도 안 열린다', async () => {
+    const { sessionId } = fx.executingSession(multiFixTasks(), bugfixSpec());
+    for (const id of ['task-0', 'task-1', 'task-2']) await submit(sessionId, id, 'completed');
+
+    await submit(sessionId, 'task-3', 'failed');
+    await submit(sessionId, 'task-3', 'failed');
+    const blocked = await submit(sessionId, 'task-3', 'failed', '고친 뒤에도 재현됨');
+    expect(blocked.taskAttempts).toMatchObject({ remaining: 0, blocked: true });
+    expect(blocked.blockedTasks).toMatchObject([{ taskId: 'task-3' }]);
+    expect(blocked.nextTaskIds ?? []).toEqual([]);
+    expect((await submit(sessionId, 'task-3', 'completed')).error).toContain('is blocked after 3');
   });
 });
 
